@@ -12,6 +12,8 @@ import 'package:lotus_pocket/features/home/home_screen.dart';
 import 'package:lotus_pocket/features/home/home_summary.dart';
 import 'package:lotus_pocket/features/home/project_presentation.dart';
 import 'package:lotus_pocket/features/home/widgets/project_header.dart';
+import 'package:lotus_pocket/features/home/widgets/setup_bar.dart';
+import 'package:lotus_pocket/features/home/widgets/setup_sheet.dart';
 import 'package:lotus_pocket/features/home/widgets/cell_row.dart';
 import 'package:lotus_pocket/features/home/widgets/starting_screen.dart';
 import 'package:lotus_pocket/features/home/widgets/swipe_to_close.dart';
@@ -366,6 +368,24 @@ void main() {
       if (runners != null) fleet.adoptRunners(mac, runners);
     }
 
+    /// Opens Setup from the bar, picks what it is told, and closes it with Done.
+    Future<void> setup(WidgetTester tester, {String? agent, String? model}) async {
+      await tester.tap(find.byType(SetupBar));
+      await tester.pumpAndSettle();
+      for (final label in [?agent, ?model]) {
+        final row = find.descendant(of: find.byType(SetupSheet), matching: find.text(label)).first;
+        await tester.ensureVisible(row);
+        await tester.pumpAndSettle();
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.descendant(of: find.byType(SetupSheet), matching: find.text('Done')));
+      await tester.pumpAndSettle();
+    }
+
+    Finder inBar(String text) =>
+        find.descendant(of: find.byType(SetupBar), matching: find.textContaining(text));
+
     testWidgets('neither way in exists on a host that never advertised spawn',
         (tester) async {
       await show(tester);
@@ -396,11 +416,11 @@ void main() {
 
       expect(find.text('No agents are running in this project.'), findsOne);
       // The composer is here, already in the only mode that means anything on a screen
-      // with no agent to talk to — and the runner line under it is how to change what
-      // gets started, since there is no chip row any more.
-      expect(find.bySemanticsLabel('Choose a runner'), findsOne);
+      // with no agent to talk to — and the Setup bar under it is how to change what
+      // gets started.
+      expect(find.byType(SetupBar), findsOne);
       expect(find.text('Cancel'), findsNothing, reason: 'nothing to go back to');
-      expect(find.text('First task, optional'), findsOne);
+      expect(find.text('What should it do?'), findsOne);
 
       harness.http.enqueue('{"paneId":"p-new"}');
       await tester.tap(find.byType(SendButton));
@@ -476,7 +496,7 @@ void main() {
       expect(find.text('New agent'), findsNothing);
     });
 
-    testWidgets("the pager's New comes back here as the runner sheet (v4 tiket 08)",
+    testWidgets("the pager's New comes back here in start mode, task first",
         (tester) async {
       await showWithSpawn(tester);
       await push(tester, mac, [cell(mac, 'p-1', title: 'Atlas', turn: 'running')]);
@@ -486,15 +506,19 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(opened.single.title, 'Atlas');
-      expect(find.textContaining('START AN AGENT'), findsOne);
+      // Task first since #332: no sheet jumps up, the field and the Setup bar are there.
+      expect(find.byType(SetupSheet), findsNothing);
+      expect(find.byType(SetupBar), findsOne);
+      expect(find.text('What should it do?'), findsOne);
     });
 
-    testWidgets('opened to start one, it is already choosing a runner (v4 tiket 08)',
+    testWidgets('opened to start one, it is already in start mode',
         (tester) async {
       await showWithSpawn(tester, startAgent: true);
       await push(tester, mac, [cell(mac, 'p-1', title: 'Atlas', turn: 'running')]);
 
-      expect(find.textContaining('START AN AGENT'), findsOne);
+      expect(find.byType(SetupBar), findsOne);
+      expect(find.text('What should it do?'), findsOne);
     });
 
     testWidgets('the list ends on the row that starts one, and it switches the composer',
@@ -509,14 +533,10 @@ void main() {
       await tester.tap(find.text('New agent'));
       await tester.pumpAndSettle();
 
-      // The sheet is already up: one tap asked for an agent, so the next thing on
-      // screen is the choice of one — not a changed field to notice first.
-      expect(find.textContaining('START AN AGENT'), findsOne);
-      await tester.tap(find.text('claude').last);
-      await tester.pumpAndSettle();
-
-      expect(find.text('First task, optional'), findsOne);
-      expect(find.text('claude'), findsWidgets);
+      // Task first: the field asks what to do, and the bar says who will do it.
+      expect(find.byType(SetupSheet), findsNothing);
+      expect(find.text('What should it do?'), findsOne);
+      expect(inBar('claude'), findsOne);
     });
 
     testWidgets('choosing it swaps the composer, and sending starts the agent',
@@ -546,17 +566,9 @@ void main() {
         find.descendant(of: find.byType(TargetPicker), matching: find.text('New agent')),
       );
       await tester.pumpAndSettle();
-      // Same summons from this door: the runner sheet is up, choose and come back.
-      // `claude` is tunable, so picking it opens the second step rather than closing the
-      // sheet — `Start` is what comes back, and the composer is unreachable until it does.
-      await tester.tap(find.text('claude').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Start'));
-      await tester.pumpAndSettle();
-
       // The slot changed rather than a screen opening: same field, new meaning.
-      expect(find.text('First task, optional'), findsOne);
-      expect(find.text('claude'), findsWidgets);
+      expect(find.text('What should it do?'), findsOne);
+      expect(inBar('claude'), findsOne);
       // No path printed, because this fleet never told the phone one. A directory is
       // stated when known and never guessed — inventing one under a control that
       // starts a process in it is the R-10 trap with extra steps.
@@ -599,25 +611,19 @@ void main() {
 
       await tester.tap(find.text('New agent'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byType(SetupBar));
+      await tester.pumpAndSettle();
 
-      // Daftarnya pindah dari deret pil ke sheet sejak 2026-08-12 (mockup M4), jadi ia
-      // dibuka lebih dulu — dan yang didapat sebagai gantinya adalah baris kedua yang
-      // menyebut apakah runner-nya bertanya sebelum bertindak.
-
-      expect(find.text('acme'), findsOne);
-      expect(find.text('Pi'), findsOne);
+      final sheet = find.byType(SetupSheet);
+      expect(find.descendant(of: sheet, matching: find.text('acme')), findsOne);
+      expect(find.descendant(of: sheet, matching: find.text('Pi')), findsOne);
       // Not offered, because this machine did not say it had one.
-      expect(find.text('gemini'), findsNothing);
+      expect(find.descendant(of: sheet, matching: find.text('gemini')), findsNothing);
+      await tester.tap(find.descendant(of: sheet, matching: find.text('Done')));
+      await tester.pumpAndSettle();
 
-      await tester.tap(find.text('acme'));
-      await tester.pumpAndSettle();
-      // Sebuah runner yang punya skala izin **bisa disetel**, jadi menekannya membuka
-      // langkah SUMMON alih-alih menutup sheet — sebelum 2026-08-27 `acme` tidak punya
-      // apa pun untuk disetel dan terpilih dalam satu ketukan.
-      await tester.ensureVisible(find.textContaining('Start'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Start'));
-      await tester.pumpAndSettle();
+      await setup(tester, agent: 'acme');
+      expect(inBar('acme'), findsOne);
       harness.http.enqueue('{"paneId":"p-new"}');
       await tester.tap(find.byType(SendButton));
       await tester.pumpAndSettle();
@@ -652,20 +658,10 @@ void main() {
 
       await tester.tap(find.text('New agent'));
       await tester.pumpAndSettle();
-      // A tunable runner opens the second step instead of closing the sheet.
-      await tester.tap(find.text('claude').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('opus'));
-      await tester.pumpAndSettle();
-      // Langkah SUMMON menggulir sejak track permission datang, dan layar uji default
-      // (800×600) lebih pendek dari telepon mana pun. Digulir dulu, lalu ditekan.
-      await tester.ensureVisible(find.textContaining('Start'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Start'));
-      await tester.pumpAndSettle();
+      await setup(tester, model: 'opus');
 
-      // The chip now says the whole choice, so it can be caught before the send.
-      expect(find.text('claude · opus'), findsOne);
+      // The bar now says the whole choice, so it can be caught before the send.
+      expect(inBar('opus'), findsOne);
 
       harness.http.enqueue('{"paneId":"p-new"}');
       await tester.tap(find.byType(SendButton));
@@ -698,15 +694,8 @@ void main() {
 
       await tester.tap(find.text('New agent'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('claude').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('opus'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.textContaining('Start'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Start'));
-      await tester.pumpAndSettle();
-      expect(find.text('claude · opus'), findsOne);
+      await setup(tester, model: 'opus');
+      expect(inBar('opus'), findsOne);
 
       // Mesin berubah pikiran tentang runner yang sama: `opusplan` masuk, `opus` pergi.
       fleet.adoptRunners(mac, const [
@@ -722,20 +711,17 @@ void main() {
       ]);
       await tester.pumpAndSettle();
 
-      // Chip-nya kembali ke default host, bukan menahan alias yang sudah tidak ada.
-      expect(find.text('claude · opus'), findsNothing);
-      expect(find.text('claude'), findsWidgets);
+      // Bar-nya kembali ke default host, bukan menahan alias yang sudah tidak ada.
+      expect(inBar('opus'), findsNothing);
+      expect(inBar('claude'), findsOne);
 
       // Dan yang baru itu yang ditawarkan ketika sheet dibuka lagi.
-      await tester.tap(find.bySemanticsLabel('Choose a runner').last);
+      await tester.tap(find.byType(SetupBar));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('claude').last);
-      await tester.pumpAndSettle();
-      expect(find.text('opusplan'), findsOne);
-      expect(find.text('opus'), findsNothing);
-      await tester.ensureVisible(find.textContaining('Start'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Start'));
+      final sheet = find.byType(SetupSheet);
+      expect(find.descendant(of: sheet, matching: find.text('opusplan')), findsOne);
+      expect(find.descendant(of: sheet, matching: find.text('opus')), findsNothing);
+      await tester.tap(find.descendant(of: sheet, matching: find.text('Done')));
       await tester.pumpAndSettle();
 
       harness.http.enqueue('{"paneId":"p-new"}');
@@ -755,10 +741,13 @@ void main() {
 
       await tester.tap(find.text('New agent'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byType(SetupBar));
+      await tester.pumpAndSettle();
 
       // Never an empty picker: that would read as *your machine has no agents on it*.
-      expect(find.text('claude'), findsWidgets);
-      expect(find.text('codex'), findsWidgets);
+      final sheet = find.byType(SetupSheet);
+      expect(find.descendant(of: sheet, matching: find.text('claude')), findsOne);
+      expect(find.descendant(of: sheet, matching: find.text('codex')), findsOne);
     });
 
     testWidgets('a host that runs codex without a terminal offers it, and the choice is sent as tui: false',
@@ -782,15 +771,10 @@ void main() {
 
       await tester.tap(find.text('New agent'));
       await tester.pumpAndSettle();
-      // Headless made codex tunable, so its row opens SUMMON instead of choosing outright.
-      await tester.tap(find.text('codex').last);
-      await tester.pumpAndSettle();
-      // No tap on the terminal line: a runner this host can run headless already rests
-      // there since 2026-09-08 (PLAN §6.1), so `tui: false` is what *Start* sends by itself.
-      await tester.ensureVisible(find.textContaining('Start'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Start'));
-      await tester.pumpAndSettle();
+      // No tap on Runs in: a runner this host can run headless already rests there since
+      // 2026-09-08 (PLAN §6.1), so `tui: false` is what Start sends by itself.
+      await setup(tester, agent: 'codex');
+      expect(inBar('no terminal'), findsOne);
 
       harness.http.enqueue('{"paneId":"ss-1"}');
       await tester.tap(find.byType(SendButton));
@@ -815,9 +799,8 @@ void main() {
       await push(tester, mac, [cell(mac, 'p-1', title: 'Atlas', turn: 'running')]);
       await tester.tap(find.text('New agent'));
       await tester.pumpAndSettle();
+      await setup(tester, agent: 'codex');
       harness.http.enqueue('{"paneId":"p-new"}');
-      await tester.tap(find.text('codex').last);
-      await tester.pumpAndSettle();
       await tester.tap(find.byType(SendButton));
       await tester.pumpAndSettle();
 
@@ -838,14 +821,7 @@ void main() {
       await push(tester, mac, [cell(mac, 'p-1', title: 'Atlas', turn: 'running')]);
       await tester.tap(find.text('New agent'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('cursor').last);
-      await tester.pumpAndSettle();
-      // No tap on the terminal line: a runner this host can run headless already rests
-      // there since 2026-09-08 (PLAN §6.1), so `tui: false` is what *Start* sends by itself.
-      await tester.ensureVisible(find.textContaining('Start'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Start'));
-      await tester.pumpAndSettle();
+      await setup(tester, agent: 'cursor');
 
       harness.http.enqueue('{"paneId":"ss-2"}');
       await tester.tap(find.byType(SendButton));
@@ -860,8 +836,7 @@ void main() {
       await push(tester, mac, [cell(mac, 'p-1', title: 'Atlas', turn: 'running')]);
       await tester.tap(find.text('New agent'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('codex').last);
-      await tester.pumpAndSettle();
+      await setup(tester, agent: 'codex');
       harness.http.enqueue('{"paneId":"p-new"}');
       await tester.tap(find.byType(SendButton));
       await tester.pumpAndSettle();
@@ -874,12 +849,7 @@ void main() {
 
       await tester.tap(find.text('New agent'));
       await tester.pumpAndSettle();
-      // The posture is not a question on this screen — one question per screen, read at
-      // arm's length. It is still *sent*, which the test above pins.
-      expect(find.text('ASKS FIRST'), findsNothing);
-
-      await tester.tap(find.text('codex').last);
-      await tester.pumpAndSettle();
+      await setup(tester, agent: 'codex');
 
       // Sent with nothing typed: a brief is a head start, not a requirement, and this
       // is the one mode where an empty field is a complete instruction.

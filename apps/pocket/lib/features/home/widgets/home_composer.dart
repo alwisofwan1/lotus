@@ -8,7 +8,7 @@ import '../../shared/composer.dart';
 import '../composer_mode.dart';
 import '../spawn_choice.dart';
 import 'composer_chip.dart';
-import 'runner_sheet.dart';
+import 'setup_sheet.dart';
 import 'spawn_controls.dart';
 import 'starting_footer.dart';
 import 'target_picker.dart';
@@ -163,24 +163,23 @@ class _HomeComposerState extends State<HomeComposer> {
     setState(() {});
     if (widget.mode.summons != _summonsSeen) {
       _summonsSeen = widget.mode.summons;
-      // After this frame: the composer must be in start mode on screen before the
-      // sheet that configures it slides up over it.
-      WidgetsBinding.instance.addPostFrameCallback((_) => _chooseRunner());
+      // Task first (`DESIGN.md` §8): the Setup sheet waits for the bar to be tapped.
     }
   }
 
-  /// The runner sheet, opened for the operator rather than waiting for a second tap on
-  /// the chip. Dismissed without a choice, the mode stays on with the resting choice —
-  /// the chip still opens it again.
+  /// The Setup sheet. Each change lands here at once; Done or a swipe only closes it.
   Future<void> _chooseRunner() async {
     if (!mounted || !_starting) return;
-    final picked = await showRunnerSheet(
+    await showSetupSheet(
       context,
       runners: _runners,
       projectPath: widget.projectPath,
       current: _choice,
+      loading: widget.runners.isEmpty,
+      onChanged: (c) {
+        if (mounted) setState(() => _chosen = c);
+      },
     );
-    if (picked != null && mounted) setState(() => _chosen = picked);
   }
 
   Future<void> _pick() async {
@@ -245,7 +244,7 @@ class _HomeComposerState extends State<HomeComposer> {
           agent: widget.target?.title ?? 'agent',
           // No agent to reply to yet, so the mood's own sentence would be wrong — and
           // saying *optional* is what stops an empty send from looking like a mistake.
-          placeholder: _starting ? 'First task, optional' : null,
+          placeholder: _starting ? 'What should it do?' : null,
           enabled: widget.enabled,
           // With no brief it boots and waits, which is a complete instruction.
           allowEmpty: _starting,

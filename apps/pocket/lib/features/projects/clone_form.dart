@@ -21,7 +21,7 @@ class CloneAsk {
 /// Screen 07 of `plans/pocket-vps-project-checkout/design/add-project.html`.
 ///
 /// Returns the ask and closes; the sending belongs to `clone_flow.dart`, the same split
-/// `showRunnerSheet` and `startAgentAndWatch` already use. A screen that both collected
+/// `showSetupSheet` and `startAgentAndWatch` already use. A screen that both collected
 /// and sent would be the only surface in this app where those two live together.
 Future<CloneAsk?> showCloneForm(BuildContext context, {required String machine}) =>
     Navigator.of(context).push<CloneAsk>(

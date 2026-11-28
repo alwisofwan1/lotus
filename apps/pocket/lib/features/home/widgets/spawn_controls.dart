@@ -1,13 +1,7 @@
-import 'package:flutter/material.dart';
 import '../../../models/runner_family.dart';
 
-import '../../../app/theme/theme.dart';
 import '../../../models/bootstrap.dart';
-import '../../shared/glyphs.dart';
-import '../../shared/runner_mark.dart';
-import '../../shared/tactile.dart';
 import '../spawn_choice.dart';
-import 'runner_sheet.dart';
 
 /// A runner the composer can offer: what to call it, and what to name in the request.
 ///
@@ -141,110 +135,4 @@ class SpawnRunner {
     SpawnRunner('claude', label: 'claude', gates: RunnerFamily.claude.gatesBeforeActing),
     SpawnRunner('codex', label: 'codex', gates: RunnerFamily.codex.gatesBeforeActing),
   ];
-}
-
-/// The one choice above the field when the composer is starting an agent rather than
-/// talking to one: which runner. A button that **names** the choice, and opens the sheet
-/// that explains the options ([showRunnerSheet]).
-///
-/// **It was a row of pills until 2026-08-12, and the mockup is right that it should not be**
-/// (`design/revamp-modern.html` M4). A pill holds one word, so the row offered a choice
-/// without ever saying what was being chosen: `claude` and `codex` looked interchangeable
-/// there, while one asks before acting and the other never does. A pill row also grows with
-/// the machine — eight runners scrolled sideways inside a slot 8px from the composer chip.
-///
-/// **The permission posture was a second row here and is not any more (2026-08-09).**
-/// It offered `ASKS FIRST · yes / no`, and it went because a screen read at arm's
-/// length should ask one question, not two. What did **not** go is the posture itself:
-/// a cell born from the phone is still born `safe` wherever its runner can gate — see
-/// [SpawnRunner.gates] and the composer that reads it. That default is not a shrug, it
-/// is the only coherent one here: a gated cell asks by raising `needs-input`, and the
-/// phone is the thing standing by to answer. An ungated cell is still a spawn away on
-/// the machine, where the choice belongs to someone sitting in front of it.
-class SpawnControls extends StatelessWidget {
-  const SpawnControls({
-    required this.choice,
-    required this.runners,
-    required this.onChoice,
-    required this.projectPath,
-    super.key,
-  });
-
-  /// What would be born: the runner, and whatever was moved off its defaults. The
-  /// button prints all of it (`claude · sonnet · high`), because this chip is the last
-  /// place the whole choice is visible before the send button.
-  final SpawnChoice choice;
-
-  /// What this project's host says it can launch, in the host's own order.
-  final List<SpawnRunner> runners;
-
-  final void Function(SpawnChoice choice) onChoice;
-
-  /// Named in the sheet's header, so the operator reads *where* before choosing *what*.
-  final String projectPath;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-
-    return Align(
-      alignment: Alignment.centerRight,
-      child: Semantics(
-        button: true,
-        // Ia menyebut pekerjaannya, bukan bentuknya: label yang berbunyi nama runner akan
-        // membuat pembaca layar mengumumkan pilihan yang sedang berlaku sebagai perintah.
-        label: 'Choose a runner',
-        child: Material(
-          color: t.raise,
-          borderRadius: context.shape.radius(ShapeRole.pill),
-          child: InkWell(
-            onTap: () async {
-              Tactile.chose();
-              final picked = await showRunnerSheet(
-                context,
-                runners: runners,
-                projectPath: projectPath,
-                current: choice,
-              );
-              if (picked != null) onChoice(picked);
-            },
-            borderRadius: context.shape.radius(ShapeRole.pill),
-            // Isinya dikecualikan dari semantik seluruhnya, dan itu diukur hari ini di
-            // tempat lain: tanpa ini node tombolnya berlabel `Choose a runner\nclaude` —
-            // pembaca layar mengumumkan pilihan yang berlaku sebagai bagian dari perintah,
-            // dan nama runner-nya sudah dibacakan lagi di dalam sheet.
-            child: ExcludeSemantics(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 36),
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 10, right: 8),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      RunnerMarkGlyph(
-                        agentType: choice.runner.isCustom ? choice.runner.label : choice.runner.id,
-                        color: t.dim,
-                        size: 13,
-                      ),
-                      const SizedBox(width: 7),
-                      Flexible(
-                        child: Text(
-                          choice.summary,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: t.mono.copyWith(fontSize: 12, color: t.text),
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Chevron(color: t.muted, size: 10),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

@@ -1,20 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/theme.dart';
-import '../../shared/glyphs.dart';
-import '../../shared/runner_mark.dart';
-import '../../shared/tactile.dart';
 import '../../shared/tilde_path.dart';
 import '../spawn_choice.dart';
+import 'setup_bar.dart';
 
 /// Under the composer while an agent is being started: what will be born, a way out,
 /// and where it will run.
 ///
-/// This replaced the chip row (`+ New agent` beside a runner chip) on 2026-08-27. That
-/// row said the same thing as the list row that opened the mode and as the field's
-/// placeholder — three times — and took a full row above the field to do it. One line
-/// below the field says it once, in the runner's own colour, and is the way back into
-/// the sheet; the path stays stated beneath it, never offered (R-10).
+/// The Setup bar (`DESIGN.md` §8) opens the one Setup sheet; the path stays stated
+/// beneath it, never offered (R-10).
 class StartingFooter extends StatelessWidget {
   const StartingFooter({
     required this.choice,
@@ -37,46 +32,26 @@ class StartingFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final runner = choice.runner;
 
     return Padding(
-      padding: const EdgeInsets.only(left: 20, right: 12, bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          SetupBar(choice: choice, onTap: onChoose),
           Row(
             children: [
-              Semantics(
-                button: true,
-                label: 'Choose a runner',
-                child: InkWell(
-                  onTap: () {
-                    Tactile.chose();
-                    onChoose();
-                  },
-                  borderRadius: context.shape.radius(ShapeRole.key),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: kMinHitTarget),
-                    child: ExcludeSemantics(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          RunnerMarkGlyph(
-                            agentType: runner.isCustom ? runner.label : runner.id,
-                            color: brandColorFor(runner.id, Theme.of(context).brightness) ?? t.dim,
-                            size: 14,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(choice.summary, style: t.mono.copyWith(fontSize: 12, color: t.dim)),
-                          const SizedBox(width: 6),
-                          Chevron(color: t.faint, size: 10),
-                        ],
-                      ),
-                    ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: Text(
+                    projectPath.isEmpty ? '' : 'Runs in ${tildePath(projectPath)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.mono.copyWith(fontSize: 11, color: t.faint),
                   ),
                 ),
               ),
-              const Spacer(),
               if (canCancel)
                 InkWell(
                   onTap: onCancel,
@@ -94,15 +69,6 @@ class StartingFooter extends StatelessWidget {
                 ),
             ],
           ),
-          if (projectPath.isNotEmpty)
-            Text(
-              // Stated, never offered. Choosing a path on a phone is the fastest way to
-              // send an agent into the wrong repository (R-10).
-              'Runs in ${tildePath(projectPath)}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: t.mono.copyWith(fontSize: 11, color: t.faint),
-            ),
         ],
       ),
     );

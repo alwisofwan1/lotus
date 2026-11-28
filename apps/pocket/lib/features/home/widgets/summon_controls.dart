@@ -20,12 +20,16 @@ class ModelSegment extends StatelessWidget {
     required this.labels,
     required this.selected,
     required this.onSelect,
+    this.semanticsPrefix = 'Model',
     super.key,
   });
 
   final List<String> labels;
   final int selected;
   final ValueChanged<int> onSelect;
+
+  /// Read before each label by a screen reader: `Model sonnet`, `Permission asks first`.
+  final String semanticsPrefix;
 
   /// How many segments share the width equally before the row starts to scroll.
   static const int fitsWithoutScrolling = 4;
@@ -58,7 +62,7 @@ class ModelSegment extends StatelessWidget {
   Widget _segment(BuildContext context, AppTokens t, int i) => Semantics(
                 button: true,
                 selected: i == selected,
-                label: 'Model ${labels[i]}',
+                label: '$semanticsPrefix ${labels[i]}',
                 child: Material(
                   color: i == selected ? t.raise : Colors.transparent,
                   borderRadius: context.shape.radius(ShapeRole.pill),

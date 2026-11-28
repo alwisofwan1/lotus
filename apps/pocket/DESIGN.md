@@ -246,6 +246,11 @@ machine answers, "Notifications are off · Turn on" (asks once, then opens the a
 inverted snackbars, where a start failure reads "Could not start a … agent" with Try again.
 **Waiting on the host:** "Agent stopped · exit code" and "Allowed on Studio Mac" need fields the wire does not
 carry yet (no exit status on a cell, no record of where an approval was answered).
+**Setup (#332):** New agent is task first ("What should it do?"), with one Setup bar under the field (mark, name,
+one setup line). The bar opens one Setup sheet: three agent tiles, All agents one step deeper (search from 7),
+model, Runs in, thinking, permission, account and folder; each change applies at once, Done only closes. "Models
+stale (from X · 3 min ago)" and "agent missing / sign-in needed" wait on the host: the wire has no model source or
+age, and no installed or signed-in flag per agent.
 
 ## 9. Icons and logos
 
