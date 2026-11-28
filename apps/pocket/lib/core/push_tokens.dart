@@ -28,3 +28,10 @@ class UnavailablePushTokens implements PushTokens {
   @override
   Stream<String> get refreshed => const Stream<String>.empty();
 }
+
+/// Whether the OS lets this app show a notification, read without asking, and the way
+/// to its settings page when the operator once said no (Android shows no prompt again).
+abstract interface class NotificationAccess {
+  Future<bool> get allowed;
+  Future<void> openSettings();
+}

@@ -46,6 +46,18 @@ class FakePushTokens implements PushTokens {
   Stream<String> get refreshed => _rotations.stream;
 }
 
+/// A device that also reports the OS notification switch.
+class FakeAccessTokens extends FakePushTokens implements NotificationAccess {
+  bool isAllowed = false;
+  int settingsOpened = 0;
+
+  @override
+  Future<bool> get allowed async => isAllowed;
+
+  @override
+  Future<void> openSettings() async => settingsOpened += 1;
+}
+
 void main() {
   late FakeHttpTransport http;
   late HostRegistry registry;
@@ -235,5 +247,42 @@ void main() {
         http.sent.where((r) => r.method == 'DELETE' && r.uri.path == '/m/devices/push-token');
     expect(withdrawals, hasLength(2));
     expect(push.currentToken, isNull);
+  });
+
+  group('notifications off', () {
+    late FakeAccessTokens access;
+
+    setUp(() {
+      access = FakeAccessTokens()..token = null;
+      push = PushRepository(tokens: access, registry: registry);
+    });
+
+    test('off only when a machine can ring', () async {
+      registry.add(host(mac, features: ['fleet']));
+      await push.checkNotifications();
+      expect(push.notificationsOff.value, isFalse);
+
+      registry.add(host(vps, features: ['fleet', 'push']));
+      await push.checkNotifications();
+      expect(push.notificationsOff.value, isTrue);
+
+      access.isAllowed = true;
+      await push.checkNotifications();
+      expect(push.notificationsOff.value, isFalse);
+    });
+
+    test('a build without the switch never says off', () async {
+      registry.add(host(mac, features: ['fleet', 'push']));
+      push = PushRepository(tokens: FakePushTokens(), registry: registry);
+      await push.checkNotifications();
+      expect(push.notificationsOff.value, isFalse);
+    });
+
+    test('Turn on asks first, then opens settings when still off', () async {
+      registry.add(host(mac, features: ['fleet', 'push']));
+      await push.turnOnNotifications();
+      expect(access.requests, 1);
+      expect(access.settingsOpened, 1);
+    });
   });
 }

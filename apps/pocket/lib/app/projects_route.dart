@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../data/fleet_store.dart';
@@ -33,6 +34,8 @@ class ProjectsRoute extends StatelessWidget {
     required this.onAddProject,
     this.loadAsk,
     this.onAnswer,
+    this.notificationsOff,
+    this.onTurnOnNotifications,
     super.key,
   });
 
@@ -46,6 +49,8 @@ class ProjectsRoute extends StatelessWidget {
   final void Function(AddProjectChoice choice) onAddProject;
   final LoadAsk? loadAsk;
   final AnswerAsk? onAnswer;
+  final ValueListenable<bool>? notificationsOff;
+  final VoidCallback? onTurnOnNotifications;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -71,6 +76,8 @@ class ProjectsRoute extends StatelessWidget {
           onAddProject: onAddProject,
           loadAsk: loadAsk,
           onAnswer: onAnswer,
+          notificationsOff: notificationsOff,
+          onTurnOnNotifications: onTurnOnNotifications,
         ),
       );
 }

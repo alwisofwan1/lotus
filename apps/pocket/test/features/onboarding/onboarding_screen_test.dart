@@ -390,7 +390,7 @@ void main() {
     }
 
     Future<void> scan(WidgetTester tester) async {
-      await tester.tap(find.text('Scan the QR'));
+      await tester.tap(find.text('Scan pairing code'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('read a code'));
       await tester.pumpAndSettle();
@@ -449,7 +449,7 @@ void main() {
       final http = FakeHttpTransport();
       await showWithScanner(tester, http, 'lotus-pair://invite?v=1&address=a%3A1&code=2');
 
-      await tester.tap(find.text('Scan the QR'));
+      await tester.tap(find.text('Scan pairing code'));
       await tester.pumpAndSettle();
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -466,6 +466,9 @@ void main() {
       // camera permission would otherwise leave a phone that can never be paired.
       final http = FakeHttpTransport()..enqueue(pairReply);
       await showWithScanner(tester, http, 'lotus-pair://invite?v=1&address=a%3A1&code=2');
+      // First run opens on the orb; typing is its second way in.
+      await tester.tap(find.text('Type the address'));
+      await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField).at(0), '100.64.0.3:8787');
       await tester.enterText(find.byType(TextField).at(1), '12345678');
@@ -610,6 +613,33 @@ void main() {
 
       expect(find.text('Pair this machine again'), findsOneWidget);
       expect(find.text('http://100.64.0.10:8787'), findsOneWidget);
+    });
+  });
+
+  group('first run with a camera', () {
+    Widget firstRun() => MaterialApp(
+          theme: buildAppTheme(),
+          home: OnboardingScreen(
+            pairing: repository(),
+            onPaired: () {},
+            scanner: (_) => const SizedBox(),
+          ),
+        );
+
+    testWidgets('opens on "Pair with your Mac" with two ways in', (tester) async {
+      await tester.pumpWidget(firstRun());
+      expect(find.text('Pair with your Mac'), findsOneWidget);
+      expect(find.text('Scan pairing code'), findsOneWidget);
+      expect(find.text('Type the address'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+    });
+
+    testWidgets('Type the address shows the form', (tester) async {
+      await tester.pumpWidget(firstRun());
+      await tester.tap(find.text('Type the address'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pair this phone'), findsOneWidget);
+      expect(find.byType(TextField), findsWidgets);
     });
   });
 }

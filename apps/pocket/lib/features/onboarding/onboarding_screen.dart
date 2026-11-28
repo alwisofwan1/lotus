@@ -8,6 +8,7 @@ import '../../models/pairing_invite.dart';
 import '../shared/back_glyph.dart';
 import '../shared/host_label.dart';
 import '../shared/name_machine.dart';
+import '../shared/state_shapes.dart';
 import 'pairing_diagnosis.dart';
 import 'widgets/diagnosis_block.dart';
 import 'widgets/pair_button.dart';
@@ -89,6 +90,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   bool _busy = false;
   PairingDiagnosis? _diagnosis;
+
+  /// First run with a camera opens on the "Pair with your Mac" orb: two ways in, nothing
+  /// typed yet. Any other entry, or a choice made there, shows the form.
+  late bool _form = widget.scanner == null || widget.onBack != null || widget.initialAddress != null;
+
+  void _typeInstead() {
+    setState(() => _form = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _addressFocus.requestFocus();
+    });
+  }
 
   /// The host refused the code on screen (401). Drives the cells' red and their one
   /// shake; a throttled or unreachable host leaves it false — that code may be good.
@@ -195,6 +207,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
     // Null is the operator pressing back — not a failure, so no diagnosis for one.
     if (payload == null || !mounted) return;
+    // What was scanned, and any diagnosis, needs the form to be read.
+    setState(() => _form = true);
 
     switch (readInvite(payload)) {
       case InviteUnreadable(:final title, :final detail):
@@ -209,6 +223,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+
+    if (!_form) {
+      return Scaffold(
+        body: SafeArea(
+          child: OrbHero(
+            icon: Icons.qr_code_scanner,
+            title: 'Pair with your Mac',
+            body: 'On your Mac: Settings → Mobile access → Pair a phone. On a VPS: run deploy/pair.sh.',
+            primary: (label: 'Scan pairing code', onTap: _scan),
+            secondary: (label: 'Type the address', onTap: _typeInstead),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       body: SafeArea(

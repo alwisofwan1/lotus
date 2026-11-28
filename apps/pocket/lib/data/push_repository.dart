@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import '../core/api_failure.dart';
 import '../core/push_tokens.dart';
 import '../core/transport.dart';
@@ -13,6 +15,10 @@ class PushRepository {
   /// Injected collaborators, visible at the call site (ADR-13 no. 4).
   final PushTokens tokens;
   final HostRegistry registry;
+
+  /// True while a paired machine could wake this phone but the OS blocks notifications.
+  /// Read by Home's "Notifications are off" capsule; refreshed by [checkNotifications].
+  final ValueNotifier<bool> notificationsOff = ValueNotifier(false);
 
   StreamSubscription<String>? _rotations;
   String? _current;
@@ -43,6 +49,24 @@ class PushRepository {
       _current = next;
       unawaited(_registerEverywhere(next));
     });
+  }
+
+  /// Reads the OS switch without asking. Off counts only where it costs something: a
+  /// build with push, and at least one machine that can ring.
+  Future<void> checkNotifications() async {
+    final access = tokens;
+    if (access is NotificationAccess && registry.hosts.any((h) => h.canPush)) {
+      notificationsOff.value = await tokens.available && !await (access as NotificationAccess).allowed;
+    } else {
+      notificationsOff.value = false;
+    }
+  }
+
+  /// Asks the OS once; when Android no longer shows its prompt, opens the settings page.
+  Future<void> turnOnNotifications() async {
+    await start();
+    await checkNotifications();
+    if (notificationsOff.value) await (tokens as NotificationAccess).openSettings();
   }
 
   /// Registers with a single host — the path a freshly paired host takes, since it

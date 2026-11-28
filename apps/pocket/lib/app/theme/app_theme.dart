@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'app_tokens.dart';
 import 'components/components.dart';
 import 'palettes/classic.dart';
+import 'tokens/app_shape.dart';
 import 'tokens/terminal_chrome.dart';
 import 'theme_variant.dart';
 
@@ -52,6 +53,14 @@ ThemeData buildAppTheme([ThemeVariant? variant]) {
       backgroundColor: sheet.fill,
       modalBackgroundColor: sheet.fill,
       shape: sheet.shape,
+    ),
+    // Inverted, like every primary way out (`DESIGN.md` §8): a notice is ink on the page.
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: t.text,
+      contentTextStyle: t.ui.copyWith(fontSize: 15, height: 20 / 15, color: t.bg),
+      actionTextColor: t.bg,
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: v.shape.radius(ShapeRole.card)),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(

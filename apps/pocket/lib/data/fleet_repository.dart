@@ -93,7 +93,7 @@ class FleetRepository {
   ) async {
     final api = registry.apiFor(host);
     if (api == null) {
-      failed[host] = const HostUnknownFailure();
+      _lose(host, const HostUnknownFailure(), failed);
       return;
     }
 

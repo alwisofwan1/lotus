@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/services.dart';
 
 import 'push_tokens.dart';
 
 /// Isolate FlutterFire from other layers; the OS handles notification display and taps.
-class FirebasePushTokens implements PushTokens {
+class FirebasePushTokens implements PushTokens, NotificationAccess {
   const FirebasePushTokens();
 
   /// Do not probe with getToken: it registers the device before a token is needed.
@@ -37,4 +40,29 @@ class FirebasePushTokens implements PushTokens {
 
   @override
   Stream<String> get refreshed => FirebaseMessaging.instance.onTokenRefresh;
+
+  /// Read only: `getNotificationSettings` never shows the OS prompt.
+  @override
+  Future<bool> get allowed async {
+    try {
+      final status = (await FirebaseMessaging.instance.getNotificationSettings()).authorizationStatus;
+      return status == AuthorizationStatus.authorized || status == AuthorizationStatus.provisional;
+    } on Object {
+      return true; // Unknown is not "off": the capsule must never nag on a guess.
+    }
+  }
+
+  static const _settings = MethodChannel('lotus/app_settings');
+
+  @override
+  Future<void> openSettings() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _settings.invokeMethod<void>('notifications');
+    } on PlatformException {
+      // No settings screen to open; the capsule stays and says so.
+    } on MissingPluginException {
+      // Same.
+    }
+  }
 }

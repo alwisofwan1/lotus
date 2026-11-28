@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/theme/theme.dart';
@@ -12,6 +13,7 @@ import 'project_search.dart';
 import 'widgets/add_project_row.dart';
 import 'widgets/add_project_sheet.dart';
 import 'widgets/diagnostics_row.dart';
+import 'widgets/home_skeleton.dart';
 import 'widgets/needs_you.dart';
 import 'widgets/nothing_yet.dart';
 import 'widgets/project_search_field.dart';
@@ -44,6 +46,8 @@ class ProjectsScreen extends StatefulWidget {
     this.onAddProject,
     this.loadAsk,
     this.onAnswer,
+    this.notificationsOff,
+    this.onTurnOnNotifications,
     super.key,
   }) : assert(
           addTargets.length == 0 || onAddProject != null,
@@ -81,6 +85,11 @@ class ProjectsScreen extends StatefulWidget {
   /// What a waiting agent asks, and how to answer it from Home. Null opens Chat instead.
   final LoadAsk? loadAsk;
   final AnswerAsk? onAnswer;
+
+  /// True while this phone could be woken by a machine but notifications are off. Null
+  /// (tests, a build without push) never shows the capsule.
+  final ValueListenable<bool>? notificationsOff;
+  final VoidCallback? onTurnOnNotifications;
 
   @override
   State<ProjectsScreen> createState() => _ProjectsScreenState();
@@ -175,6 +184,11 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
         // sejak ADR-3 revisi pertama adalah bahwa `awaiting` tidak boleh bisa tersembunyi
         // di balik pengalih. Menyaring blok ini akan melanggarnya dengan mekanisme baru.
         if (fleet.staleHosts.isNotEmpty) _notAnswering(),
+        if (widget.notificationsOff case final off?)
+          ValueListenableBuilder<bool>(
+            valueListenable: off,
+            builder: (context, isOff, _) => isOff ? _notificationsOff() : const SizedBox.shrink(),
+          ),
         if (waiting.isNotEmpty)
           NeedsYou(
             waiting: waiting,
@@ -184,7 +198,9 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
             onAnswer: widget.onAnswer,
             offline: (c) => fleet.isStale(c.host),
           ),
-        if (projects.isEmpty)
+        if (projects.isEmpty && !fleet.hasAnswer)
+          const Expanded(child: HomeSkeleton())
+        else if (projects.isEmpty)
           Expanded(
             child: Refreshable.fill(
               onRefresh: widget.onRefresh,
@@ -268,6 +284,18 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
       ),
     );
   }
+
+  /// An agent that needs you can only reach a pocketed phone this way.
+  Widget _notificationsOff() => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
+    child: StateCapsule(
+      icon: Icons.notifications_off_outlined,
+      words: 'Notifications are off',
+      action: widget.onTurnOnNotifications == null
+          ? null
+          : (label: 'Turn on', onTap: widget.onTurnOnNotifications!),
+    ),
+  );
 
   static String _clock(DateTime t) {
     final l = t.toLocal();

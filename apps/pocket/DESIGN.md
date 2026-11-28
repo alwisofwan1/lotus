@@ -241,6 +241,9 @@ a start failure is an inverted snackbar with one action; a Mac is a device tile 
 picture, Clear search), machine not answering (one capsule, "seen 10:42", Try again), Chat cannot load (orb,
 red ink only for an expired or revoked key), the slip's "Needs connection" while its machine is stale, and the
 plan-window line in plain words with a local reset time (the host sends epoch seconds on purpose).
+Also: first-run "Pair with your Mac" (orb: Scan pairing code, Type the address), a still Home skeleton until a
+machine answers, "Notifications are off · Turn on" (asks once, then opens the app's notification settings), and
+inverted snackbars, where a start failure reads "Could not start a … agent" with Try again.
 **Waiting on the host:** "Agent stopped · exit code" and "Allowed on Studio Mac" need fields the wire does not
 carry yet (no exit status on a cell, no record of where an approval was answered).
 

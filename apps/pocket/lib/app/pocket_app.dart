@@ -112,7 +112,10 @@ class _PocketAppState extends State<PocketApp> with WidgetsBindingObserver {
       if (!mounted) return;
       unawaited(_credentials.refreshDueHosts());
       announceUpdate(_messenger.currentState, widget.root.buildSeen);
+      unawaited(root.push.checkNotifications());
     });
+    // A machine says it can ring only in its `hello`, seconds after launch.
+    root.registry.addListener(_checkNotifications);
     _wakes = WakeRouting(
       messages: root.pushMessages,
       wakes: root.wakes,
@@ -123,6 +126,7 @@ class _PocketAppState extends State<PocketApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    root.registry.removeListener(_checkNotifications);
     _wakes.dispose();
     _ownTheme?.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -153,8 +157,12 @@ class _PocketAppState extends State<PocketApp> with WidgetsBindingObserver {
         // a project opened on the desktop while the phone was in a pocket stayed
         // invisible until the app was killed.
         unawaited(widget.root.fleetRepository.hydrate());
+        // Back from the OS prompt or the settings page: the capsule follows the switch.
+        unawaited(root.push.checkNotifications());
     }
   }
+
+  void _checkNotifications() => unawaited(root.push.checkNotifications());
 
   CompositionRoot get root => widget.root;
 
@@ -226,6 +234,8 @@ class _PocketAppState extends State<PocketApp> with WidgetsBindingObserver {
           // Answered through the same gated path as Chat (ADR-8), so the fingerprint is asked.
           loadAsk: (cell) => root.agents.permission(cell.ref),
           onAnswer: AgentMutations(root.agents).answer,
+          notificationsOff: root.push.notificationsOff,
+          onTurnOnNotifications: () => unawaited(root.push.turnOnNotifications()),
         ),
       );
 

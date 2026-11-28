@@ -60,6 +60,8 @@ void main() {
       sleep: (_) async {},
     );
     fleet = FleetStore(registry.events);
+    // A machine has answered, so Home draws its index and not the loading skeleton.
+    fleet.adopt(const HostId('answered'), const []);
   });
 
   tearDown(() {

@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lotus_pocket/app/theme/app_theme.dart';
 import 'package:lotus_pocket/data/fleet_store.dart';
 import 'package:lotus_pocket/features/home/add_project.dart';
 import 'package:lotus_pocket/features/home/projects_screen.dart';
+import 'package:lotus_pocket/features/home/widgets/home_skeleton.dart';
 import 'package:lotus_pocket/features/home/widgets/project_row.dart';
 import 'package:lotus_pocket/models/bootstrap.dart';
 import 'package:lotus_pocket/models/cell.dart';
@@ -65,6 +67,8 @@ void main() {
   setUp(() {
     events = StreamController<HostEvent>.broadcast();
     fleet = FleetStore(events.stream);
+    // A machine has answered, so Home draws its index and not the loading skeleton.
+    fleet.adopt(const HostId('answered'), const []);
     openedProjects.clear();
     openedAgents.clear();
   });
@@ -74,6 +78,8 @@ void main() {
   Widget host({
     List<AddProjectTarget> addTargets = const [],
     void Function(AddProjectChoice)? onAddProject,
+    ValueListenable<bool>? notificationsOff,
+    VoidCallback? onTurnOnNotifications,
   }) =>
       MaterialApp(
         theme: buildAppTheme(),
@@ -86,8 +92,38 @@ void main() {
           onRefresh: () async {},
           addTargets: addTargets,
           onAddProject: onAddProject,
+          notificationsOff: notificationsOff,
+          onTurnOnNotifications: onTurnOnNotifications,
         ),
       );
+
+  group('slice 3 states', () {
+    testWidgets('before any machine answers, a still skeleton, never "Nothing here yet"', (tester) async {
+      fleet = FleetStore(events.stream);
+      await tester.pumpWidget(host());
+      expect(find.byType(HomeSkeleton), findsOneWidget);
+      expect(find.text('Nothing here yet'), findsNothing);
+
+      fleet.adopt(mac, const []);
+      await tester.pump();
+      expect(find.byType(HomeSkeleton), findsNothing);
+      expect(find.text('Nothing here yet'), findsOneWidget);
+    });
+
+    testWidgets('notifications off: one capsule, Turn on asks', (tester) async {
+      final off = ValueNotifier(true);
+      var asked = 0;
+      fleet.adoptProjects(mac, [project(mac, 'CNVS')]);
+      await tester.pumpWidget(host(notificationsOff: off, onTurnOnNotifications: () => asked += 1));
+      expect(find.text('Notifications are off'), findsOneWidget);
+      await tester.tap(find.text('Turn on'));
+      expect(asked, 1);
+
+      off.value = false;
+      await tester.pump();
+      expect(find.text('Notifications are off'), findsNothing);
+    });
+  });
 
   testWidgets('mendaftar setiap project, dan membuka yang ditekan', (tester) async {
     fleet.adoptProjects(mac, [project(mac, 'CNVS'), project(mac, 'orbit')]);

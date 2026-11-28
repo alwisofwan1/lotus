@@ -99,23 +99,28 @@ class AgentMutations {
     );
     if (outcome.succeeded) Tactile.sent();
     if (!context.mounted) return outcome.succeeded;
-    _say(
-      context,
-      outcome,
-      // No cell to name yet, so the runner stands in — every failure sentence that
-      // takes a name is about reaching a machine, not about an agent that exists.
-      Cell(
-        host: host,
-        paneId: '',
-        workspaceId: workspaceId ?? '',
-        agentType: label,
-        title: label,
-        status: 'starting',
-        isAlive: false,
-      ),
-      whenSent: 'Starting a $label agent. It appears here when the machine has it.',
-    );
-    return outcome.succeeded;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (outcome.succeeded || outcome is MutationRefused) {
+      final notice = outcome.succeeded
+          ? 'Starting a $label agent. It appears here when the machine has it.'
+          : noticeFor(outcome, agent: label);
+      if (notice != null) messenger?.showSnackBar(SnackBar(content: Text(notice)));
+      return outcome.succeeded;
+    }
+    // A start failure is one inverted snackbar with one way out (`DESIGN.md` §8). The
+    // runner stands in for a name: there is no cell yet.
+    Future<void> again() async {
+      if (!context.mounted) return;
+      await start(context, host: host, provider: provider, label: label, runnerId: runnerId,
+          workspaceId: workspaceId, initialPrompt: initialPrompt, permissionMode: permissionMode,
+          permissionLabel: permissionLabel, model: model, effort: effort, profileId: profileId, tui: tui);
+    }
+
+    messenger?.showSnackBar(SnackBar(
+      content: Text('Could not start a $label agent. ${noticeFor(outcome, agent: label) ?? ''}'.trim()),
+      action: SnackBarAction(label: 'Try again', onPressed: () => unawaited(again())),
+    ));
+    return false;
   }
 
   /// Sends the composer's words to [target].
