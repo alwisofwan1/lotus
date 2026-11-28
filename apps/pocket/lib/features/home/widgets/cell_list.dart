@@ -175,7 +175,7 @@ class _StartAgentRow extends StatelessWidget {
                   ),
                   const SizedBox(height: 5),
                   // What the tap does, because it now opens the sheet at once.
-                  Text('choose a runner', style: t.mono.copyWith(fontSize: 11.5, height: 1.4, color: t.faint)),
+                  Text('give it a task', style: t.mono.copyWith(fontSize: 11.5, height: 1.4, color: t.faint)),
                 ],
               ),
             ],
