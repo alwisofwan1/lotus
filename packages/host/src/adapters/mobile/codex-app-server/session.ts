@@ -1,11 +1,14 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { agentSpawnEnv } from "../../../core/agent-env.js";
+import { createLogger } from "../../../core/logger.js";
 
 import { JsonRpcError, JsonRpcStdio, type JsonRpcServerRequest } from "../structured/jsonrpc-stdio.js";
 import { NativeConversation } from "./native-conversation.js";
 import { codexRateLimit } from "./rate-limits.js";
 import type { PromptAttachment, ProviderUsage } from "../../../types/provider-bridge.js";
 import { codexInput } from "../structured/bridges/prompt-blocks.js";
+
+const log = createLogger();
 
 /**
  * One Codex thread over `codex app-server`, no terminal. `initialized` is a required
@@ -58,6 +61,7 @@ export class CodexAppServerSession {
         this.rateLimit = codexRateLimit(n.params) ?? this.rateLimit;
         return;
       }
+      if (n.method === "error" && isUsageLimit(n.params)) this.readLimitAfterFailure();
       this.conversation.apply(n.method, n.params);
     });
     this.rpc.onServerRequest((req) => this.onServerRequest(req));
@@ -69,6 +73,14 @@ export class CodexAppServerSession {
 
   usage(): ProviderUsage | undefined {
     return this.rateLimit;
+  }
+
+  /** A turn failed on the limit: codex sends no `codex` bucket then, so ask for the reset itself. */
+  private readLimitAfterFailure(): void {
+    this.rateLimit = { status: "rejected", window: "usage" };
+    this.rpc.request("account/rateLimits/read", {})
+      .then((result) => { this.rateLimit = codexRateLimit(result) ?? this.rateLimit; })
+      .catch((error: unknown) => log.warn("codex.rate_limits_read_failed", { paneId: this.opts.paneId, error: String(error) }));
   }
 
   get thread(): string | undefined {
@@ -144,4 +156,9 @@ export class CodexAppServerSession {
     // what keeps the turn moving; a hang here would look like a frozen agent on the phone.
     return Promise.reject(new JsonRpcError(-32601, `Lotus does not handle ${req.method}`));
   }
+}
+
+function isUsageLimit(params: unknown): boolean {
+  const error = (params as { error?: { codexErrorInfo?: unknown } } | undefined)?.error;
+  return error?.codexErrorInfo === "usageLimitExceeded";
 }

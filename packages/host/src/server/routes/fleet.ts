@@ -1,4 +1,4 @@
-import { stripAnsi } from "../../core/ansi.js";
+import { lastTerminalLines } from "../../core/ansi.js";
 import { basename } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { PtyManager } from "../pty/manager.js";
@@ -57,7 +57,7 @@ export function listFleetHandler(
       items: all.slice(offset, offset + pageSize).map((member) => {
         if (member.exitCode === undefined) return member;
         const tail = ptyManager.getReadableSession(member.paneId).getBufferTail(2048);
-        return { ...member, lastOutputPreview: stripAnsi(tail).trim().split("\n").slice(-5).join("\n") };
+        return { ...member, lastOutputPreview: lastTerminalLines(tail, 5) };
       }),
       total: all.length,
       page,
