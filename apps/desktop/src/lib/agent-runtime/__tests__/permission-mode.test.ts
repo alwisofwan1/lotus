@@ -57,6 +57,35 @@ describe("applyPermissionMode", () => {
     expect(applyPermissionMode(["cursor"], "cursor", "yolo")).toEqual(["cursor"]);
   });
 
+  /**
+   * The phone sends a stop from the host's scale (`spawn-tuning.ts`), not only the two legacy
+   * words. Found live 2026-11-30: Pocket's default `manual` came out as
+   * `--dangerously-skip-permissions`, because every word but `safe` was read as yolo.
+   */
+  it("keeps the gate on for the phone's asking stops", () => {
+    expect(applyPermissionMode(["claude", "--dangerously-skip-permissions"], "claude", "manual"))
+      .toEqual(["claude"]);
+    expect(applyPermissionMode(["claude"], "claude", "plan"))
+      .toEqual(["claude", "--permission-mode", "plan"]);
+    expect(applyPermissionMode(["claude"], "claude", "acceptEdits"))
+      .toEqual(["claude", "--permission-mode", "acceptEdits"]);
+    expect(applyPermissionMode(["codex"], "codex", "read-only"))
+      .toEqual(["codex", "--sandbox", "read-only", "--ask-for-approval", "on-request"]);
+  });
+
+  it("turns the gate off only for a stop that says so", () => {
+    expect(applyPermissionMode(["claude"], "claude", "bypassPermissions"))
+      .toEqual(["claude", "--dangerously-skip-permissions"]);
+    expect(applyPermissionMode(["codex"], "codex", "full-access"))
+      .toEqual(["codex", "--dangerously-bypass-approvals-and-sandbox"]);
+  });
+
+  /** A newer phone may send a word this build never read: asking too often beats never asking. */
+  it("reads an unknown stop as gated", () => {
+    expect(applyPermissionMode(["claude", "--dangerously-skip-permissions"], "claude", "someday"))
+      .toEqual(["claude"]);
+  });
+
   it("produces commands that gating reads back the way they were asked for", () => {
     const safe = applyPermissionMode(["claude"], "claude", "safe").join(" ");
     const yolo = applyPermissionMode(["claude"], "claude", "yolo").join(" ");

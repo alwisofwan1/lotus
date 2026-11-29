@@ -1,4 +1,8 @@
-import type { AgentRunnerType } from "@/lib/agent-runtime/agent-runner";
+import {
+  gatedPostureFlags,
+  isUngatedMode,
+  type AgentRunnerType,
+} from "@/lib/agent-runtime/agent-runner";
 
 /**
  * Whether a cell will ask before acting, and if not, why not.
@@ -23,8 +27,11 @@ const SKIP_FLAGS = [
   "--yolo",
 ];
 
-/** Whether a cell should be born asking, or born running. */
-export type PermissionMode = "safe" | "yolo";
+/**
+ * Whether a cell should be born asking, or born running: the two legacy words, or any stop
+ * from the scale the host advertises (`packages/host/src/adapters/mobile/spawn-tuning.ts`).
+ */
+export type PermissionMode = "safe" | "yolo" | (string & {});
 
 /**
  * Which flag turns a runner's gate off, keyed by the prefix its id starts with.
@@ -43,6 +50,9 @@ const SKIP_FLAG_BY_PREFIX: ReadonlyArray<readonly [string, string]> = [
   ["gemini", "--yolo"],
 ];
 
+/** Runner ids that launch the `claude` binary, so they take claude's stops. */
+const CLAUDE_FAMILY_PREFIXES = ["claude", "ccs", "csp"];
+
 /**
  * Rewrites a launch command so the cell is born in the asked-for mode.
  *
@@ -55,6 +65,11 @@ const SKIP_FLAG_BY_PREFIX: ReadonlyArray<readonly [string, string]> = [
  * one: the caller asked for a cell that asks, and a preset that already opted out would
  * otherwise silently win.
  *
+ * Only a stop that says the gate is off ({@link isUngatedMode}) adds the skip flag. Every other
+ * word — `manual`, `plan`, a stop this build has never read — keeps the gate on, and a known
+ * asking stop adds its own flags (`--permission-mode plan`). Until 2026-11-30 every word but
+ * `safe` meant yolo here, so the phone's default `manual` launched an agent that never asked.
+ *
  * A runner with no flag of its own is returned untouched. That is not a failure to
  * honour the request — `deriveGating` will still report `runner_cannot`, and the UI
  * that offered the choice is expected not to offer it there.
@@ -65,9 +80,17 @@ export function applyPermissionMode(
   mode: PermissionMode,
 ): string[] {
   const stripped = command.filter((arg) => !SKIP_FLAGS.includes(arg));
-  if (mode === "safe") return stripped;
-
   const id = runner.trim().toLowerCase();
+
+  if (!isUngatedMode(mode)) {
+    const family = id.startsWith("codex")
+      ? "codex"
+      : CLAUDE_FAMILY_PREFIXES.some((p) => id.startsWith(p))
+        ? "claude"
+        : undefined;
+    return family ? [...stripped, ...gatedPostureFlags(family, mode)] : stripped;
+  }
+
   const found = SKIP_FLAG_BY_PREFIX.find(([prefix]) => id.startsWith(prefix));
   return found ? [...stripped, found[1]] : stripped;
 }

@@ -194,6 +194,18 @@ const CODEX_POSTURE: Readonly<Record<string, string>> = {
 };
 
 /**
+ * The flags an *asking* stop adds for a runner family, as argv words — `plan` for claude is
+ * `["--permission-mode", "plan"]`. Empty for a bare stop (`safe`, `manual`), an unknown one, and
+ * every ungated stop: turning the gate off is {@link isUngatedMode}'s question, not this one's.
+ */
+export function gatedPostureFlags(family: "claude" | "codex", mode: string): string[] {
+  if (isUngatedMode(mode)) return [];
+  const table = family === "claude" ? CLAUDE_POSTURE : CODEX_POSTURE;
+  const flags = Object.hasOwn(table, mode) ? table[mode] : "";
+  return flags === "" ? [] : flags.split(" ");
+}
+
+/**
  * Resolve a runner into the shell command that launches its CLI.
  *
  * `permissionMode` is a stop from the runner's advertised scale
