@@ -9,5 +9,7 @@ class CuePlayer {
 
   static const _channel = MethodChannel('lotus/cues');
 
-  void play(String name) => unawaited(_channel.invokeMethod<bool>('play', name).catchError((_) => false));
+  /// [volume] is 0..1, applied on top of the phone's system volume.
+  void play(String name, {double volume = 1}) => unawaited(
+      _channel.invokeMethod<bool>('play', {'name': name, 'volume': volume}).catchError((_) => false));
 }

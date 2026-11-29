@@ -139,15 +139,15 @@ notification's job).
 | `reached` | selection / medium | a swipe or hold crossed its line (no sound) |
 
 **Sound** (new; off switch in Settings → Sound and haptics; silent mode mutes by default). Soft mechanical clicks,
-like a mouse or a game menu, never a message alert. Short (35–140 ms), dry, peak about −9 dBFS.
+like a mouse or a game menu, never a message alert. Short (35–140 ms), dry, peak about −6 dBFS, every body above 500 Hz (a phone speaker drops what is lower).
 
 | Event | Sound | Pairs with |
 |---|---|---|
 | tap | light click | none |
 | select | key press, soft thock | `chose` |
 | toggle | press + release | `chose` |
-| open sheet | low thock, pitch up | none |
-| close sheet | low thock, pitch down | none |
+| open sheet | cozy bloop, C5 up to G5, soft air, small room | none |
+| close sheet | the same bloop, G5 down to C5 | none |
 | send | click-click up | `sent` |
 | done / answered | heavy thock + tick | `answered` |
 | undo | done reversed | none |
@@ -156,6 +156,8 @@ like a mouse or a game menu, never a message alert. Short (35–140 ms), dry, pe
 `CueChannel.kt` (SoundPool, sonification usage, nothing unless the ringer is on normal). `Tactile` carries both
 switches: `haptics` gates every buzz, `play` is null while sounds are off. Tap plays on `StatePill`; sheet open and
 close come from one `NavigatorObserver` (`SheetCues`). Undo has no sound yet: the app has no undo action.
+Settings also has a Volume slider (0–100 %, default full) under Sounds, on top of the phone's system volume;
+letting go plays one click at the new level.
 
 ## 8. Components
 

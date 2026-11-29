@@ -31,4 +31,18 @@ void main() {
     expect(again.sound, isFalse);
     expect(again.haptics, isFalse);
   });
+
+  test('volume starts full, is kept between 0 and 1, and survives a relaunch', () async {
+    final choice = FeedbackChoice(store);
+    await choice.load();
+    expect(choice.volume, 1);
+    choice.volume = 1.4;
+    expect(choice.volume, 1);
+    choice.volume = 0.35;
+    await Future<void>.delayed(Duration.zero);
+
+    final again = FeedbackChoice(store);
+    await again.load();
+    expect(again.volume, closeTo(0.35, 0.001));
+  });
 }

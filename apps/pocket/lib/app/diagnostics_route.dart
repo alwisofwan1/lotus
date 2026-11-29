@@ -86,6 +86,8 @@ AppearanceSettings appearanceOf(ThemeController theme) => AppearanceSettings(
                 haptics: root.feedback.haptics,
                 onSound: (on) => root.feedback.sound = on,
                 onHaptics: (on) => root.feedback.haptics = on,
+                volume: root.feedback.volume,
+                onVolume: (v) => root.feedback.volume = v,
               ),
         ),
       ),

@@ -38,9 +38,11 @@ class CueChannel(context: Context) : MethodChannel.MethodCallHandler {
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         if (call.method != "play") return result.notImplemented()
-        val id = ids[call.arguments as? String] ?: return result.success(false)
+        val id = ids[call.argument<String>("name")] ?: return result.success(false)
         if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return result.success(false)
-        pool.play(id, 1f, 1f, 1, 0, 1f)
+        // Settings → Sound volume, 0..1, on top of the phone's own system volume.
+        val volume = (call.argument<Double>("volume") ?: 1.0).toFloat().coerceIn(0f, 1f)
+        pool.play(id, volume, volume, 1, 0, 1f)
         result.success(true)
     }
 }

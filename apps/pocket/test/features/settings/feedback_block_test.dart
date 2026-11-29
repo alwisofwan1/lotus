@@ -31,4 +31,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(haptics, [false]);
   });
+
+  testWidgets('the volume slider moves the level, and rests while sounds are off', (tester) async {
+    final levels = <double>[];
+    Widget block({required bool sound}) => MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: FeedbackBlock(
+              key: ValueKey(sound),
+              settings: FeedbackSettings(
+                sound: sound,
+                haptics: true,
+                onSound: (_) {},
+                onHaptics: (_) {},
+                volume: 1,
+                onVolume: levels.add,
+              ),
+            ),
+          ),
+        );
+
+    await tester.pumpWidget(block(sound: true));
+    expect(find.text('100%'), findsOne);
+    await tester.drag(find.byType(Slider), const Offset(-200, 0));
+    await tester.pumpAndSettle();
+    expect(levels, isNotEmpty);
+    expect(levels.last, lessThan(1));
+
+    await tester.pumpWidget(block(sound: false));
+    expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);
+  });
 }
