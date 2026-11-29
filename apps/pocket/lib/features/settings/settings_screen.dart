@@ -11,6 +11,7 @@ import '../shared/refreshable.dart';
 import '../shared/name_machine.dart';
 import 'widgets/app_build_block.dart';
 import 'widgets/appearance_block.dart';
+import 'widgets/feedback_block.dart';
 import 'widgets/host_block.dart';
 import 'widgets/pair_another.dart';
 import 'widgets/unreadable_entries.dart';
@@ -29,7 +30,8 @@ import 'widgets/readdress_dialog.dart';
 /// screens calm, and it is also what makes an absent capability indistinguishable from
 /// a broken one. This is where the difference is written down.
 ///
-/// **One setting only: the look** (theme and appearance). Every other value is
+/// **Two preferences only: the look** (theme and appearance) **and sound and haptics**
+/// (`DESIGN.md` §7). Every other value is
 /// measured, and the other controls act on a pairing rather than on a preference — move
 /// a host to a new address, or give it up.
 /// A preference would need a reason to exist, and none of the decisions this app makes
@@ -51,6 +53,7 @@ class SettingsScreen extends StatelessWidget {
     required this.measurements,
     required this.running,
     this.appearance,
+    this.feedback,
     super.key,
   });
 
@@ -118,6 +121,9 @@ class SettingsScreen extends StatelessWidget {
   /// Read on every rebuild like [read]; null hides the picker.
   final AppearanceSettings Function()? appearance;
 
+  /// The sound and haptics switches; null hides them.
+  final FeedbackSettings Function()? feedback;
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
@@ -170,6 +176,7 @@ class SettingsScreen extends StatelessWidget {
           UnreadableEntries(keys: diagnostics.unreadableEntries),
         MeasurementLogBlock(measurements: measurements),
         if (appearance case final look?) AppearanceBlock(settings: look()),
+        if (feedback case final feel?) FeedbackBlock(settings: feel()),
         AppBuildBlock(running: running),
       ],
       ),

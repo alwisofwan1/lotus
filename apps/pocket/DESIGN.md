@@ -128,13 +128,15 @@ bigger shadow. Nothing else casts a shadow.
 Both confirm what the user did. Neither announces what an agent did while the app is open (that is the push
 notification's job).
 
-**Haptics** (`Tactile`, three verbs, never call `HapticFeedback` directly):
+**Haptics** (`Tactile`, named by what happened, never call `HapticFeedback` directly):
 
 | Verb | Platform call | When |
 |---|---|---|
 | `chose` | selectionClick | moved a selection: picker, segment, tab, swipe to next agent |
 | `sent` | mediumImpact | words left the phone: send, queued send |
 | `answered` | heavyImpact | a permission was answered (the one act that can change a remote machine) |
+| `toggled` | selectionClick | a switch flipped |
+| `reached` | selection / medium | a swipe or hold crossed its line (no sound) |
 
 **Sound** (new; off switch in Settings → Sound and haptics; silent mode mutes by default). Soft mechanical clicks,
 like a mouse or a game menu, never a message alert. Short (35–140 ms), dry, peak about −9 dBFS.
@@ -149,6 +151,11 @@ like a mouse or a game menu, never a message alert. Short (35–140 ms), dry, pe
 | send | click-click up | `sent` |
 | done / answered | heavy thock + tick | `answered` |
 | undo | done reversed | none |
+
+**Shipped (#333):** cues are synthesised by `tool/make_cues.py` into `android/.../res/raw/cue_*.wav` and played by
+`CueChannel.kt` (SoundPool, sonification usage, nothing unless the ringer is on normal). `Tactile` carries both
+switches: `haptics` gates every buzz, `play` is null while sounds are off. Tap plays on `StatePill`; sheet open and
+close come from one `NavigatorObserver` (`SheetCues`). Undo has no sound yet: the app has no undo action.
 
 ## 8. Components
 

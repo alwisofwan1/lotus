@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/theme/theme.dart';
+import 'tactile.dart';
 
 /// One way out of a state: words and what a tap does.
 typedef StateAction = ({String label, VoidCallback onTap});
@@ -23,7 +24,10 @@ class StatePill extends StatelessWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: kMinHitTarget),
       child: TextButton(
-        onPressed: action.onTap,
+        onPressed: () {
+          Tactile.sound(Cue.tap);
+          action.onTap();
+        },
         style: TextButton.styleFrom(
           backgroundColor: inverted ? t.text : null,
           foregroundColor: fg,

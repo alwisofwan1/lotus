@@ -17,6 +17,7 @@ import '../models/host_id.dart';
 import 'agent_route.dart';
 import 'composition_root.dart';
 import 'diagnostics_route.dart';
+import 'feedback_wiring.dart';
 import 'launch_shell.dart';
 import 'theme/theme_controller.dart';
 import 'update_notice.dart';
@@ -95,12 +96,15 @@ class _PocketAppState extends State<PocketApp> with WidgetsBindingObserver {
   late final WakeRouting _wakes;
   /// Read per build, so a replaced controller takes over; the fallback is made once, if needed.
   ThemeController? _ownTheme;
+  final _sheetCues = SheetCues();
   ThemeController get _theme => widget.themeController ?? (_ownTheme ??= ThemeController.restore(widget.root.themeChoice));
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    root.feedback.addListener(_applyFeedback);
+    _applyFeedback();
     _credentials = CredentialKeeper(
       registry: widget.root.registry,
       credentials: widget.root.credentials,
@@ -127,6 +131,7 @@ class _PocketAppState extends State<PocketApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     root.registry.removeListener(_checkNotifications);
+    root.feedback.removeListener(_applyFeedback);
     _wakes.dispose();
     _ownTheme?.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -162,6 +167,8 @@ class _PocketAppState extends State<PocketApp> with WidgetsBindingObserver {
     }
   }
 
+  void _applyFeedback() => applyFeedback(root.feedback);
+
   void _checkNotifications() => unawaited(root.push.checkNotifications());
 
   CompositionRoot get root => widget.root;
@@ -174,6 +181,7 @@ class _PocketAppState extends State<PocketApp> with WidgetsBindingObserver {
   Widget _app(ThemeData theme, ThemeData darkTheme, ThemeMode mode) {
     return MaterialApp(
       navigatorKey: _navigator,
+      navigatorObservers: [_sheetCues],
       scaffoldMessengerKey: _messenger,
       title: 'Lotus Pocket',
       theme: theme,

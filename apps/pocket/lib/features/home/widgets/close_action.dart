@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../app/theme/theme.dart';
+import '../../shared/tactile.dart';
 import 'swipe_to_close.dart';
 
 /// Tombol yang mengakhiri satu agen, tersingkap oleh geseran dan **ditahan** untuk komit.
@@ -64,7 +65,7 @@ class _CloseActionState extends State<CloseAction>
     if (status != AnimationStatus.completed) return;
     // Lebih tegas dari denyut di ambang, karena ia melaporkan hal yang berbeda: yang di
     // ambang mengatakan *melepas sekarang akan mengunci*, yang ini mengatakan *sudah*.
-    HapticFeedback.mediumImpact();
+    Tactile.reached(firm: true);
     // Dikembalikan ke nol lebih dulu, supaya baris yang ternyata bertahan (host menolak,
     // gerbang dibatalkan) tidak tertinggal dengan sapuan penuh yang mengklaim sudah selesai.
     _hold.value = 0;

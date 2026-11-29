@@ -6,6 +6,7 @@ import '../data/diagnostics.dart';
 import '../features/onboarding/onboarding_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/settings/widgets/appearance_block.dart';
+import '../features/settings/widgets/feedback_block.dart';
 import 'composition_root.dart';
 import 'theme/registry.dart';
 import 'theme/theme_controller.dart';
@@ -80,6 +81,12 @@ AppearanceSettings appearanceOf(ThemeController theme) => AppearanceSettings(
           measurements: root.measurements,
           running: root.buildSeen.current,
           appearance: () => appearanceOf(theme),
+          feedback: () => FeedbackSettings(
+                sound: root.feedback.sound,
+                haptics: root.feedback.haptics,
+                onSound: (on) => root.feedback.sound = on,
+                onHaptics: (on) => root.feedback.haptics = on,
+              ),
         ),
       ),
     );

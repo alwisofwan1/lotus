@@ -16,6 +16,7 @@ import '../core/secure_store.dart';
 import '../core/transport.dart';
 import '../core/voice_recorder.dart';
 import '../core/ws_transport.dart';
+import '../data/feedback_choice.dart';
 import '../data/agent_repository.dart';
 import '../data/dictation.dart';
 import '../data/fleet_repository.dart';
@@ -80,6 +81,7 @@ class CompositionRoot {
     required this.introSeen,
     required this.buildSeen,
     required this.themeChoice,
+    required this.feedback,
     required this.measurements,
     required this.refreshKeys,
   });
@@ -126,6 +128,9 @@ class CompositionRoot {
 
   /// The saved theme and appearance, loaded before the first frame so it never flashes.
   final ThemeChoice themeChoice;
+
+  /// Settings → Sound and haptics, loaded before the first frame like the theme.
+  final FeedbackChoice feedback;
 
   /// The camera behind the pairing QR (ADR-5 step 1), handed to onboarding as
   /// `scanner.view` — a bare function — because `features/` may not import `core/`.

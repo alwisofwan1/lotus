@@ -67,6 +67,8 @@ Future<CompositionRoot> bootRoot({
   await buildSeen.load(returning: introSeen.isSeen);
   final themeChoice = ThemeChoice(store);
   await themeChoice.load();
+  final feedback = FeedbackChoice(store);
+  await feedback.load();
   // Shared with `liveTranscript` below and read from `TerminalFeed` off `output`
   // itself, so every Fase 0 counter this app produces lands in one log.
   final measurements = MeasurementLog(now: now);
@@ -113,6 +115,7 @@ Future<CompositionRoot> bootRoot({
     introSeen: introSeen,
     buildSeen: buildSeen,
     themeChoice: themeChoice,
+    feedback: feedback,
     pairing: PairingRepository(
       credentials: credentials,
       registry: registry,

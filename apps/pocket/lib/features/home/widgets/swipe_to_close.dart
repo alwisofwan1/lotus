@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../app/theme/theme.dart';
+import '../../shared/tactile.dart';
 import 'close_action.dart';
 
 /// Geser satu baris ke kiri, lalu tahan tombolnya untuk mengakhiri agennya.
@@ -181,7 +182,7 @@ class _SwipeToCloseState extends State<SwipeToClose>
 
     if (!_buzzed && travelled >= SwipeToClose.snapAt) {
       _buzzed = true;
-      HapticFeedback.selectionClick();
+      Tactile.reached();
     }
   }
 
