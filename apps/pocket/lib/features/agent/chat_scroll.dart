@@ -52,11 +52,11 @@ class ChatScroll {
     controller.dispose();
   }
 
-    /// Scrolls to the end after the frame that adds the new content.
-    ///
-    /// Repeated post-frame because a lazy `ListView`'s `maxScrollExtent` only covers what is
-    /// laid out; it converges in two or three passes. Bounded, so a list that keeps growing
-    /// cannot spin every frame.
+  /// Scrolls to the end after the frame that adds the new content.
+  ///
+  /// Repeated post-frame because a lazy `ListView`'s `maxScrollExtent` only covers what is
+  /// laid out; it converges in two or three passes. Bounded, so a list that keeps growing
+  /// cannot spin every frame.
   void stickToBottom({int attempts = 4}) {
     if (!_stuck) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -68,10 +68,10 @@ class ChatScroll {
     });
   }
 
-        /// Takes the transcript as it now is, and reports how many rows arrived in front of
-        /// what was there before, keeping the operator's place. Content inserted above the
-        /// viewport shifts everything down while `pixels` stays, so the growth is added back.
-        /// Only while reading history: at the bottom [stickToBottom] owns the position.
+  /// Takes the transcript as it now is, and reports how many rows arrived in front of
+  /// what was there before, keeping the operator's place. Content inserted above the
+  /// viewport shifts everything down while `pixels` stays, so the growth is added back.
+  /// Only while reading history: at the bottom [stickToBottom] owns the position.
   int noteTranscript(ChatTranscript before, ChatTranscript now) {
     final prepended = prependedCount(before, now);
     if (prepended == 0 || _stuck || !controller.hasClients) return prepended;
@@ -93,11 +93,11 @@ class ChatScroll {
     return prepended;
   }
 
-    /// How many rows [now] gained in front of [before].
-    ///
-    /// Counted, not inferred from growth: a history page and a live line can land in the
-    /// same frame. Searched no further than the growth itself; beyond that the answer is
-    /// zero. Compared by value, since `ChatTranscript.ofTurns` rebuilds every item.
+  /// How many rows [now] gained in front of [before].
+  ///
+  /// Counted, not inferred from growth: a history page and a live line can land in the
+  /// same frame. Searched no further than the growth itself; beyond that the answer is
+  /// zero. Compared by value, since `ChatTranscript.ofTurns` rebuilds every item.
   static int prependedCount(ChatTranscript before, ChatTranscript now) {
     if (before.items.isEmpty) return 0;
     final lead = _keyOf(before.items.first);

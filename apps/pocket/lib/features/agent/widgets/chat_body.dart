@@ -51,10 +51,10 @@ class ChatBody extends StatelessWidget {
   /// to be typed — the terminal's own `Type something.` and `Chat about this`.
   final VoidCallback? onTypeNext;
 
-    /// Quotes a reply, or a run selected inside one, into the composer — **unsent**.
-    ///
-    /// Writes only into a text field the operator still has to send, so nothing on this
-    /// path can dispatch. Same door as the palette and terminal selection (`prefill`).
+  /// Quotes a reply, or a run selected inside one, into the composer — **unsent**.
+  ///
+  /// Writes only into a text field the operator still has to send, so nothing on this
+  /// path can dispatch. Same door as the palette and terminal selection (`prefill`).
   final void Function(String text)? onQuote;
 
   final Cell cell;
@@ -190,10 +190,10 @@ class ChatBody extends StatelessWidget {
     );
   }
 
-    /// Whether the foot of Chat may describe what was left behind.
-    ///
-    /// Idle, or **unknown** — the common case: Codex never reports a turn, and a Claude cell
-    /// whose hooks do not reach it reports none either. Never for a running or waiting cell.
+  /// Whether the foot of Chat may describe what was left behind.
+  ///
+  /// Idle, or **unknown** — the common case: Codex never reports a turn, and a Claude cell
+  /// whose hooks do not reach it reports none either. Never for a running or waiting cell.
   bool _ending(List<Turn> turns) => turns.isNotEmpty && cell.isIdle && !cell.needsInput;
 
   Widget? _limitCard() {
@@ -211,9 +211,9 @@ class ChatBody extends StatelessWidget {
 
   static bool settled(Cell cell) => cell.isIdle || !cell.turnKnown;
 
-    /// The one slot in Chat that answers *what now*. A question the agent is asking wins;
-    /// otherwise, once it has stopped and the ring ends on its `stop`, what it left behind
-    /// (`AgentOutcome`). Idle is read from the fleet, not inferred from the ring.
+  /// The one slot in Chat that answers *what now*. A question the agent is asking wins;
+  /// otherwise, once it has stopped and the ring ends on its `stop`, what it left behind
+  /// (`AgentOutcome`). Idle is read from the fleet, not inferred from the ring.
   Widget? _footer(AgentView current, List<Turn> turns) => footer(
         current.permission,
         questionOpen: asking(turns) || namedOnScreen(turns, current.permission),
@@ -221,11 +221,11 @@ class ChatBody extends StatelessWidget {
         onOpenTerminal: onOpenTerminal,
       );
 
-    /// One interaction on screen, never two.
-    ///
-    /// A question is drawn in the flow, so this slot holds a permission and nothing while a
-    /// question is open (else a second card apologises that options could not be named).
-    /// Static so the choice can be read on its own.
+  /// One interaction on screen, never two.
+  ///
+  /// A question is drawn in the flow, so this slot holds a permission and nothing while a
+  /// question is open (else a second card apologises that options could not be named).
+  /// Static so the choice can be read on its own.
   static Widget? footer(
     PermissionSnapshot? permission, {
     required bool questionOpen,

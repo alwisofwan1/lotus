@@ -31,11 +31,11 @@ mixin _Speech on State<AgentPage> {
   /// page is what owns the view a read fills in.
   Future<void> _load();
 
-    /// Sends text, or a permission answer (a dispatch of the printed digit, ADR-8). [echo]
-    /// decides whether it shows as the operator's own bubble.
-    ///
-    /// Returns whether the text is accounted for on screen, so the composer knows to clear
-    /// the field: true when an echo line was made, false for a digit or a send in flight.
+  /// Sends text, or a permission answer (a dispatch of the printed digit, ADR-8). [echo]
+  /// decides whether it shows as the operator's own bubble.
+  ///
+  /// Returns whether the text is accounted for on screen, so the composer knows to clear
+  /// the field: true when an echo line was made, false for a digit or a send in flight.
   Future<void> _answer(PromptOption option) async {
     if (_sending) return;
     setState(() => _sending = true);

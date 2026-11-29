@@ -55,10 +55,10 @@ class ChatView extends StatefulWidget {
   /// transcript this same line is the live tail.
   final VoidCallback onOpenTerminal;
 
-    /// Re-reads the agent from the host.
-    ///
-    /// Reached by pulling at the top of the transcript: the view opens pinned to the newest
-    /// line, and a socket that died leaves the tail frozen but looking fine.
+  /// Re-reads the agent from the host.
+  ///
+  /// Reached by pulling at the top of the transcript: the view opens pinned to the newest
+  /// line, and a socket that died leaves the tail frozen but looking fine.
   final Future<void> Function() onRefresh;
 
   /// The permission card, when one is being asked. Sits after the transcript because it
@@ -99,9 +99,9 @@ class ChatView extends StatefulWidget {
   /// What the screen offers for the open question — digits, and the terminal's own choices.
   final ScreenChoices questionChoices;
 
-    /// Shown when there is not a single row to draw: the host's ring lives in memory, so every
-    /// desktop restart empties it until the agent's next turn. Not a fallback for every quiet
-    /// state, as a note under a one-step transcript would talk over the agent.
+  /// Shown when there is not a single row to draw: the host's ring lives in memory, so every
+  /// desktop restart empties it until the agent's next turn. Not a fallback for every quiet
+  /// state, as a note under a one-step transcript would talk over the agent.
   final String? emptyNote;
 
   /// Fetches older history on scroll-to-top (Fase 3). Null in Chat's two other states,
@@ -159,8 +159,8 @@ class _ChatViewState extends State<ChatView> {
     _scroll.stickToBottom();
   }
 
-    /// Follows the keyboard, not only the content: raising it shrinks the viewport and would
-    /// otherwise hide the newest line behind the keys.
+  /// Follows the keyboard, not only the content: raising it shrinks the viewport and would
+  /// otherwise hide the newest line behind the keys.
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -218,8 +218,8 @@ class _ChatViewState extends State<ChatView> {
       children: [
         Refreshable(
           onRefresh: widget.onRefresh,
-                    // `.builder`, not a children list: this rebuilds on every streamed chunk, and the list
-                    // form constructs a widget for every row each time (7.3ms per chunk at 800 lines).
+          // `.builder`, not a children list: this rebuilds on every streamed chunk, and the list
+          // form constructs a widget for every row each time (7.3ms per chunk at 800 lines).
           child: ListView.builder(
           controller: _scroll.controller,
           physics: const AlwaysScrollableScrollPhysics(),

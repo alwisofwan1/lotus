@@ -23,11 +23,11 @@ class PendingDispatch {
 
   PendingDispatch get landed => PendingDispatch(text: text, state: DispatchState.accepted);
 
-    /// Whether one of the host's own entries is now carrying this, so the real bubble
-    /// can take over and this can be dropped.
-    ///
-    /// Matched on text, not time: host and phone clocks are unsynchronised. A dispatch the
-    /// agent never files a hook for stays on screen, which beats a line vanishing.
+  /// Whether one of the host's own entries is now carrying this, so the real bubble
+  /// can take over and this can be dropped.
+  ///
+  /// Matched on text, not time: host and phone clocks are unsynchronised. A dispatch the
+  /// agent never files a hook for stays on screen, which beats a line vanishing.
   bool settledBy(Iterable<String> prompts) =>
       state != DispatchState.failed && prompts.contains(text);
 }
@@ -36,10 +36,10 @@ enum DispatchState {
   /// In flight. The one state that says so out loud.
   sending,
 
-    /// The host took it, but no hook has carried it back yet.
-    ///
-    /// Draws like a real bubble, with no marker: `sending…` would now be false, and
-    /// dropping the line would make what was said disappear.
+  /// The host took it, but no hook has carried it back yet.
+  ///
+  /// Draws like a real bubble, with no marker: `sending…` would now be false, and
+  /// dropping the line would make what was said disappear.
   accepted,
 
   /// The gate refused, or the host could not be reached. Carries its own retry, because

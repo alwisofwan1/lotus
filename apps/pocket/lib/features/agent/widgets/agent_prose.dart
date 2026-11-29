@@ -31,10 +31,10 @@ class AgentProse extends StatelessWidget {
     );
   }
 
-    /// Headings, rules and link colours, pulled back into this app's two-colour palette.
-    ///
-    /// The package takes headings from Material's sans `textTheme`, a voice the design does
-    /// not have (serif is said, mono is done). Sizes step down: this is a phone.
+  /// Headings, rules and link colours, pulled back into this app's two-colour palette.
+  ///
+  /// The package takes headings from Material's sans `textTheme`, a voice the design does
+  /// not have (serif is said, mono is done). Sizes step down: this is a phone.
   static GptMarkdownThemeData _theme(AppTokens t) {
     TextStyle heading(double size) => t.serif.copyWith(
           fontSize: size,
@@ -66,11 +66,11 @@ class AgentProse extends StatelessWidget {
     );
   }
 
-    /// The package's inline set, minus `SourceTag`, which reads the agent's own words as markup.
-    ///
-    /// `SourceTag` matches `[2]` anywhere (`pilih opsi [2]` became a chip, brackets and digit
-    /// pulled out of the text). [GptMarkdownConfig.inlineComponents] replaces the default
-    /// list, so the rest is restated here; a test pins it against package upgrades.
+  /// The package's inline set, minus `SourceTag`, which reads the agent's own words as markup.
+  ///
+  /// `SourceTag` matches `[2]` anywhere (`pilih opsi [2]` became a chip, brackets and digit
+  /// pulled out of the text). [GptMarkdownConfig.inlineComponents] replaces the default
+  /// list, so the rest is restated here; a test pins it against package upgrades.
   List<MarkdownComponent> get _inline => [
         ATagMd(),
         ImageMd(),

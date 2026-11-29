@@ -14,10 +14,10 @@ enum TerminalZoom {
 
 /// How the emulator is drawn on a screen far narrower than the host's.
 enum TerminalFit {
-    /// Reflowed to the phone's width, scrolled vertically like any other text.
-    ///
-    /// Right for line-based output (`git log`, test runs, build output), which is most of
-    /// what a pane emits.
+  /// Reflowed to the phone's width, scrolled vertically like any other text.
+  ///
+  /// Right for line-based output (`git log`, test runs, build output), which is most of
+  /// what a pane emits.
   flow,
 
   /// Drawn at the host's own width and panned.
@@ -72,11 +72,11 @@ class TerminalGeometry {
 
   static const int minRows = 10;
 
-        /// Measures the widest and lowest cell the pane has actually drawn, over the window the
-        /// surface draws rather than the whole buffer.
-        ///
-        /// Only truthful while the emulator is wider than the host: cells past its width are
-        /// never stored, so it would report back the number it was given.
+  /// Measures the widest and lowest cell the pane has actually drawn, over the window the
+  /// surface draws rather than the whole buffer.
+  ///
+  /// Only truthful while the emulator is wider than the host: cells past its width are
+  /// never stored, so it would report back the number it was given.
   factory TerminalGeometry.of(Terminal terminal) {
     final buffer = terminal.buffer;
     final total = buffer.lines.length;

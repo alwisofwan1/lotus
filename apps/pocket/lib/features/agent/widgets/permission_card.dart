@@ -100,10 +100,10 @@ class PermissionCard extends StatelessWidget {
         _readInFull(t),
       ];
 
-    /// Waiting, but the options could not be read.
-    ///
-    /// Never an empty state nor guessed buttons (`contract/README.md`). Where the host sends
-    /// the tail, the terminal's question is shown verbatim, with no buttons.
+  /// Waiting, but the options could not be read.
+  ///
+  /// Never an empty state nor guessed buttons (`contract/README.md`). Where the host sends
+  /// the tail, the terminal's question is shown verbatim, with no buttons.
   List<Widget> _unreadable(BuildContext context, AppTokens t) {
     final tail = snapshot.tail;
     if (tail == null || tail.trim().isEmpty) {
@@ -207,10 +207,10 @@ class PermissionCard extends StatelessWidget {
         ),
       );
 
-    /// The escape hatch to read the destructive prompt as the terminal printed it, diff included.
-    ///
-    /// Kept tall enough to hit, or an easy Deny next to a missed *check first* undoes the equal
-    /// weight above. Left-aligned, with a full-width tap area.
+  /// The escape hatch to read the destructive prompt as the terminal printed it, diff included.
+  ///
+  /// Kept tall enough to hit, or an easy Deny next to a missed *check first* undoes the equal
+  /// weight above. Left-aligned, with a full-width tap area.
   Widget _readInFull(AppTokens t) => TextButton(
         onPressed: onOpenTerminal,
         style: TextButton.styleFrom(

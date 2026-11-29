@@ -27,11 +27,11 @@ class QuestionPoll {
   /// Re-reads the cell. Awaited, so a slow read cannot stack up behind itself.
   final Future<void> Function() reload;
 
-    /// Whether the **host** still says this cell is holding a question.
-    ///
-    /// Local turns alone stop the poll one read before the host has written its own record,
-    /// leaving `/permission` stuck `awaiting: true`. Both sides must agree before giving up;
-    /// null means "no second opinion".
+  /// Whether the **host** still says this cell is holding a question.
+  ///
+  /// Local turns alone stop the poll one read before the host has written its own record,
+  /// leaving `/permission` stuck `awaiting: true`. Both sides must agree before giving up;
+  /// null means "no second opinion".
   final bool Function()? hostAwaiting;
 
   final Duration every;

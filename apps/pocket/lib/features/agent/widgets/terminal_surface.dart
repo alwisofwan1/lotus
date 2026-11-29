@@ -75,8 +75,8 @@ class _PinnedSurfaceState extends State<PinnedSurface> {
   @override
   void didUpdateWidget(PinnedSurface old) {
     super.didUpdateWidget(old);
-        // A zoom or text-size change is an instruction, so it overrides a steer; new bytes do not.
-        // Both cell metrics are checked since either alone can move.
+    // A zoom or text-size change is an instruction, so it overrides a steer; new bytes do not.
+    // Both cell metrics are checked since either alone can move.
     if (old.zoom != widget.zoom ||
         old.focusLine != widget.focusLine ||
         old.cellWidth != widget.cellWidth ||
@@ -173,9 +173,9 @@ class _PinnedSurfaceState extends State<PinnedSurface> {
             maxScale: 4,
             boundaryMargin: const EdgeInsets.all(24),
             onInteractionStart: (_) => _steered = true,
-                        // The emulator is laid out at its whole screen and clipped to the host's rows:
-                        // `TerminalView` shows the *bottom* of its buffer, while a host using fewer rows
-                        // draws in the *top*. At full depth the bottom is the screen.
+            // The emulator is laid out at its whole screen and clipped to the host's rows:
+            // `TerminalView` shows the *bottom* of its buffer, while a host using fewer rows
+            // draws in the *top*. At full depth the bottom is the screen.
             child: SizedBox(
               width: _contentWidth,
               height: _contentHeight,
@@ -192,10 +192,10 @@ class _PinnedSurfaceState extends State<PinnedSurface> {
                 // the library enforces rather than a discipline we remember.
                 autoResize: false,
                 readOnly: widget.readOnly,
-                                // `visiblePassword` over the library's `emailAddress` default: Android keyboards
-                                // ignore `enableSuggestions: false`, but honour this type.
-                                // Backspace is dead without it: `CustomTextEdit` starts empty, so deleting from an
-                                // empty field sends no update. Set, the state starts as two spaces.
+                // `visiblePassword` over the library's `emailAddress` default: Android keyboards
+                // ignore `enableSuggestions: false`, but honour this type.
+                // Backspace is dead without it: `CustomTextEdit` starts empty, so deleting from an
+                // empty field sends no update. Set, the state starts as two spaces.
                 deleteDetection: true,
                 keyboardType: TextInputType.visiblePassword,
         // Measured unscaled, so drawn unscaled (`terminalTextScaler`).

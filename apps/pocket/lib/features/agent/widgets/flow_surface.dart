@@ -50,11 +50,11 @@ class FlowSurface extends StatefulWidget {
 class _FlowSurfaceState extends State<FlowSurface> {
   late final _scroll = ScrollController()..addListener(_noteScroll);
 
-        /// The last line of the buffer when the view left the bottom; null while it follows.
-        /// The pill counts the lines after it.
-        ///
-        /// A line, not a count: `buffer.lines.length` stops at `Terminal.maxLines` (4000), but a
-        /// line's `index` keeps moving as old lines are trimmed.
+  /// The last line of the buffer when the view left the bottom; null while it follows.
+  /// The pill counts the lines after it.
+  ///
+  /// A line, not a count: `buffer.lines.length` stops at `Terminal.maxLines` (4000), but a
+  /// line's `index` keeps moving as old lines are trimmed.
   ({Buffer buffer, BufferLine line, int base})? _left;
   int _unread = 0;
 
@@ -134,10 +134,10 @@ class _FlowSurfaceState extends State<FlowSurface> {
     if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
   }
 
-    /// Brings the current match into view.
-    ///
-    /// `TerminalView`'s scroll is linear in buffer lines: one line is
-    /// `maxScrollExtent / (lines - viewHeight)`, read off a live view.
+  /// Brings the current match into view.
+  ///
+  /// `TerminalView`'s scroll is linear in buffer lines: one line is
+  /// `maxScrollExtent / (lines - viewHeight)`, read off a live view.
   void _follow() {
     final line = widget.focusLine;
     if (line == null) return;
@@ -174,10 +174,10 @@ class _FlowSurfaceState extends State<FlowSurface> {
         scrollController: _scroll,
         autoResize: true,
         readOnly: widget.readOnly,
-                // `visiblePassword` over the library's `emailAddress` default: Android keyboards ignore
-                // `enableSuggestions: false`, but honour this type (no suggestions or smart punctuation).
-                // Backspace is dead without it: `CustomTextEdit` starts empty, so deleting from an
-                // empty field sends no update. Set, the state starts as two spaces.
+        // `visiblePassword` over the library's `emailAddress` default: Android keyboards ignore
+        // `enableSuggestions: false`, but honour this type (no suggestions or smart punctuation).
+        // Backspace is dead without it: `CustomTextEdit` starts empty, so deleting from an
+        // empty field sends no update. Set, the state starts as two spaces.
         deleteDetection: true,
         keyboardType: TextInputType.visiblePassword,
         // Measured unscaled, so drawn unscaled (`terminalTextScaler`).

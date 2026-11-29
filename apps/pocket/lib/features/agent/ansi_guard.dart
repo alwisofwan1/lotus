@@ -2,9 +2,9 @@
 /// `xterm.dart` 4.0.0, Kitty graphics shown as Base64) before it sees them. Only a private
 /// prefix **and** final `m` are dropped; `CSI ? 1049 h` must survive. Delete with the emulator.
 class AnsiGuard {
-    /// A sequence split across two socket frames, held until its final byte arrives.
-    /// `OutputBuffer` keeps chunks whole but not escape sequences, and a cut sequence would
-    /// be reassembled by the emulator into the one this class removes.
+  /// A sequence split across two socket frames, held until its final byte arrives.
+  /// `OutputBuffer` keeps chunks whole but not escape sequences, and a cut sequence would
+  /// be reassembled by the emulator into the one this class removes.
   String _pending = '';
 
   /// Whether a Kitty graphics APC is being discarded until its string terminator.
@@ -15,11 +15,11 @@ class AnsiGuard {
 
   bool _addressesCursor = false;
 
-    /// Whether this pane paints a screen rather than printing lines.
-    ///
-    /// Not `CSI ? 1049 h`: it is announced once at session start and scrolls out of the
-    /// host's 64 KB replay ring. Checks what a screen-painter keeps doing instead — cursor
-    /// addressing and region erases. Sticky, since reflowing a screen destroys it.
+  /// Whether this pane paints a screen rather than printing lines.
+  ///
+  /// Not `CSI ? 1049 h`: it is announced once at session start and scrolls out of the
+  /// host's 64 KB replay ring. Checks what a screen-painter keeps doing instead — cursor
+  /// addressing and region erases. Sticky, since reflowing a screen destroys it.
   bool get paintsScreen => _addressesCursor;
 
   static const int _escape = 0x1b;
@@ -125,9 +125,9 @@ class AnsiGuard {
     return out.toString();
   }
 
-    /// The final bytes that mean "put the cursor somewhere" or "erase this to redraw it".
-    /// Not `\r`/`\n` (every command emits them) nor private `?` forms (mouse and paste
-    /// toggles say nothing about output shape).
+  /// The final bytes that mean "put the cursor somewhere" or "erase this to redraw it".
+  /// Not `\r`/`\n` (every command emits them) nor private `?` forms (mouse and paste
+  /// toggles say nothing about output shape).
   static const Set<int> _screenPainting = {
     0x48, 0x66, // H f
     0x41, 0x42, 0x43, 0x44, // A B C D

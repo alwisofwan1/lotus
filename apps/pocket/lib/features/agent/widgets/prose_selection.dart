@@ -29,10 +29,10 @@ class SelectableProse extends StatefulWidget {
 }
 
 class _SelectableProseState extends State<SelectableProse> {
-    /// What is under the handles right now, as the region last reported it.
-    ///
-    /// A notifier, not a field: `contextMenuBuilder` can run before `onSelectionChanged`, so
-    /// the pill is built unconditionally and reads the text when a finger lands on it.
+  /// What is under the handles right now, as the region last reported it.
+  ///
+  /// A notifier, not a field: `contextMenuBuilder` can run before `onSelectionChanged`, so
+  /// the pill is built unconditionally and reads the text when a finger lands on it.
   final ValueNotifier<String> _selected = ValueNotifier<String>('');
 
   @override

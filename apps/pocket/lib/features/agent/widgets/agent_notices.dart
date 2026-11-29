@@ -117,10 +117,10 @@ class TerminalOnlyNotice extends StatelessWidget {
     );
   }
 
-    /// Names the machine, then what is true of it, since the phone talks to more than one.
-    ///
-    /// [ChatBlocked.notRecording] avoids the word "hooks", and says the desktop is where the
-    /// fix is, which distinguishes it from a Standalone Host.
+  /// Names the machine, then what is true of it, since the phone talks to more than one.
+  ///
+  /// [ChatBlocked.notRecording] avoids the word "hooks", and says the desktop is where the
+  /// fix is, which distinguishes it from a Standalone Host.
   static String copyFor(ChatBlocked reason, Cell cell) {
     final machine = '${cell.projectName} · ${shortHostLabel(cell.host.value)}';
     return switch (reason) {

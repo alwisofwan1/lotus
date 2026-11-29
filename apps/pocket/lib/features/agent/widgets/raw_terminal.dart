@@ -103,8 +103,8 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift {
     inputHandler: _sticky.wrap(defaultInputHandler),
     onTyped: _sticky.spend,
     onOutput: (data) {
-            // Empty writes are dropped: `CustomTextEdit` reports state updates that change nothing
-            // as `''`, and the host answers 400 *data is required* to it.
+      // Empty writes are dropped: `CustomTextEdit` reports state updates that change nothing
+      // as `''`, and the host answers 400 *data is required* to it.
       if (widget.live && data.isNotEmpty) _outbox.add(_probe.pressed(data));
     },
   )..addListener(_onFeed);

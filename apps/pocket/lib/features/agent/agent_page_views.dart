@@ -27,11 +27,11 @@ mixin _AgentViews on State<AgentPage> {
   /// Whether this page holds the host's tail, so only the page that took it gives it back.
   bool _tailing = false;
 
-    /// Makes the tail agree with the rule: the page in front, once Terminal was opened.
-    ///
-    /// Not terminal visibility: the emulator outlives a visit, and only the front page
-    /// streams (one tail per host, ADR-10). Subscribing is deliberate, not on page open,
-    /// so swiping past a pane does not spend cellular bytes.
+  /// Makes the tail agree with the rule: the page in front, once Terminal was opened.
+  ///
+  /// Not terminal visibility: the emulator outlives a visit, and only the front page
+  /// streams (one tail per host, ADR-10). Subscribing is deliberate, not on page open,
+  /// so swiping past a pane does not spend cellular bytes.
   void _syncTail() {
     // The page in front owns the glass as well as the tail (v4 tiket 10).
     _syncChrome();
@@ -132,11 +132,11 @@ mixin _AgentViews on State<AgentPage> {
 
   void _toggleLive() => setState(() => _mode = _mode.toggleLive);
 
-    /// Terminal, with the quick answers it may offer.
-    ///
-    /// A parsed **permission** comes first; a **question** is read from the flow against
-    /// the screen, as Chat does ([questionPrompt]), since the host's parser names no prompt
-    /// on a question screen.
+  /// Terminal, with the quick answers it may offer.
+  ///
+  /// A parsed **permission** comes first; a **question** is read from the flow against
+  /// the screen, as Chat does ([questionPrompt]), since the host's parser names no prompt
+  /// on a question screen.
   Widget _terminal(AgentView? view) => ListenableBuilder(
         listenable: widget.live,
         builder: (context, _) {

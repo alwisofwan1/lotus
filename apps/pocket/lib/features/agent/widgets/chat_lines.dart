@@ -79,10 +79,10 @@ class MineBubble extends StatelessWidget {
     );
   }
 
-    /// The send state, on the line it belongs to.
-    ///
-    /// Not a snackbar, which reports somewhere else, times out and leaves nothing behind. Red
-    /// is allowed: a dispatch that never left the device is a failure.
+  /// The send state, on the line it belongs to.
+  ///
+  /// Not a snackbar, which reports somewhere else, times out and leaves nothing behind. Red
+  /// is allowed: a dispatch that never left the device is a failure.
   Widget _meta(AppTokens t) => Padding(
         padding: const EdgeInsets.only(top: 6),
         child: Text(

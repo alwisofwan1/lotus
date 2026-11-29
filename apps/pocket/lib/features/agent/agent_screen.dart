@@ -49,10 +49,10 @@ class AgentScreen extends StatefulWidget {
   /// composer on every page in the pager.
   final Dictation? dictation;
 
-    /// Chat's transcript, following the socket.
-    ///
-    /// This screen owns it; pages only read it. Two live pages during a swipe each driving
-    /// the store from `initState`/`dispose` wiped the incoming page's transcript.
+  /// Chat's transcript, following the socket.
+  ///
+  /// This screen owns it; pages only read it. Two live pages during a swipe each driving
+  /// the store from `initState`/`dispose` wiped the incoming page's transcript.
   final LiveConversation live;
 
   /// Walks a cell's transcript backwards as the operator scrolls up (Fase 3). Owned
@@ -76,10 +76,10 @@ class AgentScreen extends StatefulWidget {
 }
 
 class _AgentScreenState extends State<AgentScreen> {
-    /// The order and membership of the pager, frozen when it opened.
-    ///
-    /// A list that re-sorts between snapshots moves the swipe targets under the operator's
-    /// thumb. Cell contents still update live; a new cell shows up on Home.
+  /// The order and membership of the pager, frozen when it opened.
+  ///
+  /// A list that re-sorts between snapshots moves the swipe targets under the operator's
+  /// thumb. Cell contents still update live; a new cell shows up on Home.
   late final List<CellRef> _refs;
   late final PageController _controller;
 
@@ -114,11 +114,11 @@ class _AgentScreenState extends State<AgentScreen> {
     super.dispose();
   }
 
-    /// The cells the viewport can build while sitting on page [i].
-    ///
-    /// With [PageView.allowImplicitScrolling] a drag away from `i` lays out `i+2` before
-    /// `onPageChanged` commits `i+1`, so a ±1 window left that page reading an uncollected
-    /// cell. `LiveConversation.maxCells` is the same bound stated as a ceiling.
+  /// The cells the viewport can build while sitting on page [i].
+  ///
+  /// With [PageView.allowImplicitScrolling] a drag away from `i` lays out `i+2` before
+  /// `onPageChanged` commits `i+1`, so a ±1 window left that page reading an uncollected
+  /// cell. `LiveConversation.maxCells` is the same bound stated as a ceiling.
   static const int _reach = 2;
 
   List<CellRef> _windowAt(int i) => [
@@ -158,9 +158,9 @@ class _AgentScreenState extends State<AgentScreen> {
       controller: _controller,
       itemCount: _refs.length,
       allowImplicitScrolling: true,
-            // A swipe lands on a different agent, which is a selection change like any other.
-            // No `setState`: nothing built here depends on the current page. Chat redraws via
-            // `follow`, which notifies the store the pages listen to.
+      // A swipe lands on a different agent, which is a selection change like any other.
+      // No `setState`: nothing built here depends on the current page. Chat redraws via
+      // `follow`, which notifies the store the pages listen to.
       onPageChanged: (i) {
         Tactile.chose();
         _index = i;
@@ -190,10 +190,10 @@ class _AgentScreenState extends State<AgentScreen> {
     );
   }
 
-    /// The dock's Sessions sheet: the pager's own agents, in the pager's order.
-    ///
-    /// A row jumps the pager like a swipe. `New` closes the pager with `true`; starting an
-    /// agent is Home's flow, and whoever pushed this screen takes it from there.
+  /// The dock's Sessions sheet: the pager's own agents, in the pager's order.
+  ///
+  /// A row jumps the pager like a swipe. `New` closes the pager with `true`; starting an
+  /// agent is Home's flow, and whoever pushed this screen takes it from there.
   Future<void> _sessions(BuildContext context) async {
     final byRef = {for (final cell in widget.fleet.inProject(widget.project)) cell.ref: cell};
     final choice = await showSessionsSheet(
