@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../page_mode.dart';
 
-/// Chat and Terminal as siblings: one shown, the other kept, a 180ms crossfade between.
+/// Chat and Terminal as siblings: one shown, the other kept, the new one fading in on top.
 ///
 /// An `IndexedStack` that can fade: the view left behind stays mounted (Offstage after the
 /// fade) so scroll, zoom and emulator state survive. No slide; instant under reduce-motion.
@@ -57,13 +57,13 @@ class _AgentViewsState extends State<AgentViews> with SingleTickerProviderStateM
         builder: (context, _) {
           final v = _eased.value;
           final onTerminal = widget.shown == AgentSurface.terminal;
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              _layer(AgentSurface.chat, widget.chat, opacity: 1 - v, target: !onTerminal),
-              _layer(AgentSurface.terminal, widget.terminal, opacity: v, target: onTerminal),
-            ],
-          );
+          // The incoming view fades in **over** the outgoing one, which stays opaque until
+          // it is covered: two half-transparent pages blended paper and ink into grey.
+          final chat = _layer(AgentSurface.chat, widget.chat,
+              opacity: onTerminal ? (v >= 0.999 ? 0 : 1) : 1 - v, target: !onTerminal);
+          final terminal = _layer(AgentSurface.terminal, widget.terminal,
+              opacity: onTerminal ? v : (v <= 0.001 ? 0 : 1), target: onTerminal);
+          return Stack(fit: StackFit.expand, children: onTerminal ? [chat, terminal] : [terminal, chat]);
         },
       );
 

@@ -259,9 +259,16 @@ class _AgentPageState extends State<AgentPage> with _AgentViews, _Speech {
   Widget build(BuildContext context) {
     final view = _view;
     // On Terminal every piece of chrome sits on termGround, so it reads that ground's theme
-    // (a light theme keeps a dark terminal). Always wrapped, so the tree never reshapes.
-    final chrome = _mode.onTerminal ? context.terminalChrome : Theme.of(context);
-    Widget onGround(Widget child) => Theme(data: chrome, child: child);
+    // (a light theme keeps a dark terminal). Animated with the grounds: a swap at once drew
+    // dark discs and light text on a header still fading from paper. Both ends localized
+    // the way `Theme.of` is, or the lerp meets two typographies. Always wrapped, so the
+    // tree never reshapes.
+    final category = MaterialLocalizations.of(context).scriptCategory;
+    final terminalChrome = context.terminalChrome;
+    final onTermGround = ThemeData.localize(terminalChrome, terminalChrome.typography.geometryThemeFor(category));
+    final chrome = _mode.onTerminal ? onTermGround : Theme.of(context);
+    Widget onGround(Widget child) =>
+        AnimatedTheme(data: chrome, duration: AgentViews.fade, curve: Curves.easeOutQuart, child: child);
     final ground = _mode.onTerminal ? context.tokens.termBg : context.tokens.bg;
     // `AgentScreen` leaves the status bar to the page, so Terminal's ground can reach the
     // top of the glass instead of stopping under a strip of the app's floor.
@@ -339,48 +346,64 @@ class _AgentPageState extends State<AgentPage> with _AgentViews, _Speech {
           Expanded(
             child: AgentViews(
               shown: _mode.surface,
-              chat: ChatBody(
-                cell: widget.cell,
-                view: view,
-                live: widget.live,
-                pending: _pending,
-                onReload: _load,
-                onRetry: _retry,
-                onOpenTerminal: _enterTerminal,
-                onPlanResetReminder: supportsPlanReminders
-                    ? (at) => notifyAtPlanReset(context, c, at)
-                    : null,
-                onSwitchPlanModel: !_switchingPlanModel && widget.repository.canSpawnOn(c.host)
-                    ? _switchPlanModel
-                    : null,
-                onRestart: !_restarting && widget.repository.canSpawnOn(c.host) ? _restart : null,
-                pager: widget.pager,
-                onAnswer: _answer,
-                onTypeNext: _typing.expect,
-                // Lands in the field the composer already owns, and asks for the
-                // keyboard the way a handover does: quoting is the first half of a
-                // sentence, so the caret should be waiting for the second.
-                onQuote: _hold,
-                onShowDiff: (path) => openDiff(context, cell: widget.cell, repository: widget.repository, path: path),
+              // The composer lives in Chat's layer: drawn below both views, it popped in on
+              // the way back and shrank the outgoing terminal, which reflowed mid-fade.
+              // Opaque, because Chat now fades in over Terminal.
+              chat: ColoredBox(
+                color: context.tokens.bg,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: ChatBody(
+                        cell: widget.cell,
+                        view: view,
+                        live: widget.live,
+                        pending: _pending,
+                        onReload: _load,
+                        onRetry: _retry,
+                        onOpenTerminal: _enterTerminal,
+                        onPlanResetReminder: supportsPlanReminders
+                            ? (at) => notifyAtPlanReset(context, c, at)
+                            : null,
+                        onSwitchPlanModel: !_switchingPlanModel && widget.repository.canSpawnOn(c.host)
+                            ? _switchPlanModel
+                            : null,
+                        onRestart: !_restarting && widget.repository.canSpawnOn(c.host) ? _restart : null,
+                        pager: widget.pager,
+                        onAnswer: _answer,
+                        onTypeNext: _typing.expect,
+                        // Lands in the field the composer already owns, and asks for the
+                        // keyboard the way a handover does: quoting is the first half of a
+                        // sentence, so the caret should be waiting for the second.
+                        onQuote: _hold,
+                        onShowDiff: (path) => openDiff(context, cell: widget.cell, repository: widget.repository, path: path),
+                      ),
+                    ),
+                    if (!c.stopped)
+                      AgentInput(
+                        cell: widget.cell,
+                        repository: widget.repository,
+                        controller: _composer,
+                        quote: _quote,
+                        onDropQuote: () => setState(() => _quote = null),
+                        focusNode: _typing.node,
+                        dictation: widget.dictation,
+                        sending: _sending,
+                        terminalShown: _mode.onTerminal,
+                        terminalLive: _mode.live,
+                        answerable: view?.answerable ?? false,
+                        placeholder: working ? 'Add an instruction…' : 'Reply to ${c.title}…',
+                        onSend: _send,
+                      ),
+                  ],
+                ),
               ),
-              terminal: onGround(ColoredBox(color: ground, child: _terminal(view))),
+              // Always the terminal ground's theme: this layer never sits on paper, and an
+              // animated theme here lit its dock mid-fade and rebuilt the emulator per frame.
+              terminal: Theme(data: onTermGround, child: ColoredBox(color: context.tokens.termBg, child: _terminal(view))),
             ),
           ),
-          if (!c.stopped) onGround(AgentInput(
-            cell: widget.cell,
-            repository: widget.repository,
-            controller: _composer,
-            quote: _quote,
-            onDropQuote: () => setState(() => _quote = null),
-            focusNode: _typing.node,
-            dictation: widget.dictation,
-            sending: _sending,
-            terminalShown: _mode.onTerminal,
-            terminalLive: _mode.live,
-            answerable: view?.answerable ?? false,
-            placeholder: working ? 'Add an instruction…' : 'Reply to ${c.title}…',
-            onSend: _send,
-          )),
         ],
       ),
       ),
