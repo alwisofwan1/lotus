@@ -139,6 +139,7 @@ class ChatBody extends StatelessWidget {
         return ChatView(
           transcript: ChatTranscript.ofTurns(turns),
           agent: cell.title,
+          runner: cell.agentType,
           onOpenTerminal: onOpenTerminal,
           onRefresh: onReload,
           onQuote: onQuote,

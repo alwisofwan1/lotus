@@ -66,22 +66,22 @@ void main() {
         (tester) async {
       await show(tester, reply('sudah kubereskan'));
 
-      expect(find.text('14:07'), findsOneWidget);
+      expect(find.textContaining('· 14:07'), findsOneWidget);
     });
   });
 
   group('what the row under a reply does', () {
-    testWidgets('ADD TO CHAT hands the whole reply to the composer', (tester) async {
+    testWidgets('Quote hands the whole reply to the composer', (tester) async {
       String? quoted;
       await show(tester, reply('ganti Codec ke H.264'), onQuote: (text) => quoted = text);
 
-      await tester.tap(find.text('ADD TO CHAT'));
+      await tester.tap(find.text('Quote'));
       await tester.pump();
 
       expect(quoted, 'ganti Codec ke H.264');
     });
 
-    testWidgets('COPY puts it on the clipboard', (tester) async {
+    testWidgets('Copy puts it on the clipboard', (tester) async {
       final copied = <String>[];
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         SystemChannels.platform,
@@ -96,25 +96,28 @@ void main() {
           .setMockMethodCallHandler(SystemChannels.platform, null));
 
       await show(tester, reply('ganti Codec ke H.264'));
-      await tester.tap(find.text('COPY'));
+      await tester.tap(find.text('Copy'));
       await tester.pump();
 
       expect(copied, ['ganti Codec ke H.264']);
+      expect(find.text('Copied'), findsOneWidget, reason: 'the tap is seen to have worked');
+      await tester.pump(const Duration(milliseconds: 1500));
+      expect(find.text('Copy'), findsOneWidget);
     });
 
     testWidgets('offers no quote where there is nothing to quote into', (tester) async {
       await show(tester, reply('ganti Codec ke H.264'));
 
       // Not drawn rather than drawn and inert — the rule the stop control already keeps.
-      expect(find.text('ADD TO CHAT'), findsNothing);
-      expect(find.text('COPY'), findsOneWidget);
+      expect(find.text('Quote'), findsNothing);
+      expect(find.text('Copy'), findsOneWidget);
     });
 
     testWidgets('both targets are 44 tall, like every other control here',
         (tester) async {
       await show(tester, reply('ganti Codec ke H.264'), onQuote: (_) {});
 
-      for (final label in ['COPY', 'ADD TO CHAT']) {
+      for (final label in ['Copy', 'Quote']) {
         expect(tester.getSize(find.ancestor(
           of: find.text(label),
           matching: find.byType(InkWell),

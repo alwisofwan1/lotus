@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/theme.dart';
+import '../../shared/runner_mark.dart';
 import '../chat_transcript.dart';
 import '../pending_dispatch.dart';
 import 'prose_selection.dart';
@@ -37,7 +38,7 @@ class MineBubble extends StatelessWidget {
         // fact that it has not landed yet is a property of the whole line.
         opacity: state == DispatchState.sending ? 0.55 : 1,
         child: Padding(
-          padding: const EdgeInsets.only(top: 6, bottom: 22),
+          padding: const EdgeInsets.only(top: 4, bottom: 16),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
@@ -47,7 +48,7 @@ class MineBubble extends StatelessWidget {
               const SizedBox(width: 48),
               Flexible(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
                     // One step further off the floor than a row: this is the only
                     // thing on the screen that is a *container*, so it has to survive
@@ -64,7 +65,7 @@ class MineBubble extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(text, style: t.ui.copyWith(fontSize: 13, height: 1.45, color: t.text)),
+                      Text(text, style: t.ui.copyWith(fontSize: 15, height: 1.4, color: t.text)),
                       // `accepted` deliberately draws nothing: the host has it, so there
                       // is no longer anything to report about it.
                       if (state == DispatchState.sending || _failed) _meta(t),
@@ -104,11 +105,15 @@ class ProseLine extends StatelessWidget {
   const ProseLine({
     required this.item,
     required this.agent,
+    this.runner = '',
     this.onQuote,
     super.key,
   });
 
   final ChatItem item;
+
+  /// `Cell.agentType`: the runner's mark drawn before the name.
+  final String runner;
 
   /// Who is speaking. Drawn once above the words rather than as an avatar beside them:
   /// six unlabelled replies in a column read as one essay, which is exactly what a
@@ -124,31 +129,25 @@ class ProseLine extends StatelessWidget {
     final t = context.tokens;
 
     return Padding(
-      padding: const EdgeInsets.only(top: 6, bottom: 20),
+      padding: const EdgeInsets.only(top: 2, bottom: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // `◆ Kai · 20:46` in the page's own voice: who said it, and when ("an hour ago"
+          // and "yesterday" decide whether to act).
           Padding(
-            padding: const EdgeInsets.only(bottom: 7),
+            padding: const EdgeInsets.only(bottom: 6),
             child: Row(
               children: [
-                Text('∗', style: t.ui.copyWith(fontSize: 11, height: 1, color: t.muted)),
-                const SizedBox(width: 7),
-                Text(
-                  agent.toUpperCase(),
-                  style: t.mono.copyWith(
-                    fontSize: 11,
-                    letterSpacing: 0.16 * 11,
-                    color: t.muted,
+                RunnerMarkGlyph(agentType: runner, color: t.muted, size: 13),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    '$agent · ${clockLabel(item.timestamp)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.ui.copyWith(fontSize: 13, fontWeight: FontWeight.w500, color: t.muted),
                   ),
-                ),
-                const SizedBox(width: 9),
-                // Was reachable only by holding the line down, and drawn nowhere. On a
-                // ring that spans a night, "an hour ago" and "yesterday" decide whether
-                // to act; `DayMark` answers the second and this answers the first.
-                Text(
-                  clockLabel(item.timestamp),
-                  style: t.mono.copyWith(fontSize: 11, color: t.faint),
                 ),
               ],
             ),

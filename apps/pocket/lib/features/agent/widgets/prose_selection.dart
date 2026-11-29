@@ -190,12 +190,15 @@ class ProseActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final quote = onQuote;
 
-    return Padding(
-      padding: const EdgeInsets.only(top: 2),
+    // Pulled left by the action's own lead, so its icon lines up with the prose.
+    return Transform.translate(
+      offset: const Offset(-8, 0),
       child: Row(
         children: [
           _Action(
-            label: 'COPY',
+            label: 'Copy',
+            done: 'Copied',
+            icon: _ActionIcon.copy,
             onTap: () async {
               Tactile.sent();
               await Clipboard.setData(ClipboardData(text: text.trimRight()));
@@ -203,7 +206,8 @@ class ProseActions extends StatelessWidget {
           ),
           if (quote != null)
             _Action(
-              label: 'ADD TO CHAT',
+              label: 'Quote',
+              icon: _ActionIcon.quote,
               onTap: () {
                 Tactile.chose();
                 quote(text);
@@ -219,37 +223,128 @@ class ProseActions extends StatelessWidget {
   static const double height = kMinHitTarget;
 }
 
-class _Action extends StatelessWidget {
-  const _Action({required this.label, required this.onTap});
+enum _ActionIcon { copy, quote, check }
+
+/// `⧉ Copy` / `↩ Quote`: a quiet icon and word on a 44px target. [done] is said for a
+/// moment after the tap, with a check, so a copy is seen to have happened.
+class _Action extends StatefulWidget {
+  const _Action({required this.label, required this.icon, required this.onTap, this.done});
 
   final String label;
+  final String? done;
+  final _ActionIcon icon;
   final VoidCallback onTap;
+
+  @override
+  State<_Action> createState() => _ActionState();
+}
+
+class _ActionState extends State<_Action> {
+  Timer? _reset;
+  bool _done = false;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  void _tap() {
+    widget.onTap();
+    if (widget.done == null) return;
+    setState(() => _done = true);
+    _reset?.cancel();
+    _reset = Timer(const Duration(milliseconds: 1400), () {
+      if (mounted) setState(() => _done = false);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final color = _done ? t.text : t.muted;
+    final label = _done ? widget.done! : widget.label;
 
     return Semantics(
       button: true,
-      label: label,
+      label: widget.label,
+      excludeSemantics: true,
       child: InkWell(
-        onTap: onTap,
-        borderRadius: context.shape.radius(ShapeRole.thumb),
+        onTap: _tap,
+        borderRadius: context.shape.radius(ShapeRole.pill),
         child: Container(
           height: kMinHitTarget,
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          padding: const EdgeInsets.only(left: 8, right: 10),
           margin: const EdgeInsets.only(right: 2),
-          child: Text(
-            label,
-            style: t.mono.copyWith(
-              fontSize: 10.5,
-              letterSpacing: 0.12 * 10.5,
-              color: t.faint,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CustomPaint(
+                size: const Size.square(15),
+                painter: _ActionIconPainter(_done ? _ActionIcon.check : widget.icon, color),
+              ),
+              const SizedBox(width: 6),
+              Text(label, style: t.ui.copyWith(fontSize: 13, color: color)),
+            ],
           ),
         ),
       ),
     );
   }
+}
+
+/// The mockup's glyphs on a 16-unit grid: two offset squares, a turn-back arrow, a check.
+class _ActionIconPainter extends CustomPainter {
+  const _ActionIconPainter(this.icon, this.color);
+
+  final _ActionIcon icon;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 16);
+    final pen = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.3
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    switch (icon) {
+      case _ActionIcon.copy:
+        canvas
+          ..drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(5.25, 5.25, 8, 8), const Radius.circular(2)), pen)
+          ..drawPath(
+              Path()
+                ..moveTo(10.75, 5.25)
+                ..lineTo(10.75, 4)
+                ..arcToPoint(const Offset(9.25, 2.5), radius: const Radius.circular(1.5), clockwise: false)
+                ..lineTo(4, 2.5)
+                ..arcToPoint(const Offset(2.5, 4), radius: const Radius.circular(1.5), clockwise: false)
+                ..lineTo(2.5, 9.25)
+                ..arcToPoint(const Offset(4, 10.75), radius: const Radius.circular(1.5), clockwise: false)
+                ..lineTo(5.25, 10.75),
+              pen);
+      case _ActionIcon.quote:
+        canvas.drawPath(
+            Path()
+              ..moveTo(6.5, 4.5)
+              ..lineTo(3, 8)
+              ..lineTo(6.5, 11.5)
+              ..moveTo(3.5, 8)
+              ..lineTo(10, 8)
+              ..arcToPoint(const Offset(13, 11), radius: const Radius.circular(3))
+              ..lineTo(13, 12),
+            pen);
+      case _ActionIcon.check:
+        canvas.drawPath(
+            Path()
+              ..moveTo(3.5, 8.5)
+              ..lineTo(6.5, 11.5)
+              ..lineTo(12.5, 4.5),
+            pen);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ActionIconPainter old) => old.icon != icon || old.color != color;
 }

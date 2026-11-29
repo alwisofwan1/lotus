@@ -171,10 +171,10 @@ class JumpToLatest extends StatelessWidget {
 class TurnGap extends StatelessWidget {
   const TurnGap({super.key});
 
-  /// Measured on a device: the largest gap inside a turn is ~46 logical px, and 22 left the
-  /// turn boundary barely wider than an ordinary gap. 48 is near twice that.
+  /// Gaps inside a turn are now ~16 px (bubble 16, prose 6 + its action row), so 32 still
+  /// reads as a boundary without leaving half a screen of floor between turns.
   @override
-  Widget build(BuildContext context) => const SizedBox(height: 48);
+  Widget build(BuildContext context) => const SizedBox(height: 32);
 }
 
 /// The top edge of the transcript, dissolved into the floor.

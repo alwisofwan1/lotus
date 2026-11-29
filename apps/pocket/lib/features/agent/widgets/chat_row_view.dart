@@ -21,6 +21,7 @@ class ChatRowView extends StatelessWidget {
   const ChatRowView({
     required this.row,
     required this.agent,
+    this.runner = '',
     required this.expanded,
     required this.onToggleRun,
     this.onRetry,
@@ -37,6 +38,9 @@ class ChatRowView extends StatelessWidget {
 
   /// The cell's name, for the label above prose.
   final String agent;
+
+  /// `Cell.agentType`, for the runner mark beside the name.
+  final String runner;
 
   /// Which collapsed runs and settled thinking blocks the operator has opened, by id.
   final Set<String> expanded;
@@ -99,6 +103,6 @@ class ChatRowView extends StatelessWidget {
         ChatLine.step || ChatLine.thinking => const SizedBox.shrink(),
         ChatLine.problem => ProblemLine(item: item),
         ChatLine.notice => NoticeLine(item: item),
-        ChatLine.prose => ProseLine(item: item, agent: agent, onQuote: onQuote),
+        ChatLine.prose => ProseLine(item: item, agent: agent, runner: runner, onQuote: onQuote),
       };
 }

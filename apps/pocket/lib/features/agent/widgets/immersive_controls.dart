@@ -6,8 +6,10 @@ import '../../../app/theme/theme.dart';
 import '../../shared/field_glyphs.dart';
 import '../../shared/glyphs.dart';
 import '../../shared/tactile.dart';
+import '../page_mode.dart';
+import 'view_switch.dart';
 
-/// Landscape Terminal's controls: `Chat · ⌨ · ⌕ · Sessions · ⤡`, floating top right.
+/// Landscape Terminal's controls: `💬 · ⌨ · ⌕ · Sessions · ⤡`, floating top right.
 ///
 /// They fade after [idle] and return on any touch, which is heard, never taken (a [Listener]
 /// passes it on). Faded, they ignore pointers. ⌨ stays even with keys live, crossed, to
@@ -111,8 +113,8 @@ class _ImmersiveControlsState extends State<ImmersiveControls> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        _button(t, 'Chat', widget.onChat,
-                            Text('Chat', style: t.ui.copyWith(fontSize: 13, color: on))),
+                        // The header's flip key, so Chat is reached the same way turned.
+                        ViewSwitch(shown: AgentSurface.terminal, onShow: (_) => widget.onChat()),
                         if (widget.onKeys case final onKeys?)
                           _button(t, widget.live ? 'Lower keyboard' : 'Type to session', onKeys,
                               KeyboardGlyph(color: on, size: 17, crossed: widget.live),
