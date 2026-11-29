@@ -52,9 +52,9 @@ class ProjectsScreen extends StatefulWidget {
     this.onTurnOnNotifications,
     super.key,
   }) : assert(
-          addTargets.length == 0 || onAddProject != null,
-          'a machine that will take a project needs somewhere for the choice to go',
-        );
+         addTargets.length == 0 || onAddProject != null,
+         'a machine that will take a project needs somewhere for the choice to go',
+       );
 
   final FleetStore fleet;
   final HostId? hostFilter;
@@ -125,8 +125,12 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     final filter = widget.hostFilter;
     final projects = filter == null
         ? fleet.projects
-        : fleet.projects.where((project) => project.host == filter).toList(growable: false);
-    final hasAnswer = filter == null ? fleet.hasAnswer : fleet.hasAnswerFrom(filter);
+        : fleet.projects
+              .where((project) => project.host == filter)
+              .toList(growable: false);
+    final hasAnswer = filter == null
+        ? fleet.hasAnswer
+        : fleet.hasAnswerFrom(filter);
     // Satu keputusan yang tidak bisa diambil per baris: sebuah baris butuh path-nya ketika
     // baris lain punya nama **dan** mesin yang sama. Dua `pocket` di satu laptop akan
     // terbaca identik tanpa ini (`ProjectPresentation.disambiguate`).
@@ -166,8 +170,10 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                       ),
                     ),
                   ),
-                  if (widget.hostPicker case final picker?)
-                    Flexible(child: picker),
+                  if (widget.hostPicker case final picker?) ...[
+                    const SizedBox(width: 12),
+                    picker,
+                  ],
                 ],
               ),
               const SizedBox(height: 7),
@@ -205,7 +211,8 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
         if (widget.notificationsOff case final off?)
           ValueListenableBuilder<bool>(
             valueListenable: off,
-            builder: (context, isOff, _) => isOff ? _notificationsOff() : const SizedBox.shrink(),
+            builder: (context, isOff, _) =>
+                isOff ? _notificationsOff() : const SizedBox.shrink(),
           ),
         if (waiting.isNotEmpty)
           NeedsYou(
@@ -224,8 +231,9 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
               onRefresh: widget.onRefresh,
               child: NothingYet(
                 onOpenDiagnostics: widget.onOpenDiagnostics,
-                onAddProject:
-                    _choices().isEmpty ? null : () => _addProject(context),
+                onAddProject: _choices().isEmpty
+                    ? null
+                    : () => _addProject(context),
               ),
             ),
           )
@@ -254,7 +262,8 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
         // Di luar daftar yang menggulir, jadi query maupun fleet panjang tidak bisa
         // mendorongnya keluar layar.
         if (projects.isNotEmpty) ...[
-          if (_choices().isNotEmpty) AddProjectRow(onSelect: () => _addProject(context)),
+          if (_choices().isNotEmpty)
+            AddProjectRow(onSelect: () => _addProject(context)),
           DiagnosticsRow(onSelect: widget.onOpenDiagnostics),
           ProjectSearchField(
             query: _query,
@@ -279,7 +288,11 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
       widget.onAddProject!(choices.first);
       return;
     }
-    showAddProjectSheet(context, choices: choices, onChoose: widget.onAddProject!);
+    showAddProjectSheet(
+      context,
+      choices: choices,
+      onChoose: widget.onAddProject!,
+    );
   }
 
   /// One capsule for every machine that stopped answering; its rows stay, marked.
@@ -289,7 +302,8 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     if (stale.length == 1) {
       final label = widget.hostLabel(stale.single);
       final seen = fleet.lastHeardFrom(stale.single);
-      words = '${label.isEmpty ? 'Your Mac' : label} is not answering${seen == null ? '' : ' · seen ${_clock(seen)}'}';
+      words =
+          '${label.isEmpty ? 'Your Mac' : label} is not answering${seen == null ? '' : ' · seen ${_clock(seen)}'}';
     } else {
       words = '${stale.length} machines are not answering';
     }
@@ -330,7 +344,10 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
       style: t.mono.copyWith(fontSize: 20, color: t.muted),
     ),
     title: 'No project matches',
-    secondary: (label: 'Clear search', onTap: () => setState(() => _query = '')),
+    secondary: (
+      label: 'Clear search',
+      onTap: () => setState(() => _query = ''),
+    ),
   );
 
   ProjectPresentation _present(ProjectRef project) =>

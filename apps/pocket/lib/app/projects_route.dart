@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../data/fleet_store.dart';
+import 'theme/theme.dart';
 import '../features/home/add_project.dart';
 import '../features/home/projects_screen.dart';
 import '../features/home/widgets/host_picker.dart';
@@ -124,8 +125,10 @@ class _ProjectsRouteState extends State<ProjectsRoute> {
           ({HostId? host, bool pairing, String? address})
         >(
           context: context,
-          showDragHandle: true,
           useSafeArea: true,
+          isScrollControlled: true,
+          backgroundColor: context.tokens.bg,
+          barrierColor: context.components.sheet.barrier,
           builder: (context) => ListenableBuilder(
             listenable: Listenable.merge([
               widget.registry,
