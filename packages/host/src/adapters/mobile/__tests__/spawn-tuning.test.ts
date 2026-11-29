@@ -165,6 +165,13 @@ describe("permission scales", () => {
     expect(tuned(acme).permissions).toBeUndefined();
   });
 
+  /** The operator's `defaultMode: auto` is overridden by an explicit `manual`, so auto must be choosable. */
+  it("offers Claude's auto mode next to manual, which stays the default", () => {
+    const ids = CLAUDE_PERMISSIONS.map((p) => p.id);
+    expect(ids).toEqual(["plan", "manual", "auto", "acceptEdits", "bypassPermissions"]);
+    expect(CLAUDE_PERMISSIONS.find((p) => p.default)?.id).toBe("manual");
+  });
+
   it("marks exactly one resting stop per scale", () => {
     for (const scale of [CLAUDE_PERMISSIONS, CODEX_PERMISSIONS]) {
       expect(scale.filter((p) => p.default === true)).toHaveLength(1);

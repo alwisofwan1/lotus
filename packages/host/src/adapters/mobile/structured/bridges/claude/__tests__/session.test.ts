@@ -162,6 +162,7 @@ describe("claudePermissionMode", () => {
     expect(claudePermissionMode("read-only")).toBe("plan");
     expect(claudePermissionMode("plan")).toBe("plan");
     expect(claudePermissionMode("acceptEdits")).toBe("acceptEdits");
+    expect(claudePermissionMode("auto")).toBe("auto");
     expect(claudePermissionMode("full-access")).toBe("bypassPermissions");
     expect(claudePermissionMode("yolo")).toBe("bypassPermissions");
   });

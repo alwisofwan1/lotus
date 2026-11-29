@@ -264,10 +264,8 @@ function nonEmpty(value: string | undefined): string | undefined {
 }
 
 /**
- * A digit for a terminal cell goes to its held `PermissionRequest` hook first: that card was
- * built from the request itself, and its keys are not the TUI's. True when the hook took it
- * (or refused the key, already answered); false sends the digit to the PTY as before — a card
- * read off the screen, or a desktop without the route.
+ * A digit goes to the held `PermissionRequest` hook first: its card's keys are not the TUI's.
+ * True when the hook took (or refused) it; false sends the digit to the PTY as before.
  */
 async function answeredHeldApproval(
   api: ApiClient,

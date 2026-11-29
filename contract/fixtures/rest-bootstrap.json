@@ -98,6 +98,10 @@
           "default": true
         },
         {
+          "id": "auto",
+          "label": "auto"
+        },
+        {
           "id": "acceptEdits",
           "label": "accept edits"
         },
@@ -204,6 +208,10 @@
           "id": "manual",
           "label": "manual",
           "default": true
+        },
+        {
+          "id": "auto",
+          "label": "auto"
         },
         {
           "id": "acceptEdits",

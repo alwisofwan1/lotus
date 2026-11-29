@@ -399,7 +399,7 @@ void main() {
       // tidak — ia punya sandbox dan approval policy. Skala yang dikarang aplikasi ini akan
       // salah untuk salah satunya pada hari CLI mana pun bergerak.
       expect(claude.permissions.map((p) => p.id),
-          ['plan', 'manual', 'acceptEdits', 'bypassPermissions']);
+          ['plan', 'manual', 'auto', 'acceptEdits', 'bypassPermissions']);
       expect(codex.permissions.map((p) => p.id), ['read-only', 'auto', 'full-access']);
       expect(hss.permissions.map((p) => p.id), claude.permissions.map((p) => p.id),
           reason: 'a second-account wrapper runs the same binary');

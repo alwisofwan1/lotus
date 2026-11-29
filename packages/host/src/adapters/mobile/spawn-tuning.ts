@@ -46,12 +46,13 @@ export const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const
 export const CODEX_EFFORTS = ["minimal", "low", "medium", "high", "xhigh"] as const;
 
 /**
- * What `claude --permission-mode <mode>` accepts, in the order they free the agent. `auto` and
- * `dontAsk` are withheld until their effect can be stated plainly. `manual` is the default (ADR-8).
+ * What `claude --permission-mode <mode>` accepts, in the order they free the agent. `dontAsk` is
+ * withheld until its effect can be stated plainly. `manual` is the default (ADR-8).
  */
 export const CLAUDE_PERMISSIONS: RunnerPermission[] = [
   { id: "plan", label: "plan" },
   { id: "manual", label: "manual", default: true },
+  { id: "auto", label: "auto" },
   { id: "acceptEdits", label: "accept edits" },
   { id: "bypassPermissions", label: "bypass" },
 ];

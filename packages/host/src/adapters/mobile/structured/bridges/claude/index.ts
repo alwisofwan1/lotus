@@ -23,6 +23,8 @@ export function claudePermissionMode(mode: string | undefined): string {
       return "plan";
     case "acceptEdits":
       return "acceptEdits";
+    case "auto":
+      return "auto";
     case "bypassPermissions":
     case "full-access":
     case "yolo":

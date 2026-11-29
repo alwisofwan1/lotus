@@ -166,7 +166,9 @@ const SKIP_CLAUDE = "--dangerously-skip-permissions";
 
 const CLAUDE_POSTURE: Readonly<Record<string, string>> = {
   safe: "",
-  manual: "",
+  // Stated, not bare: bare `claude` would take the user's settings `defaultMode`, e.g. `auto`.
+  manual: "--permission-mode manual",
+  auto: "--permission-mode auto",
   plan: "--permission-mode plan",
   acceptEdits: "--permission-mode acceptEdits",
   // The three words that mean *the gate is off*: the canvas', the phone's legacy one, and

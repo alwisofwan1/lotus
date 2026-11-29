@@ -64,7 +64,9 @@ describe("applyPermissionMode", () => {
    */
   it("keeps the gate on for the phone's asking stops", () => {
     expect(applyPermissionMode(["claude", "--dangerously-skip-permissions"], "claude", "manual"))
-      .toEqual(["claude"]);
+      .toEqual(["claude", "--permission-mode", "manual"]);
+    expect(applyPermissionMode(["claude"], "claude", "auto"))
+      .toEqual(["claude", "--permission-mode", "auto"]);
     expect(applyPermissionMode(["claude"], "claude", "plan"))
       .toEqual(["claude", "--permission-mode", "plan"]);
     expect(applyPermissionMode(["claude"], "claude", "acceptEdits"))

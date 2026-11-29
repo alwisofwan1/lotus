@@ -160,15 +160,13 @@ describe("resolveRunnerCommand · permission scale", () => {
   });
 
   /**
-   * Bare `claude` already asks per action, so the asking stop adds nothing. Both names for it
-   * must resolve identically — `safe` is what every caller before the scale says, `manual` is
-   * what the CLI and the phone now say.
+   * Bare `claude` takes `defaultMode` from the user's settings, which may be `auto`. So
+   * `manual` is stated, and `safe` stays bare: it predates the scale and means "no skip flag".
    */
-  it("resolves safe and manual to the same bare command", () => {
-    expect(resolveRunnerCommand("claude", undefined, "manual")).toBe("claude");
-    expect(resolveRunnerCommand("claude", undefined, "manual")).toBe(
-      resolveRunnerCommand("claude", undefined, "safe"),
-    );
+  it("states manual and auto so the user's defaultMode cannot override the phone", () => {
+    expect(resolveRunnerCommand("claude", undefined, "manual")).toBe("claude --permission-mode manual");
+    expect(resolveRunnerCommand("claude", undefined, "auto")).toBe("claude --permission-mode auto");
+    expect(resolveRunnerCommand("claude", undefined, "safe")).toBe("claude");
   });
 
   it("carries the scale into the profile wrappers too", () => {
