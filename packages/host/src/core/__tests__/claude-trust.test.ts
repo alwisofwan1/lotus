@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { resolveClaudeConfigDir, trustProjectFolder } from "../claude-trust.js";
+import { claudeConfigFile, trustProjectFolder } from "../claude-trust.js";
 
 let home: string;
 let configDir: string;
@@ -44,7 +44,7 @@ describe("trustProjectFolder", () => {
     // (the CLI skips the dialog when not interactive), leaving a TUI cell to hit the gate.
     writeConfig({ projects: { [key]: { hasTrustDialogAccepted: false, allowedTools: [] } } });
 
-    expect(trustProjectFolder({ configDir, cwd: project })).toBe("granted");
+    expect(trustProjectFolder({ configFile: join(configDir, ".claude.json"), cwd: project })).toBe("granted");
     expect(readConfig().projects?.[key]?.["hasTrustDialogAccepted"]).toBe(true);
     // Everything else in the entry is the CLI's own bookkeeping and must survive.
     expect(readConfig().projects?.[key]?.["allowedTools"]).toEqual([]);
@@ -53,7 +53,7 @@ describe("trustProjectFolder", () => {
   it("creates the entry when the CLI has never seen this folder", () => {
     writeConfig({ projects: {}, hasCompletedOnboarding: true });
 
-    expect(trustProjectFolder({ configDir, cwd: project })).toBe("granted");
+    expect(trustProjectFolder({ configFile: join(configDir, ".claude.json"), cwd: project })).toBe("granted");
     expect(readConfig().projects?.[key]?.["hasTrustDialogAccepted"]).toBe(true);
     // Untouched top-level state: this file is the CLI's whole config, not ours.
     expect(readConfig()["hasCompletedOnboarding" as keyof ReturnType<typeof readConfig>]).toBe(true);
@@ -63,7 +63,7 @@ describe("trustProjectFolder", () => {
     writeConfig({ projects: { [key]: { hasTrustDialogAccepted: true } } });
     const before = readFileSync(join(configDir, ".claude.json"), "utf8");
 
-    expect(trustProjectFolder({ configDir, cwd: project })).toBe("already-trusted");
+    expect(trustProjectFolder({ configFile: join(configDir, ".claude.json"), cwd: project })).toBe("already-trusted");
     // Byte-identical: the CLI rewrites this file constantly, and a read-modify-write we did
     // not need is a race we did not need either.
     expect(readFileSync(join(configDir, ".claude.json"), "utf8")).toBe(before);
@@ -72,12 +72,12 @@ describe("trustProjectFolder", () => {
   it("does nothing when the profile has no config yet", () => {
     // Building the CLI's whole config from scratch is not ours to do — it will create one and
     // ask once. Answering "no-config" lets the caller say so instead of pretending.
-    expect(trustProjectFolder({ configDir: join(home, "never-used"), cwd: project })).toBe("no-config");
+    expect(trustProjectFolder({ configFile: join(home, "never-used", ".claude.json"), cwd: project })).toBe("no-config");
   });
 
   it("reports a failure rather than throwing, so a cell still starts", () => {
     writeFileSync(join(configDir, ".claude.json"), "{ this is not json");
-    expect(trustProjectFolder({ configDir, cwd: project })).toBe("failed");
+    expect(trustProjectFolder({ configFile: join(configDir, ".claude.json"), cwd: project })).toBe("failed");
   });
 
   it("keys the folder the way the CLI does, through symlinks", () => {
@@ -85,24 +85,22 @@ describe("trustProjectFolder", () => {
     // seen in a real capture. Keying on the unresolved one would write an entry the CLI
     // never reads, and the dialog would still appear.
     writeConfig({ projects: {} });
-    trustProjectFolder({ configDir, cwd: project });
+    trustProjectFolder({ configFile: join(configDir, ".claude.json"), cwd: project });
     // The entry lands under the resolved path, which is the one the CLI reads.
     expect(Object.keys(readConfig().projects ?? {})).toEqual([key]);
   });
 });
 
-describe("resolveClaudeConfigDir", () => {
-  it("prefers an explicit CLAUDE_CONFIG_DIR, which is what a ccs profile sets", () => {
-    expect(resolveClaudeConfigDir({ CLAUDE_CONFIG_DIR: "/a/profile" }, "/home/op")).toBe("/a/profile");
+describe("claudeConfigFile", () => {
+  it("is <dir>/.claude.json under an explicit CLAUDE_CONFIG_DIR, which is what an account sets", () => {
+    expect(claudeConfigFile({ CLAUDE_CONFIG_DIR: "/a/profile" }, "/home/op")).toBe("/a/profile/.claude.json");
   });
 
-  it("falls back to the CLI's own directory", () => {
-    expect(resolveClaudeConfigDir({}, "/home/op")).toBe("/home/op/.claude");
+  it("is ~/.claude.json without one: the file the CLI reads, not ~/.claude/.claude.json", () => {
+    expect(claudeConfigFile({}, "/home/op")).toBe("/home/op/.claude.json");
   });
 
   it("treats an empty value as unset, because a blank config dir is not a profile", () => {
-    // The same guard `shell_env.rs` needs: a shell that exports the variable empty would
-    // otherwise hand every spawn a blank directory.
-    expect(resolveClaudeConfigDir({ CLAUDE_CONFIG_DIR: "   " }, "/home/op")).toBe("/home/op/.claude");
+    expect(claudeConfigFile({ CLAUDE_CONFIG_DIR: "   " }, "/home/op")).toBe("/home/op/.claude.json");
   });
 });

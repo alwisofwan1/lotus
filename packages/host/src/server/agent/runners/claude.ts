@@ -7,7 +7,7 @@ import { parseStreamJson } from "../stream-json.js";
 import { remoteSkillArgs, resolveRemoteSkillMount } from "../remote-skills.js";
 import { LOTUS_AGENT_PERSONA } from "../persona.js";
 import { attachAbort } from "./process-abort.js";
-import { resolveClaudeConfigDir, trustProjectFolder } from "../../../core/claude-trust.js";
+import { claudeConfigFile, trustProjectFolder } from "../../../core/claude-trust.js";
 import type { PtyManager } from "../../pty/manager.js";
 import { paneOf, sleep, typeInitialPrompt } from "../tui-prompt.js";
 
@@ -112,7 +112,10 @@ export class ClaudeRunner implements AgentRunner {
     // can neither see nor safely answer (`core/claude-trust.ts`), so it has to be gone before
     // the agent draws it.
     trustProjectFolder({
-      configDir: req.configDir ?? resolveClaudeConfigDir(req.configDir === null ? {} : this.env, homedir()),
+      configFile: claudeConfigFile(
+        typeof req.configDir === "string" ? { CLAUDE_CONFIG_DIR: req.configDir } : req.configDir === null ? {} : this.env,
+        homedir(),
+      ),
       cwd: req.cwd,
     });
     const flags = [

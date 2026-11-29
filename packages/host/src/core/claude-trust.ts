@@ -19,14 +19,14 @@ export type TrustOutcome =
 const TRUST_KEY = "hasTrustDialogAccepted";
 
 export interface TrustRequest {
-  /** The profile's config dir — `~/.claude`, or a ccs account's instance directory. */
-  configDir: string;
+  /** The `.claude.json` the CLI will read: see {@link claudeConfigFile}. */
+  configFile: string;
   /** Where the agent will run. */
   cwd: string;
 }
 
 export function trustProjectFolder(req: TrustRequest): TrustOutcome {
-  const configPath = join(req.configDir, ".claude.json");
+  const configPath = req.configFile;
   if (!existsSync(configPath)) return "no-config";
   try {
     const parsed: unknown = JSON.parse(readFileSync(configPath, "utf8"));
@@ -47,9 +47,10 @@ export function trustProjectFolder(req: TrustRequest): TrustOutcome {
 }
 
 /** Treat an empty config override as unset so the CLI can still find its credentials. */
-export function resolveClaudeConfigDir(env: NodeJS.ProcessEnv, home: string): string {
+export function claudeConfigFile(env: NodeJS.ProcessEnv, home: string): string {
   const explicit = env["CLAUDE_CONFIG_DIR"]?.trim();
-  return explicit === undefined || explicit === "" ? join(home, ".claude") : explicit;
+  // With no CLAUDE_CONFIG_DIR the CLI reads ~/.claude.json, beside ~/.claude and not inside it.
+  return explicit === undefined || explicit === "" ? join(home, ".claude.json") : join(explicit, ".claude.json");
 }
 
 /** Resolve symlinks to match the path the CLI uses for workspace trust. */

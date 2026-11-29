@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { agentSpawnEnv } from "../../../../../core/agent-env.js";
 import { homedir } from "node:os";
 
-import { resolveClaudeConfigDir, trustProjectFolder } from "../../../../../core/claude-trust.js";
+import { claudeConfigFile, trustProjectFolder } from "../../../../../core/claude-trust.js";
 
 import type { PromptAttachment, ProviderBridgeSession, ProviderUsage } from "../../../../../types/provider-bridge.js";
 import { claudeContent } from "../prompt-blocks.js";
@@ -75,7 +75,7 @@ export class ClaudeStreamSession implements ProviderBridgeSession {
     // cell opened in the same folder later does, and it would stop dead at a gate the phone
     // cannot answer. Recording it here means the first headless run clears the way.
     trustProjectFolder({
-      configDir: opts.configDir ?? resolveClaudeConfigDir(process.env, homedir()),
+      configFile: claudeConfigFile(opts.configDir === undefined ? process.env : { CLAUDE_CONFIG_DIR: opts.configDir }, homedir()),
       cwd: opts.cwd,
     });
     this.approvals =

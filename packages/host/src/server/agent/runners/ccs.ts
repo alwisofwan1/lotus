@@ -74,7 +74,7 @@ export class CcsRunner implements AgentRunner {
     // A ccs account picks its own config dir — `~/.ccs/instances/<account>` — so the trust
     // record has to be written there and not wherever this host's own env points.
     trustProjectFolder({
-      configDir: join(homedir(), ".ccs", "instances", this.account),
+      configFile: join(homedir(), ".ccs", "instances", this.account, ".claude.json"),
       cwd: req.cwd,
     });
     // Share Claude's flags and quoting so CCS launch posture matches fleet reporting (ADR-8).
