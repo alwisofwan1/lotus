@@ -6,6 +6,8 @@ import '../../../data/transcript_pager.dart';
 import '../../../models/cell.dart';
 import '../../../models/conversation.dart';
 import '../../../models/permission.dart';
+import '../../../models/runner_family.dart';
+import 'plan_limit_card.dart';
 import '../agent_activity.dart';
 import '../../shared/refreshable.dart';
 import '../chat_transcript.dart';
@@ -37,6 +39,9 @@ class ChatBody extends StatelessWidget {
     required this.onReload,
     required this.onRetry,
     required this.onOpenTerminal,
+    this.onRestart,
+    this.onSwitchPlanModel,
+    this.onPlanResetReminder,
     required this.onAnswer,
     this.onTypeNext,
     this.onQuote,
@@ -62,6 +67,9 @@ class ChatBody extends StatelessWidget {
   final void Function(String text)? onQuote;
 
   final Cell cell;
+  final VoidCallback? onRestart;
+  final VoidCallback? onSwitchPlanModel;
+  final Future<bool> Function(DateTime)? onPlanResetReminder;
 
   /// Null before the first load resolves — nothing is drawn rather than a spinner,
   /// because the header above already says what this cell is doing.
@@ -95,6 +103,9 @@ class ChatBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (cell.stopped) {
+      return AgentStopped(cell: cell, onOpenTerminal: onOpenTerminal, onRestart: onRestart);
+    }
     final current = view;
     if (current == null) return const SizedBox.shrink();
     // `That machine is asleep.` — the one screen in the app where the operator is most
@@ -107,14 +118,18 @@ class ChatBody extends StatelessWidget {
         child: AgentFailure(failure: current.failure, onRetry: onReload),
       );
     }
+    final limit = _limitCard();
     if (!current.chatAvailable) {
       return Refreshable(
         onRefresh: onReload,
-        child: TerminalOnlyNotice(
-          cell: cell,
-          reason: current.blocked!,
-          onOpenTerminal: onOpenTerminal,
-        ),
+        child: Column(children: [
+          ?limit,
+          Expanded(child: TerminalOnlyNotice(
+            cell: cell,
+            reason: current.blocked!,
+            onOpenTerminal: onOpenTerminal,
+          )),
+        ]),
       );
     }
 
@@ -129,6 +144,7 @@ class ChatBody extends StatelessWidget {
         // neighbour's steps under its own agent's name (`issues/12`).
         final turns = live.turnsFor(cell.ref);
         final prompts = live.promptsFor(cell.ref);
+        final interaction = _footer(current, turns);
         return ChatView(
           transcript: ChatTranscript.ofTurns(turns),
           agent: cell.title,
@@ -151,7 +167,9 @@ class ChatBody extends StatelessWidget {
           ending: _ending(turns),
           live: liveLabel(cell),
           onRetry: onRetry,
-          footer: _footer(current, turns),
+          footer: limit == null ? interaction : Column(
+            children: [?interaction, limit],
+          ),
           // Settled here first, then sent: the runner writes its own record of the answer only
           // after the keystroke lands, and a card that waited for it had the operator tapping
           // twice. `LiveConversation.settleQuestion` is this app's `resolving`.
@@ -192,6 +210,19 @@ class ChatBody extends StatelessWidget {
   /// Once the fleet calls the agent idle, the last turn has a result to show.
   bool _ending(List<Turn> turns) => turns.isNotEmpty && cell.isIdle && !cell.needsInput;
 
+  Widget? _limitCard() {
+    final usage = cell.usage;
+    if (usage == null || usage.status != 'rejected') return null;
+    return PlanLimitCard(
+      key: ValueKey(cell.ref),
+      agent: cell.title,
+      provider: RunnerFamily.of(cell.agentType).displayName ?? cell.runner,
+      usage: usage,
+      onSwitchModel: onSwitchPlanModel,
+      onNotify: onPlanResetReminder,
+    );
+  }
+
   static bool settled(Cell cell) => cell.isIdle || !cell.turnKnown;
 
   /// The one slot in Chat that answers *what now*. A question the agent is asking wins;
@@ -231,7 +262,19 @@ class ChatBody extends StatelessWidget {
     required void Function(PromptOption option) onAnswer,
     required VoidCallback onOpenTerminal,
   }) {
-    if (questionOpen || permission == null || !permission.awaiting) return null;
+    if (questionOpen || permission == null) return null;
+    if (!permission.awaiting) {
+      final resolution = permission.resolution;
+      if (resolution == null) return null;
+      return Builder(builder: (context) {
+        final time = TimeOfDay.fromDateTime(resolution.at).format(context);
+        final decision = resolution.allowed ? 'Allowed' : 'Denied';
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Text('$decision on ${resolution.device} · $time'),
+        );
+      });
+    }
     return PermissionCard(
       snapshot: permission,
       onAnswer: onAnswer,

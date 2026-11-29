@@ -19,6 +19,8 @@ class MainActivity : FlutterFragmentActivity() {
             .setMethodCallHandler(RefreshKeyChannel(this))
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CueChannel.CHANNEL)
             .setMethodCallHandler(CueChannel(applicationContext))
+        PlanReminder.register(applicationContext,
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PlanReminder.METHOD_CHANNEL))
         // Home's "Notifications are off · Turn on": once refused, Android shows no prompt
         // again, so the only way back is this app's own notification settings page.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lotus/app_settings")

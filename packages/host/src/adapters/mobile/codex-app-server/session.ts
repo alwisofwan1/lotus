@@ -3,7 +3,8 @@ import { agentSpawnEnv } from "../../../core/agent-env.js";
 
 import { JsonRpcError, JsonRpcStdio, type JsonRpcServerRequest } from "../structured/jsonrpc-stdio.js";
 import { NativeConversation } from "./native-conversation.js";
-import type { PromptAttachment } from "../../../types/provider-bridge.js";
+import { codexRateLimit } from "./rate-limits.js";
+import type { PromptAttachment, ProviderUsage } from "../../../types/provider-bridge.js";
 import { codexInput } from "../structured/bridges/prompt-blocks.js";
 
 /**
@@ -34,6 +35,7 @@ export class CodexAppServerSession {
   readonly conversation: NativeConversation;
   private readonly child: ChildProcess;
   private readonly rpc: JsonRpcStdio;
+  private rateLimit: ProviderUsage | undefined;
   private threadId: string | undefined;
   private readonly approvals = new Map<string, OpenApproval>();
   private nextApproval = 0;
@@ -51,12 +53,22 @@ export class CodexAppServerSession {
       throw new Error("codex app-server: stdio pipes were not created");
     }
     this.rpc = new JsonRpcStdio(this.child.stdout, this.child.stdin);
-    this.rpc.onNotification((n) => this.conversation.apply(n.method, n.params));
+    this.rpc.onNotification((n) => {
+      if (n.method === "account/rateLimits/updated") {
+        this.rateLimit = codexRateLimit(n.params) ?? this.rateLimit;
+        return;
+      }
+      this.conversation.apply(n.method, n.params);
+    });
     this.rpc.onServerRequest((req) => this.onServerRequest(req));
   }
 
   get alive(): boolean {
     return this.exited === undefined;
+  }
+
+  usage(): ProviderUsage | undefined {
+    return this.rateLimit;
   }
 
   get thread(): string | undefined {

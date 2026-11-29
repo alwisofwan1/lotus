@@ -45,6 +45,21 @@ function makeSpawnFn(ptyOrFn: IPty | (() => IPty)): (file: string, args: string[
 }
 
 describe("PtyManager", () => {
+  it("keeps a failed agent and its final output available to fleet readers", () => {
+    const { pty, emit } = makeMockPty();
+    const manager = new PtyManager(makeSpawnFn(pty));
+    const { id } = manager.create({ provider: "claude" });
+    emit.data("startup failed");
+    emit.exit(1);
+
+    expect(manager.list()).toEqual([]);
+    expect(manager.listFleet()).toEqual([expect.objectContaining({ id, status: "exited", exitCode: 1 })]);
+    expect(manager.getReadableSession(id).getBufferTail(1024)).toBe("startup failed");
+    expect(() => manager.write(id, "input")).toThrow(SessionNotFoundError);
+    manager.kill(id);
+    expect(manager.listFleet()).toEqual([]);
+  });
+
   it("create() returns a PtySessionState with the requested cwd", () => {
     const { pty } = makeMockPty();
     const manager = new PtyManager(makeSpawnFn(pty));

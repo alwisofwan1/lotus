@@ -70,6 +70,13 @@ extension AgentRepositoryReads on AgentRepository {
     return (await _read(ref.host, () => api.permission(ref.paneId))).value;
   }
 
+  Future<List<HostRunner>> runnersFor(HostId host) async {
+    final api = registry.apiFor(host);
+    if (api == null) return const [];
+    final bootstrap = await _read(host, api.bootstrap);
+    return bootstrap.value?.runners ?? const [];
+  }
+
   /// One file's diff against HEAD, or null when it could not be read — the screen that
   /// asked says so in a sentence; a diff is read, never retried into a gate.
   Future<CellDiff?> diff(CellRef ref, String file) async {

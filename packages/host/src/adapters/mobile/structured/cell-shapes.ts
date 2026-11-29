@@ -46,6 +46,7 @@ export function stepNotification(member: FleetMember, entry: Entry): AgentStopEv
 
 /** A structured cell this store holds. */
 export interface Held {
+  permissionResolution?: import("../../../types/permission.js").PermissionResolution;
   member: FleetMember;
   session: ProviderBridgeSession;
   turn: "running" | "idle" | "needs-input";

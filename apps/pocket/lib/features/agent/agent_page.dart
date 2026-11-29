@@ -24,6 +24,7 @@ import 'pty_size_lease.dart';
 import 'question_flow.dart';
 import 'question_poll.dart';
 import 'page_mode.dart';
+import 'plan_limit_actions.dart';
 import 'diff_screen.dart';
 import 'widgets/agent_input.dart';
 import 'widgets/agent_top_bar.dart';
@@ -110,6 +111,44 @@ class AgentPage extends StatefulWidget {
 
 class _AgentPageState extends State<AgentPage> with _AgentViews, _Speech {
   AgentView? _view;
+  bool _restarting = false;
+  bool _switchingPlanModel = false;
+
+  Future<void> _switchPlanModel() async {
+    if (_switchingPlanModel) return;
+    setState(() => _switchingPlanModel = true);
+    try {
+      final started = await switchPlanModel(context, widget.repository, widget.cell);
+      if (started && mounted) widget.onBack();
+    } finally {
+      if (mounted) setState(() => _switchingPlanModel = false);
+    }
+  }
+
+  Future<void> _restart() async {
+    final cell = widget.cell;
+    final launch = cell.restart;
+    if (launch == null || _restarting) return;
+    setState(() => _restarting = true);
+    try {
+      final started = await _mutations.start(
+        context,
+        host: cell.host,
+        provider: launch.provider,
+        label: cell.runner,
+        workspaceId: launch.workspaceId,
+        runnerId: launch.runnerId,
+        model: launch.model,
+        effort: launch.effort,
+        permissionMode: launch.permissionMode,
+        profileId: launch.profileId,
+        tui: true,
+      );
+      if (started && mounted) widget.onBack();
+    } finally {
+      if (mounted) setState(() => _restarting = false);
+    }
+  }
 
   /// The composer's field, owned here so the palette and a selection have somewhere to
   /// put text. Handed to [AgentInput], which hands it to the composer.
@@ -187,11 +226,15 @@ class _AgentPageState extends State<AgentPage> with _AgentViews, _Speech {
       _view = view;
       _pending.removeWhere((p) => p.settledBy(prompts));
     });
+    _poll.syncHostState();
   }
 
   /// Stop while working, Done once the task looks finished (and the host can close), else none.
   HeaderAction _headerAction() {
     final c = widget.cell;
+    if (c.stopped) {
+      return widget.repository.canCloseOn(c.host) ? HeaderAction.done : HeaderAction.none;
+    }
     if (c.turnKnown && !c.isIdle && !c.needsInput) return HeaderAction.stop;
     final prompts = widget.live.promptsFor(c.ref);
     final finished = taskLooksFinished(
@@ -310,6 +353,13 @@ class _AgentPageState extends State<AgentPage> with _AgentViews, _Speech {
                 onReload: _load,
                 onRetry: _retry,
                 onOpenTerminal: _enterTerminal,
+                onPlanResetReminder: supportsPlanReminders
+                    ? (at) => notifyAtPlanReset(context, c, at)
+                    : null,
+                onSwitchPlanModel: !_switchingPlanModel && widget.repository.canSpawnOn(c.host)
+                    ? _switchPlanModel
+                    : null,
+                onRestart: !_restarting && widget.repository.canSpawnOn(c.host) ? _restart : null,
                 pager: widget.pager,
                 onAnswer: _answer,
                 onTypeNext: _typing.expect,
@@ -322,7 +372,7 @@ class _AgentPageState extends State<AgentPage> with _AgentViews, _Speech {
               terminal: onGround(ColoredBox(color: ground, child: _terminal(view))),
             ),
           ),
-          onGround(AgentInput(
+          if (!c.stopped) onGround(AgentInput(
             cell: widget.cell,
             repository: widget.repository,
             controller: _composer,

@@ -20,6 +20,9 @@ export interface FleetMember {
    */
   status: string;
   isAlive: boolean;
+  /** Process exit status, when observed by the host. */
+  exitCode?: number;
+  restart?: RestartCellOptions;
   /** `false` for a cell run with no terminal (a Chat cell), so a client hides its Terminal view. Absent: it has one. */
   terminal?: boolean;
 
@@ -128,6 +131,8 @@ export interface SpawnCellRequest {
   /** Claude only: the account to run as, from `runners[].profiles`; absent = the host's chosen one. */
   profileId?: string;
 }
+
+export type RestartCellOptions = Omit<SpawnCellRequest, "initialPrompt">;
 
 export interface SpawnCellResponse {
   paneId: string;

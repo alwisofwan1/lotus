@@ -211,9 +211,25 @@ export class StructuredSessions {
   }
 
   /** A key press. The only keys a structured cell knows are the permission digits. */
-  input(paneId: string, data: string): boolean {
+  input(paneId: string, data: string, desktop?: { requestId: string; device: string }): boolean {
     const h = this.held.get(paneId);
-    return h !== undefined && h.session.decide(data.trim());
+    if (h === undefined) return false;
+
+    const key = data.trim();
+    const pending = h.session.conversation.pendingPermission();
+    if (desktop !== undefined && (pending?.requestId !== desktop.requestId || pending.ask === "question")) return false;
+    const choice = desktop === undefined ? undefined : pending?.options.find((option) => option.key === key);
+    if (!h.session.decide(key)) return false;
+
+    delete h.permissionResolution;
+    if (desktop !== undefined && choice !== undefined && choice.kind !== "other") {
+      h.permissionResolution = {
+        ...desktop,
+        decision: choice.kind.startsWith("allow_") ? "allowed" : "denied",
+        at: Date.now(),
+      };
+    }
+    return true;
   }
 
   /**
@@ -255,6 +271,10 @@ export class StructuredSessions {
 
   permission(paneId: string): PermissionResponse | undefined {
     const h = this.held.get(paneId);
-    return h === undefined ? undefined : permissionReport(paneId, h.session.conversation);
+    if (h === undefined) return undefined;
+    const report = permissionReport(paneId, h.session.conversation);
+    return report.awaiting || h.permissionResolution === undefined
+      ? report
+      : { ...report, resolution: h.permissionResolution };
   }
 }

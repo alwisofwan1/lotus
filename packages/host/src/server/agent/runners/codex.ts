@@ -99,7 +99,7 @@ export class CodexRunner implements AgentRunner {
     if (req.effort) flags.push("-c", `model_reasoning_effort=${shellArg(req.effort)}`);
     this.ptyManager.write(
       ptySessionId,
-      `codex${flags.length > 0 ? ` ${flags.join(" ")}` : ""}\n`,
+      `exec codex${flags.length > 0 ? ` ${flags.join(" ")}` : ""}\n`,
     );
   }
 }

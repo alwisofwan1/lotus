@@ -6,8 +6,13 @@ import type { CreateSessionRequest } from "../../types/index.js";
 
 const DEFAULT_COLS = 80;
 const DEFAULT_ROWS = 24;
+const MAX_FAILED_AGENTS = 20;
+const FAILED_TAIL_BYTES = 16 * 1024;
+
+type ReadableSession = Pick<PtySession, "getBufferTail" | "readScrollback" | "bytesSeen">;
 
 export class PtyManager {
+  private readonly failed = new Map<string, { state: PtySessionState; output: ReadableSession }>();
   private readonly sessions = new Map<string, PtySession>();
 
   /**
@@ -27,7 +32,7 @@ export class PtyManager {
     const backend = this.attachFn(id);
     const session = new PtySession(id, cwd, cols, rows, [], () => backend, metadata);
     this.sessions.set(id, session);
-    session.onExit(() => this.sessions.delete(id));
+    session.onExit(() => this.recordExit(session));
     return session.state;
   }
 
@@ -42,18 +47,54 @@ export class PtyManager {
       ...(req.runnerLabel !== undefined ? { runnerLabel: req.runnerLabel } : {}),
       ...(req.workspaceId !== undefined ? { workspaceId: req.workspaceId } : {}),
       ...(req.title !== undefined ? { title: req.title } : {}),
+      ...(req.restart === undefined ? {} : { restart: req.restart }),
       ...(req.permissionMode !== undefined ? { permissionMode: req.permissionMode } : {}),
     };
 
     const session = new PtySession(id, cwd, cols, rows, command, this.spawnFn, metadata);
     this.sessions.set(id, session);
-    session.onExit(() => this.sessions.delete(id));
+    session.onExit(() => this.recordExit(session));
 
     return session.state;
   }
 
   list(): PtySessionState[] {
     return [...this.sessions.values()].map((s) => s.state);
+  }
+
+  listFleet(): PtySessionState[] {
+    return [...this.list(), ...Array.from(this.failed.values(), ({ state }) => state)];
+  }
+
+  getReadableSession(id: string): ReadableSession {
+    return this.failed.get(id)?.output ?? this.getSession(id);
+  }
+
+  private recordExit(session: PtySession): void {
+    const state = session.state;
+    if (this.sessions.get(state.id) !== session) return;
+    this.sessions.delete(state.id);
+    if (state.provider === undefined || state.exitCode === undefined || state.exitCode === 0) return;
+
+    const bytesSeen = session.bytesSeen;
+    const { text, offset } = session.readScrollback(Math.max(0, bytesSeen - FAILED_TAIL_BYTES), FAILED_TAIL_BYTES);
+    const tail = Buffer.from(text);
+    this.failed.set(state.id, {
+      state,
+      output: {
+        bytesSeen,
+        getBufferTail: (maxBytes = FAILED_TAIL_BYTES) => tail.subarray(Math.max(0, tail.length - maxBytes)).toString("utf8"),
+        readScrollback: (fromByte, maxBytes = FAILED_TAIL_BYTES) => {
+          const start = Math.max(fromByte, offset);
+          const relative = start - offset;
+          return { offset: start, text: tail.subarray(relative, relative + maxBytes).toString("utf8") };
+        },
+      },
+    });
+    if (this.failed.size > MAX_FAILED_AGENTS) {
+      const oldest = this.failed.keys().next().value;
+      if (oldest !== undefined) this.failed.delete(oldest);
+    }
   }
 
   getSession(id: string): PtySession {
@@ -71,6 +112,7 @@ export class PtyManager {
   }
 
   kill(id: string): void {
+    if (this.failed.delete(id)) return;
     const session = this.getSession(id);
     this.sessions.delete(id);
     session.kill();
@@ -90,5 +132,6 @@ export class PtyManager {
       }
     }
     this.sessions.clear();
+    this.failed.clear();
   }
 }

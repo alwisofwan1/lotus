@@ -116,9 +116,12 @@ describe("sessiond backend", () => {
     const d = new FakeDaemon();
     const spawn = createSessiondSpawnFn({ client: async () => d, logDir: logDir() });
     const exits: string[] = [];
-    spawn("sh", [], opts).onExit(() => exits.push("exited"));
+    spawn("sh", [], opts).onExit((event) => {
+      expect(event?.exitCode).toBe(3);
+      exits.push("exited");
+    });
     await flush();
-    d.emit("d1", { t: "exited", code: 0 });
+    d.emit("d1", { t: "exited", code: 3 });
 
     // The connection drops and the daemon that answers next no longer has the session.
     const lost = new FakeDaemon();
@@ -230,6 +233,12 @@ describe("adoptableSessions", () => {
   const info = (id: string, tag: string | undefined): SessionInfo => ({
     id, owner: { pane_id: null, canvas_terminal_id: null, window_label: "host" }, cols: 120, rows: 40,
     total_bytes: 0, idle: false, started_ago_ms: 0, pid: 1, cwd: "/w", ...(tag !== undefined ? { tag } : {}),
+  });
+
+  it("retains restart options from a daemon session without importing a prompt", () => {
+    const restart = { provider: "claude", workspaceId: "w", model: "opus" };
+    const tag = JSON.stringify({ sessionId: "h1", restart: { ...restart, initialPrompt: "do not replay" } });
+    expect(adoptableSessions([info("d1", tag)], () => undefined)[0]?.opts.restart).toEqual(restart);
   });
 
   it("reads back the host id, shape and identity, and names what it cannot use", () => {

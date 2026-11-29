@@ -17,7 +17,7 @@ pub use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize};
 
 use std::borrow::Cow;
 use std::io::{self, Read, Write};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Instant;
 use tokio::sync::broadcast;
@@ -75,6 +75,7 @@ pub struct Pty {
     /// Milliseconds after `started_at` at which output was last seen. An atomic counter rather
     /// than a lock: this is written on the flusher's hot path, once per output burst.
     pub last_output_ms: Arc<AtomicU64>,
+    exit_code: Arc<AtomicI64>,
     control: Control,
 }
 
@@ -87,6 +88,7 @@ struct Pipeline {
     saw_idle_marker: Arc<AtomicBool>,
     started_at: Instant,
     last_output_ms: Arc<AtomicU64>,
+    exit_code: Arc<AtomicI64>,
 }
 
 /// Where a pipeline's bytes come from and how its end is learned.
@@ -121,6 +123,8 @@ fn start_pipeline(
     let saw_idle_marker = Arc::new(AtomicBool::new(false));
     let started_at = Instant::now();
     let last_output_ms = Arc::new(AtomicU64::new(0));
+    let exit_code = Arc::new(AtomicI64::new(i64::MIN));
+    let exit_for_thread = Arc::clone(&exit_code);
 
     let tail_for_thread = Arc::clone(&output_tail);
     let screen_for_thread = Arc::clone(&screen);
@@ -251,6 +255,7 @@ fn start_pipeline(
                 output(marker.into_bytes());
             }
         }
+        exit_for_thread.store(i64::from(exit_code), Ordering::Release);
         if let Some(on_exit) = on_exit {
             on_exit(exit_code);
         }
@@ -264,6 +269,7 @@ fn start_pipeline(
         saw_idle_marker,
         started_at,
         last_output_ms,
+        exit_code,
     }
 }
 
@@ -363,6 +369,7 @@ impl Pty {
             saw_idle_marker: p.saw_idle_marker,
             started_at: p.started_at,
             last_output_ms: p.last_output_ms,
+            exit_code: p.exit_code,
             control: Control::Local {
                 master: pair.master,
                 killer: Mutex::new(killer),
@@ -414,6 +421,7 @@ impl Pty {
             saw_idle_marker: p.saw_idle_marker,
             started_at: p.started_at,
             last_output_ms: p.last_output_ms,
+            exit_code: p.exit_code,
             control: Control::Remote {
                 remote,
                 size: Mutex::new(PtySize {
@@ -424,6 +432,11 @@ impl Pty {
                 }),
             },
         }
+    }
+
+    /// Exit status reported by the child or session daemon, once output is drained.
+    pub fn exit_code(&self) -> Option<i32> {
+        i32::try_from(self.exit_code.load(Ordering::Acquire)).ok()
     }
 
     /// The size the program was last told.
@@ -647,6 +660,7 @@ mod tests {
             .recv_timeout(std::time::Duration::from_secs(5))
             .expect("on_exit");
         assert_eq!(code, 3);
+        assert_eq!(pty.exit_code(), Some(3));
         assert!(pty
             .output_tail
             .lock()

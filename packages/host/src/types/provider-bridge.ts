@@ -20,6 +20,7 @@ export interface ProviderUsage {
   window: string;
   /** Epoch **seconds**, as runners send it. Absent when none was given. */
   resetsAt?: number;
+  windowMinutes?: number;
 }
 
 /** A Chat Attachment as a bridge takes it: a file on this machine. */

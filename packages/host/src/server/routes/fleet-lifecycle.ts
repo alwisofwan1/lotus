@@ -60,9 +60,12 @@ export function spawnFleetHandler(
     // machine records nothing (`agent/runner-family.ts`).
     const family = runnerFamily(providerId);
     const mode = body.permissionMode;
+    const profileId = launchId === "claude"
+      ? ccsAccount ?? body.profileId ?? accounts?.defaults.get()
+      : body.profileId;
     let configDir: SpawnConfigDir;
     try {
-      configDir = launchId === "claude" ? claudeConfigDir(ccsAccount ?? body.profileId, accounts) : undefined;
+      configDir = launchId === "claude" ? claudeConfigDir(profileId, accounts) : undefined;
     } catch (err) {
       if (!(err instanceof UnknownSpawnAccountError)) throw err;
       sendJson(res, 400, { error: err.message });
@@ -76,6 +79,15 @@ export function spawnFleetHandler(
         {
           cwd,
           workspaceId,
+          restart: {
+            provider: body.provider,
+            ...(body.workspaceId === undefined ? {} : { workspaceId: body.workspaceId }),
+            ...(body.runnerId === undefined ? {} : { runnerId: body.runnerId }),
+            ...(body.model === undefined ? {} : { model: body.model }),
+            ...(body.effort === undefined ? {} : { effort: body.effort }),
+            ...(mode === undefined ? {} : { permissionMode: mode }),
+            ...(profileId === undefined ? {} : { profileId }),
+          },
           ...(family.provider === undefined ? {} : { provider: family.provider }),
           ...(family.runnerLabel === undefined ? {} : { runnerLabel: family.runnerLabel }),
           // Kept on the session, not only on the command line: the fleet reports this

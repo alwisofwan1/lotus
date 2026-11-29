@@ -3,6 +3,7 @@ use super::*;
 /// A PTY as the app holds it: the engine plus who owns it and who sizes it.
 pub struct PtySession {
     pub pty: lotus_pty::Pty,
+    pub pane_id: Option<String>,
     pub cwd: String,
     pub window_label: String,
     pub canvas_terminal_id: Option<String>,
@@ -37,6 +38,8 @@ pub(crate) fn spawn_session(
         check_session_capacity(&store, &window_label)?;
     }
 
+    let pane_id = command_builder.get_env("LOTUS_PANE_ID").and_then(|id| id.to_str()).map(str::to_owned);
+
     // The one switch between the session daemon (ADR-0067) and an in-process PTY; everything
     // after reads the same `Pty` either way.
     #[cfg(unix)]
@@ -61,6 +64,7 @@ pub(crate) fn spawn_session(
     let session_id = Uuid::new_v4().to_string();
     let session = PtySession {
         pty,
+        pane_id,
         cwd,
         window_label,
         canvas_terminal_id,
@@ -122,6 +126,7 @@ pub fn adopt_session(
         eprintln!("[sessiond] pane {pane_id} adopted {} as {session_id}", info.id);
         let session = PtySession {
             pty,
+            pane_id: Some(pane_id.to_owned()),
             cwd: info.cwd.clone().unwrap_or_default(),
             // The window that holds the pane now, not the one that started it.
             window_label,

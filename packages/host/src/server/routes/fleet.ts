@@ -1,3 +1,4 @@
+import { stripAnsi } from "../../core/ansi.js";
 import { basename } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { PtyManager } from "../pty/manager.js";
@@ -48,12 +49,16 @@ export function listFleetHandler(
     );
 
     const all = ptyManager
-      .list()
+      .listFleet()
       .map((state) => toFleetMember(state, headlineOf?.(state.id), turnOf?.(state.id)))
       .filter((member) => workspaceId === undefined || member.workspaceId === workspaceId);
     const offset = (page - 1) * pageSize;
     const body: ListFleetResponse = {
-      items: all.slice(offset, offset + pageSize),
+      items: all.slice(offset, offset + pageSize).map((member) => {
+        if (member.exitCode === undefined) return member;
+        const tail = ptyManager.getReadableSession(member.paneId).getBufferTail(2048);
+        return { ...member, lastOutputPreview: stripAnsi(tail).trim().split("\n").slice(-5).join("\n") };
+      }),
       total: all.length,
       page,
       pageSize,
@@ -78,7 +83,7 @@ export function readScrollbackHandler(ptyManager: PtyManager): RouteHandler {
     }
 
     try {
-      const session = ptyManager.getSession(body.paneId);
+      const session = ptyManager.getReadableSession(body.paneId);
       const { text, offset } = session.readScrollback(
         Math.max(0, body.fromByte ?? 0),
         clampTailBytes(body.maxBytes),
@@ -116,7 +121,7 @@ export function readCellHandler(ptyManager: PtyManager): RouteHandler {
 
     try {
       const tailBytes = clampTailBytes(body.tailBytes);
-      const tail = ptyManager.getSession(body.paneId).getBufferTail(tailBytes);
+      const tail = ptyManager.getReadableSession(body.paneId).getBufferTail(tailBytes);
       const response: ReadCellResponse = {
         paneId: body.paneId,
         tail,
@@ -185,6 +190,8 @@ function toFleetMember(
     title: state.title ?? (basename(state.cwd) || state.cwd),
     status: state.status,
     isAlive: state.status === "running",
+    ...(state.exitCode === undefined ? {} : { exitCode: state.exitCode }),
+    ...(state.status === "exited" && state.restart !== undefined ? { restart: state.restart } : {}),
     // Pane and session are the same object here, unlike on the desktop where a
     // pane wraps one. Remote clients address output and interrupts by session, so
     // omitting this made every `stop` from a phone 404 against a VPS.
@@ -197,7 +204,7 @@ function toFleetMember(
     ...(headline === undefined ? {} : { headline }),
     // Absent stays absent: *no hook has spoken for this pane* and *the pane is idle* are
     // different claims, and the phone draws them differently (`unknown` vs a state).
-    ...(turn === undefined ? {} : { turn: turn.status, turnAgeMs: Math.max(0, Date.now() - turn.at) }),
+    ...(turn === undefined || state.status === "exited" ? {} : { turn: turn.status, turnAgeMs: Math.max(0, Date.now() - turn.at) }),
   };
 }
 

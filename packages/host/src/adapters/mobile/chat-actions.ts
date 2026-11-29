@@ -90,7 +90,12 @@ export function chatActions(deps: ChatActionDeps): ChatAct {
       case "answer": {
         const data = text(body["data"]);
         if (data === undefined) return fail(400, "data is required");
-        return structured.input(paneId, data) ? ok() : fail(409, "nothing is waiting for an answer on this cell");
+        const requestId = text(body["request_id"]);
+        const device = text(body["device"])?.replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 80) || "Lotus Desktop";
+        const accepted = requestId === undefined
+          ? structured.input(paneId, data)
+          : structured.input(paneId, data, { requestId, device });
+        return accepted ? ok() : fail(409, "nothing is waiting for that answer on this cell");
       }
       case "stop":
         return (await structured.stop(paneId)) ? ok() : fail(404, "no headless cell with that paneId on this host");

@@ -48,12 +48,34 @@ class PermissionPrompt {
 }
 
 /// Both the waiting hook and parsed terminal options must agree before offering buttons.
+class PermissionResolution {
+  const PermissionResolution({required this.allowed, required this.device, required this.at});
+
+  final bool allowed;
+  final String device;
+  final DateTime at;
+
+  static PermissionResolution? fromJson(Object? json) {
+    if (json is! Map<String, Object?>) return null;
+    final decision = json['decision'];
+    final device = json['device'];
+    final at = json['at'];
+    if ((decision != 'allowed' && decision != 'denied') || device is! String || at is! int) return null;
+    return PermissionResolution(
+      allowed: decision == 'allowed',
+      device: device,
+      at: DateTime.fromMillisecondsSinceEpoch(at),
+    );
+  }
+}
+
 class PermissionSnapshot {
   const PermissionSnapshot({
     required this.paneId,
     required this.awaiting,
     required this.hostSupports,
     this.prompt,
+    this.resolution,
     this.question,
     this.readback,
     this.tail,
@@ -71,6 +93,7 @@ class PermissionSnapshot {
   final bool hostSupports;
 
   final PermissionPrompt? prompt;
+  final PermissionResolution? resolution;
 
   /// What the agent is asking, whole — every option with its own sentence and, where the cell
   /// can be answered from here, its printed digit. Absent on a permission, and on a host too
@@ -94,6 +117,7 @@ class PermissionSnapshot {
       paneId: json['paneId']! as String,
       awaiting: json['awaiting']! as bool,
       hostSupports: json['hostSupports'] as bool? ?? true,
+      resolution: PermissionResolution.fromJson(json['resolution']),
       prompt: rawPrompt == null ? null : PermissionPrompt.fromJson(rawPrompt),
       question: (json['question'] as List<Object?>?)
           ?.map((e) => UserQuestion.fromJson(e! as Map<String, Object?>))

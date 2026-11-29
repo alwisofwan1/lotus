@@ -195,6 +195,8 @@ pub struct FleetMember {
     /// is running — NOT whether the agent is mid-turn. For that, read `turn`.
     pub status: String,
     pub is_alive: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
 
     /// Working directory of the cell. Lets a client tell two same-named
     /// workspaces apart.
@@ -316,26 +318,33 @@ pub async fn list_fleet(
             // bytes for every live pane, so a missing preview is read from there —
             // measured 2026-08-27 on a paired phone: four rows, four empty second lines,
             // while each pane's terminal had plenty to say.
-            let last_output_preview = m.last_output_preview.or_else(|| {
-                m.session_id
-                    .as_deref()
-                    .and_then(|sid| tail_preview(&state.pty_state, sid))
-            });
+            let (session_id, exit_code) = fleet_session(&state.pty_state, &m.pane_id, m.session_id);
+
+            let last_output_preview = if exit_code.is_some() {
+                session_id.as_deref().map(|id| exit_preview(&state.pty_state, id))
+            } else {
+                m.last_output_preview.or_else(|| {
+                    session_id.as_deref().and_then(|id| tail_preview(&state.pty_state, id))
+                })
+            };
+            let stopped = exit_code.is_some();
+
             FleetMember {
                 pane_id: m.pane_id,
                 workspace_id: m.workspace_id,
                 agent_type: m.provider,
                 runner_label: m.runner_label,
                 title: m.display_name,
-                status: m.status,
-                is_alive: m.is_alive,
+                status: if stopped { "exited".into() } else { m.status },
+                is_alive: !stopped && m.is_alive,
+                exit_code,
                 cwd: Some(m.cwd).filter(|c| !c.is_empty()),
                 workspace_label: m.workspace_label,
                 last_output_preview,
                 headline: m.headline,
-                session_id: m.session_id,
-                turn,
-                turn_age_ms,
+                session_id,
+                turn: turn.filter(|_| !stopped),
+                turn_age_ms: turn_age_ms.filter(|_| !stopped),
                 gating: m.gating,
                 model: facts.model,
                 branch: facts.branch,
@@ -1006,7 +1015,8 @@ pub async fn read_cell(
         .unwrap_or(DEFAULT_TAIL_BYTES)
         .min(MAX_TAIL_BYTES);
 
-    let tail = match &member.session_id {
+    let (session_id, _) = fleet_session(&state.pty_state, &member.pane_id, member.session_id);
+    let tail = match &session_id {
         Some(sid) => pty::read_output_tail(sid, max_bytes, &state.pty_state),
         None => String::new(),
     };
@@ -1068,7 +1078,8 @@ pub async fn read_scrollback(
 
     // A pane whose PTY has not started yet is normal, not an error: the caller polls,
     // and an empty answer at offset 0 says "nothing yet" without inventing a failure.
-    let Some(session_id) = member.session_id else {
+    let (session_id, _) = fleet_session(&state.pty_state, &member.pane_id, member.session_id);
+    let Some(session_id) = session_id else {
         return Ok(Json(ScrollbackResponse {
             pane_id: member.pane_id,
             text: String::new(),
@@ -1378,6 +1389,40 @@ pub async fn spawn_cell(
             ))
         }
     }
+}
+
+/// The renderer clears its session ID on exit. Recover the finished PTY by owner,
+/// and never substitute an older failed PTY for a newer one that's still running.
+fn fleet_session(
+    state: &crate::pty::PtyState,
+    pane_id: &str,
+    session_id: Option<String>,
+) -> (Option<String>, Option<i32>) {
+    let Ok(store) = state.lock() else { return (session_id, None) };
+    if let Some(id) = session_id {
+        let exit = store.0.get(&id).and_then(|session| session.pty.exit_code());
+        return (Some(id), exit);
+    }
+    let latest = store.0.iter()
+        .filter(|(_, session)| session.pane_id.as_deref() == Some(pane_id))
+        .max_by_key(|(_, session)| session.pty.started_at);
+    match latest {
+        Some((id, session)) => match session.pty.exit_code() {
+            Some(code) => (Some(id.clone()), Some(code)),
+            None => (None, None),
+        },
+        None => (None, None),
+    }
+}
+
+fn exit_preview(pty: &crate::pty::PtyState, session_id: &str) -> String {
+    let tail = crate::pty::read_output_tail(session_id, 4096, pty);
+    let clean = crate::pane_title::strip_ansi_and_controls(&tail);
+    let lines: Vec<_> = clean.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with("[Session ended:"))
+        .collect();
+    lines[lines.len().saturating_sub(5)..].join("\n")
 }
 
 /// The last line a human would call output, from the tail of a pane's PTY ring.
@@ -1722,6 +1767,39 @@ mod tests {
         );
         // `status` is launch phase, not turn phase. Both must be present and distinct.
         assert_eq!(item["status"], "live");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn finds_a_stopped_pty_after_the_fleet_drops_its_session_id() {
+        let state = test_state();
+        let mut member = member("p-1");
+        member.session_id = None;
+        state.mcp_state.replace_fleet("w", vec![member]);
+
+        let mut command = portable_pty::CommandBuilder::new("/bin/sh");
+        command.args(["-c", "echo startup-failed; exit 3"]);
+        command.env("LOTUS_PANE_ID", "p-1");
+        crate::pty::spawn_session(
+            "/tmp".into(), "test".into(), 80, 24, None, &state.pty_state, command, None,
+        )
+        .expect("start test PTY");
+
+        let item = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                let body = fleet_json(state.clone()).await;
+                let item = &body["items"][0];
+                if item["status"] == "exited" {
+                    break item.clone();
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        }).await.expect("PTY exit in fleet");
+
+        assert_eq!(item["exitCode"], 3);
+        assert_eq!(item["isAlive"], false);
+        assert_eq!(item["lastOutputPreview"], "startup-failed");
+        assert!(item["sessionId"].is_string());
     }
 
     /// ADR-8 requires the gating posture to be legible, and the three values are

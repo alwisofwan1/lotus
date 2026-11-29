@@ -111,11 +111,11 @@ describe("CcsRunner.spawnPty()", () => {
     const pty = makeMockPtyManager();
     const runner = new CcsRunner("initech", pty, vi.fn() as unknown as SpawnFn);
     await runner.spawnPty({ cwd: "/tmp", provider: "ccs:initech" }, "pty-1");
-    expect(pty.write).toHaveBeenCalledWith("pty-1", "ccs initech\n");
+    expect(pty.write).toHaveBeenCalledWith("pty-1", "exec ccs initech\n");
   });
 
   /**
-   * `ccs --help` (v8.7.0, probed 2026-09-10) reads `ccs <profile> [claude-args...]`, so the
+   * `exec ccs --help` (v8.7.0, probed 2026-09-10) reads `exec ccs <profile> [claude-args...]`, so the
    * wrapper forwards claude's own flags — the same `--model`/`--effort` a native claude cell
    * takes. Issue 22 of `plans/pocket-without-laptop`.
    */
@@ -124,19 +124,19 @@ describe("CcsRunner.spawnPty()", () => {
     const runner = new CcsRunner("initech", pty, vi.fn() as unknown as SpawnFn);
     await runner.spawnPty(
       { cwd: "/tmp", provider: "ccs:initech", model: "opus", effort: "max" }, "pty-1");
-    expect(pty.write).toHaveBeenCalledWith("pty-1", "ccs initech --model opus --effort max\n");
+    expect(pty.write).toHaveBeenCalledWith("pty-1", "exec ccs initech --model opus --effort max\n");
   });
 
   /// What is launched must be what the fleet claims (ADR-8).
   ///
-  /// `ccs.ts` wrote `ccs <account>` and nothing else, so the posture the operator picked never
+  /// `ccs.ts` wrote `exec ccs <account>` and nothing else, so the posture the operator picked never
   /// reached the CLI — while `server/routes/fleet.ts:199` reported one anyway:
   /// `runnerFamily("ccs:x")` gives `provider: "claude"`, so `gatingFor` answered `asks` or
   /// `skipped` from the mode stored at spawn. Pick `yolo` and the phone was shown a gate that
   /// was off on a cell that still asked, then the cell sat at a prompt the phone believed
   /// could not happen. Issue 25 of `plans/pocket-without-laptop`.
   ///
-  /// The wrapper takes them: `ccs --help` v8.7.0 reads `ccs <profile> [claude-args...]`.
+  /// The wrapper takes them: `exec ccs --help` v8.7.0 reads `exec ccs <profile> [claude-args...]`.
   it("forwards the posture, so `skipped` on the fleet means the gate really is off", () => {
     // Paired with `gatingFor("claude", "yolo") === "skipped"` in `gating.test.ts`.
     expect(permissionFlags("yolo")).toEqual(["--dangerously-skip-permissions"]);
@@ -148,7 +148,7 @@ describe("CcsRunner.spawnPty()", () => {
     await runner.spawnPty(
       { cwd: "/tmp", provider: "ccs:initech", permissionMode: "acceptEdits" }, "pty-1");
     expect(pty.write).toHaveBeenCalledWith(
-        "pty-1", "ccs initech --permission-mode acceptEdits\n");
+        "pty-1", "exec ccs initech --permission-mode acceptEdits\n");
   });
 
   it("turns the gate off when that is what was chosen", async () => {
@@ -157,13 +157,13 @@ describe("CcsRunner.spawnPty()", () => {
     await runner.spawnPty(
       { cwd: "/tmp", provider: "ccs:initech", permissionMode: "yolo" }, "pty-1");
     expect(pty.write).toHaveBeenCalledWith(
-        "pty-1", "ccs initech --dangerously-skip-permissions\n");
+        "pty-1", "exec ccs initech --dangerously-skip-permissions\n");
   });
 
   it("writes the bare command when nothing was tuned", async () => {
     const pty = makeMockPtyManager();
     const runner = new CcsRunner("initech", pty, vi.fn() as unknown as SpawnFn);
     await runner.spawnPty({ cwd: "/tmp", provider: "ccs:initech" }, "pty-1");
-    expect(pty.write).toHaveBeenCalledWith("pty-1", "ccs initech\n");
+    expect(pty.write).toHaveBeenCalledWith("pty-1", "exec ccs initech\n");
   });
 });

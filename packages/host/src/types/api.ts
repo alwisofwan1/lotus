@@ -1,5 +1,7 @@
 // ─── Lotus HTTP API types (mirrors Rust models.rs) ────────────────────────────
 
+import type { RestartCellOptions } from "./fleet.js";
+
 export interface SessionInfo {
   id: string;
   cwd: string;
@@ -25,6 +27,7 @@ export interface CreateSessionRequest {
   title?: string;
   /** Carried so the session can report its own posture later — see `PtySessionState`. */
   permissionMode?: string;
+  restart?: RestartCellOptions;
 }
 
 export interface InputRequest {

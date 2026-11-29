@@ -140,12 +140,12 @@ describe("CodexRunner.spawnPty()", () => {
     const pty = makeMockPtyManager();
     const runner = new CodexRunner(pty, vi.fn() as unknown as SpawnFn);
     await runner.spawnPty({ cwd: "/tmp", provider: "codex" }, "pty-abc");
-    expect(pty.write).toHaveBeenCalledWith("pty-abc", "codex\n");
+    expect(pty.write).toHaveBeenCalledWith("pty-abc", "exec codex\n");
   });
 
   /**
    * Codex has no `--effort`. Probed against the installed CLI on 2026-09-10:
-   * `codex --help` lists `-m, --model <MODEL>` and `-c, --config <key=value>`, and the key
+   * `exec codex --help` lists `-m, --model <MODEL>` and `-c, --config <key=value>`, and the key
    * `model_reasoning_effort` appears 26 times in the 0.154.0 binary's string table — so it
    * is a real config key and not a guess. Issue 23 of `plans/pocket-without-laptop`.
    *
@@ -156,21 +156,21 @@ describe("CodexRunner.spawnPty()", () => {
     const pty = makeMockPtyManager();
     const runner = new CodexRunner(pty, vi.fn() as unknown as SpawnFn);
     await runner.spawnPty({ cwd: "/tmp", provider: "codex", model: "o3" }, "p1");
-    expect(pty.write).toHaveBeenCalledWith("p1", "codex -m o3\n");
+    expect(pty.write).toHaveBeenCalledWith("p1", "exec codex -m o3\n");
   });
 
   it("writes the chosen effort through -c, the only door codex offers", async () => {
     const pty = makeMockPtyManager();
     const runner = new CodexRunner(pty, vi.fn() as unknown as SpawnFn);
     await runner.spawnPty({ cwd: "/tmp", provider: "codex", effort: "xhigh" }, "p1");
-    expect(pty.write).toHaveBeenCalledWith("p1", "codex -c model_reasoning_effort=xhigh\n");
+    expect(pty.write).toHaveBeenCalledWith("p1", "exec codex -c model_reasoning_effort=xhigh\n");
   });
 
   it("writes the bare command when nothing was tuned", async () => {
     const pty = makeMockPtyManager();
     const runner = new CodexRunner(pty, vi.fn() as unknown as SpawnFn);
     await runner.spawnPty({ cwd: "/tmp", provider: "codex", model: "", effort: "" }, "p1");
-    expect(pty.write).toHaveBeenCalledWith("p1", "codex\n");
+    expect(pty.write).toHaveBeenCalledWith("p1", "exec codex\n");
   });
 
   it("does not write a second time (codex interactive reads stdin)", async () => {

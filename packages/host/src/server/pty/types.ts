@@ -1,4 +1,4 @@
-import type { BridgeProvider } from "../../types/index.js";
+import type { BridgeProvider, RestartCellOptions } from "../../types/index.js";
 
 export interface PtySessionState {
   id: string;
@@ -8,6 +8,7 @@ export interface PtySessionState {
   createdAt: number;
   /** "running" until the process exits, then "exited". */
   status: "running" | "exited";
+  exitCode?: number;
   provider?: BridgeProvider;
   /**
    * The runner's own name when it differs from its family — the account behind
@@ -24,6 +25,7 @@ export interface PtySessionState {
    * permission knob from the answer.
    */
   permissionMode?: string;
+  restart?: RestartCellOptions;
 }
 
 export interface PtySessionMetadata {
@@ -32,4 +34,5 @@ export interface PtySessionMetadata {
   workspaceId?: string;
   title?: string;
   permissionMode?: string;
+  restart?: RestartCellOptions;
 }

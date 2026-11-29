@@ -5,6 +5,7 @@ import '../hosts/biometric_gate.dart';
 import '../hosts/credentials.dart';
 import '../hosts/host_failure.dart';
 import '../hosts/host_registry.dart';
+import '../models/bootstrap.dart';
 import '../models/host_id.dart';
 import '../models/transcript.dart';
 import '../models/permission.dart';

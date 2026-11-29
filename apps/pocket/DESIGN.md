@@ -246,6 +246,14 @@ a start failure is an inverted snackbar with one action; a Mac is a device tile 
 | Cannot start | Setup, toast | "Sign in on your Mac" / "Could not start Kai" | Pick folder |
 | More than one Mac | Mac pill sheet | per Mac: "2 need you", "Asleep", "Key expired" | All Macs · Pair another Mac |
 
+The plan-limit card uses the runner's exhausted window. It shows the remaining time and
+local reset time when the host reports one. **Switch model** starts a new agent in the same
+project using a model advertised by that host. The current conversation stays available.
+**Notify me** schedules a notification on the phone for the reported reset. Android
+may deliver the notification later under system alarm scheduling and clears alarms on reboot.
+Apple and Android require notifications to be enabled. Without a reported reset, the card
+shows the limit and omits the countdown and reminder action.
+
 **Shipped so far** (`features/shared/state_shapes.dart`): Home empty (orb), search no match (the query is the
 picture, Clear search), machine not answering (one capsule, "seen 10:42", Try again), Chat cannot load (orb,
 red ink only for an expired or revoked key), the slip's "Needs connection" while its machine is stale, and the

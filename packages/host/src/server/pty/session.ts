@@ -9,7 +9,7 @@ const BUFFER_SIZE = 256 * 1024;
 /// ADR-0067). `IPty` still satisfies this structurally; no adapter needed.
 export interface PtyBackend {
   onData(listener: (chunk: string) => void): unknown;
-  onExit(listener: () => void): unknown;
+  onExit(listener: (event?: { exitCode: number }) => void): unknown;
   write(data: string): void;
   resize(cols: number, rows: number): void;
   kill(): void;
@@ -56,6 +56,7 @@ export class PtySession {
   readonly createdAt: number;
   private _cols: number;
   private _rows: number;
+  private exitCode: number | undefined;
   private _status: "running" | "exited" = "running";
   private _lastOutputAt: number | undefined;
   // Retain UTF-8 bytes because wire offsets must agree even for multibyte terminal output.
@@ -114,7 +115,8 @@ export class PtySession {
       for (const handler of this.dataHandlers.values()) handler(chunk);
     });
 
-    this.pty.onExit(() => {
+    this.pty.onExit((event) => {
+      this.exitCode = event?.exitCode;
       this._status = "exited";
       for (const h of this.exitHandlers) h();
     });
@@ -128,10 +130,12 @@ export class PtySession {
       rows: this._rows,
       createdAt: this.createdAt,
       status: this._status,
+      ...(this.exitCode === undefined ? {} : { exitCode: this.exitCode }),
       ...(this.metadata.provider !== undefined ? { provider: this.metadata.provider } : {}),
       ...(this.metadata.runnerLabel !== undefined ? { runnerLabel: this.metadata.runnerLabel } : {}),
       ...(this.metadata.workspaceId !== undefined ? { workspaceId: this.metadata.workspaceId } : {}),
       ...(this.metadata.title !== undefined ? { title: this.metadata.title } : {}),
+      ...(this.metadata.restart === undefined ? {} : { restart: this.metadata.restart }),
       ...(this.metadata.permissionMode !== undefined ? { permissionMode: this.metadata.permissionMode } : {}),
       ...(this._lastOutputAt !== undefined ? { lastOutputAt: this._lastOutputAt } : {}),
     };

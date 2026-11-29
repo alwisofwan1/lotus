@@ -12,6 +12,8 @@ class Cell {
     required this.status,
     required this.isAlive,
     this.terminal = true,
+    this.exitCode,
+    this.restart,
     this.cwd,
     this.workspaceLabel,
     this.lastOutputPreview,
@@ -50,6 +52,10 @@ class Cell {
   /// Launch phase: does this pane exist and run. NOT whether the agent is mid-turn.
   final String status;
   final bool isAlive;
+  final int? exitCode;
+  final CellRestart? restart;
+
+  bool get stopped => !isAlive && exitCode != null;
 
   /// False for a Chat cell the host runs with no terminal: there is no Terminal view to show.
   /// Absent on the wire means true — every cell before the host sent this had one.
@@ -136,6 +142,8 @@ class Cell {
         title: json['title']! as String,
         status: json['status']! as String,
         isAlive: json['isAlive']! as bool,
+        exitCode: json['exitCode'] as int?,
+        restart: CellRestart.fromJson(json['restart']),
         terminal: json['terminal'] as bool? ?? true,
         cwd: json['cwd'] as String?,
         workspaceLabel: json['workspaceLabel'] as String?,
@@ -203,7 +211,7 @@ class HostCaps {
 /// [status] and [window] are kept as the wire strings rather than narrowed to an enum: the
 /// vocabularies differ per provider, so a newer status still renders instead of vanishing.
 class PlanWindow {
-  const PlanWindow({required this.status, required this.window, this.resetsAt});
+  const PlanWindow({required this.status, required this.window, this.resetsAt, this.windowMinutes});
 
   /// `allowed`, `allowed_warning`, `rejected`, or whatever a newer runner says.
   final String status;
@@ -213,6 +221,7 @@ class PlanWindow {
 
   /// When it resets, if the runner said. Sent as epoch **seconds**.
   final DateTime? resetsAt;
+  final int? windowMinutes;
 
   /// Whether this is worth telling the operator about at all.
   bool get isHealthy => status == 'allowed';
@@ -225,10 +234,47 @@ class PlanWindow {
     return PlanWindow(
       status: status,
       window: window,
+      windowMinutes: switch (raw['windowMinutes']) {
+        final int minutes when minutes > 0 => minutes,
+        _ => null,
+      },
       resetsAt: switch (raw['resetsAt']) {
         final int seconds => DateTime.fromMillisecondsSinceEpoch(seconds * 1000),
         _ => null,
       },
+    );
+  }
+}
+
+class CellRestart {
+  const CellRestart({
+    required this.provider,
+    this.workspaceId,
+    this.runnerId,
+    this.model,
+    this.effort,
+    this.permissionMode,
+    this.profileId,
+  });
+
+  final String provider;
+  final String? workspaceId;
+  final String? runnerId;
+  final String? model;
+  final String? effort;
+  final String? permissionMode;
+  final String? profileId;
+
+  static CellRestart? fromJson(Object? json) {
+    if (json is! Map<String, Object?> || json['provider'] is! String) return null;
+    return CellRestart(
+      provider: json['provider']! as String,
+      workspaceId: json['workspaceId'] as String?,
+      runnerId: json['runnerId'] as String?,
+      model: json['model'] as String?,
+      effort: json['effort'] as String?,
+      permissionMode: json['permissionMode'] as String?,
+      profileId: json['profileId'] as String?,
     );
   }
 }

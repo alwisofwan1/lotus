@@ -218,14 +218,14 @@ describe("ClaudeRunner.spawnPty()", () => {
     const pty = makeMockPtyManager();
     const runner = new ClaudeRunner(pty, vi.fn() as unknown as SpawnFn);
     await runner.spawnPty({ cwd: "/tmp", provider: "claude" }, "pty-session-1");
-    expect(pty.write).toHaveBeenCalledWith("pty-session-1", "claude\n");
+    expect(pty.write).toHaveBeenCalledWith("pty-session-1", "exec claude\n");
   });
 
   /**
    * `spawn-tuning` reaches the argv, or it is a picker the machine ignores.
    *
    * Flags probed against the installed CLI on 2026-09-10 rather than taken from a doc:
-   * `claude --help` lists `--model <model>` and `--effort <level> (low, medium, high,
+   * `exec claude --help` lists `--model <model>` and `--effort <level> (low, medium, high,
    * xhigh, max)` — the second matching `CLAUDE_EFFORTS` exactly. Issue 22 of
    * `plans/pocket-without-laptop`.
    */
@@ -233,23 +233,23 @@ describe("ClaudeRunner.spawnPty()", () => {
     const pty = makeMockPtyManager();
     const runner = new ClaudeRunner(pty, vi.fn() as unknown as SpawnFn);
     await runner.spawnPty({ cwd: "/tmp", provider: "claude", model: "opus" }, "p1");
-    expect(pty.write).toHaveBeenCalledWith("p1", "claude --model opus\n");
+    expect(pty.write).toHaveBeenCalledWith("p1", "exec claude --model opus\n");
   });
 
   it("runs on the chosen account, and unsets the variable for default (issues/07)", async () => {
     const pty = makeMockPtyManager();
     const runner = new ClaudeRunner(pty, vi.fn() as unknown as SpawnFn, { CLAUDE_CONFIG_DIR: "/elsewhere" });
     await runner.spawnPty({ cwd: "/tmp", provider: "claude", configDir: "/h/accounts/hss" }, "p1");
-    expect(pty.write).toHaveBeenCalledWith("p1", "CLAUDE_CONFIG_DIR=/h/accounts/hss claude\n");
+    expect(pty.write).toHaveBeenCalledWith("p1", "exec env CLAUDE_CONFIG_DIR=/h/accounts/hss claude\n");
     await runner.spawnPty({ cwd: "/tmp", provider: "claude", configDir: null }, "p2");
-    expect(pty.write).toHaveBeenCalledWith("p2", "env -u CLAUDE_CONFIG_DIR claude\n");
+    expect(pty.write).toHaveBeenCalledWith("p2", "exec env -u CLAUDE_CONFIG_DIR claude\n");
   });
 
   it("writes the chosen effort as --effort", async () => {
     const pty = makeMockPtyManager();
     const runner = new ClaudeRunner(pty, vi.fn() as unknown as SpawnFn);
     await runner.spawnPty({ cwd: "/tmp", provider: "claude", effort: "xhigh" }, "p1");
-    expect(pty.write).toHaveBeenCalledWith("p1", "claude --effort xhigh\n");
+    expect(pty.write).toHaveBeenCalledWith("p1", "exec claude --effort xhigh\n");
   });
 
   it("keeps posture, model and effort together on one line", async () => {
@@ -260,7 +260,7 @@ describe("ClaudeRunner.spawnPty()", () => {
       "p1",
     );
     expect(pty.write).toHaveBeenCalledWith(
-      "p1", "claude --permission-mode acceptEdits --model opus --effort max\n");
+      "p1", "exec claude --permission-mode acceptEdits --model opus --effort max\n");
   });
 
   it("a model with a space cannot break the line into two arguments", async () => {
@@ -271,14 +271,14 @@ describe("ClaudeRunner.spawnPty()", () => {
     const runner = new ClaudeRunner(pty, vi.fn() as unknown as SpawnFn);
     await runner.spawnPty({ cwd: "/tmp", provider: "claude", model: "not an alias" }, "p1");
     const line = (pty.write as unknown as { mock: { calls: string[][] } }).mock.calls[0]![1];
-    expect(line).toBe("claude --model 'not an alias'\n");
+    expect(line).toBe("exec claude --model 'not an alias'\n");
   });
 
   it("passes a chosen mode through as --permission-mode", async () => {
     const pty = makeMockPtyManager();
     const runner = new ClaudeRunner(pty, vi.fn() as unknown as SpawnFn);
     await runner.spawnPty({ cwd: "/tmp", provider: "claude", permissionMode: "acceptEdits" }, "p1");
-    expect(pty.write).toHaveBeenCalledWith("p1", "claude --permission-mode acceptEdits\n");
+    expect(pty.write).toHaveBeenCalledWith("p1", "exec claude --permission-mode acceptEdits\n");
   });
 
   it("turns the gate off only when asked to, by either name for it", async () => {
@@ -286,7 +286,7 @@ describe("ClaudeRunner.spawnPty()", () => {
       const pty = makeMockPtyManager();
       const runner = new ClaudeRunner(pty, vi.fn() as unknown as SpawnFn);
       await runner.spawnPty({ cwd: "/tmp", provider: "claude", permissionMode: mode }, "p2");
-      expect(pty.write).toHaveBeenCalledWith("p2", "claude --dangerously-skip-permissions\n");
+      expect(pty.write).toHaveBeenCalledWith("p2", "exec claude --dangerously-skip-permissions\n");
     }
   });
 
@@ -299,14 +299,14 @@ describe("ClaudeRunner.spawnPty()", () => {
     const pty = makeMockPtyManager();
     const runner = new ClaudeRunner(pty, vi.fn() as unknown as SpawnFn);
     await runner.spawnPty({ cwd: "/tmp", provider: "claude", permissionMode: "safe" }, "p3");
-    expect(pty.write).toHaveBeenCalledWith("p3", "claude --permission-mode manual\n");
+    expect(pty.write).toHaveBeenCalledWith("p3", "exec claude --permission-mode manual\n");
   });
 
   it("passes manual explicitly too, rather than trusting a default", async () => {
     const pty = makeMockPtyManager();
     const runner = new ClaudeRunner(pty, vi.fn() as unknown as SpawnFn);
     await runner.spawnPty({ cwd: "/tmp", provider: "claude", permissionMode: "manual" }, "p4");
-    expect(pty.write).toHaveBeenCalledWith("p4", "claude --permission-mode manual\n");
+    expect(pty.write).toHaveBeenCalledWith("p4", "exec claude --permission-mode manual\n");
   });
 
   /**
@@ -326,7 +326,7 @@ describe("ClaudeRunner.spawnPty()", () => {
 
     const calls = (): unknown[][] => (pty.write as ReturnType<typeof vi.fn>).mock.calls;
     // The spawn answers before the prompt is typed: waiting for a TUI would hold the caller.
-    expect(calls()).toEqual([["pty-42", "claude\n"]]);
+    expect(calls()).toEqual([["pty-42", "exec claude\n"]]);
     await vi.waitFor(() => expect(calls()).toHaveLength(3));
     expect(calls()[1]).toEqual(["pty-42", "do the thing"]);
     expect(calls()[2]).toEqual(["pty-42", "\r"]);
@@ -372,14 +372,14 @@ describe("ClaudeRunner remote-scoped skills", () => {
     await runner.spawnPty({ cwd: "/tmp", provider: "claude", remoteScoped: true }, "pty-rs");
     // The mount rides alongside whatever the posture asked for — here nothing, since no
     // mode was chosen and claude's default asks (see `spawnPty()` above).
-    expect(pty.write).toHaveBeenCalledWith("pty-rs", `claude --add-dir ${MOUNT}\n`);
+    expect(pty.write).toHaveBeenCalledWith("pty-rs", `exec claude --add-dir ${MOUNT}\n`);
   });
 
   it("spawnPty() command is unchanged when not remoteScoped", async () => {
     const pty = makeMockPtyManager();
     const runner = new ClaudeRunner(pty, vi.fn() as unknown as SpawnFn, TEST_ENV, MOUNT);
     await runner.spawnPty({ cwd: "/tmp", provider: "claude" }, "pty-plain");
-    expect(pty.write).toHaveBeenCalledWith("pty-plain", "claude\n");
+    expect(pty.write).toHaveBeenCalledWith("pty-plain", "exec claude\n");
   });
 });
 

@@ -83,13 +83,13 @@ class TerminalSlot extends StatelessWidget {
       onSessions: onSessions,
       immersive: immersive,
       onGrid: onGrid,
-      answers: switch (prompt) {
+      answers: switch (cell.stopped ? null : prompt) {
         final asked? => AnswerChips(agent: cell.title, prompt: asked, onAnswer: onAnswer),
         null => null,
       },
       // Absent on a host that predates the route, rather than a `⌨` that 404s into a
       // sentence about the wrong thing.
-      onInput: repository.canTypeOn(cell.host)
+      onInput: !cell.stopped && repository.canTypeOn(cell.host)
           ? (data) => sendKeys(context, repository: repository, cell: cell, data: data)
           : null,
     );

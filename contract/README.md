@@ -220,6 +220,25 @@ exists and is running"); `turn` is turn phase ("this agent is waiting for a
 human"). `turn` is absent for runners that do not report it — that means
 *unknown*, not *not waiting*. Render those two differently.
 
+**`exitCode`** is optional. A standalone host keeps up to 20 terminal agents that
+exited with a nonzero code during the current host run. Fleet reports them with
+`status: "exited"`, `isAlive: false`, and the code. Their preview can include up to
+five final lines. Scrollback for these panes is read-only and limited to the
+last 16 KiB. Closing a stopped pane removes its record. Desktop fleet can report
+the exit of a PTY still stored for that pane. An optional `restart` object holds the
+original standalone launch options and excludes the opening
+prompt. Pocket uses it to start a new terminal agent.
+
+The permission response can include a `resolution` for a structured approval answered
+via desktop Chat. It carries `requestId`, `decision` (`allowed` or `denied`), `device`,
+and `at` (Unix milliseconds). The host records it only after accepting an answer for
+the matching request. Raw terminal keystrokes carry no attribution.
+
+**`usage`** describes an observed provider plan window for a structured cell. A
+`status: "rejected"` snapshot can carry `resetsAt` (Unix seconds) and `windowMinutes`
+when the provider reports them. Pocket shows a countdown from the reset and uses the
+duration to draw ring progress. Other statuses keep their existing meanings.
+
 **`terminal: false` means the cell has no terminal** — a Chat cell the host runs over a
 structured protocol (`POST /m/cells` with `tui: false`). A client hides its Terminal view.
 Absent means it has one, which is every cell before this field existed (added 2026-11-20).

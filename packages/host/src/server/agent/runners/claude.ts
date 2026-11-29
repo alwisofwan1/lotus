@@ -123,9 +123,10 @@ export class ClaudeRunner implements AgentRunner {
       ...tuningFlags(req.model, req.effort),
       ...remoteSkillArgs(this.remoteSkillMount, req.remoteScoped),
     ];
+    // Replace the launcher shell so the PTY reports the agent process exit.
     // No flags is not a degenerate case: it is claude's default, which asks per action —
     // and a trailing space would be a second argv entry to the shell.
-    this.ptyManager.write(ptySessionId, `${accountPrefix(req.configDir)}claude${flags.length > 0 ? ` ${flags.join(" ")}` : ""}\n`);
+    this.ptyManager.write(ptySessionId, `exec ${accountPrefix(req.configDir)}claude${flags.length > 0 ? ` ${flags.join(" ")}` : ""}\n`);
     if (req.prompt) {
       // Not awaited: the opening prompt waits for the TUI to take the terminal, and a spawn
       // call must answer before then. Fire-and-forget is the same choice the conversation lane
@@ -146,7 +147,7 @@ export function tuningFlags(model: string | undefined, effort: string | undefine
 /** The account, as the typed command's env: the shell the cell runs in may carry another one. */
 function accountPrefix(configDir: string | null | undefined): string {
   if (configDir === undefined) return "";
-  return configDir === null ? "env -u CLAUDE_CONFIG_DIR " : `CLAUDE_CONFIG_DIR=${shellArg(configDir)} `;
+  return configDir === null ? "env -u CLAUDE_CONFIG_DIR " : `env CLAUDE_CONFIG_DIR=${shellArg(configDir)} `;
 }
 
 /** POSIX single-quoting: safe for anything, and `'` itself closes-escapes-reopens. */

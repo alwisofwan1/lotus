@@ -70,6 +70,8 @@ class QuestionPoll {
     return open || (hostAwaiting?.call() ?? false);
   }
 
+  void syncHostState() => _check();
+
   void _check() {
     if (!_asking) return _stop();
     if (_timer != null || _reads >= _limit) return;

@@ -93,6 +93,7 @@ pub fn spawn_remote_session(
         PtySession {
             pty,
             cwd: user.home.clone(),
+            pane_id: pane_id.map(str::to_owned),
             window_label,
             canvas_terminal_id,
             sizing: size_lease::Sizing::default(),
@@ -124,6 +125,7 @@ pub fn adopt_remote_session(
         PtySession {
             pty,
             cwd: info.cwd.clone().unwrap_or_default(),
+            pane_id: Some(pane_id.to_owned()),
             window_label,
             canvas_terminal_id: info.owner.canvas_terminal_id.clone(),
             sizing: size_lease::Sizing::default(),

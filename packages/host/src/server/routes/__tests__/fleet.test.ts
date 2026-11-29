@@ -57,7 +57,13 @@ function manager(items: PtySessionState[], sessions: Record<string, PtySession> 
   return {
     create: vi.fn(),
     list: vi.fn(() => items),
+    listFleet: vi.fn(() => items),
     getSession: vi.fn((id: string) => {
+      const found = sessions[id];
+      if (!found) throw new SessionNotFoundError(id);
+      return found;
+    }),
+    getReadableSession: vi.fn((id: string) => {
       const found = sessions[id];
       if (!found) throw new SessionNotFoundError(id);
       return found;

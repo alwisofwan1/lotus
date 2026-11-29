@@ -4,6 +4,7 @@ import 'package:lotus_pocket/app/theme/app_theme.dart';
 import 'package:lotus_pocket/features/agent/question_digits.dart';
 import 'package:lotus_pocket/features/agent/question_flow.dart';
 import 'package:lotus_pocket/features/agent/widgets/chat_body.dart';
+import 'package:lotus_pocket/features/agent/widgets/agent_notices.dart';
 import 'package:lotus_pocket/models/cell.dart';
 import 'package:lotus_pocket/models/conversation.dart';
 import 'package:lotus_pocket/models/host_id.dart';
@@ -22,6 +23,37 @@ Cell cell({String? turn}) => Cell(
 
 /// When the foot of Chat may say what was left behind.
 void main() {
+  testWidgets('shows the observed exit code and final output', (tester) async {
+    final stopped = Cell.fromJson({
+      'paneId': 'p-1',
+      'workspaceId': 'ws',
+      'agentType': 'claude',
+      'title': 'Kai',
+      'status': 'exited',
+      'isAlive': false,
+      'exitCode': 1,
+      'lastOutputPreview': 'startup failed',
+      'restart': {'provider': 'claude', 'model': 'opus'},
+    }, host: const HostId('mac'));
+    var opened = false;
+    var restarted = false;
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Scaffold(body: AgentStopped(
+        cell: stopped,
+        onOpenTerminal: () => opened = true,
+        onRestart: () => restarted = true,
+      )),
+    ));
+    expect(find.text('Kai stopped · exit code 1'), findsOneWidget);
+    expect(find.text('startup failed'), findsOneWidget);
+    await tester.tap(find.text('Open terminal'));
+    expect(opened, isTrue);
+    await tester.tap(find.text('Restart'));
+    expect(restarted, isTrue);
+    expect(stopped.restart?.model, 'opus');
+  });
+
   test('idle and unknown both count as settled — unknown is Codex, always', () {
     expect(ChatBody.settled(cell(turn: 'idle')), isTrue);
     expect(ChatBody.settled(cell()), isTrue, reason: 'no turn signal is the common case');
@@ -71,6 +103,21 @@ void main() {
         home: Scaffold(body: SingleChildScrollView(child: footer ?? const SizedBox.shrink())),
       ));
     }
+
+    testWidgets('replaces the approval card with the desktop decision', (tester) async {
+      await pump(tester, PermissionSnapshot.fromJson({
+        'paneId': 'p-1',
+        'awaiting': false,
+        'resolution': {
+          'requestId': 'a0',
+          'decision': 'allowed',
+          'device': 'Studio Mac',
+          'at': 1795940000000,
+        },
+      }));
+      expect(find.textContaining('Allowed on Studio Mac ·'), findsOneWidget);
+      expect(find.text('PERMISSION'), findsNothing);
+    });
 
     /// **One interaction on screen, never two.** The question is drawn in the flow, where it
     /// happened; the foot must not put a second card under it saying the same moment could not

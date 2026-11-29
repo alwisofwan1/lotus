@@ -150,3 +150,28 @@ class TerminalOnlyNotice extends StatelessWidget {
     };
   }
 }
+
+class AgentStopped extends StatelessWidget {
+  const AgentStopped({required this.cell, required this.onOpenTerminal, this.onRestart, super.key});
+
+  final Cell cell;
+  final VoidCallback onOpenTerminal;
+  final VoidCallback? onRestart;
+
+  @override
+  Widget build(BuildContext context) {
+    final tail = cell.lastOutputPreview;
+    return ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        Text('${cell.title} stopped · exit code ${cell.exitCode}'),
+        if (tail != null && tail.isNotEmpty)
+          SelectableText(tail, style: context.tokens.mono),
+        if (cell.terminal)
+          TextButton(onPressed: onOpenTerminal, child: const Text('Open terminal')),
+        if (cell.restart != null && onRestart != null)
+          FilledButton(onPressed: onRestart, child: const Text('Restart')),
+      ],
+    );
+  }
+}

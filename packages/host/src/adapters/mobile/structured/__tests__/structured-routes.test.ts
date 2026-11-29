@@ -214,6 +214,22 @@ describe("routes with a structured session store", () => {
     expect((await call(router, "POST", `/m/cell/${paneId}/input`, { data: "3" }, t)).status).toBe(409);
   });
 
+  it("reports the desktop decision for the exact approval it answered", async () => {
+    const t = await token();
+    const { paneId } = (await call(router, "POST", "/m/cells", { provider: "codex", workspaceId: "ws-lotus", tui: false }, t)).json as { paneId: string };
+    const c = sessions[0]!.conversation;
+    c.apply("turn/started", { turn: { id: "t1", startedAt: 1 } });
+    c.requestApproval("item/commandExecution/requestApproval", { turnId: "t1", itemId: "e1", command: "echo test" }, "a0");
+
+    expect(structured.input(paneId, "1", { requestId: "stale", device: "Studio Mac" })).toBe(false);
+    expect(structured.input(paneId, "1", { requestId: "a0", device: "Studio Mac" })).toBe(true);
+    const result = await call(router, "GET", `/m/cell/${paneId}/permission`, undefined, t);
+    expect(result.json).toMatchObject({
+      awaiting: false,
+      resolution: { requestId: "a0", decision: "allowed", device: "Studio Mac", at: expect.any(Number) },
+    });
+  });
+
   it("a desktop pane still goes to the desktop", async () => {
     const t = await token();
     await call(router, "POST", "/m/cell/p-1/dispatch", { text: "x" }, t);

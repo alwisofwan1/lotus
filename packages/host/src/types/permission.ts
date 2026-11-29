@@ -20,7 +20,15 @@ export interface PermissionPrompt {
   ask?: "question";
 }
 
+export interface PermissionResolution {
+  requestId: string;
+  decision: "allowed" | "denied";
+  device: string;
+  at: number;
+}
+
 export interface PermissionResponse {
+  resolution?: PermissionResolution;
   paneId: string;
   /** False when this host cannot tell whether a cell is waiting at all. */
   hostSupports?: boolean;

@@ -52,6 +52,7 @@ function makeRunner() {
 
 type Harness = {
   url: string;
+  cells: Map<string, PtySessionState>;
   server: Server;
   spawnPty: ReturnType<typeof makeRunner>["spawnPty"];
 };
@@ -79,7 +80,7 @@ async function start(extra: Partial<Parameters<typeof createApp>[0]> = {}, more:
     port,
     ...extra,
   }));
-  return { url: `http://127.0.0.1:${port}`, server, spawnPty };
+  return { url: `http://127.0.0.1:${port}`, server, spawnPty, cells: mock.cells };
 }
 
 function spawn(h: Harness, body: unknown): Promise<Response> {
@@ -109,6 +110,18 @@ describe("POST /api/fleet/spawn — tuning reaches the runner", () => {
     expect(res.status).toBe(200);
     expect(h.spawnPty).toHaveBeenCalledTimes(1);
     expect(h.spawnPty.mock.calls[0]![0]).toMatchObject({ model: "opus", effort: "xhigh" });
+  });
+
+  it("records the configured launch options without the opening prompt", async () => {
+    const res = await spawn(h, {
+      provider: "claude", workspaceId: "w", model: "opus", effort: "high",
+      permissionMode: "manual", initialPrompt: "do not replay",
+    });
+    const { paneId } = await res.json() as { paneId: string };
+
+    expect(h.cells.get(paneId)?.restart).toEqual({
+      provider: "claude", workspaceId: "w", model: "opus", effort: "high", permissionMode: "manual",
+    });
   });
 
   it("omits them entirely when nothing was chosen, rather than sending undefined", async () => {

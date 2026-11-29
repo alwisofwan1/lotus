@@ -402,13 +402,37 @@ impl ChatRuntime {
                 .ok_or("this approval is no longer waiting")?
         };
         let key = answer_key(&interaction, decision)?;
-        self.act(machine, "answer", json!({ "pane_id": pane, "data": key })).await.map(|_| ())
+        let mut body = json!({ "pane_id": pane, "data": key });
+        if interaction["kind"] == "toolPermission" {
+            body["request_id"] = json!(interaction_id);
+            body["device"] = json!(desktop_device_name().await);
+        }
+        self.act(machine, "answer", body).await.map(|_| ())
     }
 
     pub(super) async fn remote_posture(&self, machine: &RemoteMachine, runner: &str, mode: &str) -> Result<(), String> {
         let Some(pane) = &machine.pane_id else { return Ok(()) };
         self.act(machine, "posture", json!({ "pane_id": pane, "mode": host_mode(runner, mode) })).await.map(|_| ())
     }
+}
+
+async fn desktop_device_name() -> String {
+    #[cfg(target_os = "macos")]
+    if let Ok(output) = tokio::process::Command::new("/usr/sbin/scutil")
+        .args(["--get", "ComputerName"])
+        .output()
+        .await
+    {
+        let name = String::from_utf8_lossy(&output.stdout);
+        if output.status.success() && !name.trim().is_empty() {
+            return name.trim().to_owned();
+        }
+    }
+    std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .ok()
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| "Lotus Desktop".into())
 }
 
 #[cfg(test)]

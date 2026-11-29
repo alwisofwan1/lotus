@@ -81,7 +81,7 @@ export class CcsRunner implements AgentRunner {
     const flags = [...permissionFlags(req.permissionMode), ...tuningFlags(req.model, req.effort)];
     this.ptyManager.write(
       ptySessionId,
-      `ccs ${this.account}${flags.length > 0 ? ` ${flags.join(" ")}` : ""}\n`,
+      `exec ccs ${this.account}${flags.length > 0 ? ` ${flags.join(" ")}` : ""}\n`,
     );
     if (req.prompt) {
       // Dropped silently until 2026-09-07: a ccs cell spawned with an opening prompt typed the

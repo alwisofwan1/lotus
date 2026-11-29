@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -122,6 +123,98 @@ void main() {
     ));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('restarts a stopped agent with its recorded launch options', (tester) async {
+    registry.add(harness.host(mac, features: const ['fleet', 'spawn', 'transcript', 'permission']));
+    http
+      ..enqueue(fixture('rest-transcript'))
+      ..enqueue('{"paneId":"p-1","awaiting":false,"prompt":null}');
+    await show(tester, Cell.fromJson({
+      'paneId': 'p-1',
+      'workspaceId': 'CNVS',
+      'agentType': 'claude',
+      'title': 'Atlas',
+      'status': 'exited',
+      'isAlive': false,
+      'exitCode': 3,
+      'restart': {
+        'provider': 'claude',
+        'workspaceId': 'CNVS',
+        'model': 'opus',
+        'effort': 'high',
+        'permissionMode': 'manual',
+        'profileId': 'work',
+      },
+    }, host: mac));
+    http.enqueue('{"paneId":"p-new"}');
+
+    await tester.tap(find.text('Restart'));
+    await tester.pumpAndSettle();
+
+    final request = http.sent.singleWhere((r) => r.method == 'POST' && r.uri.path == '/m/cells');
+    expect(request.json, {
+      'provider': 'claude',
+      'workspaceId': 'CNVS',
+      'model': 'opus',
+      'effort': 'high',
+      'permissionMode': 'manual',
+      'profileId': 'work',
+      'tui': true,
+    });
+    expect(backs, 1);
+  });
+
+  testWidgets('Switch model starts a new agent without replaying the limited chat', (tester) async {
+    registry.add(harness.host(mac, features: const ['fleet', 'spawn', 'transcript', 'permission']));
+    http
+      ..enqueue(fixture('rest-transcript'))
+      ..enqueue('{"paneId":"p-1","awaiting":false,"prompt":null}');
+    await show(tester, Cell.fromJson({
+      'paneId': 'p-1',
+      'workspaceId': 'CNVS',
+      'agentType': 'claude',
+      'title': 'Atlas',
+      'status': 'live',
+      'isAlive': true,
+      'terminal': false,
+      'profileId': 'work',
+      'model': 'opus',
+      'usage': {
+        'status': 'rejected',
+        'window': 'five_hour',
+        'resetsAt': DateTime.now().add(const Duration(hours: 2)).millisecondsSinceEpoch ~/ 1000,
+      },
+    }, host: mac));
+
+    final bootstrap = jsonDecode(fixture('rest-bootstrap')) as Map<String, Object?>;
+    bootstrap['runners'] = [{
+      'id': 'claude', 'name': 'Claude', 'gates': true, 'headless': true,
+      'models': [
+        {'id': 'opus', 'label': 'Opus'},
+        {'id': 'haiku', 'label': 'Haiku'},
+      ],
+    }];
+    http.enqueue(jsonEncode(bootstrap));
+
+    await tester.ensureVisible(find.text('Switch model'));
+    await tester.tap(find.text('Switch model'));
+    await tester.pumpAndSettle();
+    expect(find.text('Opus'), findsNothing);
+    expect(find.text('Haiku'), findsOneWidget);
+    http.enqueue('{"paneId":"p-new"}');
+    await tester.tap(find.text('Haiku'));
+    await tester.pumpAndSettle();
+
+    final request = http.sent.singleWhere((r) => r.method == 'POST' && r.uri.path == '/m/cells');
+    expect(request.json, {
+      'provider': 'claude',
+      'workspaceId': 'CNVS',
+      'model': 'haiku',
+      'profileId': 'work',
+      'tui': false,
+    });
+    expect(backs, 1);
+  });
 
   group('an unsent draft', () {
     testWidgets('is waiting in the composer when the agent is opened again',

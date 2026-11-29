@@ -3,6 +3,7 @@ import type { PtyBackend, PtyScrollback, PtySpawnFn, PtySpawnOptions } from "./s
 import type { SessiondClient, SessionEvent } from "./sessiond-client.js";
 import type { SessionInfo, SpawnSpec } from "./sessiond-frame.js";
 import { SessionLog } from "./session-log.js";
+import type { RestartCellOptions } from "../../types/fleet.js";
 import type { PtySessionMetadata } from "./types.js";
 
 /** The part of `SessiondClient` a session needs; narrow so tests can play the daemon. */
@@ -32,7 +33,7 @@ class SessiondPty implements PtyBackend {
   private readonly log: SessionLog;
   private readonly decoder = new StringDecoder("utf8");
   private readonly dataListeners: Array<(chunk: string) => void> = [];
-  private readonly exitListeners: Array<() => void> = [];
+  private readonly exitListeners: Array<(event?: { exitCode: number }) => void> = [];
   private readonly queued: Array<(r: Ready) => void> = [];
   private ready: Ready | undefined;
   private exited = false;
@@ -85,17 +86,19 @@ class SessiondPty implements PtyBackend {
       if (text.length > 0) for (const listener of this.dataListeners) listener(text);
     } else if (e.t === "exited" || e.t === "error") {
       // `error` about a session is "the daemon has no such session": as gone as an exit.
-      this.finish();
+      this.finish(e.t === "exited" ? e.code : undefined);
     }
     // `screen` is for a terminal that draws; this host has none and keeps the raw stream.
   }
 
-  private finish(): void {
+  private finish(exitCode?: number): void {
     if (this.exited) return;
     this.exited = true;
-    // The manager drops an exited session, so no route can reach these bytes any more.
-    this.dropLog();
-    for (const listener of this.exitListeners) listener();
+    try {
+      for (const listener of this.exitListeners) listener(exitCode === undefined ? undefined : { exitCode });
+    } finally {
+      this.dropLog();
+    }
   }
 
   private when(op: (r: Ready) => void): void {
@@ -108,7 +111,7 @@ class SessiondPty implements PtyBackend {
     this.dataListeners.push(listener);
   }
 
-  onExit(listener: () => void): void {
+  onExit(listener: (event?: { exitCode: number }) => void): void {
     this.exitListeners.push(listener);
   }
 
@@ -168,6 +171,19 @@ export interface AdoptableSession {
   opts: { cwd: string; cols: number; rows: number } & PtySessionMetadata;
 }
 
+function restartOptions(value: unknown): RestartCellOptions | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const saved = value as Record<string, unknown>;
+  const provider = saved["provider"];
+  if (typeof provider !== "string") return undefined;
+  const options: RestartCellOptions = { provider };
+  for (const key of ["workspaceId", "runnerId", "model", "effort", "permissionMode", "profileId"] as const) {
+    const field = saved[key];
+    if (typeof field === "string") options[key] = field;
+  }
+  return options;
+}
+
 /// The daemon's sessions this host started, read back from their tags. A session without a
 /// readable tag was not started by a host and is left alone.
 export function adoptableSessions(sessions: SessionInfo[], onSkipped: (daemonId: string) => void): AdoptableSession[] {
@@ -190,7 +206,18 @@ export function adoptableSessions(sessions: SessionInfo[], onSkipped: (daemonId:
       const value = fields[key];
       if (typeof value === "string") metadata[key] = value;
     }
-    found.push({ daemonId: s.id, sessionId, opts: { cwd: s.cwd ?? "/", cols: s.cols, rows: s.rows, ...(metadata as PtySessionMetadata) } });
+    const restart = restartOptions(fields["restart"]);
+    found.push({
+      daemonId: s.id,
+      sessionId,
+      opts: {
+        cwd: s.cwd ?? "/",
+        cols: s.cols,
+        rows: s.rows,
+        ...(metadata as PtySessionMetadata),
+        ...(restart === undefined ? {} : { restart }),
+      },
+    });
   }
   return found;
 }
