@@ -8,16 +8,10 @@ import '../../shared/tactile.dart';
 import '../page_mode.dart';
 import 'view_switch.dart';
 
-/// The header while keys are live: `‹ · ● Atlas mac · Chat|Term · ⌨̸`, 36px (mockup B2).
+/// The header while keys are live: `‹ · ● Atlas mac · Chat|Term · ⌨̸`, 36px.
 ///
-/// Replaces [AgentTopBar] for as long as the phone's keyboard is up (v4 tiket 04). With
-/// the keyboard taking half the glass, the full header's 54px is three terminal lines the
-/// operator needs more than the drawer behind the title. What survives is what typing
-/// needs: who this is, whether it is still working, the way to Chat, and the way to lower
-/// the keyboard.
-///
-/// Its controls are 44 wide but only 36 tall, because the bar is. It sits right under the
-/// status bar, so a tap that lands a little high still lands on it.
+/// Replaces [AgentTopBar] while the phone's keyboard is up, keeping what typing needs.
+/// Controls are 44 wide but 36 tall, as the bar is.
 class MiniBar extends StatelessWidget {
   const MiniBar({
     required this.cell,

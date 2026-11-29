@@ -3,20 +3,11 @@ import 'dart:async';
 import '../../data/output_buffer.dart';
 import '../../models/host_id.dart';
 
-/// How long typing takes to come back (v4 tiket 12) — counting, not fixing.
+/// How long typing takes to come back — counting, not fixing.
 ///
-/// Two numbers go to [OutputBuffer.measurements], the log Settings copies out:
-///
-/// * `input.post` — one `POST /m/cell/:id/input`, send to answer. What HTTP costs.
-/// * `input.echo` — the first key not yet answered, to the first bytes this pane prints
-///   after it. What the operator feels. Taken when the bytes reach the buffer; the
-///   emulator draws them on the next frame, so the screen is at most one frame later.
-///
-/// **Read it on a quiet pane.** Output that was coming anyway (an agent mid-turn) arrives
-/// "after" a key without being its echo, and makes the number look better than it is.
-///
-/// Replies the emulator sends by itself (cursor reports, focus, colour answers) leave by
-/// the same door as keys. They are not a person typing, so they start no clock.
+/// `input.post` is one `POST /m/cell/:id/input`, send to answer; `input.echo` is the first
+/// unanswered key to the first bytes printed after it. Read on a quiet pane, and the
+/// emulator's own replies (cursor reports, focus) start no clock.
 class InputLatencyProbe {
   InputLatencyProbe(this.buffer, this.cell) {
     _chunks = buffer.writes.listen((_) => _echoed());

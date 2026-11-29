@@ -8,14 +8,10 @@ import '../../home/widgets/cell_row.dart';
 import '../../shared/runner_mark.dart';
 import '../../shared/tactile.dart';
 
-/// The dock's Sessions sheet (v4 tiket 08, mockup B5): this pager's agents, by machine.
+/// The dock's Sessions sheet: this pager's agents, by machine.
 ///
-/// **Only this pager's agents**, decided 2026-10-05. A project is one machine's
-/// (`ProjectRef` is host + workspace), so the pager never holds a second machine and the
-/// sheet shows one group. The grouping stays: it names which machine these are on, and it
-/// is where a cross-project sheet would add its second group without a new idiom. Moving
-/// between projects stays Home's job — the pager's order is frozen on purpose (ADR-6
-/// addendum, ADR-15).
+/// Only this pager's agents; a project is one machine's, so there is one group. Moving
+/// between projects stays Home's job (ADR-6 addendum, ADR-15).
 Future<SessionChoice?> showSessionsSheet(
   BuildContext context, {
   required List<Cell> cells,

@@ -5,15 +5,8 @@ import '../../shared/tactile.dart';
 
 /// `CHANGED 3` — the second door to what a turn left on disk.
 ///
-/// The first is the line at the foot of the transcript (`TurnTail`), which is where the
-/// account belongs while the operator is reading. This exists because that line scrolls
-/// away: after a long turn the answer is on screen and its footnote is a thousand
-/// pixels below.
-///
-/// It sits on the header's **mono line**, beside the facts, which is where that file
-/// says a control belongs — the persona line is the page's subject and gets no
-/// furniture. Drawn only when git actually has files, so it can never open an empty
-/// sheet.
+/// The first is the line at the foot of the transcript (`TurnTail`), which scrolls away
+/// after a long turn. Sits on the header's mono line; drawn only when git has files.
 class ChangesChip extends StatelessWidget {
   const ChangesChip({required this.files, this.onTap, super.key});
 

@@ -11,25 +11,9 @@ import 'bar_key.dart';
 
 /// Keys a phone keyboard does not have, for a terminal that now takes them.
 ///
-/// **Nothing here writes an escape sequence — but one.** Every press goes through
-/// `Terminal.keyInput` or `Terminal.charInput`, so the bytes are produced by the same
-/// emulator that is drawing the pane — it knows the cursor-key mode because it parsed
-/// the stream that set it. A second opinion built into this widget could only ever
-/// disagree with the first, and would be wrong exactly when it mattered. The exception
-/// is `S-enter` ([BarKey.bytes]): there the keytab's answer was measured to be wrong.
-///
-/// **Two rows and an arrow pad, nothing to scroll** (v4 tiket 05, B2). The single row this
-/// replaced showed about seven caps at 360dp and hid the rest behind a sideways scroll —
-/// which is where the arrows were. Row 1 is what every pane reads (`esc` `tab` `ctrl` `alt`
-/// and this runner's lead key); row 2 is this runner's own four plus `paste`; the arrows
-/// are a round pad spanning both.
-///
-/// **ctrl and alt are shared with the phone's keyboard** through [StickyKeys]: ctrl then
-/// `c` typed on the phone is `^C`. While ctrl is held, row 2 becomes the five control keys
-/// a thumb reaches for, so the common ones are one tap even then.
-///
-/// What is *in* row 2 still follows the **runner**, from `cell.provider`: a Claude pane
-/// gets the keys its TUI reads, a shell gets the ones a shell reads.
+/// Presses go through `Terminal.keyInput`/`charInput`, so the emulator produces the bytes;
+/// only `S-enter` ([BarKey.bytes]) is written here. ctrl and alt are shared with the
+/// phone's keyboard via [StickyKeys]; row 2 follows the runner.
 class KeyBar extends StatefulWidget {
   const KeyBar({required this.terminal, required this.provider, required this.sticky, super.key});
 

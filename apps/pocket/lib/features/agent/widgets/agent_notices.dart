@@ -71,12 +71,8 @@ class AgentFailure extends StatelessWidget {
 }
 
 /// This host records no hook events, so Chat has nothing to draw — and says which of
-/// the two reasons it is.
-///
-/// The reason is stated **once**, with nouns the operator recognises — an empty Chat
-/// would leave them guessing whether the agent is silent or the app is broken
-/// (`MVP.md`, §7 no. 10). Drawn as a separator with a rule beneath it, never a block
-/// with a coloured stripe down its left: that shape is banned in this design.
+/// the two reasons it is. Stated once, in nouns the operator recognises, as a separator
+/// with a rule beneath it (no coloured stripe block).
 class TerminalOnlyNotice extends StatelessWidget {
   const TerminalOnlyNotice({
     required this.cell,
@@ -121,13 +117,10 @@ class TerminalOnlyNotice extends StatelessWidget {
     );
   }
 
-  /// **Names the machine, then what is true of it** — in that order, because the
-  /// operator is holding a phone that talks to more than one.
-  ///
-  /// [ChatBlocked.notRecording] deliberately does not say "hooks": that word means
-  /// nothing on this screen, and the sentence has to survive being read by the person
-  /// who will act on it. What it does say is that the desktop is where the fix is,
-  /// which is the one thing distinguishing it from a Standalone Host.
+    /// Names the machine, then what is true of it, since the phone talks to more than one.
+    ///
+    /// [ChatBlocked.notRecording] avoids the word "hooks", and says the desktop is where the
+    /// fix is, which distinguishes it from a Standalone Host.
   static String copyFor(ChatBlocked reason, Cell cell) {
     final machine = '${cell.projectName} · ${shortHostLabel(cell.host.value)}';
     return switch (reason) {

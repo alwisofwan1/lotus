@@ -21,15 +21,8 @@ import 'permission_card.dart';
 
 /// Chat, in whichever of its three states this cell is in.
 ///
-/// Split out of `AgentPage` when that file hit the 300-line limit, and the cut is where
-/// it is because these three branches answer one question — *what belongs in the body
-/// right now* — while everything left behind answers a different one: what this page is
-/// doing (loading, sending, showing the terminal sheet). The page kept the verbs; this
-/// took the rendering.
-///
-/// It is deliberately given values rather than the collaborators that produce them: it
-/// listens to [live] because a hook event has to redraw a transcript, and it holds no
-/// repository, so there is nothing here that could dispatch on its own (ADR-13 no. 1).
+/// Answers *what belongs in the body right now*; the page keeps the verbs. It is given
+/// values, not collaborators, so nothing here can dispatch on its own (ADR-13 no. 1).
 class ChatBody extends StatelessWidget {
   const ChatBody({
     required this.cell,
@@ -58,12 +51,10 @@ class ChatBody extends StatelessWidget {
   /// to be typed — the terminal's own `Type something.` and `Chat about this`.
   final VoidCallback? onTypeNext;
 
-  /// Quotes a reply, or a run selected inside one, into the composer — **unsent**.
-  ///
-  /// A collaborator's job by the letter of ADR-13 no. 1, and not one by its spirit: what
-  /// arrives here writes into a text field the operator still has to press send on, so
-  /// nothing on this path can dispatch. Same door the palette and the terminal's
-  /// selection already use (`prefill`).
+    /// Quotes a reply, or a run selected inside one, into the composer — **unsent**.
+    ///
+    /// Writes only into a text field the operator still has to send, so nothing on this
+    /// path can dispatch. Same door as the palette and terminal selection (`prefill`).
   final void Function(String text)? onQuote;
 
   final Cell cell;
@@ -199,15 +190,10 @@ class ChatBody extends StatelessWidget {
     );
   }
 
-  /// Whether the foot of Chat may describe what was left behind.
-  ///
-  /// Idle, or **unknown** — and unknown is not a hedge, it is the common case: Codex
-  /// never reports a turn, and a Claude cell whose hooks do not reach it (`CLAUDE_CONFIG_DIR`
-  /// under a ccs profile) reports none either. Measured 2026-08-27 on a paired phone:
-  /// four cells, all `UNKNOWN`, and a gate on `isIdle` alone drew the card for none of
-  /// them. What it must not do is describe a cell the fleet says is *running* or
-  /// *waiting* — that turn is being written.
-  /// Once the fleet calls the agent idle, the last turn has a result to show.
+    /// Whether the foot of Chat may describe what was left behind.
+    ///
+    /// Idle, or **unknown** — the common case: Codex never reports a turn, and a Claude cell
+    /// whose hooks do not reach it reports none either. Never for a running or waiting cell.
   bool _ending(List<Turn> turns) => turns.isNotEmpty && cell.isIdle && !cell.needsInput;
 
   Widget? _limitCard() {
@@ -225,17 +211,9 @@ class ChatBody extends StatelessWidget {
 
   static bool settled(Cell cell) => cell.isIdle || !cell.turnKnown;
 
-  /// The one slot in Chat that answers *what now*. A question the agent is asking wins;
-  /// otherwise, once it has stopped and the ring ends on its `stop`, what it left behind
-  /// (`AgentOutcome`). Idle is read from the fleet, not inferred from the ring: a `stop`
-  /// that is last but whose cell is already running again is a turn being overwritten.
-  /// The one slot in Chat that answers *what now* — and since 2026-09-08 it holds
-  /// **only** a question the agent is asking.
-  ///
-  /// What used to share it, the account of what the turn left behind, moved out of the
-  /// flow entirely: one line at the end of the transcript (`TurnTail`) opening a sheet
-  /// (`showChangesSheet`). It was a `ListView` child, so it pushed the agent's last
-  /// sentence up the screen after every turn, and it drew even with nothing to report.
+    /// The one slot in Chat that answers *what now*. A question the agent is asking wins;
+    /// otherwise, once it has stopped and the ring ends on its `stop`, what it left behind
+    /// (`AgentOutcome`). Idle is read from the fleet, not inferred from the ring.
   Widget? _footer(AgentView current, List<Turn> turns) => footer(
         current.permission,
         questionOpen: asking(turns) || namedOnScreen(turns, current.permission),
@@ -243,19 +221,11 @@ class ChatBody extends StatelessWidget {
         onOpenTerminal: onOpenTerminal,
       );
 
-  /// **One interaction on screen, never two.**
-  ///
-  /// A question is drawn in the flow, where it happened and where its options and their words
-  /// already are. So this slot holds a permission — and holds nothing at all while a question
-  /// is still open, or a phone shows a named three-option question above a second card
-  /// apologising that the options could not be named (reported 2026-09-09).
-  ///
-  /// `bb` cannot reach that state: an approval and a question are one interaction there, with
-  /// one status and one resolution (`domain/pending-interactions.ts`). This is the same rule,
-  /// enforced at the one place that draws.
-  ///
-  /// Static so the choice can be read on its own: it is the one branch here that decides what
-  /// the operator is being asked to do.
+    /// One interaction on screen, never two.
+    ///
+    /// A question is drawn in the flow, so this slot holds a permission and nothing while a
+    /// question is open (else a second card apologises that options could not be named).
+    /// Static so the choice can be read on its own.
   static Widget? footer(
     PermissionSnapshot? permission, {
     required bool questionOpen,

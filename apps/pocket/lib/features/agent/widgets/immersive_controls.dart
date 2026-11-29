@@ -7,20 +7,11 @@ import '../../shared/field_glyphs.dart';
 import '../../shared/glyphs.dart';
 import '../../shared/tactile.dart';
 
-/// Landscape Terminal's controls (v4 tiket 10, mockup C1): `Chat · ⌨ · ⌕ · Sessions · ⤡`,
-/// floating at the top right over a terminal drawn edge to edge.
+/// Landscape Terminal's controls: `Chat · ⌨ · ⌕ · Sessions · ⤡`, floating top right.
 ///
-/// They fade after [idle] without a touch and come back on any touch of the terminal.
-/// The touch is **heard, never taken**: a [Listener] sees the pointer go down and passes
-/// it on, so the tap that wakes the controls still scrolls, selects or focuses what is
-/// under it. Faded, they ignore pointers, so a tap where a button was lands on the text.
-///
-/// ⌨ stays even with keys live — decided 2026-10-05, the mockup over a read-only variant:
-/// with the keyboard up about four rows remain, enough to answer a prompt without
-/// turning the phone back. Crossed, it is the way to lower the keyboard.
-/// What the page does when the controls leave immersion — to Chat, or back to the header.
-/// A pair because they arrive together: the terminal is immersed when, and only when,
-/// the page can take it out again.
+/// They fade after [idle] and return on any touch, which is heard, never taken (a [Listener]
+/// passes it on). Faded, they ignore pointers. ⌨ stays even with keys live, crossed, to
+/// lower the keyboard. [ImmersiveExit] is what the page does when controls leave immersion.
 class ImmersiveExits {
   const ImmersiveExits({required this.onChat, required this.onExit});
 

@@ -7,14 +7,8 @@ import 'finished_card.dart';
 
 /// The full account of what a turn left behind — as a sheet, not as a row in the chat.
 ///
-/// The contents are unchanged: [FinishedCard] still decides what the two sources say
-/// and which of them it is quoting. What changed on 2026-09-08 is **where it lives**.
-/// In the transcript it competed with the agent's last sentence and with the composer,
-/// and it appeared after every turn whether or not it had anything to report. Here it
-/// appears when asked, takes only the height it needs, and the file list gets the width
-/// a path deserves.
-///
-/// Reached from [TurnTail], the one line the transcript keeps.
+/// [FinishedCard] decides what the two sources say. It appears when asked, from [TurnTail],
+/// so it no longer competes with the agent's last sentence and the composer.
 Future<void> showChangesSheet(
   BuildContext context, {
   AgentOutcome? outcome,

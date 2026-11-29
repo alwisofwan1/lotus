@@ -11,15 +11,8 @@ import 'view_switch.dart';
 
 /// The agent page's header, in one row: `‹ · Atlas ▾ / ● working 2m · CNVS · Chat|Terminal`.
 ///
-/// Replaces `AgentHeader` and `AgentPageBar` (v4 tiket 03), which spent three rows and
-/// ±90px on identity, context and activity. The ranking survived; the rows did not.
-/// Identity and live state share the title block, context and actions moved behind the
-/// title's `▾`, and the row's right end holds the switch — the one control every visit
-/// to this page might want.
-///
-/// `‹` **always leaves the page.** It never means *back to Chat*: that is the switch's
-/// job, and system back's (`PageMode.back`). One glyph with two meanings depending on a
-/// state nobody labelled is the ambiguity the sheet was first built to avoid.
+/// Context and actions sit behind the title's `▾`; the right end holds the view switch.
+/// `‹` always leaves the page; going back to Chat is the switch's and system back's job.
 class AgentTopBar extends StatefulWidget {
   const AgentTopBar({
     required this.cell,

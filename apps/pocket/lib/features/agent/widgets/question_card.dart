@@ -5,25 +5,9 @@ import '../../../models/conversation.dart';
 
 /// What the agent is asking **you**, in its own words.
 ///
-/// **Not a permission card, and the difference is the whole reason this exists.** A permission
-/// asks leave to act and takes a yes or a no; this asks the operator to *choose*, and every
-/// option carries a sentence of its own. Drawn as a permission, a five-option design question
-/// reached a phone as `AskUserQuestion` above **Allow once** and **Deny** — the question itself
-/// nowhere on screen (reported 2026-09-09). Drawn from a terminal scrape instead, it arrived as
-/// box-drawing characters and a footer about arrow keys.
-///
-/// The shape follows `bb`'s question card (`UserQuestionInteractionContent.tsx`): the question
-/// in full, then each option as its label with its description under it, and the digit beside it.
-///
-/// **Drawn only while it is open.** A settled question leaves one step line instead
-/// (`chat_transcript.dart`): its options are no longer anything to choose between, and a card
-/// full of roads not taken sits above the agent's reply taking half the screen. `bb` draws its
-/// form for a *pending* interaction only, for the same reason.
-///
-/// Tappable only where both halves are there: an [onAnswer] to listen, and a digit the host
-/// printed beside the option. A cell with a terminal has neither — Lotus cannot yet turn a tap
-/// into the right keystroke there — and the card then reads, which is what it did before any
-/// of this was answerable. A control that does nothing is worse than none.
+/// Not a permission card: this asks the operator to *choose*, and every option carries its
+/// own sentence. Drawn only while open (a settled one leaves a step line). Tappable only
+/// with an [onAnswer] and a host-printed digit; otherwise it reads, as a dead control is worse.
 class QuestionCard extends StatelessWidget {
   const QuestionCard({
     required this.questions,

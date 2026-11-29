@@ -5,13 +5,10 @@ import '../../shared/field_glyphs.dart';
 import '../../shared/tactile.dart';
 import '../terminal_search.dart';
 
-/// The one row a search needs: what is being looked for, how many there are, the two
-/// directions, and `Done`.
+/// The one row a search needs: what is looked for, how many, the two directions, and `Done`.
 ///
-/// **It takes the page header's place** while it is open (v4 tiket 07, B4): the page
-/// hears it through `RawTerminal.onFinding` and steps its top bar aside, so a search costs
-/// no extra row of output. It never covers the output — a bar over the text is a bar that
-/// hides the answer it just found.
+/// Takes the page header's place while open (via `RawTerminal.onFinding`), so it never
+/// covers the output.
 class FindBar extends StatefulWidget {
   const FindBar({required this.search, required this.onClose, super.key});
 

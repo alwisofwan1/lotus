@@ -31,11 +31,8 @@ String dayLabel(DateTime at, DateTime now) {
 
 /// What a long press on a line offers: when it happened, and a way to take it with you.
 ///
-/// **Two of the nine fixes share one gesture, and that is deliberate.** The timestamp is
-/// carried on every line and was drawn nowhere; copy did not exist at all. Both are
-/// things an operator wants *about a specific line*, and a phone has exactly one idiom
-/// for that. Giving each its own affordance would put two controls on every row of a
-/// screen whose whole design argument is that it stays quiet.
+/// Both are things an operator wants about a specific line and share the one phone idiom
+/// for that, rather than two controls on every row.
 Future<void> showLineDetails(
   BuildContext context, {
   required String text,

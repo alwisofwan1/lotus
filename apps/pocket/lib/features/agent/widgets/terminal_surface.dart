@@ -7,22 +7,11 @@ import '../../../app/theme/theme.dart';
 import 'terminal_metrics.dart';
 import '../terminal_geometry.dart';
 
-/// The host's screen, shown whole and then zoomed into — the way any viewer shows a
-/// remote display it is not allowed to resize.
+/// The host's screen, shown whole and then zoomed into, as a viewer shows a remote
+/// display it may not resize.
 ///
-/// **Termux is the reference the design was asked for, and the one thing Termux never
-/// does is pan: it resizes the PTY to the phone.** That is closed to us — ADR-6 is
-/// read-first, and `issues/03` rejected resizing the host outright because it would
-/// reflow the pane the operator is looking at on their own desktop. What is left is the
-/// remote-screen idiom: fit the whole width by default, pinch to read.
-///
-/// That inverts what this widget did before. Opening at 1:1 and panning meant the
-/// operator never saw the shape of the screen they were on, only a keyhole into it —
-/// and every glance started with a hunt. Fitting first costs legibility that a pinch
-/// buys straight back, and it makes the first frame *orienting* rather than confusing.
-///
-/// Vertical position still follows the cursor: the width is settled by fitting, the
-/// depth is not.
+/// Resizing the PTY is closed to us (ADR-6 is read-first). Fit the whole width by default
+/// and pinch to read; vertical position still follows the cursor.
 class PinnedSurface extends StatefulWidget {
   const PinnedSurface({
     required this.terminal,
@@ -86,12 +75,8 @@ class _PinnedSurfaceState extends State<PinnedSurface> {
   @override
   void didUpdateWidget(PinnedSurface old) {
     super.didUpdateWidget(old);
-    // A zoom change is an instruction, so it overrides a steer; new bytes are not.
-    //
-    // So is a text-size change, and for the same reason: the operator asked to look
-    // differently, and leaving the viewport where it was would drop them somewhere else
-    // in a screen that just changed size under them. Both cell metrics are checked
-    // because either alone can move — the advance width comes from the platform font.
+        // A zoom or text-size change is an instruction, so it overrides a steer; new bytes do not.
+        // Both cell metrics are checked since either alone can move.
     if (old.zoom != widget.zoom ||
         old.focusLine != widget.focusLine ||
         old.cellWidth != widget.cellWidth ||
@@ -188,13 +173,9 @@ class _PinnedSurfaceState extends State<PinnedSurface> {
             maxScale: 4,
             boundaryMargin: const EdgeInsets.all(24),
             onInteractionStart: (_) => _steered = true,
-            // **The emulator is laid out at its whole screen and clipped to the host's
-            // rows** (LOT2-103). It is built `roomyRows` deep and a host using fewer
-            // draws in the *top* of that screen, while `TerminalView` shows — and on
-            // every key jumps to — the *bottom* of its buffer. Sized to the host's rows,
-            // the view scrolled 27 empty rows past a 21-row Claude pane and every letter
-            // typed threw the prompt out of sight (device, 2026-10-04). At full depth its
-            // bottom *is* the screen, and the clip keeps the empty rows off the surface.
+                        // The emulator is laid out at its whole screen and clipped to the host's rows:
+                        // `TerminalView` shows the *bottom* of its buffer, while a host using fewer rows
+                        // draws in the *top*. At full depth the bottom is the screen.
             child: SizedBox(
               width: _contentWidth,
               height: _contentHeight,
@@ -211,16 +192,10 @@ class _PinnedSurfaceState extends State<PinnedSurface> {
                 // the library enforces rather than a discipline we remember.
                 autoResize: false,
                 readOnly: widget.readOnly,
-                // `visiblePassword` rather than the library's `emailAddress` default. A terminal
-                // is not prose, and `enableSuggestions: false` is a hint Android keyboards feel
-                // free to ignore — SwiftKey kept a prediction strip over `clear`/`clearly` on a
-                // device 2026-08-10. This input type is the one they honour: no suggestions, no
-                // auto-capitals, no smart punctuation turning `--` into an em dash.
-                // **Backspace does not exist without this.** `CustomTextEdit` starts its editing
-                // state empty, so deleting from an empty field changes nothing, the IME sends no
-                // update, and `onDelete` never fires — measured on a device 2026-08-10, where the
-                // key was simply dead. Set, the state starts as two spaces and a delete shortens
-                // it, which is what the package's own doc calls "preferred on mobile platforms".
+                                // `visiblePassword` over the library's `emailAddress` default: Android keyboards
+                                // ignore `enableSuggestions: false`, but honour this type.
+                                // Backspace is dead without it: `CustomTextEdit` starts empty, so deleting from an
+                                // empty field sends no update. Set, the state starts as two spaces.
                 deleteDetection: true,
                 keyboardType: TextInputType.visiblePassword,
         // Measured unscaled, so drawn unscaled (`terminalTextScaler`).

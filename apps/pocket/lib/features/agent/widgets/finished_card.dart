@@ -9,17 +9,9 @@ import '../../shared/tactile.dart';
 
 /// What the agent left behind, at the foot of Chat once it has stopped.
 ///
-/// Sits in the same slot as `PermissionCard` — the one place in Chat that answers *what
-/// now* — and borrows its frame without its amber: a finished turn is not asking for
-/// anything. No banner, no verb; the composer directly below is the reply, and `Close`
-/// is already in the header.
-///
-/// **Two sources, one card, and the card says which.** With `/result` the file list is
-/// git's — what actually differs from `HEAD`, untracked files included, tappable into a
-/// diff — under the heading `CHANGED ON DISK`. Without it, the list is what the hook ring
-/// recorded the agent editing, under `FINISHED`; that is the agent's account of itself,
-/// and it is labelled as such rather than dressed as the disk. Codex has no ring, so the
-/// first source is the only one that ever draws it here.
+/// Borrows `PermissionCard`'s frame without its amber. With `/result` the file list is git's
+/// (`CHANGED ON DISK`, tappable into a diff); without it, the hook ring's account of
+/// itself (`FINISHED`), labelled as such. Codex has no ring.
 class FinishedCard extends StatelessWidget {
   const FinishedCard({
     this.outcome,

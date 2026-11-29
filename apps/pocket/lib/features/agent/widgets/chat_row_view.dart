@@ -15,11 +15,8 @@ import 'question_card.dart';
 
 /// One row of Chat, as the widget it is.
 ///
-/// Split out of [ChatView] when that file passed 300 lines. The seam is a good one on
-/// its own terms: **what a row looks like** is a table, and **where the scroll is** is
-/// state — the file that owns the second no longer has to hold the first. Everything a
-/// row needs arrives as an argument, so this is a pure mapping with no access to the
-/// list's state.
+/// A pure mapping from row to widget, split from [ChatView] so the scroll state lives
+/// elsewhere. Everything a row needs arrives as an argument.
 class ChatRowView extends StatelessWidget {
   const ChatRowView({
     required this.row,

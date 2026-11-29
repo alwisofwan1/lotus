@@ -5,14 +5,9 @@ import '../page_mode.dart';
 
 /// Chat | Terminal as two small icon segments, always visible, one tap each.
 ///
-/// Replaces the sheet's grip and the composer's `TERM` button (v4 tiket 03). The ADR-6
-/// addendum of 2026-10-04 answers why a switch is allowed in the header again: Terminal
-/// is now a place the operator works rather than peeks into, so it earns an entry that
-/// does not depend on where they scrolled.
-///
-/// Icons in the header (2026-11-28) to leave room for the Stop / Done word; each segment
-/// still says its name to a screen reader. [compact] is the mini bar's version (v4 tiket 04),
-/// shown while keys are live: words `Chat | Term`, in a 36px hit box because the bar is 36.
+/// Terminal is a place the operator works in, so the switch earns a place in the header.
+/// Each segment still names itself to a screen reader. [compact] is the mini bar's version:
+/// words `Chat | Term` in a 36px hit box.
 class ViewSwitch extends StatelessWidget {
   const ViewSwitch({required this.shown, required this.onShow, this.compact = false, super.key});
 

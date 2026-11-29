@@ -25,10 +25,8 @@ Future<void> openDiff(
 
 /// One file's diff against HEAD, read-only — `design/pocket-agent-done`, artboard 3.
 ///
-/// Drawn as a page of the Agent surface, not a sheet: a diff is read top to bottom and
-/// can be long, and the header names the file the way `AgentHeader` names an agent.
-/// Read-only on purpose. Editing on a phone is the fastest way to break what the agent
-/// just built, and the composer one screen back is the way to ask for a change.
+/// A page of the Agent surface, not a sheet: a diff is read top to bottom and can be long.
+/// Read-only on purpose; the composer one screen back is the way to ask for a change.
 class DiffScreen extends StatefulWidget {
   const DiffScreen({required this.agent, required this.path, required this.load, super.key});
 

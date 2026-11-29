@@ -22,21 +22,9 @@ part 'raw_terminal_lift.dart';
 
 /// The PTY as it is — drawn the way *this* pane's output deserves, not one way for all.
 ///
-/// `issues/03` measured a Claude TUI on the alternate screen and concluded: pin to the
-/// host's geometry and pan, never reflow. That finding is intact; its *reach* was wrong —
-/// applied to every pane, it pinned `git log` to 120 columns and panned that too.
-///
-/// So the mode is chosen from what the pane keeps doing — [AnsiGuard.paintsScreen],
-/// which watches cursor addressing rather than the alternate-screen switch. The first
-/// version watched `CSI ? 1049 h` and shipped: sent once at session start, and the host
-/// replays only a 64 KB ring, so by the time a phone attaches it has scrolled out and
-/// every TUI was classified as line-based and reflowed into nonsense.
-///
-/// There is deliberately **no manual override** of that classification: reflowing a
-/// screen-painter is not a preference, it is a broken render. What the operator gets
-/// instead is [TerminalZoom], a font size, find, copy, and keys. Two further
-/// shapes came from a real phone: [TerminalGeometry] is measured off a *generously
-/// sized* emulator rather than a hardcoded 120×45, and it opens fitted to the width.
+/// The mode comes from what the pane keeps doing ([AnsiGuard.paintsScreen]): a TUI is pinned
+/// and panned, line output is reflowed. No manual override, since reflowing a screen-painter
+/// is a broken render. [TerminalGeometry] is measured off a generously sized emulator.
 class RawTerminal extends StatefulWidget {
   const RawTerminal({
     required this.buffer,
@@ -115,12 +103,8 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift {
     inputHandler: _sticky.wrap(defaultInputHandler),
     onTyped: _sticky.spend,
     onOutput: (data) {
-      // **Empty writes are dropped, and they are not hypothetical.** `CustomTextEdit`
-      // takes its delta as `text.substring(initLength, length)`, so an editing-state
-      // update that changes nothing — a cursor move, the state echoed back after a
-      // reset, the keyboard opening — arrives as `''` and reaches `textInput('')`. Sent
-      // on, the host answers 400 *data is required* on every keystroke (device,
-      // 2026-08-10); a write of nothing is a no-op anywhere.
+            // Empty writes are dropped: `CustomTextEdit` reports state updates that change nothing
+            // as `''`, and the host answers 400 *data is required* to it.
       if (widget.live && data.isNotEmpty) _outbox.add(_probe.pressed(data));
     },
   )..addListener(_onFeed);

@@ -20,10 +20,7 @@ void prefill(TextEditingController field, String line) {
 
 /// Sends one key press to the pane's PTY, and says so only when it did not land.
 ///
-/// Beside [prefill] because it is the same concern from the other end: what the operator
-/// is saying, and where it goes. Not the page's `_send` — that one echoes a bubble into
-/// Chat and lets the host append a submit key, and a keystroke is neither a sentence nor
-/// something to remember.
+/// Not the page's `_send`, which echoes a bubble into Chat and appends a submit key.
 Future<void> sendKeys(
   BuildContext context, {
   required AgentRepository repository,
@@ -45,16 +42,8 @@ Future<void> sendKeys(
 
 /// Everything the operator can say right now, as one strip at the foot of the page.
 ///
-/// Chat's alone since v4 tiket 06: the quick answers that rode here under Terminal now
-/// live inside it, above the dock, so this strip is the composer or nothing.
-///
-/// **No composer under Terminal** (v4 tiket 04). It used to stay as a one-line field whose
-/// ⏎ went through `/dispatch`, beside keys that went through `/input` — two ways to type
-/// into one PTY, each ignoring the other. Typing to the session is now the dock's job, and
-/// a long prompt is written in Chat, one tap away.
-///
-/// Pulled out when `agent_page.dart` reached the 300-line ceiling — which is the file
-/// telling you it is hiding a collaborator, and this was the collaborator.
+/// Chat's alone: there is no composer under Terminal, where typing is the dock's job and
+/// a long prompt is written in Chat.
 class AgentInput extends StatelessWidget {
   const AgentInput({
     required this.cell,

@@ -9,17 +9,11 @@ typedef SizeAnswer = ({bool held, int? token});
 /// Hands the pane's size back to the desktop.
 typedef ReleaseSize = Future<void> Function(int token);
 
-/// The phone's side of the size lease (v4 tiket 11, ADR-6 addendum 2026-10-05).
+/// The phone's side of the size lease (ADR-6 addendum): one PTY, one size, last touch wins.
 ///
-/// **One PTY, one size, last touch wins.** Opening Terminal is the phone's touch: the pane
-/// redraws at the phone's width. Typing at the desk is the desktop's, and the host answers
-/// the next renewal `held: false`. That is final for this visit — renewing anyway would
-/// take the pane back from a person sitting at it, every ten seconds. Opening Terminal
-/// again is a new touch, and it wins.
-///
-/// The host lets a lease lapse after 30 s, so a renewal every [renewEvery] survives two
-/// lost requests on a cellular link. A phone that drops off without a word is what the
-/// lapse is for; leaving Terminal releases at once.
+/// When the host answers `held: false` (desktop typing), stop renewing until Terminal is
+/// reopened. The host lapses a lease after 30 s, so renewing every [renewEvery] survives
+/// two lost requests; leaving Terminal releases at once.
 class PtySizeLease {
   PtySizeLease({required this.hold, required this.release});
 

@@ -41,15 +41,9 @@ part 'agent_page_speech.dart';
 
 /// One agent, as a full page: a one-row header, then Chat or Terminal, then the composer.
 ///
-/// **Chat and Terminal are two equal views** (v4 tiket 03, ADR-6 addendum 2026-10-04),
-/// switched by [AgentTopBar]'s `Chat | Terminal`. They used to be a sheet rising over Chat
-/// (2026-08-08), built so `‹` could never mean *leave the mode*; that rule survives — `‹`
-/// still only leaves the page — while the sheet's costs (a drag to close, 34px of dimmed
-/// Chat, a new emulator per visit) did not. Terminal may also take the header's space
-/// ([PageMode.immersive]), the one case where this page hides its own furniture.
-///
-/// Holds no policy: loading goes through `AgentRepository.load`, which never throws, and every
-/// mutation through the repository, which runs the biometric gate itself (ADR-8).
+/// Chat and Terminal are two equal views switched by [AgentTopBar]; `‹` only leaves the
+/// page. Terminal may take the header's space ([PageMode.immersive]).
+/// Holds no policy: loading and every mutation go through the repository (ADR-8).
 class AgentPage extends StatefulWidget {
   const AgentPage({
     required this.cell,

@@ -5,11 +5,8 @@ enum AgentSurface { chat, terminal }
 
 /// Which view is shown, what Terminal is doing, and whether it was ever opened.
 ///
-/// Was `TerminalMode`, built around a sheet that rose over Chat. The sheet is gone (v4
-/// tiket 03): Chat and Terminal are siblings, one tap apart on the header's switch, and
-/// the one left behind keeps its state. The rules that made this worth a class survived
-/// the change — keys and immersion only mean something on Terminal, and leaving Terminal
-/// must take both away — so they still live in three lines here instead of at call sites.
+/// Chat and Terminal are siblings and the one left behind keeps its state. Keys and
+/// immersion only mean something on Terminal, and leaving it must take both away.
 @immutable
 class PageMode {
   const PageMode({

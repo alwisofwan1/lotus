@@ -6,19 +6,9 @@ import '../../shared/tactile.dart';
 
 /// What the cell is asking, and the answers it is offering.
 ///
-/// **The one earned container in the app.** Everything else on this page is a line on a
-/// background; a decision is not, because it must not read as part of the transcript it
-/// interrupts. One card is not a card grid.
-///
-/// Two rules here are safety rules, not styling, and both come from ADR-8:
-///
-/// * **Options are rendered verbatim and answered by their printed digit.** [PromptOption.key]
-///   is what was printed next to the label, never derived from position — a prompt whose
-///   first option scrolled away starts at `2`, and "the first button" sending `1` would
-///   answer a different question than the one shown. Labels are not paraphrased either:
-///   the mockup for this screen once invented an option label the real prompt does not use.
-/// * **Equal visual weight on every answer.** A filled Allow beside an outlined Deny makes
-///   yes the path of least resistance, and this button can delete a file.
+/// The one earned container in the app. Two ADR-8 safety rules: options are verbatim and
+/// answered by their **printed digit** ([PromptOption.key]), never by position; and every
+/// answer has equal visual weight, since a filled Allow makes yes the path of least resistance.
 class PermissionCard extends StatelessWidget {
   const PermissionCard({
     required this.snapshot,
@@ -110,15 +100,10 @@ class PermissionCard extends StatelessWidget {
         _readInFull(t),
       ];
 
-  /// Waiting, but the options could not be read.
-  ///
-  /// Never an empty state, and never a guessed pair of buttons — `contract/README.md` is
-  /// explicit that this is an honest answer with its own meaning, not a failure.
-  ///
-  /// **What it stopped being, on 2026-09-08, is a dead end.** Where the host sends the tail,
-  /// the question the terminal printed is shown verbatim, so the operator can read what is
-  /// being asked without leaving Chat. Still no buttons: the digits come from a successful
-  /// parse alone, and reading is the half of this that is safe.
+    /// Waiting, but the options could not be read.
+    ///
+    /// Never an empty state nor guessed buttons (`contract/README.md`). Where the host sends
+    /// the tail, the terminal's question is shown verbatim, with no buttons.
   List<Widget> _unreadable(BuildContext context, AppTokens t) {
     final tail = snapshot.tail;
     if (tail == null || tail.trim().isEmpty) {
@@ -222,17 +207,10 @@ class PermissionCard extends StatelessWidget {
         ),
       );
 
-  /// **The escape hatch, and it was ~17px tall.**
-  ///
-  /// `minimumSize: Size.zero` with 4px of padding collapsed this to the height of its
-  /// own 9px caps label — on the one control that lets an operator read a destructive
-  /// prompt as the terminal actually printed it, diff included, before approving it.
-  /// The card above it deliberately gives every answer equal weight so that Allow is
-  /// not the path of least resistance; a Deny that is easy to hit next to a *check
-  /// first* that is easy to miss undoes that from the other side.
-  ///
-  /// Left-aligned rather than centred: it belongs to the column of answers above it,
-  /// and the full-width tap area is the point.
+    /// The escape hatch to read the destructive prompt as the terminal printed it, diff included.
+    ///
+    /// Kept tall enough to hit, or an easy Deny next to a missed *check first* undoes the equal
+    /// weight above. Left-aligned, with a full-width tap area.
   Widget _readInFull(AppTokens t) => TextButton(
         onPressed: onOpenTerminal,
         style: TextButton.styleFrom(

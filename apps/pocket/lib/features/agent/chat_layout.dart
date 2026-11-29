@@ -23,14 +23,8 @@ class HistoryEdgeRow extends ChatRow {
 
 /// Space between two turns — the only thing that separates them.
 ///
-/// **A break, not a container.** [ChatView] builds rows through a `ListView.builder`, and
-/// wrapping a turn's rows inside one row would lay a two-hundred-step turn out whole, which
-/// is the cost `chat_view.dart:227` exists to avoid. So a turn is a block by the space
-/// around it, exactly as [DayBreakRow] makes a day one.
-///
-/// **Space rather than a rule**, because `MVP.md` allows this screen two colours and no
-/// decoration: a line between turns would be a third thing the eye has to read, where the
-/// gap is one it already understands.
+/// A break, not a container: wrapping a turn in one row would defeat `ListView.builder`
+/// laziness. Space rather than a rule, as the screen allows two colours and no decoration.
 class TurnBreakRow extends ChatRow {
   const TurnBreakRow();
 }
@@ -58,10 +52,8 @@ class PendingRow extends ChatRow {
 
 /// The agent is working, and this says so at the end of the transcript.
 ///
-/// The activity phrase already exists in the header, ~500px from the eye that is
-/// reading the tail. `MVP.md` names this exact gap as the first thing to revisit if a
-/// screen of running agents feels dead — and it is answered here with motion and mono
-/// rather than with a colour, because colour still means only two things.
+/// The header's activity phrase is far from the eye reading the tail; answered with
+/// motion and mono rather than colour.
 class LiveRow extends ChatRow {
   const LiveRow(this.text);
 

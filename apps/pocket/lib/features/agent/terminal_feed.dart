@@ -10,14 +10,9 @@ import 'terminal_geometry.dart';
 
 /// The emulator, fed and classified.
 ///
-/// Pulled out of the widget when the terminal grew find, copy, a palette and keys, and
-/// `raw_terminal.dart` stopped fitting in one pass. It is a real collaborator rather
-/// than a slice: everything here answers one question — *what is on the other end, and
-/// how should it be drawn* — and none of it is about pixels.
-///
-/// The classification is the load-bearing part. Whether a pane may be reflowed is a
-/// question about the bytes with one right answer (`issues/03`), so it is read from what
-/// the pane keeps doing ([AnsiGuard.paintsScreen]) rather than offered as a preference.
+/// Everything here answers *what is on the other end and how should it be drawn*. Whether
+/// a pane may be reflowed is read from the bytes ([AnsiGuard.paintsScreen]), not offered
+/// as a preference.
 class TerminalFeed extends ChangeNotifier {
   TerminalFeed({
     required this.buffer,
@@ -78,12 +73,10 @@ class TerminalFeed extends ChangeNotifier {
   int _generation = 0;
   int get generation => _generation;
 
-  /// Builds an emulator, replays everything held into it, then follows the stream.
-  ///
-  /// The replay and the subscription go through **one** [AnsiGuard], synchronously:
-  /// stream events arrive on later microtasks so nothing can land between the two, and
-  /// the guard carries the tail of a sequence split across frames — a second instance
-  /// would start blind halfway through.
+    /// Builds an emulator, replays everything held into it, then follows the stream.
+    ///
+    /// Replay and subscription share **one** [AnsiGuard], synchronously, so a sequence split
+    /// across frames is not seen by a second guard that starts blind halfway through.
   void _build({required bool reflow}) {
     _writes?.cancel();
     _reflowing = reflow;
@@ -109,12 +102,8 @@ class TerminalFeed extends ChangeNotifier {
     // Empty while another pane holds the tail: what the buffer carries is not ours.
     final replayed = _tailing ? buffer.replay : '';
     _terminal.write(_guard.pass(replayed));
-    // Fase 0 counting (`issues/01` no. 3): the *first* build has nothing to lose —
-    // there was no emulator before it. Every one after this is `_settle`'s postFrame
-    // callback replacing a live emulator because `AnsiGuard.paintsScreen` changed, and
-    // `maxLines: 4000` above only ever gets refilled from what [buffer] still holds —
-    // capped at `OutputBuffer.maxBytes` — so this is the number that answers whether
-    // those 4000 lines were ever reachable.
+        // The first build has nothing to lose; every later one replaces a live emulator
+        // because `AnsiGuard.paintsScreen` changed, refilled only from what [buffer] holds.
     if (_generation > 1) {
       buffer.measurements.record(
         'terminal.rebuild',
@@ -132,12 +121,10 @@ class TerminalFeed extends ChangeNotifier {
     _settle();
   }
 
-  /// Empties the emulator in place, then writes what the buffer holds.
-  ///
-  /// For a re-subscribe: the host replays its whole ring, so the screen must be blank
-  /// first or the ring prints twice. Cheaper than a new [Terminal] — the same object
-  /// keeps its scroll, selection and search — and the guard is kept, because *whether this
-  /// pane paints a screen* is a fact about the pane, not about this visit.
+    /// Empties the emulator in place, then writes what the buffer holds.
+    ///
+    /// For a re-subscribe: the host replays its whole ring, so the screen must be blank first.
+    /// The same object keeps scroll, selection and search, and the guard is kept too.
   void reset() {
     _epoch = buffer.epoch;
     // Out of the alternate screen and home before the clear: `Buffer.clear` empties lines
@@ -167,14 +154,9 @@ class TerminalFeed extends ChangeNotifier {
     _geometry = TerminalGeometry.of(_terminal);
     _revision++;
 
-    // **Only when a listener would draw something different.** `RenderTerminal`
-    // subscribes to the emulator itself (`ui/render.dart:58`), so output repaints
-    // without anyone rebuilding the widgets around it. Notifying on every chunk rebuilt
-    // the work bar, the key bar and the surfaces about fourteen times a second while a
-    // pane was busy — jank that reads as input lag, in exchange for nothing.
-    //
-    // A pinned pane is the exception: its viewport follows the cursor, and that is
-    // computed from [revision] in a `build`.
+        // Only notify when a listener would draw something different: `RenderTerminal`
+        // repaints on its own, and notifying per chunk rebuilt the bars ~14 times a second.
+        // A pinned pane is the exception, as its viewport is computed from [revision].
     if (_fit == TerminalFit.pinned || _fit != wasFit || _geometry != wasGeometry) {
       notifyListeners();
     }

@@ -150,12 +150,9 @@ class TopBarTitle extends StatelessWidget {
       );
 }
 
-/// `CNVS · mac · claude · 2m`, and `CHANGED n` beside it — the context the header's old
-/// second row carried, now in the drawer above the actions.
+/// `CNVS · mac · claude · 2m`, and `CHANGED n` beside it, in the drawer above the actions.
 ///
-/// Every small fact in one mono run so none can crowd another out. The host only when
-/// [hostLabel] is non-empty, which is `CompositionRoot.hostLabel` saying it actually
-/// distinguishes something (`issues/11`).
+/// One mono run so no fact crowds another. The host shows only when [hostLabel] is non-empty.
 class TopBarContext extends StatelessWidget {
   const TopBarContext({
     required this.cell,

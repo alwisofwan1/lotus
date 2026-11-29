@@ -4,38 +4,25 @@ import '../../../app/theme/theme.dart';
 
 /// How large the terminal draws its cells, as steps rather than a slider.
 ///
-/// A slider on a surface that already owns pan and pinch is a fourth gesture competing
-/// for the same thumb; two buttons are unambiguous and can be hit without looking.
-///
-/// The list is deliberately short and the ends are deliberately far apart. 8.5 is for
-/// seeing the *shape* of a wide screen at a glance — below that `issues/03` measured that
-/// the geometry is right and the text is not human. 18 is for reading a permission prompt
-/// while walking, which is the case that made this control necessary: at the fitted width
-/// of a 93-column host the text lands around 7px, and 7px is not a size, it is a rumour.
+/// Two buttons are unambiguous beside pan and pinch. 8.5 shows the shape of a wide screen;
+/// 18 reads a permission prompt while walking, where a fitted 93-column host lands near 7px.
 const List<double> terminalFontSteps = [8.5, 10, 11, 13, 15.5, 18];
 
 /// Where a freshly opened terminal starts: the size this screen has always used.
 const int terminalFontDefault = 2;
 
-/// **The terminal ignores the phone's font-size setting.** xterm's `TerminalView` scales its
-/// text by `MediaQuery.textScalerOf` unless told otherwise; [terminalCellWidth] and
-/// [terminalLineHeight] measure unscaled. On a phone set to 0.85 (Infinix X6880,
-/// 2026-10-05) every cell came out 15% smaller than measured: a 59-column pane drawn in 85%
-/// of the width, and "11px" in the dock was really 9.35px. One scale for both sides, and the
-/// terminal's own A−/A+ is the size control — so: none.
+/// The terminal ignores the phone's font-size setting: xterm scales text by
+/// `MediaQuery.textScalerOf` but the cell metrics are measured unscaled, so cells came
+/// out smaller than measured. The terminal's own A−/A+ is the size control.
 const TextScaler terminalTextScaler = TextScaler.noScaling;
 
 /// The line box for a given cell size. 1.4 is the ratio the pinned surface has always
 /// been laid out with, kept in one place now that the size can move.
 double terminalLineHeight(double fontSize) => fontSize * 1.4;
 
-/// The advance width of one cell, measured rather than assumed. A hardcoded ratio would
-/// drift with the platform's monospace font and quietly make the pannable surface the
-/// wrong size.
-///
-/// Measured on demand rather than cached against the size: it is one `layout` of a
-/// single glyph, and a cache keyed on the size would still have to be invalidated by a
-/// platform font change it cannot observe.
+/// The advance width of one cell, measured rather than assumed, so a hardcoded ratio
+/// cannot drift from the platform's monospace font. Not cached: a platform font change
+/// could not invalidate it.
 double terminalCellWidth(double fontSize) {
   final painter = TextPainter(
     text: TextSpan(

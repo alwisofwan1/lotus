@@ -16,16 +16,9 @@ class SearchHit {
 
 /// Finding a word in what the pane has printed.
 ///
-/// **The matching is ours, and that is not a shortcut.** `xterm.dart` 4.0.0 has no
-/// search — it has `TerminalTheme.searchHit*` colours and a `TerminalHighlight`
-/// mechanism, and nothing that puts one on the other. An earlier draft of the plan said
-/// "the library's search just needs wiring up"; reading the package proved that wrong,
-/// and the honest version costs a scan of the buffer.
-///
-/// Kept out of the widget because it owns three things a `State` should not have to hold
-/// beside its build: the query, the hits, and the highlights' lifetimes. A highlight is
-/// removed by disposing it, so losing track of one leaves a stripe on the screen that
-/// nothing can clear.
+/// The matching is ours: `xterm.dart` 4.0.0 has highlight support but no search. Kept out
+/// of the widget because a highlight is removed only by disposing it, so losing track of
+/// one leaves a stripe nothing can clear.
 class TerminalSearch extends ChangeNotifier {
   TerminalSearch({
     required this.terminal,

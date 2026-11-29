@@ -5,20 +5,8 @@ import '../../shared/tactile.dart';
 
 /// What `Add to chat` picked up, held above the field until it is sent.
 ///
-/// **It is a held object, not text typed into the field**, and that is the correction to
-/// the first version of this feature. Quoting used to paste `> …` straight into the
-/// composer, which read badly for two reasons an operator meets immediately: the `>`
-/// markers are for the agent to parse, not for a person to re-read on a phone, and a
-/// quote sitting *inside* the field is something the caret walks through and the
-/// backspace key eats one character at a time.
-///
-/// Here the quote is one thing with one control — a rule down its left, the agent's own
-/// words behind it, and a `✕` that drops it whole. What the agent receives is unchanged:
-/// the markers are added back at send (`quoteBlock`), so the reply still arrives marked
-/// as a response to something it said.
-///
-/// Two lines at most. A quote is a *pointer* at the sentence being answered, and a phone
-/// composer that grows to six lines of context has pushed the keyboard over the answer.
+/// A held object, not text pasted into the field, where the caret walks through it. The
+/// `>` markers are added back at send (`quoteBlock`). Two lines at most: a pointer, not context.
 class QuoteStrip extends StatelessWidget {
   const QuoteStrip({required this.text, required this.onDrop, super.key});
 
@@ -94,15 +82,8 @@ class QuoteStrip extends StatelessWidget {
   }
 }
 
-/// The quote as a person reads it, with the markup taken off.
-///
-/// **Found by looking at the emulator on 2026-09-17**: quoting a reply that opened with
-/// a heading put `## Ringkasan encoder` in the composer. The strip holds the agent's
-/// *words*, and `##`, `**` and backticks are instructions to a renderer — the exact
-/// defect `AgentProse` was built to end, reappearing one widget later.
-///
-/// Everything collapses to one flowing run, because two lines of a heading followed by
-/// a blank line is a layout, and this is a pointer at a sentence.
+/// The quote as a person reads it, with the markup taken off (`##`, `**`, backticks).
+/// Collapses to one flowing run, as it is a pointer at a sentence.
 String quotePreview(String text) {
   var line = text.trim();
 

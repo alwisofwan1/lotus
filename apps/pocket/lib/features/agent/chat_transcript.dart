@@ -2,12 +2,8 @@ import '../../data/conversation_builder.dart';
 import '../../models/conversation.dart';
 import '../../models/transcript.dart';
 
-/// Which of the three kinds of line an item is — and the whole point is that they are
-/// told apart by **typeface**, not by decoration (`MVP.md`).
-///
-/// That is why there is no `stripe` or `icon` field here: the letterforms already carry
-/// the distinction, and a stripe beside serif prose would restate what the reader can
-/// already see.
+/// Which of the three kinds of line an item is, told apart by typeface, not decoration
+/// (`MVP.md`) — hence no `stripe` or `icon` field.
 enum ChatLine {
   /// What you asked. Rendered sans, inside the only bubble in the app.
   prompt,
@@ -28,32 +24,16 @@ enum ChatLine {
   /// tool look exactly like a file being read. Three meanings, one appearance.
   problem,
 
-  /// Something worth knowing that did not go wrong.
-  ///
-  /// Rendered mono like a [step] and in [AppTokens.muted] — **never red**, which this screen
-  /// spends on failure alone (`MVP.md`).
-  ///
-  /// The wire has carried this distinction since the Claude bridge landed: a plan-window
-  /// change arrives as `{type: "error", recoverable: true}`
-  /// (`bridges/claude/conversation.ts`), and `ErrorPart.recoverable` was parsed here and then
-  /// thrown away. So `five_hour plan limit: allowed_warning` — a heads-up on a turn that
-  /// answered perfectly — drew exactly like an interrupted one. Seen on a real VPS cell on
-  /// 2026-09-10, over an answer the agent had just given.
-  ///
-  /// The cost of getting it wrong runs both ways, which is why it earns its own kind: a
-  /// warning read as a failure sends the operator hunting for a fault that is not there, and
-  /// a failure read as a warning is worse.
+    /// Something worth knowing that did not go wrong.
+    ///
+    /// Mono like a [step] and in [AppTokens.muted] — never red, which is for failure alone.
+    /// A recoverable error (`{type: "error", recoverable: true}`, e.g. a plan-limit warning)
+    /// must not draw like an interrupted turn, nor the reverse.
   notice,
 
-  /// What it was working out before it said anything.
-  ///
-  /// The runners send this (`reasoning`) and the app **threw it away** until
-  /// 2026-09-08 — `_lineFor` mapped five kinds and closed with `_ => null`. It is the
-  /// one material a "thinking" state is made of, and it was arriving every turn.
-  ///
-  /// Rendered serif *italic*: it is the agent's own voice, but not addressed to the
-  /// operator, and the typeface carries that difference the way it already carries
-  /// said-versus-did.
+    /// What it was working out before it said anything.
+    ///
+    /// Serif *italic*: the agent's own voice, but not addressed to the operator.
   thinking,
 }
 
@@ -85,13 +65,10 @@ class ChatItem {
   /// Tool name for a [ChatLine.step] (`Read`, `Edit`), null otherwise.
   final String? label;
 
-  /// `+0 −34`, or null when no diff applies.
-  ///
-  /// Null and `+0 −0` are different claims: a `Read` step changed nothing *because it
-  /// cannot*, while an `Edit` that reports zeros genuinely touched nothing. The host
-  /// omits the counts for the former, so this stays null and the badge is not drawn —
-  /// `contract/README.md` calls this out, and `rest-transcript.json` carries one entry
-  /// of each kind so a client cannot get it right by accident.
+    /// `+0 −34`, or null when no diff applies.
+    ///
+    /// Null and `+0 −0` differ: a `Read` cannot change anything, an `Edit` with zeros
+    /// touched nothing. The host omits counts for the former (`contract/README.md`).
   final String? diff;
 
   /// Whether [text] stops short of what the agent said — only ever true on
@@ -102,37 +79,25 @@ class ChatItem {
   /// ring evicted its `tool-post`. Carried so a line can say "still" without a spinner.
   final bool open;
 
-  /// The runner's own word for how the step ended: `completed`, `failed`, `cancelled`,
-  /// `in_progress`, `pending`. Kept as the wire string, so a newer status a host invents
-  /// still draws as a step rather than vanishing.
-  ///
-  /// Added 2026-09-08. Until then a step drew the same whether it had succeeded or
-  /// failed — the transcript could tell the operator a command ran and not whether it
-  /// worked, which is the one thing they were reading it for.
+    /// The runner's own word for how the step ended: `completed`, `failed`, `cancelled`,
+    /// `in_progress`, `pending`. Kept as the wire string so a newer status still draws as a
+    /// step rather than vanishing.
   final String? status;
 
   final DateTime timestamp;
 
-  /// Which turn this line belongs to, as the host grouped it — null for a line that has
-  /// no turn yet (a pending dispatch, the live tail).
-  ///
-  /// **Carried rather than re-derived.** The host already decides where a turn opens and
-  /// closes, once, for every client (`conversation/parts-from-entries.ts`); [ChatTranscript]
-  /// used to walk `turn.parts` and append into one flat list, throwing the boundary away one
-  /// line before it was drawn. `ChatLayout` groups on this, so a turn can read as one block
-  /// instead of six kinds of line in a single column. Issue 01 of
-  /// `plans/pocket-chat-turn-presentation`.
+    /// Which turn this line belongs to, as the host grouped it — null for a line that has
+    /// no turn yet (a pending dispatch, the live tail).
+    ///
+    /// Carried rather than re-derived: the host decides turn boundaries once for every
+    /// client, and `ChatLayout` groups on this.
   final String? turnId;
 
-  /// How the turn this line belongs to ended — `end_turn`, `cancelled`, `error`,
-  /// `max_turns` — kept as the wire string. Null while the turn is still open, and null
-  /// for a line that has no turn.
-  ///
-  /// **On every line of the turn, not only its last.** [ChatLayout] groups on [turnId] and
-  /// then asks the group how it ended; "the last item" is not a thing that survives
-  /// filtering, and [ChatTranscript._lineFor] already drops redacted reasoning and empty
-  /// prose. A turn whose only droppable line was last would otherwise lose the reason it
-  /// stopped.
+    /// How the turn this line belongs to ended — `end_turn`, `cancelled`, `error`,
+    /// `max_turns` — as the wire string. Null while open, or for a line with no turn.
+    ///
+    /// On every line of the turn, not only its last: filtering can drop the last line, and
+    /// the group would lose the reason it stopped.
   final String? stopReason;
 
   /// The same line, tagged with the turn it came from.
@@ -156,23 +121,9 @@ class ChatItem {
 
 /// Chat's content, derived from the conversation's turns.
 ///
-/// **Reads parts, not hook events** (Fase 3 of `plans/pocket-chat-conversation-model`).
-/// The three rules that used to live here — when a turn opens, what `body` means per
-/// `event`, how a tool's call and result pair — moved to the host's converter and its
-/// twin `turnsFromEntries`, which this calls. What stays is the one decision this layer
-/// owns: which **typeface** a part is drawn in.
-///
-/// - `user_message` → [ChatLine.prompt]
-/// - `assistant_text` → [ChatLine.prose]
-/// - `tool_call` → [ChatLine.step]; a call and its result are **one** line now, where a
-///   Claude cell used to draw every tool twice (`tool-pre`, then `tool-post` with the
-///   same target).
-/// - `error` → a step labelled by what went wrong (`Interrupted`), because it is a thing
-///   that happened, not a thing that was said.
-/// - `unknown` → a step, labelled by its raw type — the rule Chat has always followed for
-///   an event it cannot name: draw it, never drop it.
-/// - `reasoning` → nothing, in this version (§7 no. 2 of the plan). `status` → nothing:
-///   the permission card and the fleet's `turn` already carry that state.
+/// Reads parts, not hook events; the host's converter owns turn and tool pairing. This
+/// layer decides only the typeface a part is drawn in. `unknown` draws as a step labelled
+/// by its raw type (never dropped); `reasoning` and `status` draw nothing.
 class ChatTranscript {
   const ChatTranscript(this.items);
 

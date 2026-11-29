@@ -17,19 +17,9 @@ import 'chat_marks.dart';
 
 /// Chat: what you asked, what it did, what it said.
 ///
-/// **Count the colour on this screen: none.** That is the mockup's own note, and it is
-/// what makes the permission card work — a decision arrives into a page that was
-/// entirely quiet, so the amber is unmissable without being loud. The two exceptions
-/// this widget allows are both failures, which is the one other thing colour means: a
-/// dispatch that never left the device, and a cell in the error state.
-///
-/// The three kinds of line are told apart by **typeface**, never by decoration: the
-/// fill is yours, mono is what it did, serif is what it said. So there is no left
-/// stripe on the prose — the letterforms already carry that job.
-///
-/// Grouping, day breaks and the tail live in [ChatLayout]; this renders rows and owns
-/// only what needs a frame to answer: where the scroll is, which runs are open, and how
-/// much has arrived since the operator looked away.
+/// No colour except failures (a dispatch that never left, a cell in error), so the
+/// permission card's amber is unmissable. Lines differ by typeface, never decoration.
+/// Grouping, day breaks and the tail live in [ChatLayout]; this owns scroll-dependent state.
 class ChatView extends StatefulWidget {
   const ChatView({
     required this.transcript,
@@ -65,13 +55,10 @@ class ChatView extends StatefulWidget {
   /// transcript this same line is the live tail.
   final VoidCallback onOpenTerminal;
 
-  /// Re-reads the agent from the host.
-  ///
-  /// Reached by pulling **at the top of the transcript**, which is where a chat can
-  /// afford the gesture: this view opens pinned to the newest line, so the operator has
-  /// to have scrolled back through history to be anywhere near it. That is also when it
-  /// is most wanted — a socket that died leaves the tail frozen, and the tail is the
-  /// part that looks fine.
+    /// Re-reads the agent from the host.
+    ///
+    /// Reached by pulling at the top of the transcript: the view opens pinned to the newest
+    /// line, and a socket that died leaves the tail frozen but looking fine.
   final Future<void> Function() onRefresh;
 
   /// The permission card, when one is being asked. Sits after the transcript because it
@@ -112,13 +99,9 @@ class ChatView extends StatefulWidget {
   /// What the screen offers for the open question — digits, and the terminal's own choices.
   final ScreenChoices questionChoices;
 
-  /// Shown when there is not a single row to draw — an empty screen otherwise says
-  /// nothing about whether that is normal, and this one is: the host's ring lives in
-  /// memory, so every desktop restart empties it until the agent's next turn.
-  ///
-  /// Deliberately not a fallback for *every* quiet state. A transcript with one step in
-  /// it is already telling the operator something, and a note under it would be the app
-  /// talking over the agent.
+    /// Shown when there is not a single row to draw: the host's ring lives in memory, so every
+    /// desktop restart empties it until the agent's next turn. Not a fallback for every quiet
+    /// state, as a note under a one-step transcript would talk over the agent.
   final String? emptyNote;
 
   /// Fetches older history on scroll-to-top (Fase 3). Null in Chat's two other states,
@@ -176,12 +159,8 @@ class _ChatViewState extends State<ChatView> {
     _scroll.stickToBottom();
   }
 
-  /// Follows the keyboard, not only the content.
-  ///
-  /// The defect this fixes: sticky scroll fired on *new lines* alone, so raising the
-  /// keyboard shrank the viewport under a transcript that stayed where it was and hid
-  /// the newest line behind the keys — at the exact moment the operator was about to
-  /// reply to it.
+    /// Follows the keyboard, not only the content: raising it shrinks the viewport and would
+    /// otherwise hide the newest line behind the keys.
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -239,12 +218,8 @@ class _ChatViewState extends State<ChatView> {
       children: [
         Refreshable(
           onRefresh: widget.onRefresh,
-          // `.builder`, not a children list. The list form constructs a widget for **every**
-          // row on every build — and this rebuilds on every store notification, which since
-          // streaming landed is once per chunk of the reply. Measured 2026-09-08 on an
-          // 800-line transcript: 7.3ms per chunk with the list, against a 16ms frame. The
-          // derivation above is not the cost (0.13ms for the same 800); constructing eight
-          // hundred rows to lay out eight of them is.
+                    // `.builder`, not a children list: this rebuilds on every streamed chunk, and the list
+                    // form constructs a widget for every row each time (7.3ms per chunk at 800 lines).
           child: ListView.builder(
           controller: _scroll.controller,
           physics: const AlwaysScrollableScrollPhysics(),

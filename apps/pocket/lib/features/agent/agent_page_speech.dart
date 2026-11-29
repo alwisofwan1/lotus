@@ -2,14 +2,8 @@ part of 'agent_page.dart';
 
 /// What the operator says, and what happens to the words afterwards.
 ///
-/// Split out of `agent_page.dart` when that file crossed the 300-line rule, and the cut is
-/// where it is because these three answer *what becomes of what was said* — a digit, a
-/// sentence, or a sentence being said again — while everything left behind answers what the
-/// page is doing: loading, polling, holding a sheet open.
-///
-/// A `part` rather than a helper class, following `agent_page_terminal_sheet.dart`: all three
-/// need `setState`, `_pending` and `_mutations`, and threading those through a constructor
-/// would buy separation the page does not want and pay for it in indirection.
+/// A `part` of the page, not a helper class: all three paths need `setState`, `_pending`
+/// and `_mutations`.
 
 mixin _Speech on State<AgentPage> {
   /// True while a send is in flight, so one tap cannot become two dispatches.
@@ -37,14 +31,11 @@ mixin _Speech on State<AgentPage> {
   /// page is what owns the view a read fills in.
   Future<void> _load();
 
-  /// Sends text, or a permission answer — the same call, because an answer *is* a
-  /// dispatch of the printed digit (ADR-8). [echo] tells them apart on screen: a typed
-  /// sentence appears as the operator's own bubble, a digit does not.
-  ///
-  /// **Returns whether the text is now accounted for on screen** — what the composer needs
-  /// to choose between clearing the field and handing the words back. Yes whenever an echo
-  /// line was made, even a refused one (it keeps its own retry); no for a permission digit,
-  /// or a send already in flight. A key press, not a sentence — `AgentMutations.answer`.
+    /// Sends text, or a permission answer (a dispatch of the printed digit, ADR-8). [echo]
+    /// decides whether it shows as the operator's own bubble.
+    ///
+    /// Returns whether the text is accounted for on screen, so the composer knows to clear
+    /// the field: true when an echo line was made, false for a digit or a send in flight.
   Future<void> _answer(PromptOption option) async {
     if (_sending) return;
     setState(() => _sending = true);

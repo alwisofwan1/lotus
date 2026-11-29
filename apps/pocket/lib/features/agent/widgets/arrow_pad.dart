@@ -7,14 +7,11 @@ import 'package:xterm/xterm.dart';
 import '../../../app/theme/theme.dart';
 import '../../shared/tactile.dart';
 
-/// Four arrows in one round pad, spanning both rows of the key bar (v4 tiket 05, B2).
+/// Four arrows in one round pad, spanning both rows of the key bar.
 ///
-/// **Tap** is one arrow, toward the side that was hit. **Drag** from the middle repeats
-/// the arrow the thumb points at, faster the further it goes — 5 a second near the middle,
-/// [maxRate] at the rim — with a tick of haptics per step, so walking a long history or a
-/// long line is one held gesture rather than thirty taps. **Letting go** stops it at once.
-///
-/// It replaces four caps that cost a scroll to reach on the old single row.
+/// **Tap** is one arrow toward the side hit. **Drag** from the middle repeats the arrow the
+/// thumb points at, faster further out (up to [maxRate]), with haptics per step.
+/// **Letting go** stops it at once.
 class ArrowPad extends StatefulWidget {
   const ArrowPad({required this.onArrow, this.size = 86, super.key});
 

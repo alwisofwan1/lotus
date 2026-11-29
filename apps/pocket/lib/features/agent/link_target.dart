@@ -1,14 +1,8 @@
 /// What a link found in a reply actually points at.
 ///
-/// **The question this answers is not "is it a URL", it is "whose machine is it on".**
-/// `agent_prose.dart` refused to open links for a good reason, written down at the time:
-/// an agent's URL usually names a port on the machine *it* runs on, so tapping it here
-/// opens a browser on the phone that cannot reach the host. That reason is true for
-/// those links and false for the ones an agent cites while explaining itself — a doc
-/// page, an issue, a pub.dev listing — and the old rule treated both the same.
-///
-/// So the classification is the feature: a target the phone can reach gets an open
-/// action, one that belongs to the other machine says so instead of failing silently.
+/// The question is "whose machine is it on", not "is it a URL": an agent's URL usually
+/// names a port on the host, which the phone cannot reach, while a doc page or issue it
+/// cites can be opened. A reachable target gets an open action; the other says why not.
 enum LinkKind {
   /// `https://pub.dev/packages/record` — reachable from the phone.
   web,

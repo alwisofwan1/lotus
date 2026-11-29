@@ -8,20 +8,8 @@ import 'line_details.dart';
 
 /// Your message, on your side.
 ///
-/// **Right-aligned as of 2026-08-08, and that reverses a locked rule.** `MVP.md` banned
-/// alternating sides as a chat cliché and marked authorship by fill alone. On a device
-/// that failed: the agent's prose starts at the left margin and a left-inset bubble
-/// reads as *more of the same voice*, so six replies and one question rendered as one
-/// document. Side is the fastest authorship signal a phone has, and the operator asked
-/// for the idiom every chat app uses. The rest of the ban holds — no avatars, no bubble
-/// for the agent.
-///
-/// **It hugs what you said.** Until 2026-08-08 it stretched the full width of the list,
-/// so `Hi` drew a bubble the width of the screen with two characters floating at its
-/// left edge — seen on a real phone, and the single thing that made this screen read as
-/// broken rather than quiet. A bubble is a shape drawn *around* a sentence; a bubble
-/// that ignores the sentence is a panel. Capped short of the right edge so a long one
-/// still reads as one side of a conversation rather than as the page.
+/// Right-aligned, as side is the fastest authorship signal a phone has (no avatars, no
+/// agent bubble). It hugs what you said and is capped short of the right edge.
 class MineBubble extends StatelessWidget {
   const MineBubble({required this.text, this.at, this.state, this.onRetry, super.key});
 
@@ -91,13 +79,10 @@ class MineBubble extends StatelessWidget {
     );
   }
 
-  /// The send state, on the line it belongs to.
-  ///
-  /// **Not a snackbar**, which is the shape this replaces: a snackbar reports a failure
-  /// somewhere else on the screen, times out, and leaves nothing behind — so an operator
-  /// who was walking learns nothing was sent only by noticing that nothing happened. Red
-  /// is allowed here because a dispatch that did not leave the device is a failure, which
-  /// is the one thing red means.
+    /// The send state, on the line it belongs to.
+    ///
+    /// Not a snackbar, which reports somewhere else, times out and leaves nothing behind. Red
+    /// is allowed: a dispatch that never left the device is a failure.
   Widget _meta(AppTokens t) => Padding(
         padding: const EdgeInsets.only(top: 6),
         child: Text(
@@ -113,16 +98,8 @@ class MineBubble extends StatelessWidget {
 
 /// What it said, in serif. The typeface is the whole signal.
 ///
-/// **The long press that used to open a sheet here is gone, and it had to be.** Measured
-/// 2026-09-16 by mounting this widget inside a `SelectionArea` and pressing and holding:
-/// the sheet opened and **no selection toolbar appeared at all** — the nearer recognizer
-/// wins the gesture arena, so wrapping the transcript in selection would have shipped a
-/// feature that silently never starts. A phone has one idiom for "act on this text", and
-/// selecting it is the one every other app already taught.
-///
-/// What the sheet carried is not lost, it is moved into the open: the timestamp now sits
-/// in the label row where it costs no gesture, and copy became the selection menu's own
-/// `Copy` plus the row under the message.
+/// No long-press sheet: inside a `SelectionArea` it wins the gesture arena and the selection
+/// toolbar never appears. The timestamp sits in the label row and copy is the selection menu's.
 class ProseLine extends StatelessWidget {
   const ProseLine({
     required this.item,

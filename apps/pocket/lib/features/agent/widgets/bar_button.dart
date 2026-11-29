@@ -2,20 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../../app/theme/theme.dart';
 
-/// Satu tombol di bar kerja terminal: sebuah teks, **atau** bentuk yang dilukis.
+/// One button on the terminal work bar: a text label, **or** a drawn shape.
 ///
-/// [glyph] ada karena satu tombol di bar ini tidak punya codepoint yang benar: `⌕` yang dulu
-/// dipakai untuk "cari" adalah `U+2315 TELEPHONE RECORDER`. Diukur di HP operator 2026-08-12 —
-/// codepoint itu **ada** di `NotoSansSymbols-Regular-Subsetted.ttf`, jadi ia tidak tofu; yang
-/// salah bentuknya. Jadi bentuk itu dilukis (`SearchGlyph`).
-///
-/// Dikeluarkan dari `terminal_bar.dart` pada 2026-08-12 karena berkas itu menembus batas 300
-/// baris repo ini. Memangkas komentarnya akan lebih murah dan salah: yang hilang justru alasan
-/// kenapa satu tombol di bar ini dilukis dan yang lain tidak.
-///
-/// Sebuah kontrol di ujung jangkauannya tetap di tempatnya dan berhenti menanggapi alih-alih
-/// menghilang: bar yang tombolnya bergeser saat dipakai harus dibaca ulang setiap kali
-/// ditekan. [on] mengisinya, untuk satu kontrol yang memang melaporkan sebuah keadaan.
+/// [glyph] exists because `⌕` (used for search) is `U+2315 TELEPHONE RECORDER`: it is in the
+/// bundled font, so no tofu, but it is the wrong shape. A control at the end of its range
+/// stays in place and goes inert rather than vanishing; [on] fills it for a state-reporting one.
 class BarButton extends StatelessWidget {
   const BarButton({
     required this.semantics,

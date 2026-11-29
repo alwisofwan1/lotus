@@ -6,28 +6,9 @@ import '../../../app/theme/theme.dart';
 
 /// A markdown table, drawn the way this screen draws everything else.
 ///
-/// **What it replaces was not a style disagreement, it was a different design.**
-/// Measured 2026-09-16 by rendering a three-column table through `AgentProse` in a
-/// widget test and reading the widget back: `gpt_markdown` builds a Material [Table]
-/// with `TableBorder.all` in `onSurface` — which this app maps to `tokens.text`, so
-/// every cell came out boxed in near-white `#F7F2EA` lines — over a header filled with
-/// `surfaceContainerHighest`. A grid of bright boxes on a screen whose own rule is
-/// *no cards, no fences, structure carried by typeface and space*.
-///
-/// Tables are 4% of real assistant messages (the count `pubspec.yaml` records), so this
-/// is a small surface. It is also the one markdown construct that cannot be re-flowed:
-/// a table narrower than its content is not a smaller table, it is an unreadable one.
-///
-/// So this keeps the two decisions the code block already made and the package did not:
-///
-/// * **Hairlines under rows, never around cells.** `line` is the same rule [DayMark]
-///   spends on a day boundary — it separates without enclosing. Vertical rules are
-///   dropped entirely; the column gap does that job.
-/// * **It scrolls sideways rather than squeezing.** Same argument as `_CodeBlock` in
-///   `agent_prose.dart`, from the same measurement: 93 columns of real agent output
-///   against a 390px phone. A `Table` distributes its width across columns, so a wide
-///   one compresses every cell until each word breaks; this gives each column its own
-///   measured width and moves the whole thing under the finger.
+/// `gpt_markdown`'s boxed Material [Table] is a grid of bright boxes on a screen with no
+/// cards or fences. Hairlines go under rows, never around cells, and it scrolls sideways
+/// with each column at its measured width, since a table cannot be re-flowed.
 class ProseTable extends StatelessWidget {
   const ProseTable({required this.rows, required this.config, super.key});
 

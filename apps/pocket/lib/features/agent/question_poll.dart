@@ -6,15 +6,9 @@ import '../../models/host_id.dart';
 
 /// Reads a cell again while it is holding a question nobody has answered yet.
 ///
-/// **The one moment nothing pushes.** A cell with a terminal reports its steps through hooks,
-/// and neither way a question can end fires one: answering at the keyboard writes only to the
-/// runner's own file, and Esc writes an interruption and nothing else. So the card stayed on
-/// screen until the operator pulled to refresh — reported from a device 2026-09-09.
-///
-/// `bb` never has this gap: its server pushes `interactions-changed` and the client refetches
-/// the interaction (`domain/change-kinds.ts`). Until Lotus has such a push, reading again while
-/// a question is open is the honest stand-in — narrow on purpose, because it is polling: it
-/// runs only while a card is actually on screen, and it gives up after [_limit].
+/// Nothing pushes when a question ends at the keyboard or with Esc, so the card would
+/// stay until a pull to refresh. Narrow polling as the stand-in for a push: only while a
+/// card is on screen, and it gives up after [_limit].
 class QuestionPoll {
   QuestionPoll({
     required LiveConversation live,
@@ -33,18 +27,11 @@ class QuestionPoll {
   /// Re-reads the cell. Awaited, so a slow read cannot stack up behind itself.
   final Future<void> Function() reload;
 
-  /// Whether the **host** still says this cell is holding a question.
-  ///
-  /// The local turns are not enough to decide when to stop, and that cost a real bug
-  /// (2026-09-10). Answering settles the card here first — that is the whole point of
-  /// `LiveConversation.settleQuestion` — which notified this poll, which saw no open question
-  /// and stopped **one read before** the host had written its own record. `/permission` then
-  /// stayed `awaiting: true` in the page's view with nothing left to refresh it, and
-  /// `chat_body`'s footer drew a *permission* card in the answered question's place. It took
-  /// leaving the page and coming back.
-  ///
-  /// So the two sides have to agree before this gives up. Null means "no second opinion" —
-  /// the old behaviour, for a caller that has no snapshot to offer.
+    /// Whether the **host** still says this cell is holding a question.
+    ///
+    /// Local turns alone stop the poll one read before the host has written its own record,
+    /// leaving `/permission` stuck `awaiting: true`. Both sides must agree before giving up;
+    /// null means "no second opinion".
   final bool Function()? hostAwaiting;
 
   final Duration every;

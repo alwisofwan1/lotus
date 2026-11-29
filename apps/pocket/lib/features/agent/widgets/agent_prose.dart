@@ -9,18 +9,8 @@ import 'prose_table.dart';
 
 /// What the agent said, rendered as the markdown it actually is.
 ///
-/// Chat used to print this through a plain [Text], so `##`, backticks and `**bold**`
-/// arrived on screen as characters. That was not a small blemish: measured across 279
-/// real assistant messages, 30% carry inline code, 27% bold, 25% a fenced block — so a
-/// quarter of replies were showing a wall of triple-backticks where a code block
-/// belonged.
-///
-/// **Every builder here exists to take something away.** A general markdown renderer
-/// arrives with a palette — blue links, coloured headings, a grey code panel — and this
-/// screen allows exactly two colours: amber means an agent needs you, red means a cell
-/// errored (`MVP.md`). Nothing else is permitted to be coloured, so the structure has
-/// to be carried by typeface and weight instead, which is the same rule the three kinds
-/// of Chat line already follow.
+/// Every builder here takes something away from a general markdown renderer's palette:
+/// only two colours are allowed, so structure is carried by typeface and weight.
 class AgentProse extends StatelessWidget {
   const AgentProse({required this.text, this.onLink, super.key});
 
@@ -41,16 +31,10 @@ class AgentProse extends StatelessWidget {
     );
   }
 
-  /// Headings, rules and link colours, pulled back into this app's two-colour palette.
-  ///
-  /// Left alone, the package takes headings from Material's `textTheme` — which is
-  /// **sans**, and that was visible the first time this ran on the emulator: a reply
-  /// with a `##` in it rendered its heading in a third typeface. `MVP.md` gives the
-  /// letterforms one job each — serif is what the agent said, mono is what it did — and
-  /// a sans heading inside the agent's own words is a voice the design does not have.
-  ///
-  /// Sizes step down rather than shout: this is a phone, and an `h1` at Material's
-  /// `headlineLarge` is larger than the screen's own title.
+    /// Headings, rules and link colours, pulled back into this app's two-colour palette.
+    ///
+    /// The package takes headings from Material's sans `textTheme`, a voice the design does
+    /// not have (serif is said, mono is done). Sizes step down: this is a phone.
   static GptMarkdownThemeData _theme(AppTokens t) {
     TextStyle heading(double size) => t.serif.copyWith(
           fontSize: size,
@@ -82,22 +66,11 @@ class AgentProse extends StatelessWidget {
     );
   }
 
-  /// The package's inline set, minus the one component that reads the agent's own words
-  /// as markup.
-  ///
-  /// **`SourceTag` matches `[2]` anywhere in a sentence.** Its pattern is
-  /// `(?:【.*?)?\[(\d+?)\]` — written for a chat model that cites sources, and this app
-  /// talks to an agent that writes `pilih opsi [2]` and `baris [42]`. Measured
-  /// 2026-09-16 by rendering that exact sentence and reading the widgets back: the
-  /// prose came out as `Pilih opsi ￼ pada baris ￼`, with the digits moved into two
-  /// `Material(OvalBorder)` chips styled by Material's own text theme — a third
-  /// typeface in the middle of the agent's voice, brackets deleted, and the digit
-  /// pulled out of the paragraph's text so a copy of that line loses it.
-  ///
-  /// [GptMarkdownConfig.inlineComponents] *replaces* the default list rather than
-  /// adding to it, so dropping one component means restating the rest. That is the
-  /// price of the fix; the list is pinned by a test so a package upgrade that adds a
-  /// component cannot go missing here quietly.
+    /// The package's inline set, minus `SourceTag`, which reads the agent's own words as markup.
+    ///
+    /// `SourceTag` matches `[2]` anywhere (`pilih opsi [2]` became a chip, brackets and digit
+    /// pulled out of the text). [GptMarkdownConfig.inlineComponents] replaces the default
+    /// list, so the rest is restated here; a test pins it against package upgrades.
   List<MarkdownComponent> get _inline => [
         ATagMd(),
         ImageMd(),
@@ -173,12 +146,8 @@ class _InlineCode extends StatelessWidget {
 
 /// A fenced block.
 ///
-/// **Scrolls horizontally rather than wrapping**, and that is the load-bearing choice:
-/// `issues/03` measured a real agent session at 93 columns against a 390px phone, and
-/// found that re-flowing code to a narrower width turns it into overlapping nonsense.
-/// Wrapping a diff or a shell command does the same thing more quietly. So the block
-/// keeps its own width and moves under the finger, which is also why it never lets the
-/// page itself scroll sideways.
+/// Scrolls horizontally rather than wrapping: re-flowing code or a diff to a phone width
+/// turns it into overlapping nonsense.
 class _CodeBlock extends StatelessWidget {
   const _CodeBlock({required this.code, required this.language});
 

@@ -3,16 +3,10 @@ import 'package:flutter/material.dart';
 import '../../../app/theme/theme.dart';
 import '../../../models/cell.dart';
 
-/// The line under Chat's capsule: what the words go to (v4 tiket 09, `V4 Composer`).
+/// The line under Chat's capsule: what the words go to.
 ///
-/// **Only what the host reports.** The mockup draws `✦ opus · plan`, `⑂ branch` and the
-/// project. Model and branch come from the agent CLI's own transcript (`FleetMember.model`
-/// and `.branch`, task #106) and are left out when the host does not say. A model label made
-/// up from the runner's default would be wrong the first time someone picked another one.
-///
-/// The posture is not the mockup's permission *mode*. It is the coarser thing the host
-/// knows for every cell, desktop-launched ones too (ADR-8): whether this agent stops to
-/// ask. Absent when the host cannot say, never guessed as safe.
+/// Only what the host reports: model and branch are left out when it does not say, and the
+/// posture (whether this agent stops to ask, ADR-8) is absent rather than guessed as safe.
 class ComposerContext extends StatelessWidget {
   const ComposerContext({required this.cell, super.key});
 

@@ -7,10 +7,8 @@ import 'terminal_metrics.dart';
 
 /// The emulator drawn at the phone's own width, scrolled like any other text.
 ///
-/// `autoResize: true` is the whole widget: the terminal adopts the viewport's column
-/// count and reflows into it. That is exactly what `issues/03` forbade — for a TUI. For
-/// line-based output it is the best reading this screen can offer, and it was never
-/// available before because the ban was applied to everything.
+/// `autoResize: true` reflows into the viewport: right for line-based output, forbidden
+/// for a TUI.
 class FlowSurface extends StatefulWidget {
   const FlowSurface({
     required this.terminal,
@@ -52,18 +50,11 @@ class FlowSurface extends StatefulWidget {
 class _FlowSurfaceState extends State<FlowSurface> {
   late final _scroll = ScrollController()..addListener(_noteScroll);
 
-  /// The last line of the buffer when the view left the bottom; null while it follows.
-  /// The pill counts the lines after it (v4 tiket 07).
-  ///
-  /// **A line, not a count of lines**, and the review that changed it is why. Comparing
-  /// `buffer.lines.length` stops at the cap (`Terminal.maxLines`, 4000), which a busy pane
-  /// reaches and stays at — the pill never came. A line's `index` moves down as old lines
-  /// are trimmed off the top, so the count keeps going at the cap.
-  ///
-  /// Two cases are let go rather than guessed: a reflow replaces the lines (re-anchored
-  /// with the count so far as `base` — lines re-wrapped meanwhile are not counted, an
-  /// under-count, never invented output), and the alternate screen is another buffer (no
-  /// pill while it is up).
+        /// The last line of the buffer when the view left the bottom; null while it follows.
+        /// The pill counts the lines after it.
+        ///
+        /// A line, not a count: `buffer.lines.length` stops at `Terminal.maxLines` (4000), but a
+        /// line's `index` keeps moving as old lines are trimmed.
   ({Buffer buffer, BufferLine line, int base})? _left;
   int _unread = 0;
 
@@ -143,13 +134,10 @@ class _FlowSurfaceState extends State<FlowSurface> {
     if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
   }
 
-  /// Brings the current match into view.
-  ///
-  /// **The mapping is measured, not assumed.** `TerminalView`'s scroll is linear in
-  /// buffer lines: offset 0 is the top of the buffer, the view opens at the bottom, and
-  /// one line is `maxScrollExtent / (lines - viewHeight)` — read off a live view on
-  /// 2026-08-10, because the widget underneath is called `InfiniteScrollView` and that
-  /// name suggests something far worse than the truth.
+    /// Brings the current match into view.
+    ///
+    /// `TerminalView`'s scroll is linear in buffer lines: one line is
+    /// `maxScrollExtent / (lines - viewHeight)`, read off a live view.
   void _follow() {
     final line = widget.focusLine;
     if (line == null) return;
@@ -186,16 +174,10 @@ class _FlowSurfaceState extends State<FlowSurface> {
         scrollController: _scroll,
         autoResize: true,
         readOnly: widget.readOnly,
-        // `visiblePassword` rather than the library's `emailAddress` default. A terminal
-        // is not prose, and `enableSuggestions: false` is a hint Android keyboards feel
-        // free to ignore — SwiftKey kept a prediction strip over `clear`/`clearly` on a
-        // device 2026-08-10. This input type is the one they honour: no suggestions, no
-        // auto-capitals, no smart punctuation turning `--` into an em dash.
-        // **Backspace does not exist without this.** `CustomTextEdit` starts its editing
-        // state empty, so deleting from an empty field changes nothing, the IME sends no
-        // update, and `onDelete` never fires — measured on a device 2026-08-10, where the
-        // key was simply dead. Set, the state starts as two spaces and a delete shortens
-        // it, which is what the package's own doc calls "preferred on mobile platforms".
+                // `visiblePassword` over the library's `emailAddress` default: Android keyboards ignore
+                // `enableSuggestions: false`, but honour this type (no suggestions or smart punctuation).
+                // Backspace is dead without it: `CustomTextEdit` starts empty, so deleting from an
+                // empty field sends no update. Set, the state starts as two spaces.
         deleteDetection: true,
         keyboardType: TextInputType.visiblePassword,
         // Measured unscaled, so drawn unscaled (`terminalTextScaler`).

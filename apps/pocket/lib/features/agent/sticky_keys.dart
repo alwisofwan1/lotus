@@ -8,19 +8,9 @@ enum StickyState { off, once, locked }
 
 /// ctrl and alt as a thumb can hold them: tap once for the next key, twice to lock.
 ///
-/// **Shared by the key bar and the phone's own keyboard** (v4 tiket 05). Before, the bar
-/// kept its own ctrl and only its own caps read it, so ctrl then `c` on the phone's
-/// keyboard sent a plain `c` — and ctrl+letter is the reason ctrl exists at all.
-///
-/// The phone's letters reach the emulator as key events (`TerminalView._onInsert` tries
-/// `keyInput` first), so [wrap] adds what is held to the emulator's own input handler and
-/// the keytab still does the encoding — except for a letter under alt, below.
-///
-/// **A held key is spent by typing, never by output.** The emulator also speaks on its own
-/// — replies to the host's queries, mouse reports — and an earlier version that let go on
-/// every outgoing byte lost the ctrl to a device-attributes reply (review, 2026-10-04). So
-/// [spend] is called from the three places a key is actually typed: the wrapped handler,
-/// the phone's text input (`TerminalFeed.onTyped`), and the key bar.
+/// Shared by the key bar and the phone's keyboard, so ctrl then `c` on the phone sends `^C`.
+/// [wrap] adds what is held to the emulator's input handler. A held key is spent by typing
+/// ([spend]), never by output: the emulator's own replies must not release it.
 class StickyKeys extends ChangeNotifier {
   StickyKeys({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 

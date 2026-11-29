@@ -6,21 +6,11 @@ import 'package:xterm/xterm.dart';
 import '../../../app/theme/theme.dart';
 import '../../shared/tactile.dart';
 
-/// What can be done with the text the operator just held their thumb on — floated by the
-/// selection rather than docked at the foot (v4 tiket 07, B4).
+/// What can be done with the text the operator just held their thumb on, floated by the
+/// selection rather than docked at the foot.
 ///
-/// It replaces `SelectionBar`, a row at the bottom of the pane: the thumb that made the
-/// selection is up in the output, and the bar sent it to the far end of the screen for
-/// every copy.
-///
-/// **Selection was always possible and never readable.** `TerminalView` binds it to a
-/// long press and a move — but both surfaces left the controller null, so the selection
-/// lived inside the library where nothing could reach it (measured 2026-08-10). Passing
-/// a [TerminalController] fixed all of it, and this reads that controller back.
-///
-/// Three actions. `To chat` and `Ask` are the ones Termius cannot have: the agent is on
-/// the other side of the same page, so a stack trace read here reaches it without being
-/// retyped on glass. Neither sends — the text lands in Chat's field and waits.
+/// Reads a [TerminalController] back. `To chat` and `Ask` carry the text to the agent
+/// without retyping; neither sends, the text lands in Chat's field.
 class SelectionMenu extends StatelessWidget {
   const SelectionMenu({
     required this.terminal,

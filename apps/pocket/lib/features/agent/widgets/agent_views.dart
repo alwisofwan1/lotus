@@ -4,14 +4,8 @@ import '../page_mode.dart';
 
 /// Chat and Terminal as siblings: one shown, the other kept, a 180ms crossfade between.
 ///
-/// Replaces `TerminalSheet` (v4 tiket 03). The sheet left 34px of Chat showing and closed
-/// only by dragging its grip; the switch in the header makes both of those unnecessary.
-///
-/// **An `IndexedStack` that can fade**, not a widget swap. The view left behind stays
-/// mounted — Offstage once the fade ends — so Terminal's emulator, scroll and zoom, and
-/// Chat's scroll position, are where the operator left them (tiket 02). No slide: the two
-/// views are not stacked in space, so motion that says *from the right* would be a claim
-/// about a layout that does not exist. Under reduce-motion the swap is instant.
+/// An `IndexedStack` that can fade: the view left behind stays mounted (Offstage after the
+/// fade) so scroll, zoom and emulator state survive. No slide; instant under reduce-motion.
 class AgentViews extends StatefulWidget {
   const AgentViews({required this.shown, required this.chat, required this.terminal, super.key});
 

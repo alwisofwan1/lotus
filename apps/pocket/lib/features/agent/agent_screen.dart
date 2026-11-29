@@ -15,20 +15,9 @@ import 'widgets/sessions_sheet.dart';
 
 /// The agent pager — swipe left and right instead of going home to switch.
 ///
-/// **The order is Home's order** (`MVP.md`), which costs nothing to guarantee because
-/// `FleetStore` computes it once and both surfaces read the same list (ADR-12 no. 1). So
-/// right always means "next, less urgent"; a pager without a meaningful order is a lottery.
-///
-/// **And it is Home's *list*, not merely Home's ordering.** That sentence used to be
-/// false in the second half: this screen read `fleet.cells` — every pane on every host in
-/// every project — while Home draws `fleet.inProject` (ADR-3, second revision: Home shows
-/// exactly one project). So a project holding one agent still paged into other projects'
-/// agents, and the pips claimed three where the operator had one. Reported 2026-08-09 on a
-/// `codespace-demo` with a single agent that swiped straight into `Atlas`.
-///
-/// [project] is therefore required rather than inferred. Passing it explicitly is what
-/// stops the two surfaces from ever answering "which agents are these" differently: Home
-/// hands over the cell it drew, and the cell carries the project it belongs to.
+/// The order and the list are Home's (`fleet.inProject`, ADR-3, ADR-12 no. 1), so right
+/// always means "next, less urgent". [project] is required so the two surfaces can never
+/// disagree about which agents these are.
 class AgentScreen extends StatefulWidget {
   const AgentScreen({
     required this.fleet,
@@ -60,13 +49,10 @@ class AgentScreen extends StatefulWidget {
   /// composer on every page in the pager.
   final Dictation? dictation;
 
-  /// Chat's transcript, following the socket.
-  ///
-  /// **This screen owns it** (`issues/12`). Pages read it and never point it: a
-  /// `PageView` has two live pages during a swipe, and when each one drove the store
-  /// from its own `initState`/`dispose` the outgoing page's teardown wiped the incoming
-  /// page's transcript — leaving the operator on the right agent with an empty Chat and
-  /// no way back except going to Home. One writer removes the question.
+    /// Chat's transcript, following the socket.
+    ///
+    /// This screen owns it; pages only read it. Two live pages during a swipe each driving
+    /// the store from `initState`/`dispose` wiped the incoming page's transcript.
   final LiveConversation live;
 
   /// Walks a cell's transcript backwards as the operator scrolls up (Fase 3). Owned
@@ -90,15 +76,10 @@ class AgentScreen extends StatefulWidget {
 }
 
 class _AgentScreenState extends State<AgentScreen> {
-  /// The order and membership of the pager, **frozen when it opened**.
-  ///
-  /// Deliberate, and the one place this screen departs from following the store live.
-  /// `FleetStore` re-sorts when a cell starts waiting, and a list that reorders itself
-  /// between three-second snapshots moves the pager's targets while the operator's thumb
-  /// is already moving — `FleetStore` says exactly that about its own ordering. Cell
-  /// *contents* still update live, because each page looks its cell up by ref on every
-  /// build; only what is reachable by swiping stays put. A cell that appears while this is
-  /// open shows up on Home, which is where the operator is choosing from anyway.
+    /// The order and membership of the pager, frozen when it opened.
+    ///
+    /// A list that re-sorts between snapshots moves the swipe targets under the operator's
+    /// thumb. Cell contents still update live; a new cell shows up on Home.
   late final List<CellRef> _refs;
   late final PageController _controller;
 
@@ -133,18 +114,11 @@ class _AgentScreenState extends State<AgentScreen> {
     super.dispose();
   }
 
-  /// The cells the viewport can **build** while sitting on page [i].
-  ///
-  /// Not "what one gesture can reach", and the difference is measured rather than
-  /// reasoned: with [PageView.allowImplicitScrolling] the cache is one viewport wide on
-  /// each side, so a drag away from `i` lays out `i+2` **before** `onPageChanged` commits
-  /// `i+1`. A ±1 window left that page's read arriving at a cell nothing was collecting
-  /// for, and it rendered *"Nothing recorded for this agent yet"* — the same empty Chat
-  /// this issue exists to remove, one page further along.
-  ///
-  /// So the rule is: follow every page that can exist, not every page that can be
-  /// arrived at. This is the single place the bound is named; `LiveConversation.maxCells`
-  /// is the same fact stated as a ceiling.
+    /// The cells the viewport can build while sitting on page [i].
+    ///
+    /// With [PageView.allowImplicitScrolling] a drag away from `i` lays out `i+2` before
+    /// `onPageChanged` commits `i+1`, so a ±1 window left that page reading an uncollected
+    /// cell. `LiveConversation.maxCells` is the same bound stated as a ceiling.
   static const int _reach = 2;
 
   List<CellRef> _windowAt(int i) => [
@@ -184,16 +158,9 @@ class _AgentScreenState extends State<AgentScreen> {
       controller: _controller,
       itemCount: _refs.length,
       allowImplicitScrolling: true,
-      // A swipe lands on a different agent, which is a selection change like any
-      // other — and the one case where the operator's eyes may still be on the
-      // gesture rather than on the header that just changed.
-      //
-      // **No `setState`, and that is not an oversight.** Nothing this method builds
-      // depends on which page is current: each page is handed its own `i`, and the pips
-      // come from the fleet. The old `setState` rebuilt the whole pager on every swipe
-      // for a field no build read. What does need to redraw is Chat, and `follow`
-      // notifies the store the pages are listening to — from a scroll callback, which
-      // is outside anyone's build.
+            // A swipe lands on a different agent, which is a selection change like any other.
+            // No `setState`: nothing built here depends on the current page. Chat redraws via
+            // `follow`, which notifies the store the pages listen to.
       onPageChanged: (i) {
         Tactile.chose();
         _index = i;
@@ -223,12 +190,10 @@ class _AgentScreenState extends State<AgentScreen> {
     );
   }
 
-  /// The dock's Sessions sheet (v4 tiket 08): the pager's own agents, in the pager's order.
-  ///
-  /// A row jumps the pager — a swipe without the swiping, so `onPageChanged` moves the
-  /// tail and the transcript exactly as a swipe would. `New` closes the pager with `true`:
-  /// starting an agent is Home's flow (runner sheet, gate, the wait for it to appear), and
-  /// whoever pushed this screen takes it from there rather than this screen growing a copy.
+    /// The dock's Sessions sheet: the pager's own agents, in the pager's order.
+    ///
+    /// A row jumps the pager like a swipe. `New` closes the pager with `true`; starting an
+    /// agent is Home's flow, and whoever pushed this screen takes it from there.
   Future<void> _sessions(BuildContext context) async {
     final byRef = {for (final cell in widget.fleet.inProject(widget.project)) cell.ref: cell};
     final choice = await showSessionsSheet(

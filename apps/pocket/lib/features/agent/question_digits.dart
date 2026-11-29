@@ -2,24 +2,9 @@ import '../../models/conversation.dart';
 
 /// The digit the **terminal** printed beside each of a question's options, read off the screen.
 ///
-/// A cell with a terminal is answered by keystroke, and the probe on 2026-09-09 showed a bare
-/// digit selects on this list immediately — the same key the permission card has always sent.
-/// What could not be known was *which* digit, because the terminal writes options of its own
-/// (`4. Type something.`, `5. Chat about this`) that the tool never asked for. A digit taken
-/// from the card's own order would therefore answer a different option than the one the
-/// operator tapped, which is the whole of ADR-8.
-///
-/// So both signals must agree, and this returns **nothing at all** unless they do:
-///
-/// * the screen is showing *this* question, not one the terminal has since moved on to —
-///   a phone drew a card for a question the terminal had already replaced (2026-09-09);
-/// * every option is on the screen, so no tap can fall through to a guess;
-/// * no two options resolve to the same digit;
-/// * there is exactly one question, because the terminal asks several one at a time and this
-///   screen is only the first of them.
-///
-/// [ScreenChoices.none] means read-only, which is what the card draws when it cannot be
-/// answered.
+/// The terminal adds options of its own, so a digit from the card's order could answer the
+/// wrong one (ADR-8). Returns nothing unless the screen shows this question, every option
+/// is on it with a distinct digit, and there is exactly one question. See [ScreenChoices.none].
 ScreenChoices choicesFromScreen(List<UserQuestion> questions, String? screen) {
   if (questions.length != 1 || screen == null || screen.isEmpty) return ScreenChoices.none;
   final asked = questions.single;
@@ -48,13 +33,8 @@ ScreenChoices choicesFromScreen(List<UserQuestion> questions, String? screen) {
 /// The choices the **terminal** added under the agent's own — `Type something.`,
 /// `Chat about this`.
 ///
-/// They are real choices, and the operator at the keyboard has them: they are how a question
-/// is answered outside the list. `bb` gives the same escape as an "Other" option with a text
-/// box (`user-question-form-state.ts`); here the terminal writes it, so it is read rather than
-/// invented — label verbatim, digit as printed.
-///
-/// Taken only where they **follow the agent's options without a gap**, so a numbered line from
-/// somewhere else on the screen cannot become a button.
+/// Read rather than invented (label verbatim, digit as printed), and taken only where they
+/// follow the agent's options without a gap, so another numbered line cannot become a button.
 List<UserQuestionOption> _extras(Map<String, String> printed, Map<String, String> digits) {
   final taken = digits.values.map(int.tryParse).whereType<int>().toList(growable: false);
   if (taken.isEmpty) return const [];

@@ -6,24 +6,11 @@ import '../terminal_geometry.dart';
 import 'bar_button.dart';
 import 'terminal_metrics.dart';
 
-/// Cara pane ini **terlihat**: seberapa besar selnya, dan bagaimana ia dipasang di layar.
+/// How this pane **looks**: cell size and how it is fitted to the screen.
 ///
-/// **Ada karena bar-nya tidak muat, dan itu diukur bukan diduga.** Temuan §9 no. 9 di
-/// `revamp-audit.html` menghitung di kertas bahwa set kontrol lengkap butuh lebih dari 360dp;
-/// tesnya membuktikannya pada 2026-08-12 — **luap 16px** dengan keys mati dan **44px** dengan
-/// keys hidup. Empat kontrol pindah ke sini: `FIT`, `1:1`, `A−`, `A+`. Delapan target jadi
-/// lima, dan barisnya lega bahkan di konfigurasi terburuk.
-///
-/// **Pembelahannya bukan soal mana yang jarang dipakai, melainkan soal jenis.** Yang tinggal
-/// di bar adalah *tindakan* — kirim tuts, cari, buka palet, penuhi layar. Yang pindah ke sini
-/// adalah *setelan tampilan*: ia diatur sekali sampai nyaman, lalu tidak disentuh lagi. Itu
-/// juga yang membuat kepindahan ini aman untuk `⌨`, satu-satunya kontrol yang audit sebut
-/// wajib tidak boleh diragukan: ia **tidak** ikut pindah.
-///
-/// Inline, bukan sheet modal, mengikuti `FindBar` di berkas sebelahnya. Sebuah sheet adalah
-/// route tersendiri, jadi ia tidak akan ikut rebuild ketika `RawTerminal` mengubah ukuran
-/// font — dan sheet yang menyimpan salinan angkanya sendiri adalah dua sumber kebenaran untuk
-/// satu fakta.
+/// The full control set did not fit in 360dp (it overflowed by 16px with keys off), so
+/// `FIT`, `1:1`, `A−` and `A+` live here: they are display settings, not actions. Inline
+/// like `FindBar`, so there is a single source of truth for the font size.
 class TerminalLook extends StatelessWidget {
   const TerminalLook({
     required this.fit,

@@ -27,17 +27,11 @@ mixin _AgentViews on State<AgentPage> {
   /// Whether this page holds the host's tail, so only the page that took it gives it back.
   bool _tailing = false;
 
-  /// Makes the tail agree with the rule: **the page in front, once Terminal was opened.**
-  ///
-  /// Not terminal visibility. The emulator outlives a visit, so going back to Chat must
-  /// not cost the next visit a replay of the ring. And it is the answer to one tail per
-  /// host (ADR-10): neighbours in the pager share a host and each keeps its emulator, but
-  /// only the page in front streams — leaving the front releases, arriving starts, and no
-  /// protocol is needed to arbitrate between them.
-  ///
-  /// Subscribing is still deliberate rather than on page open: a subscription is what makes
-  /// the host stream `cell.output` at all, and tailing every pane the operator merely swipes
-  /// past would spend cellular bytes on screens nobody opened.
+    /// Makes the tail agree with the rule: the page in front, once Terminal was opened.
+    ///
+    /// Not terminal visibility: the emulator outlives a visit, and only the front page
+    /// streams (one tail per host, ADR-10). Subscribing is deliberate, not on page open,
+    /// so swiping past a pane does not spend cellular bytes.
   void _syncTail() {
     // The page in front owns the glass as well as the tail (v4 tiket 10).
     _syncChrome();
@@ -138,13 +132,11 @@ mixin _AgentViews on State<AgentPage> {
 
   void _toggleLive() => setState(() => _mode = _mode.toggleLive);
 
-  /// Terminal, with the quick answers it may offer (v4 tiket 06).
-  ///
-  /// Two sources, one proof each. A **permission** the host parsed comes first; a
-  /// **question** comes from the flow, read against the screen exactly as Chat answers it
-  /// ([questionPrompt]), because the host's parser names no prompt on a question screen —
-  /// which is how the first build drew no chips at all on the device. Rebuilt with the
-  /// conversation, since that is where the question arrives and where it is settled.
+    /// Terminal, with the quick answers it may offer.
+    ///
+    /// A parsed **permission** comes first; a **question** is read from the flow against
+    /// the screen, as Chat does ([questionPrompt]), since the host's parser names no prompt
+    /// on a question screen.
   Widget _terminal(AgentView? view) => ListenableBuilder(
         listenable: widget.live,
         builder: (context, _) {

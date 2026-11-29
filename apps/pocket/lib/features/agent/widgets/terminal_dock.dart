@@ -6,19 +6,11 @@ import '../../shared/tactile.dart';
 import '../terminal_geometry.dart';
 import 'terminal_look.dart';
 
-/// The foot of Terminal while keys are off: `⌨ Type to session  120×38 · ⌕ · Aa` (mockup B1).
+/// The foot of Terminal while keys are off: `⌨ Type to session  120×38 · ⌕ · Aa`.
 ///
-/// Replaces `TerminalBar` (v4 tiket 04), and with it the second way of typing into a PTY.
-/// The bar sat at the top and carried a keys toggle among five other controls; the
-/// composer under it carried a one-line field that went through `/dispatch`. Now there is
-/// one door, wide and at the thumb, and it leads to one path: emulator → `KeyOutbox` →
-/// `/input`. Once it is open the dock gives its row to the key bar, and the page's mini
-/// bar holds the way back.
-///
-/// Find stays a square of its own; `Aa` keeps the look (`FIT`, `1:1`, `A−`, `A+`). The
-/// bar's palette `{}` and full screen `⤢` were dropped on 2026-10-04 at the operator's
-/// call, for a cleaner dock — full screen returns as landscape in tiket 10. Sessions
-/// (tiket 08) opens this pager's agents; absent when nothing handed it a sheet.
+/// One door, at the thumb, to one path: emulator → `KeyOutbox` → `/input`. Once open, the
+/// dock gives its row to the key bar. `Aa` keeps the look; Sessions is absent when nothing
+/// handed it a sheet.
 class TerminalDock extends StatefulWidget {
   const TerminalDock({
     required this.fit,

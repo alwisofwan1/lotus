@@ -1,21 +1,10 @@
 import 'dart:async';
 
-/// Keystrokes leaving the phone: **in order, and as few requests as the typing allows.**
+/// Keystrokes leaving the phone: in order, and as few requests as the typing allows.
 ///
-/// Without this, every character was its own `POST` and nothing sequenced them. Two
-/// consequences, and the second is the worse one:
-///
-/// * **Latency stacked.** Typing five characters opened five requests over a tailnet,
-///   and the pane could not draw any of them until the host's next read.
-/// * **Order was not guaranteed.** Concurrent requests arrive when they arrive, so
-///   `ls -la` could reach the PTY as `ls -al`. A terminal that transposes what you typed
-///   is worse than a slow one: slow is visible, transposed is a command you did not write.
-///
-/// So bytes go into a buffer and one sender drains it. Whatever accumulates while a
-/// request is in flight leaves as a single write when it returns — a burst of typing
-/// collapses into one request, and a slow link makes the batches larger rather than the
-/// queue longer. That is the same shape a terminal's own line discipline has, for the
-/// same reason.
+/// One request per character stacked latency and let concurrent requests reorder input
+/// (`ls -la` reaching the PTY as `ls -al`). So bytes go into a buffer and one sender
+/// drains it: whatever accumulates while a request is in flight leaves as one write.
 class KeyOutbox {
   KeyOutbox(this.send, {this.maxBatch = 4096});
 

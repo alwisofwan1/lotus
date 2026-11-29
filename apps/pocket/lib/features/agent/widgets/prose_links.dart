@@ -11,19 +11,9 @@ import '../link_target.dart';
 
 /// A URL or a file path the agent simply typed, made pressable.
 ///
-/// **Bare links were not links.** Measured 2026-09-16 by rendering
-/// `Buka http://127.0.0.1:9877/admin lalu cek /Users/alwi/file.dart` through `AgentProse`
-/// and reading the widgets back: one plain `Text`, no spans, nothing to press. The
-/// package's own link component matches `[text](url)` and nothing else — and an agent
-/// reporting where it put something writes the address, it does not write markdown.
-///
-/// Two shapes, and the second one is why this is stricter than it looks:
-///
-/// * `https://…` and `http://…`, stopping before the punctuation that ends a sentence,
-///   so `lihat http://host/x.` does not swallow the full stop.
-/// * a path with a separator **and** an extension — `lib/main.dart`,
-///   `/etc/hosts.conf`, `agent_prose.dart:88`. Requiring both is what keeps `dan/atau`
-///   and `dua/tiga` out of it; a slash alone appears in ordinary prose far too often.
+/// The package's link component matches only `[text](url)`. Two shapes: `http(s)://…`
+/// (stopping before sentence punctuation) and a path with both a separator **and** an
+/// extension, which keeps `dan/atau` out of it.
 class AutoLinkMd extends InlineMd {
   AutoLinkMd({required this.onTap});
 
@@ -79,10 +69,8 @@ class AutoLinkMd extends InlineMd {
 
 /// What a link can do, offered when one is pressed.
 ///
-/// **Three rows at most, and the first one is missing on purpose when it would lie.** A
-/// browser row on `http://127.0.0.1:9877` is an action that cannot work from a phone —
-/// the address names the agent's own machine — so the sheet says where the target lives
-/// instead of offering to fail.
+/// Three rows at most. A browser row is omitted when it would lie (the address names the
+/// agent's own machine); the sheet says where the target lives instead.
 Future<void> showLinkActions(
   BuildContext context, {
   required LinkTarget target,
