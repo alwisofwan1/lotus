@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/theme.dart';
+import '../../shared/tactile.dart';
 
 /// What the picker shows and where a pick goes; `app/` builds it from its theme controller.
 @immutable
@@ -91,7 +92,12 @@ class _Segments extends StatelessWidget {
                   borderRadius: shape.radius(ShapeRole.block),
                   child: InkWell(
                     borderRadius: shape.radius(ShapeRole.block),
-                    onTap: selected ? null : pick,
+                    onTap: selected
+                        ? null
+                        : () {
+                            Tactile.chose();
+                            pick();
+                          },
                     child: Container(
                       height: kMinHitTarget,
                       alignment: Alignment.center,
