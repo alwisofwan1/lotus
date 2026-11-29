@@ -3,12 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../app/theme/theme.dart';
 import 'intro_glyphs.dart';
 
-/// One intro pane's layout, so the three of them cannot drift apart.
-///
-/// Everything optional, because the three panes genuinely differ: the first carries
-/// the mark and a paragraph, the second three glyph rows, the third two sample rows
-/// and a closing line. What they share — the vertical rhythm, the type ramp, the
-/// centred block that grows from the middle rather than the top — is here, once.
+/// One intro pane's layout, so the three cannot drift apart. Everything optional because
+/// the panes differ; the shared rhythm and centred block live here.
 class IntroPane extends StatelessWidget {
   const IntroPane({
     required this.title,
@@ -31,12 +27,8 @@ class IntroPane extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
 
-    // The scroll view's own height, not a fraction of the screen's. Measured against
-    // the screen the block centres inside a box shorter than the pane and so lands
-    // high, with a hand's width of dead space under it — which is what the first
-    // version did. Scrollable rather than fixed because three glyph rows at the
-    // largest system text size do overflow a small phone, and a pane that clips its
-    // own explanation is worse than one the operator has to nudge.
+    // Sized to the scroll view, not the screen, or the block lands high. Scrollable because
+    // large system text overflows a small phone.
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(22, 8, 22, 18),

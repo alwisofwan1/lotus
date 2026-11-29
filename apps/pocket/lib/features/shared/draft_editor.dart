@@ -4,36 +4,20 @@ import '../../app/theme/theme.dart';
 import 'glyphs.dart';
 import 'tactile.dart';
 
-/// Above how many lines a draft has outgrown the composer and is offered the whole
-/// screen.
-///
-/// Three, not [kComposerMaxLines]: the offer should arrive while the field still fits,
-/// not at the moment it stops fitting. A control that appears exactly when the text
-/// starts scrolling is a control the operator meets *after* the problem.
+/// Above how many lines a draft is offered the whole screen. Three, not [kComposerMaxLines]:
+/// the offer should arrive while the field still fits.
 const int kDraftOutgrowsAt = 3;
 
-/// How many lines a draft occupies, counted the way the operator typed them.
-///
-/// Newlines only — a single long wrapped paragraph is not counted here, and that is a
-/// known gap rather than an oversight: the field wraps it and the operator can still see
-/// the tail. What this catches is the shape the return key made possible, which is the
-/// one that used to be impossible to type at all.
+/// How many lines a draft occupies, counting newlines only. A long wrapped paragraph is not
+/// counted (known gap); the field wraps it and the tail stays visible.
 int draftLines(String text) => text.isEmpty ? 1 : '\n'.allMatches(text).length + 1;
 
 /// Whether a draft is long enough that the whole screen is worth offering.
 bool draftOutgrewField(String text) => draftLines(text) > kDraftOutgrowsAt;
 
-/// The draft with the whole screen to itself.
-///
-/// **It writes into the composer's own controller**, so nothing is copied in and nothing
-/// is copied back: the same characters and the same caret are simply being shown on a
-/// larger surface. Leaving is free — there is no save, because there was never a second
-/// copy to reconcile.
-///
-/// The transcript is gone while this is up, which is the trade being made: a long reply
-/// is written *about* something already read, and re-reading it costs a tap. A field that
-/// grew to fill the page instead would have pushed that same transcript off screen
-/// anyway, and taken the send button with it.
+/// The draft with the whole screen to itself. It writes into the composer's own controller,
+/// so nothing is copied in or back and leaving needs no save. The transcript is hidden while
+/// it is up, which is the trade: a long reply is written about something already read.
 class DraftEditor extends StatelessWidget {
   const DraftEditor({
     required this.controller,

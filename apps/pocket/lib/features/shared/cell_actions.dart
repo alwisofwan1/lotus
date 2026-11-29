@@ -3,15 +3,9 @@ import 'package:flutter/material.dart';
 import '../../app/theme/theme.dart';
 import '../../models/cell.dart';
 
-/// What the app can do to an agent, gathered into one object.
-///
-/// Deliberately **only the outward actions**. Asking *Close X?* and taking the question
-/// back are not in here, because they change nothing outside the widget that is asking
-/// — they belong to whoever owns that piece of state, and passing them through this
-/// object would mean every surface handing itself its own callbacks in a circle.
-///
-/// Nothing here runs a mutation or asks a gate. These name a gesture; the screen above
-/// decides what it costs.
+/// What the app can do to an agent, gathered into one object. Only the outward actions:
+/// asking *Close X?* and taking it back belong to the widget that owns that state.
+/// Nothing here runs a mutation or asks a gate; the screen above decides the cost.
 class CellActionHandlers {
   const CellActionHandlers({
     required this.onStop,
@@ -35,18 +29,9 @@ class CellActionHandlers {
   final void Function(Cell cell)? onDispatchHere;
 }
 
-/// The actions that live **inside** a row, opened in place.
-///
-/// Not a sheet, and that was a real revision rather than a preference. A sheet covers
-/// half the list to say something thinner than the row it came from, then charges a
-/// second tap to leave. For the actions used every day, a surface that appears and
-/// disappears is a tax, not structure — so this opens under the row that owns it, the
-/// list stays put, and the neighbouring agents stay readable while the operator acts.
-///
-/// No glyphs on the pills, on purpose. `glyphs.dart` records what typing a character
-/// costs here: `✳` came back green from Android's **emoji** font twice, ignoring the
-/// colour it was given, on a screen where colour means *something is asked of you*.
-/// Words carry these three actions perfectly well and cannot be re-served by a font.
+/// The actions that live inside a row, opened in place under it. A sheet covered the list to
+/// say something thinner than the row and cost a second tap to leave.
+/// No glyphs on the pills: a font glyph can ignore its colour (see `glyphs.dart`); words cannot.
 class CellActions extends StatelessWidget {
   const CellActions({
     required this.cell,
@@ -84,14 +69,9 @@ class CellActions extends StatelessWidget {
   /// does not jump and the two buttons land where the eye already is.
   final bool confirmingClose;
 
-  /// Whether interrupting means anything right now.
-  ///
-  /// Disabled **only** for a cell the host reported `idle`. That is deliberately
-  /// narrower than "not running": a runner with no stop hook reports no turn at all
-  /// (`MVP.md` §2), and those are exactly the cells an operator most needs to be able
-  /// to interrupt — a `codex` cell mid-edit looks identical to one doing nothing. So an
-  /// unknown turn keeps the action live, and only the one silence the app is allowed to
-  /// call finished takes it away.
+  /// Whether interrupting means anything now. Disabled only for a cell the host reported `idle`:
+  /// a runner with no stop hook reports no turn (`MVP.md` §2), and an unknown turn must stay
+  /// interruptible.
   bool get _canStop => !cell.isIdle;
 
   @override

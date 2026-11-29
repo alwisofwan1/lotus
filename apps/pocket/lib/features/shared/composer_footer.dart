@@ -3,16 +3,9 @@ import 'package:flutter/material.dart';
 import '../../app/theme/theme.dart';
 import 'draft_editor.dart';
 
-/// The line **under** the capsule: what the words go to on the left, how much has been
-/// written on the right.
-///
-/// It sat inside the box until v4 tiket 09 (mockup `V4 Composer`). The capsule took the
-/// send button back beside the field — at the field's base, R04 — so what was left here is
-/// everything that describes the draft rather than dispatches it: the context the page
-/// hands in, the line count, and the way out to the full screen (R03).
-///
-/// Draws nothing when it has nothing to say. Home hands in no context, and a one-line
-/// draft is not news, so most of the time the capsule stands alone.
+/// The line under the capsule: what the words go to on the left, how much has been written
+/// on the right, plus the way out to the full screen (R03). Draws nothing when it has nothing
+/// to say (no context from Home, a one-line draft).
 class ComposerFooter extends StatelessWidget {
   const ComposerFooter({
     required this.about,

@@ -3,22 +3,9 @@ import 'package:flutter/material.dart';
 import '../../data/fleet_repository.dart';
 import '../../models/host_id.dart';
 
-/// What to say after a pull-to-refresh, or null to say nothing.
-///
-/// **Success is silent, and that is a rule this app already follows.** The screen
-/// behind the snackbar *is* the result — rows moved, the unreachable notice cleared, an
-/// age reset to `now`. `SettingsScreen._noticeFor` makes the same argument for
-/// re-addressing a host: a message announcing victory sits on top of the evidence the
-/// operator pulled to see. So this speaks only when something did **not** answer.
-///
-/// Copy lives here rather than in `data/` for the reason the rest of this app splits
-/// them: `HydrationReport` knows which hosts failed and why, and turning that into a
-/// sentence is a decision about what the operator should read.
-///
-/// The phrases are deliberately shorter than [AgentFailure]'s. That one fills a centred
-/// empty state and can afford a full sentence; this one has a snackbar's few seconds,
-/// and it has to name **which machine** as well as what happened — a phone talks to
-/// more than one, and "asleep" without a name is not something anyone can act on.
+/// What to say after a pull-to-refresh, or null to say nothing. Success is silent: the screen
+/// behind the snackbar is the result. It speaks only when a host did not answer, in a few
+/// words naming which machine and why. Copy lives here, not in `data/`.
 String? refreshNotice(
   HydrationReport report, {
   required String Function(HostId host) label,
@@ -49,12 +36,7 @@ String _cause(String? code) => switch (code) {
       _ => 'did not answer.',
     };
 
-/// Shows [refreshNotice], or nothing at all.
-///
-/// Lives beside the copy rather than in each screen so the "success is silent" rule is
-/// one decision instead of one per surface — Home would otherwise be free to announce a
-/// clean refresh while Diagnostics stayed quiet, and the difference would look like a
-/// bug in whichever the operator saw second.
+/// Shows [refreshNotice], or nothing, so "success is silent" is one decision, not one per screen.
 void showRefreshOutcome(
   BuildContext context,
   HydrationReport report, {

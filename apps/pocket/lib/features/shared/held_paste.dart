@@ -4,21 +4,14 @@ import '../../app/theme/theme.dart';
 import 'draft_editor.dart';
 import 'tactile.dart';
 
-/// Above how many lines an arriving block stops being a draft and becomes a thing the
-/// operator brought with them.
-///
-/// Twelve, comfortably past [kComposerMaxLines], so a paragraph someone genuinely typed
-/// or dictated is never taken away from them — only a block that could not have been
-/// typed into a phone composer in one go.
+/// Above how many lines an arriving block stops being a draft and becomes a held paste.
+/// Twelve, well past [kComposerMaxLines], so typed or dictated paragraphs are never taken.
 const int kPasteHeldAt = 12;
 
 /// What was inserted to turn [before] into [after], or null if this was not an insertion.
-///
-/// Compares the two ends and returns the middle. A *replacement* — the field's whole
-/// contents swapped out — comes back as the new text with an empty `before`, which is the
-/// right answer: pasting into an empty composer is the common case and it is still a
-/// paste. What this rejects is a deletion, or a change that rewrote both ends, because
-/// neither of those is something arriving from outside.
+/// Compares the two ends and returns the middle. A whole-field replacement returns the new
+/// text (pasting into an empty composer is still a paste); a deletion or two-ended rewrite
+/// is not something arriving from outside.
 String? insertedBlock(String before, String after) {
   if (after.length <= before.length) return null;
 
@@ -48,14 +41,9 @@ String withHeld(String? block, String text) => switch ((block, text)) {
       (final b?, final t) => '$b\n\n$t',
     };
 
-/// Watches a field for a block arriving too big to have been typed into it, and takes it
-/// back out.
-///
-/// It reads the *change*, not the field's contents, which is the difference between
-/// catching a paste and punishing a long draft: eight lines typed one at a time never
-/// trigger it, and twelve arriving in one edit always do. That covers the paths that
-/// matter without knowing about any of them — a phone's clipboard bar, the selection
-/// toolbar and a share target all reach the field the same way, as one large edit.
+/// Watches a field for a block too big to have been typed, and takes it back out.
+/// Reads the change, not the contents: a long typed draft never triggers it, while a clipboard
+/// bar, selection toolbar or share target all arrive as one large edit.
 class PasteCatch {
   PasteCatch(this.field) : _was = field.text;
 
@@ -104,16 +92,9 @@ class PasteCatch {
   }
 }
 
-/// A pasted block, held above the field until it is sent.
-///
-/// **The same grammar as `QuoteStrip`, deliberately**: a rule down the left, the words
-/// behind it, one `✕` that drops the whole thing. The composer already teaches that shape
-/// for the quote `Add to chat` picks up, and a second kind of held object should not need
-/// a second vocabulary.
-///
-/// What differs is the label and the preview. A quote is a *pointer* at one sentence, so
-/// it shows the sentence; a paste is a *payload* whose size is the thing worth knowing, so
-/// it says how many lines it is and shows two of them in the typeface they arrived in.
+/// A pasted block, held above the field until sent. Same grammar as `QuoteStrip` (rule, words,
+/// one `✕`). A quote is a pointer so it shows the sentence; a paste is a payload so it shows
+/// the line count and two lines in the typeface they arrived in.
 class HeldPaste extends StatelessWidget {
   const HeldPaste({required this.text, required this.onDrop, super.key});
 

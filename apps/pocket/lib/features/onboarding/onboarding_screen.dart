@@ -19,26 +19,9 @@ import 'widgets/scan_screen.dart';
 
 /// The first screen: pair this phone with a machine running Lotus (ADR-5).
 ///
-/// **Scan, with typing as the fallback — and the order of those two took a while to
-/// earn.** ADR-5 step 1 always said a QR; its 2026-08-06 addendum recorded that nothing
-/// in the repo rendered one, so a scanner here would have been a consumer with no
-/// producer — the same shape of bug as `cell.output` (commit `dab5261e`). The producer
-/// exists now (`apps/desktop/…/settings/tabs/MobileTab.tsx`), and the payload both
-/// sides agree on is pinned by `contract/fixtures/pairing-invite.json`, so this screen
-/// finally gets to consume something real.
-///
-/// The typed fields did **not** go away, and they are not a legacy path:
-///
-/// * A Standalone Host on a VPS shows its QR in a terminal (`deploy/pair.sh`), and
-///   the terminal may be on this very phone, where there is nothing to point it at.
-/// * The camera permission can be refused, and a pairing screen that then offers
-///   nothing is a phone that can never be paired.
-/// * The desktop deliberately hides the QR while it is bound to loopback, because
-///   that payload would send the phone to its own `127.0.0.1`.
-///
-/// So a scan **fills the same two fields and submits them**. There is one pairing path,
-/// one set of failures, and one diagnosis — the scanner is an input method, not a
-/// second flow.
+/// Scan is the fast path; typing stays as the fallback (headless host QR in a terminal,
+/// camera refused, loopback-bound desktop hides its QR). A scan fills the same two fields
+/// and submits them, so there is one pairing flow and one diagnosis.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     required this.pairing,
@@ -51,27 +34,16 @@ class OnboardingScreen extends StatefulWidget {
 
   final PairingRepository pairing;
 
-  /// Builds a live camera view, or null in a build that has no camera behind it.
-  ///
-  /// A bare function rather than a `QrScanner`, because `features/` may not import
-  /// `core/` — see [ScanScreen], which explains the same seam from the other end.
-  /// Null is a real state and not just a test affordance: the button is absent rather
-  /// than present-and-broken.
+  /// Builds a live camera view, or null in a build with no camera.
+  /// A bare function because `features/` may not import `core/`; null hides the button.
   final Widget Function(void Function(String payload) onPayload)? scanner;
 
   /// Called once a credential is stored and its host is dialling. Routing belongs to
   /// `app/`, so this screen reports the fact and decides nothing about what follows.
   final VoidCallback onPaired;
 
-  /// Non-null when this screen was **pushed** to add a machine alongside the ones
-  /// already paired, rather than shown as the first screen of an unpaired phone.
-  ///
-  /// It changes two things. A pushed route needs a way out — changing your mind is
-  /// not a failed pairing. And the title stops saying *Pair this phone*, which is the
-  /// first-run sentence and false here: the phone is already paired with something.
-  ///
-  /// Null rather than a `bool` because the two facts are one — there is a route
-  /// beneath this or there is not — and a flag plus a callback could disagree.
+  /// Non-null when pushed to add a machine alongside paired ones (needs a way out, and the
+  /// title is not *Pair this phone*). A callback rather than a bool so the two cannot disagree.
   final VoidCallback? onBack;
 
   /// Filled in when re-pairing a machine whose credential lapsed: only the code is new.
@@ -146,18 +118,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
-  /// Asks what to call the machine that just paired.
-  ///
-  /// **After the pairing, and before leaving this screen.** Before would be asking
-  /// about a machine that does not exist yet — there is only an address and eight
-  /// digits until `/m/pair` answers — and later would mean the operator names it from
-  /// a diagnostics screen while looking at a list of hostnames, which is the moment
-  /// they know least about which one is which.
-  ///
-  /// Dismissing or skipping stores nothing, which is a complete answer: the hostname
-  /// stands, and with one machine paired it is not drawn anywhere anyway (`issues/11`).
-  /// The pairing itself is already done and stored — nothing here can undo it, and
-  /// nothing here is allowed to hold it up.
+  /// Asks what to call the machine that just paired, after `/m/pair` succeeds.
+  /// Dismissing stores nothing; the pairing is already done and is never held up.
   Future<void> _nameMachine(PairedDevice device) async {
     // Counted before the sheet; the credential for this one is already stored.
     final isFirst = widget.pairing.pairedCount <= 1;
@@ -180,24 +142,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
-  /// A typed code is complete: hand the keyboard to the next field that needs it.
-  ///
-  /// **Never a submit.** "This phone" sits below the code and names the device in the
-  /// desktop's revoke list; pairing on the eighth digit would register every phone as
-  /// "Lotus Pocket" before the operator reached it. So focus moves on — to the address
-  /// if it is still empty, otherwise to the name — and Pair stays a deliberate tap.
+  /// A typed code is complete: move focus on, never submit. Pairing on the eighth digit
+  /// would register the phone under the default name before the operator reaches it.
   void _codeFilled() {
     (_address.text.trim().isEmpty ? _addressFocus : _nameFocus).requestFocus();
   }
 
-  /// Opens the camera, and pairs with whatever it reads.
-  ///
-  /// **The fields are filled before submitting, and stay filled afterwards.** A QR is
-  /// opaque — the operator cannot check what they pointed at — so writing the scanned
-  /// address and code into the two inputs is what turns "it failed" into "it failed
-  /// with *this* address", which is the whole difference on a screen whose job is to
-  /// name the cause. It also means a scan that lands on an unreachable host can be
-  /// corrected by editing one character rather than by scanning again.
+  /// Opens the camera and pairs with what it reads.
+  /// Fields are filled first and stay filled, so a failure names *this* address and a
+  /// typo is fixed by editing rather than rescanning.
   Future<void> _scan() async {
     final scanner = widget.scanner;
     if (scanner == null || _busy) return;

@@ -4,19 +4,9 @@ import '../../app/theme/theme.dart';
 import '../../data/dictation.dart';
 import 'level_trace.dart';
 
-/// What the composer becomes while it is listening.
-///
-/// It replaces the field rather than opening anything: the row is already there, and a
-/// sheet or a full-screen recorder is the most expensive way to say "I can hear you".
-///
-/// **No colour, and that is a rule rather than a preference.** Every recorder in the
-/// world draws a red dot; this app cannot, because red is `error` and means something
-/// failed, while amber is `waiting` and means something is being asked of the operator.
-/// Recording is neither — the operator is the one acting. So liveness is carried by
-/// motion, and the palette stays where it was.
-///
-/// The trace itself lives in [LevelTrace]: this row is the three controls and the two
-/// states they sit in, and what the microphone is hearing is a separate question.
+/// What the composer becomes while listening: it replaces the field instead of opening a sheet.
+/// No colour: red is `error` and amber is `waiting`, and recording is neither, so liveness
+/// is carried by motion. The trace lives in [LevelTrace].
 class DictationRow extends StatelessWidget {
   const DictationRow({
     required this.state,
@@ -92,12 +82,8 @@ class DictationRow extends StatelessWidget {
         ],
       );
 
-  /// The same `Material` + `InkWell` pair the send button and the terminal button use.
-  ///
-  /// A bare `InkResponse` looked tidier and did not receive taps here at all — the pill
-  /// around it is a `Container` with a decoration, not a `Material`, so there was no ink
-  /// surface for the response to belong to. Caught by a widget test that tapped cancel
-  /// and watched the recording carry on.
+  /// The same `Material` + `InkWell` pair as the send button. A bare `InkResponse` got no taps:
+  /// the pill is a decorated `Container`, so there was no ink surface to belong to.
   Widget _glyph(AppTokens t, String glyph, VoidCallback onTap, String label) => Semantics(
         button: true,
         label: label,

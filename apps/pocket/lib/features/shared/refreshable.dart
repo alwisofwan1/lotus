@@ -2,26 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme/theme.dart';
 
-/// Pull down to ask the machines again.
-///
-/// **Why a socket-driven app needs this at all.** Pocket's picture of a fleet arrives
-/// over a WebSocket, so in the good case there is nothing to refresh — `fleet.changed`
-/// already landed. The case that matters is the bad one, and it is the common one on a
-/// phone: the socket died in a tunnel, the laptop slept, the tailnet dropped. Then the
-/// screen is frozen and the app is *waiting for a backoff* it never told the operator
-/// about. Pull-to-refresh is the one control that says "I am not waiting any more."
-///
-/// That is also why this wraps a real operation rather than a delay. The gesture is a
-/// promise that something was asked; an indicator that spins for 800ms and hides is a
-/// lie that teaches the operator the app is broken in a *new* way. Every use of this
-/// widget hands it a future that resolves when a host has actually answered or actually
-/// failed.
-///
-/// **It works on screens with nothing on them, which is the whole point.** An empty or
-/// frozen screen is precisely when someone pulls, and a `Center` with a sentence in it
-/// is not scrollable — so [Refreshable.fill] gives its child a viewport-tall scrollable
-/// to be pulled from. Wrapping only the long lists would have shipped a gesture that
-/// works everywhere except where it is needed.
+/// Pull down to ask the machines again. The fleet normally arrives over a WebSocket; this is
+/// for when the socket died (tunnel, sleeping laptop) and the app is silently waiting on a
+/// backoff. It wraps a real future that resolves when a host answers or fails, never a fake
+/// delay. [Refreshable.fill] gives an empty screen a viewport-tall scrollable to pull from.
 class Refreshable extends StatelessWidget {
   /// For a child that is already its own scrollable — a `ListView`, usually.
   ///
@@ -62,12 +46,8 @@ class Refreshable extends StatelessWidget {
     );
   }
 
-  /// A viewport-tall scroll view, so a screen with one sentence on it can still be
-  /// pulled.
-  ///
-  /// The `ConstrainedBox` is what makes the gesture reachable anywhere on the screen
-  /// rather than only over the text: without a minimum height the scrollable is as tall
-  /// as the sentence, and everything below it is inert.
+  /// A viewport-tall scroll view, so a screen with one sentence can still be pulled; without
+  /// the `ConstrainedBox` minimum height everything below the text is inert.
   Widget _scrollableFill() => LayoutBuilder(
         builder: (context, box) => SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),

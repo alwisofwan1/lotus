@@ -3,22 +3,9 @@ import 'package:flutter/material.dart';
 import '../../app/theme/theme.dart';
 import 'glyphs.dart';
 
-/// The send button, and the treatment is the token system's own: `text` on `bg`, the
-/// inverted pair reserved for the things this app lets you press. Not an accent
-/// colour — there are two colours and neither of them means "primary action".
-///
-/// **A 36px circle inside a 44×44 target** (v4 tiket 09, `V4 Composer`). The shape is
-/// the mockup's; the target is this app's `kMinHitTarget`, and the two are allowed to
-/// differ. A drawing has no thumbs, so it draws the mark and says nothing about the area
-/// around it — reading 36 as the *touchable* size would walk back the fix that made this
-/// control reachable (it was a bare 36px circle once, below every platform's minimum).
-///
-/// It was a 30px square with a 9px corner while the composer was a 14px-cornered outline:
-/// two concentric roundings. The capsule's 22px corner wants a circle beside it for the
-/// same reason.
-///
-/// Moved out of `composer.dart` on 2026-08-12, when that file hit the repo's 300-line
-/// ceiling. It reads nothing of the field's state, only whether it may be pressed.
+/// The send button: `text` on `bg`, the inverted pair reserved for pressable things, no accent.
+/// A 36px circle inside a 44×44 target (`kMinHitTarget`); 36 alone was below every platform's
+/// minimum. Reads nothing of the field's state, only whether it may be pressed.
 class SendButton extends StatelessWidget {
   const SendButton({required this.live, required this.onSend, super.key});
 

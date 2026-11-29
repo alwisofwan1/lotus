@@ -1,21 +1,8 @@
 import 'package:flutter/widgets.dart';
 
-/// Turns an SVG `d` attribute into a [Path].
-///
-/// **Why this exists rather than `flutter_svg`.** The runner marks are seven static
-/// silhouettes rendered at about 13 logical pixels. A full SVG renderer brings a parser
-/// for gradients, masks, clip paths, text and CSS to do that, and ADR-9 ships this app
-/// as a sideloaded APK where every dependency is weight the operator downloads. Forty
-/// lines that handle exactly the commands the assets use is the smaller, more honest
-/// answer.
-///
-/// **Why not redraw the marks by hand.** Because the `d` string is copied verbatim, a
-/// mark cannot come out subtly wrong — and a subtly wrong vendor logo is worse than no
-/// logo at all. What this file buys is fidelity, not convenience.
-///
-/// Supports `M L H V C Z` absolute, relative `c`, and a command's numbers repeated without
-/// the letter (`C` with twelve numbers is two curves), which is what the shipped marks use.
-/// Anything else **throws**, so a new asset names its own gap instead of drawing a hole.
+/// Turns an SVG `d` attribute into a [Path] instead of pulling in `flutter_svg` (ADR-9: sideloaded
+/// APK). Supports absolute `M L H V C Z`, relative `c` and repeated numbers; anything else
+/// throws, so a new asset names its own gap instead of drawing a hole.
 Path parseSvgPath(String d) {
   final path = Path();
   final tokens = _tokenise(d);
@@ -73,12 +60,8 @@ Path parseSvgPath(String d) {
   return path;
 }
 
-/// Splits a `d` string into commands and numbers.
-///
-/// SVG lets numbers run together where the sign or the decimal point is separator
-/// enough — `1.5.5` is two numbers, `10-4` is two more — so this cannot be a plain
-/// `split`. Numbers come back as strings and are parsed by the caller, which keeps the
-/// command dispatch above readable.
+/// Splits a `d` string into commands and numbers. Not a plain `split`: SVG lets a sign or
+/// decimal point separate numbers (`1.5.5`, `10-4`). Numbers stay strings for the caller.
 List<Object> _tokenise(String d) {
   final out = <Object>[];
   final number = StringBuffer();

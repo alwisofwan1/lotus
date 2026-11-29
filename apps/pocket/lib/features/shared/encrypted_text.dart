@@ -2,32 +2,9 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
-/// A word that **decodes** into place when it changes: every glyph starts as noise and
-/// resolves left to right.
-///
-/// Used for the one label on the summon sheet that changes under the operator's thumb —
-/// the thinking level. A value that is being *dragged through* is not the same event as a
-/// value that was typed, and a plain `Text` swap gives the two the same treatment: the
-/// word simply is different now, and on a phone at arm's length that is easy to miss
-/// entirely. Decoding says *this just changed* without a colour, a badge, or a second
-/// line — which matters here, because this app spends no colour on decoration
-/// (`AppTokens.waiting` is the only warm ink and it means an agent needs you).
-///
-/// Three details are what keep it from being a gimmick:
-///
-///  - **The width is the target's width from the first frame.** Noise is generated at
-///    `text.length`, never at the old length, so nothing beside it ever reflows — the
-///    reason this is not simply a random-string animation.
-///  - **The noise re-rolls on its own clock (~18/s), not per frame.** At 60fps every
-///    glyph changing every frame reads as static, not as decoding; slower than ~12/s and
-///    it reads as a bug. Between rolls the frame is deterministic, so a repaint for any
-///    other reason cannot make the word flicker.
-///  - **Spaces never scramble.** Word boundaries are what make a half-decoded phrase
-///    still readable as a phrase.
-///
-/// Honours the OS reduce-motion setting by rendering the word plainly: this is decoration
-/// in the strict sense — nothing is communicated by the noise that the settled word does
-/// not say — so it is the first thing that should go.
+/// A word that decodes into place when it changes (noise resolving left to right), used for the
+/// summon sheet's thinking level. Noise is generated at the target's length so nothing reflows,
+/// re-rolls at ~18/s (not per frame), and never scrambles spaces. Reduce-motion renders plain.
 class EncryptedText extends StatefulWidget {
   const EncryptedText({
     required this.text,

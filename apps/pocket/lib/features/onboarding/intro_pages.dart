@@ -5,25 +5,9 @@ import '../shared/lotus_mark.dart';
 import 'widgets/intro_glyphs.dart';
 import 'widgets/intro_pane.dart';
 
-/// Three panes, shown once, in front of the pairing form on a phone that has never
-/// been paired.
-///
-/// Each answers a question the operator currently answers by guessing:
-///
-/// 1. **What is this?** — Pocket attaches to agents already running elsewhere. Said
-///    first because everything after it depends on that model being right, and a
-///    pairing form implies a very different one.
-/// 2. **What does it need?** — a machine with Lotus open, the camera, and a
-///    fingerprint. The third is the reason this pane exists at all: ADR-8 gates every
-///    mutation behind biometrics, and today that sheet arrives unannounced on the
-///    operator's first dispatch.
-/// 3. **What does amber mean?** — `MVP.md` gives this app one coloured meaning, and
-///    the whole screen design depends on the operator knowing it. Teaching it costs
-///    one pane; discovering it costs a missed agent.
-///
-/// **Nothing here collects anything.** No account, no email, no telemetry consent —
-/// there is nothing to opt into, and a pane that asked would stand between the
-/// operator and the only thing they came to do.
+/// Three panes, shown once, before the pairing form on a never-paired phone:
+/// what Pocket is, what it needs (a Lotus machine, camera, fingerprint), and what amber means.
+/// Collects nothing: no account, email or telemetry consent.
 class IntroPages extends StatefulWidget {
   const IntroPages({required this.onDone, super.key});
 

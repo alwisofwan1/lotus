@@ -2,12 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../app/theme/theme.dart';
 
-/// The pairing form's submit, which reads its own state: "Pairing…" while a request is
-/// in flight, and no tap target then — a code is single-use, so a doubled request is
-/// not cosmetic.
-///
-/// Inverted, the way the mockup's send button is: ink on the text colour, never a
-/// new accent — amber has one meaning in this app and this is not it.
+/// The pairing submit: "Pairing…" and no tap target while in flight, since a code is
+/// single-use. Inverted like the send button; amber has one meaning here.
 class PairButton extends StatelessWidget {
   const PairButton({required this.busy, required this.onTap, super.key});
 

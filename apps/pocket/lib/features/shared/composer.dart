@@ -22,21 +22,11 @@ import 'mic_button.dart';
 import 'send_button.dart';
 import 'tactile.dart';
 
-/// The one control on both faces of the Agent page.
-///
-/// **A capsule, one row** — `V4 Composer` in `mockups/lotus-pocket.pen` (v4 tiket 09).
-/// A filled box with a 22px corner holds the field and the send slot beside it, both
-/// riding the field's base (R04), so a five-line draft keeps the button where the thumb
-/// already is. What describes the draft rather than dispatches it — the context the page
-/// knows, the line count, ⤢ — sits on the line underneath ([ComposerFooter]).
-///
-/// It was outlined and two rows from 2026-09-17: the controls had crowded the field, and
-/// a footer gave the words the full width. The capsule keeps that width by keeping only
-/// one control in the row, the slot mic and send share.
-///
-/// [leading] sits in the capsule before the field — the mockup's `+`. Nothing hands one in
-/// yet: there is no attachment a host can take, and a `+` that opens nothing is the dead
-/// control ADR-14 forbids.
+/// The one control on both faces of the Agent page: a capsule, one row (mockup `V4 Composer`).
+/// The field and the send slot ride the field's base; what describes the draft (context, line
+/// count, ⤢) sits on the line below ([ComposerFooter]).
+/// [leading] is the mockup's `+`; nothing hands one in yet because a `+` that opens nothing
+/// is the dead control ADR-14 forbids.
 class Composer extends StatefulWidget {
   const Composer({
     required this.mood,
@@ -59,16 +49,10 @@ class Composer extends StatefulWidget {
   final ComposerMood mood;
   final String agent;
 
-  /// Sends the text, and answers whether it is now **accounted for somewhere the
-  /// operator can see**. Gating happens above this widget — it decides nothing.
-  ///
-  /// True does not mean "it landed": on the agent page a refused dispatch still becomes
-  /// a line in the transcript carrying its own retry, so the words are on screen and the
-  /// field is right to be empty. False means nothing took responsibility for them.
-  ///
-  /// Home is why this is not a `void`: it has no transcript to move the words into, so
-  /// clearing unconditionally deleted a paragraph every time a machine happened to be
-  /// asleep — seen for real on 2026-08-09.
+  /// Sends the text; true means it is accounted for somewhere the operator can see, not that it
+  /// landed (a refused dispatch becomes a transcript line with a retry). False means nothing took
+  /// the words. Home has no transcript, so clearing unconditionally deleted text when a machine
+  /// was asleep. Gating happens above this widget.
   final Future<bool> Function(String text) onSend;
 
   /// False while a send is in flight, so one tap cannot become two dispatches.

@@ -2,18 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
-/// The Lotus mark: eight petals and a core, drawn as strokes only.
-///
-/// **Strokes, not fills, and that is the whole design constraint.** A filled shape has
-/// to be read by its colour or its value, and this app has spent both: `MVP.md` gives
-/// amber exactly one meaning and forbids colour used as decoration, and the value
-/// range between `bg` and `text` is what the three ink weights already divide up. A
-/// 1.4 px contour in one ink is the version of this mark that cannot compete with a
-/// waiting agent for attention.
-///
-/// [bloom] runs 0 → 1 and is owned by the caller, so this is a pure painter with no
-/// clock of its own: `SplashScreen` drives it from an [AnimationController], the intro
-/// hands it a constant 1, and a test can pin it to any frame without waiting.
+/// The Lotus mark: eight petals and a core, strokes only, so a 1.4 px single-ink contour never
+/// competes with a waiting agent (amber has one meaning; no colour as decoration).
+/// [bloom] runs 0 → 1 and is owned by the caller, so this is a pure painter with no clock.
 class LotusMark extends StatelessWidget {
   const LotusMark({required this.color, this.size = 74, this.bloom = 1, super.key});
 

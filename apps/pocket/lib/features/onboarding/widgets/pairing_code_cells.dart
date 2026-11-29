@@ -6,30 +6,10 @@ import 'package:flutter/services.dart';
 import '../../../app/theme/theme.dart';
 import 'pairing_code_cell.dart';
 
-/// The pairing code as eight cells, grouped four and four.
-///
-/// **Grouped the way the desktop prints it.** `MobileTab` shows `1234 5678`, so the eye
-/// matches two short groups instead of counting along one run of eight — and a slip in
-/// that count only surfaces later as a 401.
-///
-/// **One real [TextField] underneath, the cells only draw it.** Typing, paste (`1234
-/// 5678`, `1234-5678`), the keyboard's one-time-code autofill and a scan writing
-/// [controller] all go through the same field, so there is one value and one set of
-/// formatters. The field stays in the tree, transparent, over the cells.
-///
-/// Motion is adapted from Planes' free OTP Input (useplanes.com/r/otp-input.json):
-/// digits rise in and drop out, the active cell lifts, a refused code shakes once. Three
-/// departures:
-///
-/// - **Only the host says a code is wrong.** Planes checks a `correctCode` locally; here
-///   [refused] is set by the screen from `PairingCodeRefused` (a 401) and nothing else.
-///   A throttled or unreachable host does not shake: the code in hand may be good.
-/// - **The dead code stays readable.** Planes clears 600ms after an error. Here it stays
-///   under red so it can be compared with the desktop, and the next edit starts over
-///   from what was typed (a keystroke, a paste) rather than appending to a dead code.
-/// - **No success pop.** The screen leaves on success, and Pocket has no success green.
-///
-/// Under reduced motion digits just appear, nothing shakes and the caret holds still.
+/// The pairing code as eight cells, grouped four and four like the desktop prints it.
+/// One transparent [TextField] sits under them, so typing, paste, autofill and a scan
+/// writing [controller] share one value. Motion adapted from Planes' OTP Input
+/// (useplanes.com/r/otp-input.json); [refused] comes only from the host (a 401).
 class PairingCodeCells extends StatefulWidget {
   const PairingCodeCells({
     required this.label,

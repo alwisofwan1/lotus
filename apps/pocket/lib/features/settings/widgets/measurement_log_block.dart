@@ -4,20 +4,9 @@ import 'package:flutter/services.dart';
 import '../../../app/theme/theme.dart';
 import '../../../data/measurement_log.dart';
 
-/// Fase 0's only surface on this phone
-/// (`plans/session-history-hardening/issues/01`): what `OutputBuffer`,
-/// `LiveTranscript` and `TerminalFeed` have been counting since the app opened, one
-/// JSON line per event in the format that ticket fixes.
-///
-/// **A copy action, not a live view.** `issues/01`'s own "Cara" section asks for
-/// exactly that — a share/copy action reaching a JSONL an operator can hand to
-/// whoever reads the Fase 0 numbers — and [MeasurementLog] is deliberately not a
-/// `ChangeNotifier` (see its own doc), so the count below is a snapshot from when
-/// this screen was opened or last refreshed, not something that ticks up live while
-/// it is on screen.
-///
-/// Sits where `UnreadableEntries` does on this same screen: quiet, at the bottom,
-/// asking nothing of an operator who has not come here for it.
+/// Copy action for the measurement log (one JSON line per event from `OutputBuffer`,
+/// `LiveTranscript`, `TerminalFeed`). A snapshot from open or last refresh, not live, since
+/// [MeasurementLog] is not a `ChangeNotifier`. Quiet, at the bottom.
 class MeasurementLogBlock extends StatelessWidget {
   const MeasurementLogBlock({required this.measurements, super.key});
 

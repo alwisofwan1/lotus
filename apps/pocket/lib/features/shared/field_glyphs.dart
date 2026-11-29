@@ -1,21 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// Dua bentuk yang dipakai sebuah field: mencari, dan membatalkan.
-///
-/// Terpisah dari `glyphs.dart` bukan karena kategori, melainkan karena berkas itu sudah
-/// menyentuh batas 300 baris repo ini — dan sebuah berkas yang duduk tepat di batas membuat
-/// tambahan berikutnya, sekecil apa pun, menjadi pekerjaan pemecahan berkas.
-/// Kaca pembesar: sebuah lingkaran dan satu pegangan.
-///
-/// **Digambar, dan itu keputusan yang punya bukti.** `terminal_bar.dart` dan `find_bar.dart`
-/// memakai `⌕` untuk arti yang sama, dan Unicode menamai codepoint itu
-/// `U+2315 TELEPHONE RECORDER` — ia bukan kaca pembesar, ia hanya kebetulan berbentuk mirip
-/// pada beberapa font. Satu-satunya kaca pembesar sungguhan di Unicode adalah `U+1F50D`, yang
-/// dirender berwarna sebagai emoji. App ini juga tidak membundel font apa pun, jadi setiap
-/// glyph non-ASCII bergantung pada rantai font perangkat.
-///
-/// Jadi bentuk ini mengikuti aturan yang sudah ditulis di kepala berkas ini: yang app ini
-/// maksud, app ini gambar. Dua permukaan yang masih memakai `⌕` bisa mengadopsinya nanti.
+/// Magnifier: a circle and one handle, drawn because `⌕` is U+2315 TELEPHONE RECORDER (only
+/// looks similar in some fonts) and the real one, U+1F50D, renders as colour emoji. Lives apart
+/// from `glyphs.dart`, which sits at the 300-line limit.
 class SearchGlyph extends StatelessWidget {
   const SearchGlyph({
     required this.color,
@@ -122,20 +109,10 @@ class _CrossPainter extends CustomPainter {
       old.color != color || old.stroke != stroke;
 }
 
-/// Papan ketik: sebuah bingkai dengan tiga tuts dan satu spasi.
-///
-/// **Diukur, bukan diduga.** Tombol ini memakai `⌨` (U+2328), dan codepoint itu terdaftar
-/// `Emoji=Yes` di data Unicode — Android melayaninya dari font emoji. Tangkapan layar bar
-/// terminal di HP operator (2026-09-17) mengukurnya: tetangganya — `Aa`, `{}`, `⤢`, dan
-/// [SearchGlyph] — semuanya `#A5A29E` dengan chroma 7–11, yaitu `dim` seperti yang diminta
-/// kode; `⌨` keluar sebagai `#858E93` / `#AAAAAB` / `#285661`, chroma **57**. Ia membuang
-/// warna yang diberikan, persis seperti `✳` di `agent_header.dart`.
-///
-/// Yang membuatnya lebih dari sekadar salah warna: [BarButton] menandai keadaan *on* dengan
-/// membalik labelnya menjadi `bg` di atas isian `text`. Sebuah emoji tidak bisa membalik, jadi
-/// papan ketik biru-muda itu akan duduk di atas latar yang nyaris putih.
-///
-/// **Sebuah `glyph` tidak ikut dibalik oleh [BarButton] — pemanggilnya yang memilih warna.**
+/// Keyboard: a frame with three keys and a space. Drawn because `⌨` (U+2328) is `Emoji=Yes`
+/// and Android serves it from the emoji font, which ignores the given colour (measured on a
+/// phone, chroma 57 against 7–11 for its neighbours).
+/// A glyph is not inverted by [BarButton] when on, so the caller picks its colour.
 class KeyboardGlyph extends StatelessWidget {
   const KeyboardGlyph({
     required this.color,

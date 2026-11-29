@@ -1,23 +1,9 @@
 import '../../data/pairing_outcome.dart';
 import '../../hosts/host_failure.dart';
 
-/// What a failed pairing attempt says on screen.
-///
-/// One sentence naming what happened, one naming what to do. Both are needed: the
-/// goal named in `map.md` is a setup that is guided and whose **diagnostics name the
-/// cause** — "could not connect" is the failure this is written against.
-///
-/// The desktop already reasons this way and its own words are worth matching, since
-/// the operator reads both screens minutes apart: `MobileTab.tsx` calls the costly
-/// case *"Running, but only this machine can reach it"* rather than an error, because
-/// the expensive failure is never a host that is down — it is a host that is up,
-/// bound to loopback, with every indicator green and no phone able to route to it.
-///
-/// **Provisional wording.** `issues/06` owns the final copy for the reachability
-/// states and is blocked on `issues/02`, which needs a real machine put to sleep on a
-/// real tailnet. What is *not* provisional is which states exist — those are types in
-/// [PairingOutcome] and [HostFailure], so this file can be rewritten without anything
-/// having to be rediscovered.
+/// What a failed pairing attempt says on screen: one sentence for what happened, one for
+/// what to do, naming the cause. Wording is provisional; the states are the types in
+/// [PairingOutcome] and [HostFailure].
 class PairingDiagnosis {
   const PairingDiagnosis({required this.title, required this.detail});
 

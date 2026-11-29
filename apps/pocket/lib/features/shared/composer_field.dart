@@ -3,15 +3,8 @@ import 'package:flutter/material.dart';
 import '../../app/theme/theme.dart';
 import 'composer_keys.dart';
 
-/// The words, across the full width of the composer's box.
-///
-/// **14.5, up from 13** — the size `mockups/lotus-pocket.pen` sets, and the one this
-/// surface should always have had: it is the only place in the app the operator *writes*
-/// rather than reads, and it was set smaller than the transcript it answers.
-///
-/// It carries no padding of its own. The box around it already insets by the drawing's
-/// numbers, and a second inset here would stop the first line sitting where the drawing
-/// puts it — which is the whole difference between a field and a field in a box.
+/// The words, across the full width of the composer's box, at 14.5 (the mockup's size).
+/// No padding of its own: the box already insets, and a second inset would misplace line one.
 class ComposerField extends StatelessWidget {
   const ComposerField({
     required this.controller,

@@ -2,13 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
-/// The three shapes the second intro pane needs, painted rather than typed.
-///
-/// Same rule as `shared/glyphs.dart`, for the same reason it gives: a character picked
-/// out of the type stack renders at whatever weight and colour the fallback font
-/// decided, and this app has already been bitten by an emoji-range glyph ignoring the
-/// colour it was handed. **This is not an icon set** — there are exactly three shapes
-/// here, each drawn for one line of copy, and nothing else may reach for them.
+/// The three shapes the second intro pane needs, painted rather than typed, because a font
+/// glyph renders at whatever weight and colour the fallback picks. Not an icon set.
 enum IntroGlyph { machine, camera, fingerprint }
 
 class IntroGlyphMark extends StatelessWidget {

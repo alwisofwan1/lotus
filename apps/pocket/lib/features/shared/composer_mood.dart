@@ -11,12 +11,8 @@ enum ComposerMood {
   asking,
 }
 
-/// The placeholder for a mood, naming the agent.
-///
-/// `asking` carries the most weight, and the leading ellipsis is the reason: **two
-/// buttons look like the only two answers**, when the right one is often a third — not
-/// yes, not no, but *"don't do that, do this"*. The ellipsis continues their sentence,
-/// so it reads as another option rather than as a separate field.
+/// The placeholder for a mood, naming the agent. `asking` starts with an ellipsis so it reads
+/// as a third option ("don't do that, do this") next to the two buttons.
 String placeholderFor(ComposerMood mood, String agent) => switch (mood) {
       ComposerMood.working => 'Reply to $agent',
       ComposerMood.asking => '…or tell $agent what to do instead',

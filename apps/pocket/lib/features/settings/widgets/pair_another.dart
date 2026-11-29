@@ -2,17 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../app/theme/theme.dart';
 
-/// The way in to pairing a second machine.
-///
-/// **Outlined, not filled**, and that is the same rule `ScanPrompt` follows one screen
-/// over: this app allows exactly two filled shapes and both are commits — `Pair` and
-/// the composer's send. This one opens a screen; it decides nothing. Borrowing the
-/// scan button's exact treatment is deliberate beyond consistency — it is the shape
-/// the operator last saw on the pairing screen, so the two surfaces read as one flow
-/// rather than two features that happen to be about machines.
-///
-/// It sits below the host list rather than in the app bar. The list is what it adds
-/// to, and an action detached from its subject is one the eye has to go looking for.
+/// The way in to pairing a second machine. Outlined like `ScanPrompt`: filled shapes are
+/// commits, and this only opens a screen. Sits below the host list, next to what it adds to.
 class PairAnother extends StatelessWidget {
   const PairAnother({required this.onTap, super.key});
 

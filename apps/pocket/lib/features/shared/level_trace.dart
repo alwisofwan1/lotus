@@ -2,18 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme/theme.dart';
 
-/// How loud it has been, for the last few seconds.
-///
-/// Split out of `DictationRow` when that file crossed the 300-line limit, and the cut
-/// is here because this answers one question — *what is the microphone hearing* — while
-/// the row answers a different one: what the operator can do about it.
-///
-/// **It owns the honesty rule too.** A device that cannot measure loudness reports zero
-/// forever, and this is the only place that can tell. Drawing bars from that would be a
-/// flat line that looks broken; animating them on a timer would be worse, because a
-/// waveform moving to a clock rather than to a voice tells the operator their microphone
-/// works at exactly the moment it might not. So when there is no sound to draw, this
-/// draws motion that claims nothing about sound.
+/// How loud it has been, for the last few seconds; split from `DictationRow`, which answers a
+/// different question (what the operator can do).
+/// Honesty rule: a device that cannot measure loudness reports zero forever, so with no sound
+/// to draw this shows motion that claims nothing, never a clock-driven fake waveform.
 class LevelTrace extends StatefulWidget {
   const LevelTrace({required this.level, super.key});
 
@@ -91,15 +83,9 @@ class _LevelTraceState extends State<LevelTrace> with SingleTickerProviderStateM
     return _hasSound ? _bars(t) : _pulsing(t);
   }
 
-  /// **Newest on the right, growing leftward, filling whatever width it is given.**
-  ///
-  /// A fixed number of bars left a third of the pill empty on a real phone — dead space
-  /// that read as a layout nobody had finished. Counting how many fit means the row is
-  /// full at any width, and putting the newest sample nearest the button that ends the
-  /// recording is what the eye follows anyway.
-  ///
-  /// Early on there are fewer samples than slots, so `MainAxisAlignment.end` grows the
-  /// trace out of the button rather than stranding four bars on the left.
+  /// Newest on the right, growing leftward, filling whatever width it is given: bar count is
+  /// derived from width so no dead space, and the newest sample sits nearest the stop button.
+  /// Early on, `MainAxisAlignment.end` grows the trace out of the button.
   Widget _bars(AppTokens t) => LayoutBuilder(
         builder: (context, constraints) {
           // A pixel of slack, then clipped anyway. Sub-pixel widths round the wrong way

@@ -2,19 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../../app/theme/theme.dart';
 
-/// The camera, full screen, until it reads something.
+/// The camera, full screen, until it reads something; it pops with the raw payload and
+/// decides nothing about it (`readInvite` and the pairing screen do).
 ///
-/// A route rather than a sheet: the operator is holding the phone up at a monitor, and
-/// every pixel not showing the camera is a pixel making them aim. It pops with the raw
-/// payload and reads nothing itself — deciding whether a string is a Lotus invitation
-/// belongs to `readInvite`, and deciding what to do about it belongs to the screen that
-/// owns the pairing form.
-///
-/// **The scanner arrives as a bare builder, not as a `QrScanner`.** `features/` may not
-/// import `core/` (ADR-13 no. 1, enforced by `test/architecture/layering_test.dart`),
-/// which is what keeps a widget from reaching a plugin directly. A function type
-/// crosses that line without carrying the type with it: `app/` holds the camera, this
-/// holds a way to draw one.
+/// The scanner arrives as a bare builder because `features/` may not import `core/`
+/// (ADR-13 no. 1); `app/` holds the camera.
 class ScanScreen extends StatelessWidget {
   const ScanScreen({required this.scanner, super.key});
 

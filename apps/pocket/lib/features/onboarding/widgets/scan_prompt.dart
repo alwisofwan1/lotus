@@ -2,12 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../app/theme/theme.dart';
 
-/// The scan affordance, and the line that says typing still works.
-///
-/// One widget rather than two because they are one claim: *this is the fast path, and
-/// the slow one is right below it and is not hidden.* Splitting them would let a future
-/// edit collapse the fields into an "advanced" disclosure without the rule that argues
-/// against it being anywhere nearby.
+/// The scan button and the line saying typing still works, kept as one widget so the
+/// fields cannot be collapsed into an "advanced" disclosure unnoticed.
 class ScanPrompt extends StatelessWidget {
   const ScanPrompt({required this.onScan, required this.busy, super.key});
 

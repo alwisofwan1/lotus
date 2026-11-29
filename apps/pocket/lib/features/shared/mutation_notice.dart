@@ -2,14 +2,8 @@ import '../../data/mutation_outcome.dart';
 import '../../hosts/host_failure.dart';
 
 /// What to tell the operator after a mutation, in their words rather than the wire's.
-///
-/// Copy lives in `features/` because it is presentation — `data/` decides *what
-/// happened* and refuses to have an opinion about how it reads. Null means "say nothing":
-/// a dispatch that landed needs no confirmation, because the agent's own reply is the
-/// confirmation and a toast on top of it would be noise.
-///
-/// Every branch names a **next move**, which is the test for whether the underlying
-/// outcome deserved to exist at all.
+/// Copy lives here because `data/` has no opinion on wording. Null means say nothing: a
+/// landed dispatch is confirmed by the agent's reply. Every branch names a next move.
 String? noticeFor(MutationOutcome outcome, {required String agent}) => switch (outcome) {
       MutationSent() => null,
       // Not an error, and worded so: the gate did its job and nothing was sent.
@@ -39,17 +33,9 @@ String _pairingNotice(HostFailure? cause) => switch (cause) {
 /// it into a sentence. Each names the machine-side action, because none of them can be
 /// fixed from the phone.
 String _unreachableNotice(HostFailure failure) => switch (failure) {
-      // Read "it will pick this up when it wakes" until 2026-08-09, which promised a
-      // mechanism that does not exist: `_retry` in `agent_page.dart` only runs on a tap,
-      // there is no outbox anywhere in `data/`, and swiping to another cell clears the
-      // held line outright. On Home it was worse — `Composer._send` clears the field
-      // before the outcome is known, so the text was already gone when the sentence
-      // claimed it was on its way.
-      //
-      // It also contradicted this file's own division of labour, which `agent_page.dart`
-      // states where the two are shown together: the line carries the retry, the snackbar
-      // names the cause. So this names the cause and the machine-side action, like its
-      // three siblings, and promises nothing on the phone's behalf.
+      // No promise that it will pick this up later: there is no outbox, `_retry` only runs on a
+      // tap, and Home clears the field before the outcome is known. Name the cause and the
+      // machine-side action; the transcript line carries the retry.
       HostAsleep() => 'That machine is asleep — wake it, then send again.',
       LotusNotRunning() => 'The machine answered, but Lotus is not running on it.',
       TailnetDown() => 'No route to that machine — check Tailscale.',

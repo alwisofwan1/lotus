@@ -1,13 +1,6 @@
-/// `44m`, `19h`, `29d` — how much of a credential is left.
-///
-/// Coarser as the number grows, and that is the point rather than a rounding
-/// convenience: at 29 days the operator is reading "not soon", at 44 minutes they are
-/// reading "before I put the phone down". Printing `29d 4h 12m` would give the same
-/// weight to a digit nobody acts on.
-///
-/// Only defined for a duration that is still ahead. Expiry and the 30-day ceiling are
-/// **words**, not numbers — `CredentialRunway.expired` and `pastCeiling` decide them,
-/// because "-3h" is a value the reader has to interpret and "expired" is not.
+/// `44m`, `19h`, `29d` — how much of a credential is left, coarser as it grows (a digit nobody
+/// acts on gets no weight). Only for a duration still ahead: expiry and the 30-day ceiling are
+/// words (`CredentialRunway.expired`, `pastCeiling`), not "-3h".
 String runwayLabel(Duration left) {
   if (left.inHours < 1) return '${left.inMinutes}m';
   // **72, not 24 or 48.** That is the TTL, so the token's whole range stays in hours and

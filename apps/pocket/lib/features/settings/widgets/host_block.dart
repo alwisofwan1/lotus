@@ -4,12 +4,9 @@ import '../../../app/theme/theme.dart';
 import '../../../data/diagnostics.dart';
 import '../../shared/runway_label.dart';
 
-/// One host on the diagnostics screen: who it is, then four labelled answers.
-///
-/// A block of `label   value` rows rather than cards, chips or status dots. The
-/// mockup's rule holds here too — the only filled shapes in this app are the two
-/// things you press — and a coloured dot would have to mean something, when the whole
-/// reason this screen exists is that "reachable" is four different situations.
+/// One host on the diagnostics screen: who it is, then four labelled answers. Plain rows,
+/// no dots or chips: "reachable" is four situations, and the only filled shapes in this app
+/// are the two things you press.
 class HostBlock extends StatelessWidget {
   const HostBlock({
     required this.host,
@@ -23,13 +20,8 @@ class HostBlock extends StatelessWidget {
   final HostDiagnosis host;
   final VoidCallback onUnpair;
 
-  /// Points this host at a new address without giving up the pairing.
-  ///
-  /// It sits beside Unpair rather than under an "advanced" disclosure because it is
-  /// the *cheaper* of the two answers to the commonest failure on this screen: the
-  /// host binds a literal IP, so a DHCP lease moving leaves a perfectly good
-  /// credential pointing nowhere, and unpairing to fix that costs a walk to the
-  /// machine and a new code.
+  /// Points this host at a new address without giving up the pairing. Beside Unpair because
+  /// it is the cheaper fix when a DHCP lease moves under a host bound to a literal IP.
   final VoidCallback onReaddress;
 
   /// Changes what this phone calls the machine. Local, unlike its two neighbours —
@@ -172,13 +164,8 @@ class _Row extends StatelessWidget {
   }
 }
 
-/// Outlined, never filled — the two filled shapes in this app are the send button and
-/// the composer, and neither of those destroys anything. Red would also be the third
-/// colour on a screen whose palette allows two, so the word carries it instead.
-///
-/// Both actions on this block share the treatment, which is a claim rather than
-/// laziness: they are alternatives to each other, and making Unpair look heavier would
-/// suggest it is the more thorough fix when it is usually just the more expensive one.
+/// Outlined, never filled: filled shapes are for send and the composer, and red would be a
+/// third colour. Both actions share it so Unpair does not look like the more thorough fix.
 class _OutlinedAction extends StatelessWidget {
   const _OutlinedAction({required this.label, required this.onTap});
 

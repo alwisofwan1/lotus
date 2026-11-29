@@ -3,14 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../app/theme/theme.dart';
 
 /// Asks where a host lives now, and pops with what was typed.
-///
-/// **Prefilled with the current origin, scheme and all.** Trimming it to `host:port`
-/// would read better and would be a real bug: `readAddress` defaults a scheme-less
-/// address to `http`, so a host that had paired over `https` would be silently
-/// downgraded by an operator who only meant to change four digits.
-///
-/// It decides nothing. `PairingRepository.readdress` owns the gate, the parse and the
-/// order of the writes — this collects a string.
+/// Prefilled with the full origin, scheme included: `readAddress` defaults a bare address
+/// to `http`, which would silently downgrade a host paired over `https`.
 class ReaddressDialog extends StatefulWidget {
   const ReaddressDialog({required this.label, required this.origin, super.key});
 

@@ -8,17 +8,9 @@ import '../../data/dictation.dart';
 import '../../models/host_id.dart';
 import 'held_paste.dart';
 
-/// The microphone, in the composer's one trailing slot.
-///
-/// **A bare glyph, not a filled circle**, and that is the argument for it being a widget
-/// of its own rather than a branch inside the composer: only two shapes in this app are
-/// filled, and both of them commit something. Choosing an input method commits nothing.
-/// The filled circle beside it ([SendButton]) exists exactly when there is something to
-/// dispatch — see `Composer._trailing` for the one-slot rule the two of them share.
-///
-/// Left `composer.dart` on 2026-09-17, the same way `SendButton` did and for the same
-/// reason: the file was at the repo's 300-line ceiling and this is a piece that reads
-/// nothing of the field's state.
+/// The microphone in the composer's one trailing slot. A bare glyph, not a filled circle: only
+/// commits are filled here, and choosing an input method commits nothing. The filled
+/// [SendButton] takes the slot when there is something to dispatch (`Composer._trailing`).
 class MicButton extends StatelessWidget {
   const MicButton({required this.dictation, required this.enabled, super.key});
 
@@ -48,14 +40,9 @@ class MicButton extends StatelessWidget {
   }
 }
 
-/// Ends the recording and puts the words in the field, **unsent**.
-///
-/// Appended rather than replacing: an operator who typed half a sentence and then spoke
-/// the rest meant both halves. Speech recognition mishears often enough that sending on
-/// its own would put words no human read in front of an agent with a shell.
-///
-/// Written through [PasteCatch] rather than straight onto the controller, so a long
-/// transcription is never mistaken for something the operator pasted.
+/// Ends the recording and puts the words in the field, unsent, appended to what was typed.
+/// Speech is misheard often enough that sending it would put unread words in front of an
+/// agent with a shell. Written through [PasteCatch] so it is never taken for a paste.
 Future<void> appendDictated({
   required Dictation dictation,
   required HostId on,
@@ -67,15 +54,8 @@ Future<void> appendDictated({
   into.write(existing.isEmpty ? text : '$existing $text');
 }
 
-/// A microphone that is actually shaped like one.
-///
-/// Replaces `◍` (U+25CD, "circle with vertical fill"), which was reached for because it
-/// came from a text font and so took the colour it was given — the right constraint,
-/// solved with the wrong shape. Nobody reads a hatched circle as *speak*.
-///
-/// Three parts, and the cradle is the one that carries the recognition: a capsule alone
-/// is a pill, and it is the arc under it plus the stem that make the silhouette read as
-/// a microphone at 20px, which is the only size that matters here.
+/// A microphone that is actually shaped like one (replaces `◍`, U+25CD). Capsule, arc and
+/// stem: the arc and stem make the silhouette read at 20px.
 class MicGlyph extends StatelessWidget {
   const MicGlyph({required this.color, this.size = 20, this.stroke = 1.6, super.key});
 

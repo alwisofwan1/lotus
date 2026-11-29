@@ -24,17 +24,10 @@ class MachineUnnamed extends MachineName {
   const MachineUnnamed();
 }
 
-/// Asks what this phone should call a machine.
-///
-/// **Shown right after pairing, not before it.** The name has to be about a specific
-/// machine, and until `/m/pair` answers there is no machine — only an address and
-/// eight digits. Pre-filled with a guess so the common case is one tap.
-///
-/// **Skipping is a first-class answer**, and on a phone paired with one machine it is
-/// the *right* one: the name is not drawn anywhere until a second machine exists to
-/// confuse it with (`hostQualifier`). That is why this sheet says what the name is
-/// for rather than demanding it — an operator who skips loses nothing today, and can
-/// name the machine from Diagnostics the day it starts to matter.
+/// Asks what this phone should call a machine, right after pairing (there is no machine to
+/// name before `/m/pair` answers), pre-filled with a guess. Skipping is a valid answer: the
+/// name is not drawn until a second machine exists (`hostQualifier`), and Diagnostics can
+/// name it later.
 Future<MachineName?> showNameMachine(
   BuildContext context, {
   required String hostLabel,

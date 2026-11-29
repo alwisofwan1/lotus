@@ -4,12 +4,8 @@ import 'package:flutter/services.dart';
 import '../../../app/theme/theme.dart';
 import '../../../models/app_build.dart';
 
-/// Which build of Pocket this phone is running — the line to compare against the one
-/// `scripts/release.sh` printed, to know the update landed.
-///
-/// Last on the screen, under everything measured about the machines: it describes the
-/// phone, not a host, and nobody comes to Diagnostics for it first. Long-press copies
-/// it, because the place this line is needed is a bug report.
+/// Which build of Pocket this phone runs, to compare with what `scripts/release.sh`
+/// printed. Long-press copies it for bug reports.
 class AppBuildBlock extends StatelessWidget {
   const AppBuildBlock({required this.running, super.key});
 
