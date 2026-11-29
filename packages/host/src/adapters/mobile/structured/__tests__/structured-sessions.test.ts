@@ -19,13 +19,14 @@ class FakeSession {
   alive = true;
   thread: string | undefined;
   prompts: string[] = [];
+  notes: (string | undefined)[] = [];
   interrupted = 0;
   decisions: string[] = [];
   constructor(readonly opts: CodexSessionOptions) {
     this.conversation = new NativeConversation(opts.paneId);
   }
   async start(): Promise<void> { this.thread = "thr-1"; }
-  async prompt(text: string): Promise<void> { this.prompts.push(text); }
+  async prompt(text: string, _a?: unknown, note?: string): Promise<void> { this.prompts.push(text); this.notes.push(note); }
   async interrupt(): Promise<void> { this.interrupted++; }
   decide(key: string): boolean {
     const pending = this.conversation.pendingPermission();
@@ -172,6 +173,18 @@ describe("StructuredSessions", () => {
     // And the answer still works through the route that means "a key press".
     expect(store.input(m.paneId, "2")).toBe(true);
     expect(await store.dispatch(m.paneId, "now do the next thing")).toBe("sent");
+  });
+
+  it("tells the agent its name with the first prompt, and again only when the name changes", async () => {
+    const { store, sessions } = harness();
+    const m = await store.spawn({ ...spawnReq, initialPrompt: "hi", agentName: "Kai" });
+    await store.dispatch(m.paneId, "again", [], "Kai");
+    await store.dispatch(m.paneId, "from the phone");
+    await store.dispatch(m.paneId, "renamed", [], "Juno");
+    expect(sessions[0]?.prompts).toEqual(["hi", "again", "from the phone", "renamed"]);
+    expect(sessions[0]?.notes).toEqual([
+      "Your name in Lotus is Kai. The user may call you by it.", undefined, undefined, "Your name is now Juno; you were Kai.",
+    ]);
   });
 
   it("dispatch prompts, stop interrupts, close ends the process and drops the cell", async () => {

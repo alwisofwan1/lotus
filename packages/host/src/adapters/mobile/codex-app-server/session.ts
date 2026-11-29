@@ -7,6 +7,7 @@ import { NativeConversation } from "./native-conversation.js";
 import { codexRateLimit } from "./rate-limits.js";
 import type { PromptAttachment, ProviderUsage } from "../../../types/provider-bridge.js";
 import { codexInput } from "../structured/bridges/prompt-blocks.js";
+import { withLotusNote } from "../../../core/lotus-note.js";
 
 const log = createLogger();
 
@@ -109,11 +110,12 @@ export class CodexAppServerSession {
   }
 
   /** One operator ask → one turn. Resolves when Codex has accepted the turn, not when it ends. */
-  async prompt(text: string, attachments: readonly PromptAttachment[] = []): Promise<void> {
+  async prompt(text: string, attachments: readonly PromptAttachment[] = [], note?: string): Promise<void> {
     if (this.threadId === undefined) throw new Error("session not started");
+    const said = withLotusNote(text, note);
     await this.rpc.request("turn/start", {
       threadId: this.threadId,
-      input: attachments.length === 0 ? [{ type: "text", text }] : codexInput(text, attachments),
+      input: attachments.length === 0 ? [{ type: "text", text: said }] : codexInput(said, attachments),
       ...(this.opts.effort === undefined ? {} : { effort: this.opts.effort }),
     });
   }

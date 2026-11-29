@@ -17,6 +17,7 @@ export interface HeadlessSpawnRequest {
   provider: string;
   workspaceId: string | undefined;
   initialPrompt?: string;
+  agentName?: string;
   permissionMode?: string;
   model?: string;
   effort?: string;
@@ -97,6 +98,7 @@ export async function spawnHeadlessCell(
     agentType: provider,
     ...(family?.runnerLabel === undefined ? {} : { runnerLabel: family.runnerLabel }),
     ...(req.initialPrompt === undefined ? {} : { initialPrompt: req.initialPrompt }),
+    ...(req.agentName === undefined ? {} : { agentName: req.agentName }),
     ...(req.permissionMode === undefined ? {} : { permissionMode: req.permissionMode }),
     ...(req.model === undefined ? {} : { model: req.model }),
     ...(req.effort === undefined ? {} : { effort: req.effort }),

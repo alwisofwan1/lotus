@@ -38,7 +38,8 @@ export interface ProviderBridgeSession {
   /** The runner's own session id, once it has said one. */
   readonly thread: string | undefined;
   start(): Promise<void>;
-  prompt(text: string, attachments?: readonly PromptAttachment[]): Promise<void>;
+  /** `note` reaches the agent but not the chat (e.g. its name). */
+  prompt(text: string, attachments?: readonly PromptAttachment[], note?: string): Promise<void>;
   interrupt(): Promise<void>;
   /** Answer a pending permission by its printed key. `false` when nothing was waiting. */
   decide(key: string): boolean;

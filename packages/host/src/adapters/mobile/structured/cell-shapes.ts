@@ -46,6 +46,8 @@ export function stepNotification(member: FleetMember, entry: Entry): AgentStopEv
 
 /** A structured cell this store holds. */
 export interface Held {
+  /** The Agent Handle this agent was last told, so the note is sent once per name. */
+  toldName?: string;
   permissionResolution?: import("../../../types/permission.js").PermissionResolution;
   member: FleetMember;
   session: ProviderBridgeSession;

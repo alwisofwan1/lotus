@@ -6,6 +6,7 @@ import { claudeConfigFile, trustProjectFolder } from "../../../../../core/claude
 
 import type { PromptAttachment, ProviderBridgeSession, ProviderUsage } from "../../../../../types/provider-bridge.js";
 import { claudeContent } from "../prompt-blocks.js";
+import { withLotusNote } from "../../../../../core/lotus-note.js";
 import { ApprovalHost, type ApprovalAnswer } from "./approval-host.js";
 import { buildArgs } from "./args.js";
 import { ControlChannel } from "./control.js";
@@ -140,7 +141,7 @@ export class ClaudeStreamSession implements ProviderBridgeSession {
   }
 
   /** One operator ask → one turn. Resolves when the turn **ends**, as ACP's does. */
-  async prompt(text: string, attachments: readonly PromptAttachment[] = []): Promise<void> {
+  async prompt(text: string, attachments: readonly PromptAttachment[] = [], note?: string): Promise<void> {
     if (!this.alive) {
       this.conversation.openTurn(text);
       this.conversation.apply({ type: "result", is_error: true, stop_reason: "error" });
@@ -151,7 +152,7 @@ export class ClaudeStreamSession implements ProviderBridgeSession {
       this.turnDone = resolve;
     });
     this.child.stdin?.write(
-      `${JSON.stringify({ type: "user", message: { role: "user", content: claudeContent(text, attachments) } })}\n`,
+      `${JSON.stringify({ type: "user", message: { role: "user", content: claudeContent(withLotusNote(text, note), attachments) } })}\n`,
     );
     await done;
   }

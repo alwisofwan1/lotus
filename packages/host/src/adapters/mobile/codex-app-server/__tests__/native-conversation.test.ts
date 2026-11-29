@@ -121,3 +121,14 @@ describe("NativeConversation over a real app-server capture (0.150.1)", () => {
     expect(c.page().turns[0]?.turnId).toBe("t9");
   });
 });
+
+describe("NativeConversation and the Lotus note", () => {
+  it("shows the prompt without the name note codex echoes back", () => {
+    const c = new NativeConversation("ss-note");
+    c.apply("turn/started", { threadId: "t", turn: { id: "u", status: "inProgress" } });
+    c.apply("item/completed", { threadId: "t", turnId: "u", item: { type: "userMessage", id: "m1", content: [
+      { type: "text", text: "<lotus-instructions>\nYour name in Lotus is Kai. The user may call you by it.\n</lotus-instructions>\n\nwho are you?" },
+    ] } });
+    expect(c.page().turns[0]?.parts[0]).toMatchObject({ type: "user_message", text: "who are you?" });
+  });
+});

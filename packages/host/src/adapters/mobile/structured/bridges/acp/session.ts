@@ -3,6 +3,7 @@ import { agentSpawnEnv } from "../../../../../core/agent-env.js";
 
 import type { PromptAttachment, ProviderBridgeSession } from "../../../../../types/provider-bridge.js";
 import { acpPrompt } from "../prompt-blocks.js";
+import { withLotusNote } from "../../../../../core/lotus-note.js";
 import { JsonRpcError, JsonRpcStdio, type JsonRpcServerRequest } from "../../jsonrpc-stdio.js";
 import { AcpConversation } from "./conversation.js";
 import type { AcpAgentDefinition } from "./known-agents.js";
@@ -98,13 +99,13 @@ export class AcpSession implements ProviderBridgeSession {
   }
 
   /** One operator ask → one turn. Resolves when the turn **ends**, which is what ACP reports. */
-  async prompt(text: string, attachments: readonly PromptAttachment[] = []): Promise<void> {
+  async prompt(text: string, attachments: readonly PromptAttachment[] = [], note?: string): Promise<void> {
     if (this.sessionId === undefined) throw new Error("session not started");
     this.conversation.openTurn(text);
     try {
       const result = (await this.rpc.request("session/prompt", {
         sessionId: this.sessionId,
-        prompt: attachments.length === 0 ? [{ type: "text", text }] : acpPrompt(text, attachments),
+        prompt: attachments.length === 0 ? [{ type: "text", text: withLotusNote(text, note) }] : acpPrompt(withLotusNote(text, note), attachments),
       })) as { stopReason?: unknown };
       this.conversation.closeTurn(typeof result.stopReason === "string" ? result.stopReason : undefined);
     } catch (err) {

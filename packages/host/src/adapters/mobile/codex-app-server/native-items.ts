@@ -1,4 +1,5 @@
 import type { FileDiff, Part, ToolCallPart } from "../../../types/conversation.js";
+import { stripLotusNote } from "../../../core/lotus-note.js";
 
 /**
  * One `ThreadItem` from `codex app-server` → one [`Part`]. Shapes are from the generated
@@ -24,7 +25,7 @@ export function partFromItem(item: CodexItem, at: number, seq: number, existing:
   switch (item.type) {
     case "userMessage": {
       const content = item["content"] as Array<{ type?: string; text?: string }> | undefined;
-      const text = (content ?? []).map((c) => c.text ?? "").join("\n");
+      const text = stripLotusNote((content ?? []).map((c) => c.text ?? "").join("\n"));
       return { ...base, type: "user_message", text };
     }
     case "agentMessage": {

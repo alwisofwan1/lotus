@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { agentNameNote } from "../../../core/lotus-note.js";
 
 import type { BridgeProvider } from "../../../types/api.js";
 import type { ConversationPage, Turn } from "../../../types/conversation.js";
@@ -157,7 +158,7 @@ export class StructuredSessions {
     this.deps.fleetChanged();
     // Same reason as `dispatch`: a spawn that waited for the first turn would answer the
     // phone only after the work finished, and never at all if that turn stopped to ask.
-    if (req.initialPrompt !== undefined) void this.dispatch(paneId, req.initialPrompt);
+    if (req.initialPrompt !== undefined) void this.dispatch(paneId, req.initialPrompt, [], req.agentName);
     return this.list().find((m) => m.paneId === paneId) ?? member;
   }
 
@@ -187,7 +188,9 @@ export class StructuredSessions {
    * `blocked`: a cell with a pending permission holds a question, not messages; a silent 200
    * there did nothing. `/input` is the route that answers.
    */
-  async dispatch(paneId: string, text: string, attachments: readonly PromptAttachment[] = []): Promise<"sent" | "blocked" | "unknown"> {
+  async dispatch(
+    paneId: string, text: string, attachments: readonly PromptAttachment[] = [], agentName?: string,
+  ): Promise<"sent" | "blocked" | "unknown"> {
     let h = this.held.get(paneId);
     if (h === undefined) return "unknown";
     if (!h.session.alive) {
@@ -199,7 +202,9 @@ export class StructuredSessions {
     // Not awaited: Codex's `prompt()` resolves on accept but ACP's and Claude's resolve when the
     // turn ends, which hangs this route — forever on an approval, whose answer arrives on `/input`.
     // `sent` means *handed to the runner*; failures land on the conversation lane as an error turn.
-    void h.session.prompt(text, attachments).catch(() => undefined);
+    const note = agentNameNote(h.toldName, agentName);
+    if (note !== undefined && agentName !== undefined) h.toldName = agentName.trim();
+    void h.session.prompt(text, attachments, note).catch(() => undefined);
     return "sent";
   }
 

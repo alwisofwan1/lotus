@@ -12,6 +12,8 @@ export interface StructuredSpawnRequest {
   cwd: string;
   title?: string;
   initialPrompt?: string;
+  /** The Agent Handle the desktop shows; told to the agent with the first prompt. */
+  agentName?: string;
   /** Which runner to start. Absent: Codex, the only structured runner before the seam existed. */
   agentType?: BridgeProvider;
   /** A stop from that runner's advertised scale. Absent: the runner's own default. */

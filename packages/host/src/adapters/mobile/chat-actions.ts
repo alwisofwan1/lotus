@@ -39,6 +39,7 @@ async function spawn(body: Record<string, unknown>, deps: HeadlessSpawnDeps): Pr
     provider: text(body["provider"]) ?? "",
     workspaceId: text(body["workspaceId"]),
     ...opt("initialPrompt", initialPrompt),
+    ...opt("agentName", text(body["agentName"])),
     ...opt("permissionMode", text(body["permissionMode"])),
     ...opt("model", text(body["model"])),
     ...opt("effort", text(body["effort"])),
@@ -81,7 +82,7 @@ export function chatActions(deps: ChatActionDeps): ChatAct {
           }
         }
         if (message.trim().length === 0 && attached.length === 0) return fail(400, "text is required");
-        const sent = await structured.dispatch(paneId, message, attached);
+        const sent = await structured.dispatch(paneId, message, attached, text(body["agentName"]));
         if (sent === "blocked") return fail(409, "This cell is waiting for an approval, not a message");
         if (sent !== "sent") return fail(404, "the cell is no longer running");
         deps.attachments?.markSent(attached.map((a) => a.path));

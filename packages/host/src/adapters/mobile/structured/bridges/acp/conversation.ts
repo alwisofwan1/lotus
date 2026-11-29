@@ -6,6 +6,7 @@ import type {
   Turn,
 } from "../../../../../types/conversation.js";
 import { runnerTranscriptCaps } from "../../../conversation/runner-caps.js";
+import { stripLotusNote } from "../../../../../core/lotus-note.js";
 import {
   type AcpUpdate,
   isRecord,
@@ -134,7 +135,7 @@ export class AcpConversation {
       case "available_commands_update":
         return;
       case "user_message_chunk":
-        this.upsert({ type: "user_message", text: textOf(update["content"]), ...this.stamp(`user-${this.seq}`) });
+        this.upsert({ type: "user_message", text: stripLotusNote(textOf(update["content"])), ...this.stamp(`user-${this.seq}`) });
         return;
       case "agent_message_chunk":
         this.stream("text", textOf(update["content"]));

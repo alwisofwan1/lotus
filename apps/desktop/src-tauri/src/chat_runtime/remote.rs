@@ -200,10 +200,21 @@ impl ChatRuntime {
             if !on_host.is_empty() {
                 body["attachments"] = json!(on_host);
             }
+            // The host tells the agent its name once, off the transcript (#326).
+            if let Some(name) = self.agent_name(thread_id) {
+                body["agentName"] = json!(name);
+            }
             self.act(&machine, "send", body).await?;
         }
         self.ensure_follow(thread_id, machine);
         Ok(())
+    }
+
+    fn agent_name(&self, thread_id: &str) -> Option<String> {
+        let mut core = self.inner.core.lock();
+        let name = core.store().ok()?.thread(thread_id).ok()??.agent_name?;
+        let name = name.trim();
+        (!name.is_empty()).then(|| name.to_string())
     }
 
     async fn remote_spawn(
@@ -225,6 +236,9 @@ impl ChatRuntime {
         });
         if let Some(prompt) = prompt {
             body["initialPrompt"] = json!(prompt);
+        }
+        if let Some(name) = record.agent_name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+            body["agentName"] = json!(name);
         }
         if let Some(model) = record.model {
             body["model"] = json!(model);

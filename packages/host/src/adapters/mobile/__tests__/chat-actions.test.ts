@@ -57,6 +57,14 @@ describe("chatActions", () => {
     expect((await t.act("send", { pane_id: "ss-1", text: " " })).status).toBe(400);
   });
 
+  it("passes the desktop's agent name on spawn and send", async () => {
+    const t = setup();
+    await t.act("spawn", { provider: "claude", workspaceId: "w", initialPrompt: "hi", agentName: "Kai" });
+    expect(t.structured.spawn.mock.calls[0]?.[0]).toMatchObject({ initialPrompt: "hi", agentName: "Kai" });
+    await t.act("send", { pane_id: "ss-1", text: "next", agentName: "Kai" });
+    expect(t.structured.dispatch.mock.calls[0]?.[3]).toBe("Kai");
+  });
+
   it("sends attachments from the upload store and the cell's folder, and marks them sent", async () => {
     const store = new ChatAttachmentStore(join(mkdtempSync(join(tmpdir(), "att-")), "chat-attachments"));
     const sha = createHash("sha256").update("x").digest("hex");
