@@ -18,6 +18,7 @@ class SpawnRunner {
     this.headless = false,
     this.terminal = true,
     this.chatInTerminal = true,
+    this.terminalApprovals = false,
     this.installed = true,
     this.signedOut = false,
     this.modelsSource,
@@ -42,6 +43,9 @@ class SpawnRunner {
   /// Whether a terminal cell of this runner would have a Chat page. False for codex, whose
   /// steps only reach Lotus over its bridge — see [SpawnChoice.resting].
   final bool chatInTerminal;
+
+  /// [HostRunner.terminalApprovals]: its terminal cell gets exact approval cards.
+  final bool terminalApprovals;
 
   /// Whether this runner can be started with a terminal at all. False for a provider the host
   /// reaches only through a bridge (`cursor`): the sheet then rests on Chat and never offers a
@@ -129,6 +133,7 @@ class SpawnRunner {
         headless: headless,
         terminal: runner.terminal,
         chatInTerminal: runner.chatInTerminal,
+        terminalApprovals: runner.terminalApprovals,
         installed: runner.installed,
         signedOut: runner.signedOut,
         modelsSource: runner.modelsSource,

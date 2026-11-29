@@ -12,6 +12,7 @@ class HostRunner {
     this.headless = false,
     this.terminal = true,
     this.chatInTerminal = true,
+    this.terminalApprovals = false,
     this.profiles = const [],
     this.installed = true,
     this.signedOut = false,
@@ -66,6 +67,9 @@ class HostRunner {
   /// Chat support depends on the terminal path, not just the runner.
   final bool chatInTerminal;
 
+  /// A terminal cell asks for approval as a real request (the host holds Claude's hook), not a screen read.
+  final bool terminalApprovals;
+
   /// Whether the summon sheet has anything to tune on this runner at all.
   bool get tunable => models.isNotEmpty || efforts.isNotEmpty;
 
@@ -90,6 +94,7 @@ class HostRunner {
         headless: json['headless'] as bool? ?? false,
         terminal: json['terminal'] as bool? ?? true,
         chatInTerminal: json['chatInTerminal'] as bool? ?? true,
+        terminalApprovals: json['terminalApprovals'] as bool? ?? false,
         profiles: RunnerProfile.listFromJson(json['profiles']),
         installed: json['installed'] != false,
         signedOut: json['signedIn'] == false,

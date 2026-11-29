@@ -27,6 +27,9 @@ pub enum ApiError {
     /// operator can change, not a fault. Kept distinct from `Internal` so a client
     /// can offer the alternative instead of reporting a broken host.
     Unavailable(String),
+    /// The request is fine but the target is in a state that refuses it right now — a pane
+    /// holding an approval refuses a sentence, because Enter would answer the dialog.
+    Conflict(String),
     Internal(String),
 }
 
@@ -66,6 +69,7 @@ impl IntoResponse for ApiError {
             Self::Gone(msg) => (StatusCode::GONE, msg),
             Self::BadRequest(msg) => (StatusCode::BAD_REQUEST, msg),
             Self::Unavailable(msg) => (StatusCode::SERVICE_UNAVAILABLE, msg),
+            Self::Conflict(msg) => (StatusCode::CONFLICT, msg),
             Self::Internal(msg) => (StatusCode::INTERNAL_SERVER_ERROR, msg),
         };
         (status, Json(ErrorBody { error: message })).into_response()

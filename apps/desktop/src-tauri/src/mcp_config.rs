@@ -783,6 +783,65 @@ pub fn install_claude_stop_hook_script() -> Result<PathBuf, McpConfigError> {
     Ok(script_path)
 }
 
+/// Name of the Claude `PermissionRequest` hook script in the instance state dir.
+const LOTUS_CLAUDE_PERMISSION_HOOK_NAME: &str = "claude-permission-hook.sh";
+
+/// Absolute path of this instance's Claude `PermissionRequest` hook script.
+pub fn claude_permission_hook_script_path() -> Result<PathBuf, McpConfigError> {
+    Ok(lotus_dir()?.join(LOTUS_CLAUDE_PERMISSION_HOOK_NAME))
+}
+
+/// Body of the Claude `PermissionRequest` hook, `<state dir>/claude-permission-hook.sh`.
+///
+/// **The one Lotus hook that blocks, on purpose.** It posts the CLI's payload untouched to
+/// `/v1/hook/permission` and waits up to 590 s for the answer, which it prints as the hook's
+/// decision (`mcp_ipc::hook_permission`). Claude shows its own dialog meanwhile; whichever side
+/// answers first wins, and a keyboard answer kills this script.
+///
+/// **Every failure prints nothing and exits 0**, which Claude reads as "no decision": the TUI
+/// dialog then decides exactly as it would without Lotus. No host, a dead host, a pane of the
+/// other instance — none of them can block a tool. `$PPID` is the `claude` that fired it, for the
+/// same nested-agent check the stop hook uses.
+pub fn build_claude_permission_hook_script() -> String {
+    r#"#!/bin/sh
+# Lotus Claude PermissionRequest hook — managed by Lotus, do not edit manually.
+# Holds the request until the operator answers in Lotus; prints nothing on any failure,
+# so the TUI dialog decides as usual.
+[ -n "$LOTUS_PANE_ID" ] || exit 0
+_IPC="$(dirname "$0")/lotus-mcp-ipc.json"
+[ -f "$_IPC" ] || exit 0
+port=$(sed -n 's/.*"port"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$_IPC")
+secret=$(sed -n 's/.*"secret"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$_IPC")
+[ -n "$port" ] || exit 0
+out=$(head -c 262144 | curl -s -f -m 590 -X POST "http://127.0.0.1:$port/v1/hook/permission" \
+  -H "Authorization: Bearer $secret" \
+  -H "Content-Type: application/json" \
+  -H "X-Lotus-Pane-Id: $LOTUS_PANE_ID" \
+  -H "X-Lotus-Agent-Pid: $PPID" \
+  --data-binary @- 2>/dev/null) || exit 0
+[ -n "$out" ] && printf '%s' "$out"
+exit 0
+"#
+    .to_string()
+}
+
+/// Write this instance's `PermissionRequest` hook script (mode 0755) and return its path.
+pub fn install_claude_permission_hook_script() -> Result<PathBuf, McpConfigError> {
+    let script_path = claude_permission_hook_script_path()?;
+    if let Some(parent) = script_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(&script_path, build_claude_permission_hook_script())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = fs::metadata(&script_path)?.permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&script_path, perms)?;
+    }
+    Ok(script_path)
+}
+
 /// Build the fallback wrapper that chains to a previously-installed notify
 /// command. `notify_args_raw` is the literal bracket content from the
 /// existing TOML line (e.g. `"\"…/bs-agent-notify.cjs\""`). Codex uses

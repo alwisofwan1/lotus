@@ -193,6 +193,18 @@ export class ApiClient {
     );
   }
 
+  /**
+   * Answers the approval a terminal cell's `PermissionRequest` hook is holding, by printed key.
+   * 409 means it holds none; 404/405 means a desktop older than the route.
+   */
+  answerCellPermission(paneId: string, key: string): Promise<{ ok: boolean }> {
+    return this.request<{ ok: boolean }>(
+      "POST",
+      `/api/fleet/${encodeURIComponent(paneId)}/permission`,
+      { key },
+    );
+  }
+
   /** Absolute byte offsets allow a client to resume and detect when retained output has advanced. */
   readScrollback(req: ScrollbackRequest): Promise<ScrollbackResponse> {
     return this.request<ScrollbackResponse>("POST", "/api/fleet/scrollback", req);

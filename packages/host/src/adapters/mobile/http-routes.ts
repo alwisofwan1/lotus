@@ -131,6 +131,8 @@ export function buildMobileRouter(deps: MobileRouterDeps): Router {
         deps.claudeProfiles?.() ?? claudeProfiles(),
         deps.codexFacts?.() ?? codexFactsFromHome(),
         deps.claudeModels,
+        // Only the desktop holds the hook; a standalone host still reads the screen.
+        deps.host.mode === "client",
       ),
       workspaces: workspaces.items,
       activeTasks: tasks.items,

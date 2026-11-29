@@ -109,7 +109,7 @@ pub fn build_router(state: ApiState) -> Router {
         )
         .route(
             "/api/fleet/:pane_id/permission",
-            get(handlers::fleet::read_permission),
+            get(handlers::fleet::read_permission).post(handlers::fleet::answer_permission),
         )
         // Dictation — audio in, text out. Bodies here are orders of magnitude larger
         // than every other route, so the limit is raised for this one only: axum's

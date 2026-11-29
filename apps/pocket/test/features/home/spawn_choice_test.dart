@@ -257,6 +257,26 @@ void main() {
     });
   });
 
+  /// One session, two views: when the host holds Claude's approval hook, a terminal cell has
+  /// exact approval cards, so Claude rests on its terminal and the bridge becomes the opt-out.
+  group('a runner whose terminal cell gets real approvals', () {
+    const claude = SpawnRunner('claude',
+        label: 'Claude', gates: true, headless: true, terminalApprovals: true);
+    const claudeOldHost = SpawnRunner('claude', label: 'Claude', gates: true, headless: true);
+
+    test('rests on its terminal even with a bridge available', () {
+      expect(SpawnChoice.resting(claude).terminal, isTrue);
+    });
+
+    test('a host without the hook still rests it on the bridge', () {
+      expect(SpawnChoice.resting(claudeOldHost).terminal, isFalse);
+    });
+
+    test('the operator can still choose Chat only', () {
+      expect(SpawnChoice.resting(claude).copyWith(terminal: false).terminal, isFalse);
+    });
+  });
+
   /// A provider this machine reaches only through a bridge — `cursor` — has no terminal to
   /// offer. Until the host said so it never appeared in the list at all, so Chat could not be
   /// opened on an agent the machine could perfectly well run.

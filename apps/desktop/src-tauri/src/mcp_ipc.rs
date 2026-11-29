@@ -40,6 +40,9 @@ use crate::pty::{self, PtyState};
 /// split out so the ancestor-walk decision logic stays injectable/testable.
 mod nested_stop;
 
+/// Blocking `PermissionRequest` hook: a TUI pane's approval answered from the phone.
+pub(crate) mod hook_permission;
+
 /// Snapshot of a single Terminal cell. Mirrors `FleetMember` on the TS side so
 /// Claude can consume the same shape it sees in the GUI. Optional fields are
 /// `None` when the frontend has not yet reported them.
@@ -258,6 +261,8 @@ pub struct McpIpcState {
     pane_sessions: ParkMutex<HashMap<String, String>>,
     /// Wakes in-flight waits the moment a hook turn event lands.
     turn_notify: tokio::sync::Notify,
+    /// Approvals a TUI pane's `PermissionRequest` hook is holding open, one per pane.
+    pub(crate) hook_permissions: hook_permission::HookPermissions,
 }
 
 impl Default for McpIpcState {
@@ -283,6 +288,7 @@ impl Default for McpIpcState {
             hook_origin_cache: ParkMutex::new(HashMap::new()),
             pane_sessions: ParkMutex::new(HashMap::new()),
             turn_notify: tokio::sync::Notify::new(),
+            hook_permissions: hook_permission::HookPermissions::default(),
         }
     }
 }
@@ -310,6 +316,7 @@ impl McpIpcState {
             hook_origin_cache: ParkMutex::new(HashMap::new()),
             pane_sessions: ParkMutex::new(HashMap::new()),
             turn_notify: tokio::sync::Notify::new(),
+            hook_permissions: hook_permission::HookPermissions::default(),
         }
     }
 
@@ -339,6 +346,7 @@ impl McpIpcState {
             hook_origin_cache: ParkMutex::new(HashMap::new()),
             pane_sessions: ParkMutex::new(HashMap::new()),
             turn_notify: tokio::sync::Notify::new(),
+            hook_permissions: hook_permission::HookPermissions::default(),
         }
     }
 
@@ -1315,6 +1323,7 @@ fn router(state: SharedState) -> Router {
         .route("/v1/github-read", post(crate::mcp_automation::github_read))
         .route("/v1/notion-read", post(crate::mcp_automation::notion_read))
         .route("/v1/hook/stop", post(hook_stop))
+        .route("/v1/hook/permission", post(hook_permission_request))
         .with_state(state)
 }
 
@@ -2347,6 +2356,17 @@ async fn dispatch_to_cell(
         }
         tokio::time::sleep(POLL_INTERVAL).await;
     };
+    // Enter into an open approval dialog would answer it (spike 2026-11-28).
+    if state.hook_permissions.is_pending(&member.pane_id) {
+        return (
+            StatusCode::CONFLICT,
+            format!(
+                "cell '{}' is waiting for an approval; answer it before sending a message.",
+                req.pane_id
+            ),
+        )
+            .into_response();
+    }
     // Handoff loop guard: cap dispatches to one target within the window (Fase 2). A runaway
     // A→B→A ping-pong or fan-out trips this here, at the unbypassable choke point.
     {
@@ -4403,6 +4423,104 @@ async fn hook_stop(
     }
     let _ = state.emit_to_frontend("mcp://agent-stopped", payload);
     Json(serde_json::json!({ "ok": true })).into_response()
+}
+
+/// Closes a pane's held approval when its hook request ends without an answer — the keyboard won
+/// the race and Claude killed the hook, or the wait ran out. Runs on drop, so a dropped
+/// connection (axum drops the handler future) is covered too.
+struct HeldApproval {
+    state: SharedState,
+    pane_id: String,
+    id: u64,
+}
+
+impl Drop for HeldApproval {
+    fn drop(&mut self) {
+        if self.state.hook_permissions.close(&self.pane_id, self.id) {
+            if turn_log_enabled() {
+                eprintln!("[hook-permission] closed unanswered pane={} id={}", self.pane_id, self.id);
+            }
+            self.state.record_hook_turn(&self.pane_id, "running", now_ms());
+        }
+    }
+}
+
+impl McpIpcState {
+    /// Answers a pane's held approval with the printed key, and marks the turn running again.
+    pub fn answer_hook_permission(
+        &self,
+        pane_id: &str,
+        key: &str,
+    ) -> Result<(), hook_permission::AnswerError> {
+        self.hook_permissions.answer(pane_id, key)?;
+        if turn_log_enabled() {
+            eprintln!("[hook-permission] answered pane={pane_id} key={key}");
+        }
+        self.record_hook_turn(pane_id, "running", now_ms());
+        Ok(())
+    }
+}
+
+/// `POST /v1/hook/permission` — Claude's `PermissionRequest` hook, held open until answered.
+///
+/// Every path that is not a held approval answers `200` with an empty body: the hook prints
+/// nothing, which Claude reads as "no decision", and the TUI dialog decides as it always did.
+/// So a request this host cannot place (another instance's pane, a nested `claude -p`, a bridge
+/// cell) can never stall a tool.
+async fn hook_permission_request(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Response {
+    if let Err(resp) = check_auth(&headers, state.secret()) {
+        return resp;
+    }
+    let no_decision = || (StatusCode::OK, String::new()).into_response();
+    let header = |name: &str| {
+        headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(str::to_string)
+    };
+    let Some(pane_id) = header("x-lotus-pane-id") else {
+        return no_decision();
+    };
+    let agent_pid = header("x-lotus-agent-pid").and_then(|v| v.parse::<u32>().ok());
+    let Some(req) = hook_permission::parse_request(&body) else {
+        return no_decision();
+    };
+    if hook_permission::is_tui_only(&req.tool_name) {
+        return no_decision();
+    }
+    // Only a terminal pane of THIS instance: dev and release both install the hook, and each
+    // gets every pane's request.
+    if state.resolve_session_id(&pane_id).is_none()
+        || !state.hook_belongs_to_pane(&pane_id, agent_pid, req.session_id.as_deref())
+    {
+        return no_decision();
+    }
+
+    let prompt = hook_permission::build_prompt(&req);
+    let (id, rx) = state
+        .hook_permissions
+        .open(&pane_id, prompt, req.suggestions.clone());
+    if turn_log_enabled() {
+        eprintln!("[hook-permission] held pane={pane_id} id={id} tool={}", req.tool_name);
+    }
+    // Instantly, not when `Notification` fires ~6 s later: this is what makes the phone fetch
+    // the card.
+    state.record_hook_turn(&pane_id, "needs-input", now_ms());
+    let _held = HeldApproval {
+        state: state.clone(),
+        pane_id,
+        id,
+    };
+    match tokio::time::timeout(Duration::from_secs(hook_permission::HOOK_WAIT_SECS), rx).await {
+        Ok(Ok(decision)) => Json(decision).into_response(),
+        _ => no_decision(),
+    }
 }
 
 /// Upper bound for `count` on `/v1/ensure-fleet` to prevent an accidental
@@ -7331,6 +7449,92 @@ mod tests {
         let raw = "\u{1b}[K\u{1b}[1B\u{1b}[K\rAtlas\u{1b}[38;2;136;136;136m says\u{1b}[0m hi\r\n\r\n\r\n\r\nnext line\r";
         let clean = clean_cell_output(raw);
         assert_eq!(clean, "Atlas says hi\n\nnext line");
+    }
+
+    fn pty_pane_state() -> SharedState {
+        let mut m = member("pane-tui", "ws-1");
+        m.session_id = Some("sess-1".into());
+        state_with("t", vec![m])
+    }
+
+    fn permission_payload() -> serde_json::Value {
+        serde_json::json!({
+            "session_id": "claude-s-1",
+            "hook_event_name": "PermissionRequest",
+            "tool_name": "Bash",
+            "tool_input": { "command": "rm -f x" },
+        })
+    }
+
+    async fn post_permission(port: u16, pane: &str) -> (u16, String) {
+        let resp = reqwest::Client::new()
+            .post(format!("http://127.0.0.1:{port}/v1/hook/permission"))
+            .header("authorization", "Bearer t")
+            .header("x-lotus-pane-id", pane)
+            .json(&permission_payload())
+            .send()
+            .await
+            .expect("send");
+        let status = resp.status().as_u16();
+        (status, resp.text().await.expect("text"))
+    }
+
+    async fn until(mut f: impl FnMut() -> bool) -> bool {
+        for _ in 0..100 {
+            if f() {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        false
+    }
+
+    #[tokio::test]
+    async fn hook_permission_is_held_until_answered_and_returns_the_decision() {
+        let state = pty_pane_state();
+        let handle = start_test_server(state.clone()).await;
+        let port = handle.port;
+        let call = tokio::spawn(async move { post_permission(port, "pane-tui").await });
+
+        assert!(until(|| state.hook_permissions.is_pending("pane-tui")).await, "request is held");
+        assert_eq!(state.pane_turn("pane-tui").unwrap().0, "needs-input");
+        assert!(state.hook_permissions.is_pending("pane-tui"));
+
+        state.answer_hook_permission("pane-tui", "2").expect("answered");
+        let (status, body) = call.await.unwrap();
+        assert_eq!(status, 200);
+        let json: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(json["hookSpecificOutput"]["decision"]["behavior"], "deny");
+        assert_eq!(state.pane_turn("pane-tui").unwrap().0, "running");
+        handle.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn hook_permission_closes_when_the_hook_goes_away() {
+        // The keyboard answered first: Claude kills the hook, curl dies, the socket closes.
+        let state = pty_pane_state();
+        let handle = start_test_server(state.clone()).await;
+        let port = handle.port;
+        let call = tokio::spawn(async move { post_permission(port, "pane-tui").await });
+        assert!(until(|| state.hook_permissions.is_pending("pane-tui")).await);
+
+        call.abort();
+        assert!(
+            until(|| !state.hook_permissions.is_pending("pane-tui")).await,
+            "a dropped connection must close the card"
+        );
+        assert_eq!(state.pane_turn("pane-tui").unwrap().0, "running");
+        handle.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn hook_permission_for_an_unknown_pane_is_no_decision_at_once() {
+        let state = pty_pane_state();
+        let handle = start_test_server(state.clone()).await;
+        let (status, body) = post_permission(handle.port, "pane-of-the-other-instance").await;
+        assert_eq!((status, body.as_str()), (200, ""));
+        assert!(!state.hook_permissions.is_pending("pane-of-the-other-instance"));
+        handle.shutdown().await;
     }
 
     #[tokio::test]

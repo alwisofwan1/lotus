@@ -33,11 +33,11 @@ class SpawnChoice {
 
   final SpawnRunner runner;
 
-  /// Whether this runner's resting path is a terminal: only when there is no bridge to rest on.
-  /// A terminal Claude Chat has no streaming text and a scraped permission card, while the bridge
-  /// has real streaming and approvals. Reads the advertised capability, never a runner id. The
-  /// terminal stays available as the RUNS IN row and as the choice for runners with no bridge.
-  static bool _restsInTerminal(SpawnRunner runner) => runner.terminal && !runner.headless;
+  /// Whether this runner rests on a terminal: when there is no bridge, or when its terminal cell
+  /// gets real approvals ([SpawnRunner.terminalApprovals]) — then one session has both views and
+  /// the bridge is only the opt-out. Reads advertised capabilities, never a runner id.
+  static bool _restsInTerminal(SpawnRunner runner) =>
+      runner.terminal && (!runner.headless || runner.terminalApprovals);
 
   /// A model id the host advertised (`sonnet`, `gpt-5.4-codex`), or null for the default.
   final String? model;

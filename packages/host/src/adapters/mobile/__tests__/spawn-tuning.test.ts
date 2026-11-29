@@ -482,3 +482,13 @@ describe("tuneRunners, Claude's own model list", () => {
     expect(claude).not.toHaveProperty("modelsAsOf");
   });
 });
+
+describe("terminalApprovals", () => {
+  it("marks claude-family runners only where the desktop holds the approval hook", () => {
+    const withHook = tuneRunners([claude, hss, codex], () => [], [], [], {}, () => undefined, true);
+    expect(withHook.map((r) => r.terminalApprovals)).toEqual([true, true, undefined]);
+
+    const standalone = tuneRunners([claude], () => [], [], [], {}, () => undefined, false);
+    expect(standalone[0]).not.toHaveProperty("terminalApprovals");
+  });
+});

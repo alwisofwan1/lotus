@@ -119,6 +119,8 @@ export function tuneRunners(
   profiles: readonly RunnerProfile[] = [],
   codex: CodexFacts = {},
   claudeModels: (profileId: string) => ClaudeModelList | undefined = () => undefined,
+  /** The desktop holds Claude's `PermissionRequest` hook (`mcp_ipc::hook_permission`). */
+  terminalApprovals = false,
 ): TunedRunner[] {
   const headlessRunners = bridges.filter((b) => b.installed !== false);
   // Only where there is a choice to make: a machine with one account needs no picker, and an
@@ -197,8 +199,13 @@ export function tuneRunners(
         return { ...runner, ...headless };
     }
   };
+  // A claude-family terminal cell whose approvals arrive as real requests, not screen reads.
+  const approvalsOf = (runner: RunnerSummary): { terminalApprovals?: true } =>
+    terminalApprovals && runner.claudeFamily ? { terminalApprovals: true } : {};
   const tuned = runners.map((runner) =>
-    runner.installed === false ? one(runner) : { ...one(runner), ...chatOf(runner), ...signedInOf(runner) });
+    runner.installed === false
+      ? one(runner)
+      : { ...one(runner), ...chatOf(runner), ...signedInOf(runner), ...approvalsOf(runner) });
   // A bridge with no terminal runner behind it is still something this machine can start —
   // and until it is named here the phone cannot start it at all.
   const known = new Set(tuned.map((r) => r.id));

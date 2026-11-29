@@ -50,6 +50,13 @@ export interface TunedRunner extends RunnerSummary {
   chatInTerminal?: boolean;
 
   /**
+   * Whether a terminal cell of this runner asks for approval as a real request (Claude's held
+   * `PermissionRequest` hook), so its card names the exact tool call. Absent: the card is read
+   * off the screen. With it the phone may rest the runner on its terminal instead of a bridge.
+   */
+  terminalApprovals?: true;
+
+  /**
    * `false`: the runner's account on this machine is not signed in, so a start would stop at a
    * login. Absent reads as signed in or unknown: only a known `false` is sent.
    */

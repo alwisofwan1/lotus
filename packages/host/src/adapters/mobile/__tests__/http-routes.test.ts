@@ -32,6 +32,7 @@ function fakeApi(): MobileRouterDeps["api"] {
     updateTask: vi.fn().mockResolvedValue({ id: "task-1" }),
     dispatchToCell: vi.fn().mockResolvedValue({ paneId: "p-1", bytesWritten: 4, tailPreview: "" }),
     writeToSession: vi.fn().mockResolvedValue(undefined),
+    answerCellPermission: vi.fn().mockRejectedValue(new ApiError(409, "pane holds no approval")),
     closeCell: vi.fn().mockResolvedValue(undefined),
     spawnCell: vi.fn().mockResolvedValue({ paneId: "p-new", provider: "claude" }),
     transcribeAudio: vi
@@ -310,6 +311,17 @@ describe("mobile HTTP routes", () => {
   });
 
   describe("POST /m/cell/:paneId/dispatch", () => {
+    it("refuses a sentence while the terminal cell holds an approval", async () => {
+      const token = await pairedToken();
+      (api.dispatchToCell as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+        new ApiError(409, "pane p-1 is waiting for an approval, not a message"),
+      );
+
+      const res = await call(router, "POST", "/m/cell/p-1/dispatch", { text: "go on" }, token);
+
+      expect(res.status).toBe(409);
+    });
+
     it("forwards the text and audits the mutation with the device id", async () => {
       const token = await pairedToken();
 
@@ -360,6 +372,45 @@ describe("mobile HTTP routes", () => {
       await call(router, "POST", "/m/cell/p-1/input", { data: "\u001b[A" }, token);
 
       expect(api.writeToSession).toHaveBeenCalledWith("sess-1", "\u001b[A");
+    });
+
+    it("gives a digit to the held approval hook instead of the terminal", async () => {
+      const token = await pairedToken();
+      (api.answerCellPermission as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: true });
+
+      const res = await call(router, "POST", "/m/cell/p-1/input", { data: "2" }, token);
+
+      expect(res.status).toBe(200);
+      expect(api.answerCellPermission).toHaveBeenCalledWith("p-1", "2");
+      expect(api.writeToSession).not.toHaveBeenCalled();
+    });
+
+    it("types the digit when no hook holds an approval (a card read off the screen)", async () => {
+      const token = await pairedToken();
+
+      const res = await call(router, "POST", "/m/cell/p-1/input", { data: "1" }, token);
+
+      expect(res.status).toBe(200);
+      expect(api.writeToSession).toHaveBeenCalledWith("sess-1", "1");
+    });
+
+    it("types the digit on a desktop that has no answer route", async () => {
+      const token = await pairedToken();
+      (api.answerCellPermission as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new ApiError(405, "Method Not Allowed"));
+
+      await call(router, "POST", "/m/cell/p-1/input", { data: "1" }, token);
+
+      expect(api.writeToSession).toHaveBeenCalledWith("sess-1", "1");
+    });
+
+    it("never types a key the held card refused, which would answer the dialog", async () => {
+      const token = await pairedToken();
+      (api.answerCellPermission as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new ApiError(400, "key 7 is not an option"));
+
+      const res = await call(router, "POST", "/m/cell/p-1/input", { data: "7" }, token);
+
+      expect(res.status).toBe(400);
+      expect(api.writeToSession).not.toHaveBeenCalled();
     });
 
     it("refuses an empty body rather than writing nothing", async () => {

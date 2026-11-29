@@ -143,7 +143,15 @@ export function addCellRoutes(router: Router, deps: CellRouteDeps): void {
     // sentence is not an answer to it — `/input` is the route that decides.
     const structured = await deps.structured?.dispatch(paneId, text);
     if (structured === "blocked") return send(res, 409, { error: "This cell is waiting for an approval, not a message" });
-    if (structured !== "sent") await deps.api.dispatchToCell({ paneId, command: text });
+    if (structured !== "sent") {
+      try {
+        await deps.api.dispatchToCell({ paneId, command: text });
+      } catch (err) {
+        // 409: the terminal cell holds an approval, and Enter would answer it.
+        if (sendUpstream(res, err)) return;
+        throw err;
+      }
+    }
     deps.onAsk?.(paneId);
     deps.audit("dispatch.executed", { deviceId: device.deviceId, paneId });
     send(res, 200, { ok: true });
@@ -171,6 +179,10 @@ export function addCellRoutes(router: Router, deps: CellRouteDeps): void {
       if (!deps.structured.input(paneId, data)) return send(res, 409, { error: "nothing is waiting for a key on this cell" });
       deps.audit("cell.input", { deviceId: device.deviceId, paneId, bytes: data.length });
       return send(res, 200, { ok: true });
+    }
+    if (/^\d$/.test(data) && await answeredHeldApproval(deps.api, paneId, data, res)) {
+      deps.audit("cell.input", { deviceId: device.deviceId, paneId, bytes: data.length });
+      return;
     }
     const cell = (await deps.fleetSnapshot()).find((c) => c.paneId === paneId);
     if (!cell?.sessionId) return send(res, 404, { error: `No live session for pane ${paneId}` });
@@ -249,4 +261,27 @@ export function addCellRoutes(router: Router, deps: CellRouteDeps): void {
 function nonEmpty(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
   return trimmed === undefined || trimmed.length === 0 ? undefined : trimmed;
+}
+
+/**
+ * A digit for a terminal cell goes to its held `PermissionRequest` hook first: that card was
+ * built from the request itself, and its keys are not the TUI's. True when the hook took it
+ * (or refused the key, already answered); false sends the digit to the PTY as before — a card
+ * read off the screen, or a desktop without the route.
+ */
+async function answeredHeldApproval(
+  api: ApiClient,
+  paneId: string,
+  key: string,
+  res: ServerResponse,
+): Promise<boolean> {
+  try {
+    await api.answerCellPermission(paneId, key);
+    send(res, 200, { ok: true });
+    return true;
+  } catch (err) {
+    if (err instanceof ApiError && [404, 405, 409].includes(err.status)) return false;
+    if (sendUpstream(res, err)) return true;
+    throw err;
+  }
 }

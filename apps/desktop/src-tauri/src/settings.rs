@@ -394,6 +394,93 @@ pub fn apply_tool_hooks(mut settings: serde_json::Value, script_path: &Path) -> 
     settings
 }
 
+/// Claude's own default is 60 s for a command hook; a held approval needs the full ten minutes.
+/// The script gives up at 590 s and the host at 580 s, so the host always answers first.
+const PERMISSION_HOOK_TIMEOUT_SECS: u64 = 600;
+
+/// Pure merge: install this instance's blocking `PermissionRequest` hook. Same coexistence
+/// contract as [`apply_tool_hooks`]: only entries naming OUR script are replaced.
+pub fn apply_permission_hook(mut settings: serde_json::Value, script_path: &Path) -> serde_json::Value {
+    if !settings.is_object() {
+        settings = serde_json::json!({});
+    }
+    let script_str = script_path.display().to_string();
+    let hooks = settings
+        .as_object_mut()
+        .expect("settings is an object")
+        .entry("hooks".to_string())
+        .or_insert_with(|| serde_json::json!({}));
+    if !hooks.is_object() {
+        *hooks = serde_json::json!({});
+    }
+    let slot = hooks
+        .as_object_mut()
+        .expect("hooks is an object")
+        .entry("PermissionRequest".to_string())
+        .or_insert_with(|| serde_json::json!([]));
+    if !slot.is_array() {
+        *slot = serde_json::json!([]);
+    }
+    let arr = slot.as_array_mut().expect("event slot is array");
+    arr.retain(|e| !hook_entry_command_matches(e, &|c: &str| c.contains(&script_str)));
+    arr.push(serde_json::json!({
+        "matcher": "*",
+        "hooks": [{
+            "type": "command",
+            "command": build_stop_hook_command(script_path),
+            "timeout": PERMISSION_HOOK_TIMEOUT_SECS,
+        }],
+    }));
+    settings
+}
+
+/// Pure removal: the inverse of [`apply_permission_hook`].
+pub fn strip_permission_hook(mut settings: serde_json::Value, script_path: &Path) -> serde_json::Value {
+    let script_str = script_path.display().to_string();
+    let Some(root) = settings.as_object_mut() else {
+        return settings;
+    };
+    let prune_hooks = if let Some(hooks) = root.get_mut("hooks").and_then(|h| h.as_object_mut()) {
+        if let Some(arr) = hooks.get_mut("PermissionRequest").and_then(|s| s.as_array_mut()) {
+            arr.retain(|e| !hook_entry_command_matches(e, &|c: &str| c.contains(&script_str)));
+            if arr.is_empty() {
+                hooks.remove("PermissionRequest");
+            }
+        }
+        hooks.is_empty()
+    } else {
+        false
+    };
+    if prune_hooks {
+        root.remove("hooks");
+    }
+    settings
+}
+
+#[cfg(test)]
+mod permission_hook_tests {
+    use super::*;
+
+    #[test]
+    fn installs_once_with_a_long_timeout_and_keeps_foreign_entries() {
+        let script = Path::new("/Users/x/.lotus/claude-permission-hook.sh");
+        let other = serde_json::json!({ "hooks": { "PermissionRequest": [
+            { "matcher": "Bash", "hooks": [{ "type": "command", "command": "/opt/mine.sh" }] }
+        ]}});
+        let once = apply_permission_hook(other, script);
+        let twice = apply_permission_hook(once.clone(), script);
+        assert_eq!(once, twice, "idempotent");
+        let arr = twice["hooks"]["PermissionRequest"].as_array().unwrap();
+        assert_eq!(arr.len(), 2);
+        assert_eq!(arr[1]["hooks"][0]["timeout"], 600);
+        assert!(arr[1]["hooks"][0]["command"].as_str().unwrap().contains("claude-permission-hook.sh"));
+
+        let stripped = strip_permission_hook(twice, script);
+        assert_eq!(stripped["hooks"]["PermissionRequest"].as_array().unwrap().len(), 1);
+        assert_eq!(strip_permission_hook(apply_permission_hook(serde_json::json!({}), script), script), serde_json::json!({}));
+    }
+}
+
 /// Pure removal: strip THIS instance's tool hooks. The other instance's entries and user-authored
 /// hooks survive; emptied arrays and an emptied `hooks` object are pruned so the file stays tidy.
 pub fn strip_tool_hooks(mut settings: serde_json::Value, script_path: &Path) -> serde_json::Value {
@@ -494,11 +581,16 @@ pub fn install_stop_hook(_port: u16, _secret: &str) -> Result<(), AppError> {
         .map_err(|e| crate::error::other(format!("write claude-stop-hook.sh: {e}")))?;
     let tool_script = crate::mcp_config::install_claude_tool_hook_script()
         .map_err(|e| crate::error::other(format!("write claude-tool-hook.sh: {e}")))?;
+    let permission_script = crate::mcp_config::install_claude_permission_hook_script()
+        .map_err(|e| crate::error::other(format!("write claude-permission-hook.sh: {e}")))?;
     // Every file a spawned agent might read, not just ours — see `hook_settings_paths`.
     // One read-modify-write per file for both hook families: each round-trips the whole
     // document, so applying them separately would make the second clobber the first.
     write_each(hook_settings_paths(), |current| {
-        apply_tool_hooks(apply_stop_hook(current, &script_path), &tool_script)
+        apply_permission_hook(
+            apply_tool_hooks(apply_stop_hook(current, &script_path), &tool_script),
+            &permission_script,
+        )
     })
 }
 
@@ -537,10 +629,17 @@ pub fn uninstall_stop_hook() -> Result<(), AppError> {
     if let Some(tool_script) = &tool_script {
         let _ = std::fs::remove_file(tool_script);
     }
+    let permission_script = crate::mcp_config::claude_permission_hook_script_path().ok();
+    if let Some(permission_script) = &permission_script {
+        let _ = std::fs::remove_file(permission_script);
+    }
     // Every file the installer writes, or an uninstall leaves entries pointing at a
     // script it has just deleted — a hook that fails silently on every turn.
     write_each(existing(hook_settings_paths()), |current| {
-        let next = strip_stop_hook(current, &script_path);
+        let mut next = strip_stop_hook(current, &script_path);
+        if let Some(permission_script) = &permission_script {
+            next = strip_permission_hook(next, permission_script);
+        }
         match &tool_script {
             Some(tool_script) => strip_tool_hooks(next, tool_script),
             None => next,

@@ -399,6 +399,18 @@ pub async fn read_permission(
     _: RequireAuth,
     Path(pane_id): Path<String>,
 ) -> Result<Json<PermissionResponse>, ApiError> {
+    // A held `PermissionRequest` hook knows the request exactly, so its card beats any screen
+    // read. Answered through `answer_permission`, never as keystrokes.
+    if let Some(prompt) = state.mcp_state.hook_permissions.prompt_of(&pane_id) {
+        let readback = Some(crate::permission_prompt::spoken_readback(&prompt));
+        return Ok(Json(PermissionResponse {
+            pane_id,
+            awaiting: true,
+            prompt: Some(prompt),
+            readback,
+            tail: None,
+        }));
+    }
     let awaiting = state
         .mcp_state
         .pane_turn(&pane_id)
@@ -453,6 +465,33 @@ pub async fn read_permission(
         readback,
         tail,
     }))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AnswerPermissionRequest {
+    pub key: String,
+}
+
+/// `POST /api/fleet/:pane_id/permission` — answers a held `PermissionRequest` hook with the
+/// printed key. 409 when the pane holds none, so a caller can fall back to the keyboard path
+/// for a card it read off the screen.
+pub async fn answer_permission(
+    State(state): State<ApiState>,
+    _: RequireAuth,
+    Path(pane_id): Path<String>,
+    Json(req): Json<AnswerPermissionRequest>,
+) -> Result<Json<Value>, ApiError> {
+    use crate::mcp_ipc::hook_permission::AnswerError;
+    match state.mcp_state.answer_hook_permission(&pane_id, &req.key) {
+        Ok(()) => Ok(Json(serde_json::json!({ "ok": true, "paneId": pane_id }))),
+        Err(AnswerError::NotPending) => Err(ApiError::Conflict(format!(
+            "pane {pane_id} holds no approval"
+        ))),
+        Err(AnswerError::UnknownKey) => Err(ApiError::bad_request(format!(
+            "key {} is not an option on this card",
+            req.key
+        ))),
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -1186,6 +1225,15 @@ pub async fn dispatch(
         .session_id
         .clone()
         .ok_or_else(|| ApiError::Gone(format!("pane {} has no live PTY session", req.pane_id)))?;
+
+    // Typing into an open approval dialog answers it: the text is swallowed and Enter picks the
+    // highlighted option (spike 2026-11-28). So a sentence waits until the approval is answered.
+    if state.mcp_state.hook_permissions.is_pending(&req.pane_id) {
+        return Err(ApiError::Conflict(format!(
+            "pane {} is waiting for an approval, not a message",
+            req.pane_id
+        )));
+    }
 
     // The same plan the MCP dispatch tool builds, rather than a second idea of what
     // "submit" means. This route used to append `\n`, and a TUI agent — which is what

@@ -213,14 +213,16 @@
           "id": "bypassPermissions",
           "label": "bypass"
         }
-      ]
+      ],
+      "terminalApprovals": true
     },
     {
       "id": "custom-acme",
       "name": "acme",
       "claudeFamily": true,
       "custom": true,
-      "pinsTuning": true
+      "pinsTuning": true,
+      "terminalApprovals": true
     },
     {
       "id": "custom-opencode",
