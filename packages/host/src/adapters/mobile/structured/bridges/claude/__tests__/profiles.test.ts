@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { claudeConfigDir, claudeProfiles, DEFAULT_PROFILE_ID } from "../profiles.js";
+import { claudeConfigDir, claudeProfiles, DEFAULT_PROFILE_ID, modelProbeConfigDir } from "../profiles.js";
 
 let home: string;
 
@@ -90,5 +90,18 @@ describe("claudeConfigDir", () => {
   it("answers undefined for a name it does not, so a caller must decide", () => {
     initialised(".claude");
     expect(claudeConfigDir("acme", { home })).toBeUndefined();
+  });
+});
+
+describe("modelProbeConfigDir", () => {
+  it("names no dir for the default account, so Claude reads ~/.claude.json as the desktop does", () => {
+    // With CLAUDE_CONFIG_DIR=~/.claude it reads ~/.claude/.claude.json instead and lists 5 bare aliases.
+    initialised(".claude");
+    expect(modelProbeConfigDir(DEFAULT_PROFILE_ID, { home })).toBeUndefined();
+  });
+
+  it("names the account's own dir for any other account", () => {
+    const dir = initialised(".ccs", "instances", "initech");
+    expect(modelProbeConfigDir("initech", { home })).toBe(dir);
   });
 });

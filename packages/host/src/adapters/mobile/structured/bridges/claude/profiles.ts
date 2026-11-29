@@ -43,3 +43,8 @@ export function claudeConfigDir(
 ): string | undefined {
   return claudeProfiles(opts).find((p) => p.id === profileId)?.configDir;
 }
+
+/** The dir to read a profile's model list under; `default` runs as the CLI itself, with no `CLAUDE_CONFIG_DIR`. */
+export function modelProbeConfigDir(profileId: string, opts: ProfileLookupOptions = {}): string | undefined {
+  return profileId === DEFAULT_PROFILE_ID ? undefined : claudeConfigDir(profileId, opts);
+}

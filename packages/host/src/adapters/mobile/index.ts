@@ -26,7 +26,7 @@ import { BridgeRegistry } from "./structured/bridge-registry.js";
 import { CellBook } from "./structured/cell-book.js";
 import { StructuredSessions } from "./structured/structured-sessions.js";
 import type { MobileAdapterOptions } from "./adapter-options.js";
-import { claudeConfigDir } from "./structured/bridges/claude/profiles.js";
+import { modelProbeConfigDir } from "./structured/bridges/claude/profiles.js";
 import { ChatAttachmentStore } from "../../core/chat-attachments.js";
 
 export type { MobileAdapterOptions } from "./adapter-options.js";
@@ -161,7 +161,7 @@ export class MobileAdapter implements RemoteAdapter {
 
   async start(): Promise<void> {
     const catalog = this.opts.claudeModels;
-    const claudeModels = catalog && ((profileId: string) => catalog.get(claudeConfigDir(profileId)));
+    const claudeModels = catalog && ((profileId: string) => catalog.get(modelProbeConfigDir(profileId)));
     // Read once now, so the phone's first Setup already has Claude's own list.
     claudeModels?.("default");
     const router = buildMobileRouter({
