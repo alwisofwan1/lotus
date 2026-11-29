@@ -1,20 +1,9 @@
 import '../../models/bootstrap.dart';
 
-/// The sentence under the permission track: what this stop lets the agent do, and **who
-/// hears it when it asks**.
-///
-/// Two halves, because they answer to two different owners. The first is what the CLI does
-/// and belongs to the stop. The second is what Lotus can do about it, and belongs to the
-/// runner — a Claude cell's question arrives here as `needs-input`, a Codex cell in a
-/// terminal asks the machine it is running on, and a headless Codex asks *this phone*
-/// (`structured-sessions.ts`, `approvalPolicy: "on-request"`). The same word — `read only` —
-/// therefore means something different depending on the terminal, and the operator cannot be
-/// expected to know that. So it is said out loud.
-///
-/// **The copy lives here rather than on the wire.** The host advertises ids and labels; it
-/// does not write this app's sentences, for the same reason `runner_description.dart` exists.
-/// A stop this app has never heard of still renders — its label is the host's — it just gets
-/// no sentence, which is the honest thing to show for a consequence nobody here can state.
+/// The sentence under the permission track: what this stop lets the agent do, and who hears it.
+/// The same word means different things per runner (Claude asks via `needs-input`, a terminal
+/// Codex asks its machine, a headless Codex asks this phone), so it is said out loud.
+/// Copy lives here, not on the wire; an unknown stop renders its label with no sentence.
 String? permissionBlurb(
   RunnerPermission stop, {
   required bool gates,

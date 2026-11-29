@@ -4,20 +4,11 @@ import '../../app/theme/theme.dart';
 import '../../models/clone_job.dart';
 import '../home/widgets/start_button.dart';
 
-/// The seconds between *the machine took it* and *the project is on the index* — and,
-/// when it goes wrong, the only place git's own words are ever shown.
-///
-/// Screens 08 and 09 of `plans/pocket-vps-project-checkout/design/add-project.html`.
-/// It borrows `StartingScreen`'s shape because that screen already solved this exact
-/// problem, and two of its decisions are inherited rather than re-made:
-///
-///  - **There is nothing to cancel.** The clone started and may already have written
-///    into its staging directory. What is offered is leaving, and the foot says so.
-///  - **The largest quiet thing on screen is *where*.** A phone can send work to the
-///    wrong machine (R-10), and this is the last moment that is still catchable.
-///
-/// [onRetry] runs the whole gated mutation again — the caller's job, not this screen's,
-/// which holds no repository and can therefore not skip the gate.
+/// The seconds between *the machine took it* and *the project is on the index*, and the only
+/// place git's own words are shown on failure. Screens 08 and 09 of
+/// `plans/pocket-vps-project-checkout/design/add-project.html`.
+/// Like `StartingScreen`: nothing to cancel (staging may be written), and the largest quiet thing
+/// is *where* (R-10). [onRetry] reruns the gated mutation; this screen holds no repository.
 class CloneWatch extends StatelessWidget {
   const CloneWatch({
     required this.job,

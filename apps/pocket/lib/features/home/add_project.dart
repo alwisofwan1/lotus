@@ -52,12 +52,7 @@ class AddProjectChoice {
 }
 
 /// Every way in, across every host that offers one.
-///
-/// **One row per machine × door, on one page** — not a machine step followed by a door
-/// step. With a single host it collapses to exactly the two rows the mockup draws, and
-/// with two it says which machine on each row instead of asking twice. [hostLabel] is
-/// the same function four other surfaces take, so nothing here decides a second time
-/// whether a machine is worth naming.
+/// One row per machine x door on one page; [hostLabel] decides whether a machine is worth naming.
 List<AddProjectChoice> addProjectChoices(
   List<AddProjectTarget> targets,
   String Function(HostId host) hostLabel,

@@ -7,22 +7,10 @@ import '../../shared/tactile.dart';
 import '../cell_presentation.dart';
 
 /// Who the Home composer is talking to.
-///
-/// A picker rather than a router, and that is the decision rather than a shortcut.
-/// `MVP.md` §3 asked for a composer that routes itself — *"operator menulis maksud,
-/// bukan alamat"* — and named `agent-delegation-compiler.ts` as the machinery to reuse.
-/// Reading it settled the question the other way: that file takes `target` as an
-/// **input**. It composes a delegation to an agent already chosen; it chooses nothing.
-/// What does choose lives in `nl_model.rs`, reachable only through Tauri `invoke`, so
-/// self-routing would mean a new Rust route, a BYOK key on the critical path, and an
-/// LLM round trip inside the one interaction §2.4 requires to feel instant.
-///
-/// The argument for self-routing was made for a *desktop* command bar, where the fleet
-/// can be large and off-screen. On Home the fleet is a short list **directly above the
-/// composer**, so naming the target costs one tap and buys away a whole class of
-/// wrong-repo dispatch (R-10). Auto-routing can be layered on later as a "route this for
-/// me" affordance without changing this surface; the reverse order would ship a key and
-/// a new failure mode before any evidence the operator wants them.
+/// A picker, not a router: the delegation compiler takes `target` as input and chooses nothing,
+/// and routing would need a new Rust route, a BYOK key and an LLM round trip on an interaction
+/// that must feel instant (`MVP.md` §2.4). The fleet sits directly above the composer, so naming
+/// the target costs one tap and prevents wrong-repo dispatch (R-10).
 Future<TargetChoice?> showTargetPicker(
   BuildContext context, {
   required List<Cell> cells,

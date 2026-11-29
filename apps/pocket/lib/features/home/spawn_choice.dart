@@ -1,24 +1,9 @@
 import '../../models/bootstrap.dart';
 import 'widgets/spawn_controls.dart';
 
-/// Everything a spawn from this phone fixes for the life of the cell: the runner, and —
-/// when the host offered them — the model, how hard it thinks, and whether it asks.
-///
-/// One value rather than four loose arguments, because the four travel together through
-/// the sheet, the composer, the biometric gate and the starting screen, and a spawn
-/// that carried a model for one runner and a posture chosen for another is the bug a
-/// bag of arguments cannot prevent.
-///
-/// **Absent means the CLI's default** for [effort] alone, whose own scale begins at `auto` —
-/// a value that genuinely means *do not send one*.
-///
-/// [model] and [posture] are named on every spawn, resting or not, and both learned it the
-/// hard way. A sheet that highlights `sonnet` and sends nothing is a lie the moment any config
-/// layer disagrees, and one did: `~/.claude/settings.json` said `opus[1m]`, so the operator
-/// chose sonnet on the phone and watched an opus cell spawn (2026-08-27). No marker the host
-/// can send would fix that — the real default is layered across managed, user, project and env
-/// settings. What is traded away is a machine default that moves later; what is bought is that
-/// the sheet's answer is the cell's answer.
+/// Everything a spawn fixes for the life of the cell: runner, and when offered, model, effort
+/// and posture. [model] and [posture] are always named, because a highlighted `sonnet` that
+/// sends nothing can spawn another model when a config layer disagrees.
 class SpawnChoice {
   const SpawnChoice({
     required this.runner,
@@ -48,28 +33,10 @@ class SpawnChoice {
 
   final SpawnRunner runner;
 
-  /// Whether this runner's resting path is a terminal: **only when there is no bridge to
-  /// rest on instead.**
-  ///
-  /// Decided 2026-09-08, closing the open question `plans/provider-bridge-adoption/PLAN.md`
-  /// §6.1 left for the product owner. The rule used to prefer the terminal wherever a
-  /// terminal cell had a Chat page at all ([SpawnRunner.chatInTerminal]) — true for Claude —
-  /// and that sentence hid what "at all" was buying. A Claude terminal cell's Chat is
-  /// assembled from hooks and the CLI's own transcript file, which means **no streaming
-  /// text** (`conversation/runner-caps.ts` says `streaming: never` for that lane in as many
-  /// words) and a permission card built by scraping the terminal — a parse that fails closed
-  /// on any prompt drawn inside a box, and that the phone then draws as *"This agent is
-  /// waiting, but its options could not be read."* The bridge has both for real: streamed
-  /// prose, and an approval the runner genuinely waits on.
-  ///
-  /// So the preference is now the plain one: **if this host can run it without a terminal,
-  /// that is where its conversation is.** No runner is named here, which is the point — the
-  /// last version of this rule that guessed from a runner's id had to be taken out
-  /// (Fase 2.5), and a rule that reads a capability the host advertises stays right when the
-  /// next bridge lands.
-  ///
-  /// The terminal is not taken away: it is the RUNS IN row above *Start* (a line under it
-  /// until 2026-11-20), and it stays the resting choice for every runner with no bridge.
+  /// Whether this runner's resting path is a terminal: only when there is no bridge to rest on.
+  /// A terminal Claude Chat has no streaming text and a scraped permission card, while the bridge
+  /// has real streaming and approvals. Reads the advertised capability, never a runner id. The
+  /// terminal stays available as the RUNS IN row and as the choice for runners with no bridge.
   static bool _restsInTerminal(SpawnRunner runner) => runner.terminal && !runner.headless;
 
   /// A model id the host advertised (`sonnet`, `gpt-5.4-codex`), or null for the default.
@@ -78,17 +45,10 @@ class SpawnChoice {
   /// A value from the runner's own scale, or null for the default.
   final String? effort;
 
-  /// A stop id from the runner's own scale (`manual`, `acceptEdits`, `read-only`), or null
-  /// for a runner that advertised none — then no field is sent and the machine keeps its own
-  /// default, rather than this phone claiming a posture it cannot hold.
-  ///
-  /// **Unlike [model] and [effort], the resting choice is sent rather than omitted.** Those
-  /// two rest on *absent* so a machine default that moves later is still honoured. This one
-  /// cannot: absence already means something here, and it does not mean the same thing on
-  /// both spawn paths — a PTY spawn that carries no mode is launched ungated
-  /// (`resolveRunnerCommand` defaults to `full`), while a headless one asks. Naming the stop
-  /// every time is what makes the sheet's answer the cell's answer, on the one choice that
-  /// cannot be changed after it is made (ADR-8).
+  /// A stop id from the runner's own scale, or null when it advertised none (the machine then
+  /// keeps its default). Sent even at rest, unlike [model] and [effort]: absence means different
+  /// things on the two spawn paths (PTY launches ungated, headless asks), and it cannot be
+  /// changed later (ADR-8).
   final String? posture;
 
   /// Whether the cell gets a terminal. True is what every host has always done; false is
@@ -118,20 +78,10 @@ class SpawnChoice {
     return id;
   }
 
-  /// The same choice, re-read against the host's **current** description of this runner.
-  ///
-  /// Exists because a choice outlives the snapshot it was made from. A [SpawnChoice]
-  /// carries its [SpawnRunner] whole — models, efforts, gate — and the composer holds one
-  /// for as long as that id keeps appearing in the host's list. So a runner whose catalog
-  /// moved on the machine (a codex cache refreshed, an alias added, a custom runner that
-  /// gained a picker) went on drawing the list it had at the moment it was chosen, until
-  /// the app was killed. Re-binding on every read is what makes the sheet say what the
-  /// machine says *now*.
-  ///
-  /// **Tuning the new catalog no longer offers is dropped, not carried.** A model id the
-  /// host stopped advertising would still have ridden along on *Start*, and the CLI is
-  /// what would then refuse it — far from the operator who chose it. Falling back to the
-  /// runner's own default is the one answer that always spawns.
+  /// The same choice, re-read against the host's current description of this runner.
+  /// A choice carries its [SpawnRunner] whole and would keep drawing a stale catalog until the app
+  /// was killed. Tuning the new catalog no longer offers is dropped, since the CLI would refuse it
+  /// far from the operator; the runner default always spawns.
   SpawnChoice rebound(SpawnRunner fresh) {
     if (fresh.id != runner.id) return SpawnChoice.resting(fresh);
     if (identical(fresh, runner)) return this;

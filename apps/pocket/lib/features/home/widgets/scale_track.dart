@@ -4,40 +4,10 @@ import '../../../app/theme/theme.dart';
 import '../../shared/tactile.dart';
 
 /// A value chosen off a runner's own scale, on a track the thumb can **drag**.
-///
-/// Two of them on the summon sheet: how hard the agent thinks, and how free it acts. Both are
-/// ordered scales whose stops are *words the host sent*, which is why this widget knows none
-/// of them — it takes a list, an index, and the word to announce itself by.
-///
-/// **It was `ThinkingSlider` until 2026-08-27**, and the rename is the whole reason it could
-/// be reused: the permission scale needed exactly this control, and a widget called
-/// `ThinkingSlider` drawing `PERMISSION` would have been a name that lies. Nothing about its
-/// behaviour changed with the name.
-///
-/// It was a row of tap targets before that, and the shape was already promising a gesture it
-/// did not honour: a knob on a filled track is the one control every phone operator has
-/// learned to *drag*, so a knob that only answers discrete taps reads as unresponsive rather
-/// than as a different control. Dragging it now does what the shape says, and tapping a stop
-/// still works — the old gesture was never wrong, only lonely.
-///
-/// What makes it feel continuous rather than steppy:
-///
-///  - **While the thumb is down, the knob is where the finger is** — not at the nearest
-///    stop. Snapping under the finger is the single thing that makes a slider feel like
-///    it is arguing with you.
-///  - **The selection changes as the finger crosses each stop**, with the platform's
-///    picker-wheel tick ([Tactile.chose]), so the value can be felt while the eye is on
-///    the label above rather than on the track.
-///  - **On release it settles** to the crossed stop over 220ms — the only moment
-///    interpolation is correct, because it is the only moment the value is not being
-///    chosen.
-///  - **The fill is the value.** How far along the scale it sits reads as a length before the
-///    word above is read at all, so the track is filled to the knob and the passed pips lift a
-///    step out of ornament grey. On the permission scale that length is *how free it is*,
-///    which is the one thing worth reading from across a room.
-///
-/// Accessibility is a real slider, not a row of buttons: one `Semantics` node with
-/// `increase`/`decrease` actions, so the value can be moved without the gesture at all.
+/// Used for effort and permission. Stops are host-sent words, so it takes a list, an index and a
+/// label. While the thumb is down the knob follows the finger (no snapping), the selection changes
+/// at each stop with a tick ([Tactile.chose]), and on release it settles over 220ms. The fill is
+/// the value. Accessibility: one `Semantics` slider node with `increase`/`decrease` actions.
 class ScaleTrack extends StatefulWidget {
   const ScaleTrack({
     required this.label,

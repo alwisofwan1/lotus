@@ -13,17 +13,10 @@ import 'spawn_controls.dart';
 import 'starting_footer.dart';
 import 'target_picker.dart';
 
-/// The composer on Home: one line, and the agent it is aimed at named above it.
-///
-/// The same [Composer] the Agent page uses — one control, two surfaces, so the send
-/// behaviour and the placeholder rules cannot drift apart. What Home adds is the target,
-/// because Home is not already inside an agent.
-///
-/// **The target defaults to the first agent in the list, and that is not an arbitrary
-/// pick.** `FleetStore` orders waiting-first (ADR-12 no. 1), so the default is whichever
-/// agent needs the operator most — which makes the common case *type and send*, with no
-/// tap spent choosing at all. That is what keeps this control worth having: it is now
-/// **fewer** taps than opening the agent page, not more.
+/// The composer on Home: one line, with the agent it is aimed at named above it.
+/// The same [Composer] as the Agent page, so send behaviour cannot drift. The target defaults to
+/// the first agent, which is the one needing the operator most (waiting-first, ADR-12 no. 1),
+/// so the common case is type and send.
 class HomeComposer extends StatefulWidget {
   const HomeComposer({
     required this.target,
@@ -82,13 +75,9 @@ class HomeComposer extends StatefulWidget {
   /// hold a refused line, so a failed dispatch gives the text back to the field.
   final Future<bool> Function(String text) onSend;
 
-  /// The microphone, aimed at the same agent the chip above names.
-  ///
-  /// Both are re-read on every build rather than captured once, because the target is a
-  /// choice the operator can change between one recording and the next — and changing
-  /// it changes which machine turns the audio into words. Null when that host does not
-  /// advertise `stt`, which is how a Standalone Host ends up with no microphone at all
-  /// (`DESKTOP_ONLY_FEATURES`).
+  /// The microphone, aimed at the agent the chip names.
+  /// Re-read on every build, since the target can change between recordings and changes which
+  /// machine transcribes. Null when the host lacks `stt` (a Standalone Host has no microphone).
   final Dictation? dictation;
   final HostId? dictateOn;
 
@@ -115,12 +104,8 @@ class _HomeComposerState extends State<HomeComposer> {
   List<SpawnRunner> get _runners =>
       widget.runners.isEmpty ? SpawnRunner.fallback : widget.runners;
 
-  /// **Re-bound, not just re-validated.** Matching by id kept a choice alive but left it
-  /// holding the [SpawnRunner] it was made from — models and efforts included — so a
-  /// catalog that moved on the machine reached the store and stopped there: the chip still
-  /// printed the old model and the summon sheet still drew the old picker. What is checked
-  /// here is the id; what is *used* is the host's current description of it
-  /// ([SpawnChoice.rebound]).
+  /// Re-bound, not just re-validated: matching by id kept a choice holding its old [SpawnRunner],
+  /// so a moved catalog never reached the chip or summon sheet. See [SpawnChoice.rebound].
   SpawnChoice get _choice {
     final chosen = _chosen;
     if (chosen != null) {

@@ -1,26 +1,9 @@
 import 'project_presentation.dart';
 
-/// Menyaring indeks dengan apa yang diketik operator.
-///
-/// Fungsi, bukan kelas dan bukan state di dalam widget: ia tidak menyimpan apa pun, dan
-/// tiga keputusan di dalamnya — apa yang dicocokkan, bagaimana query kosong diperlakukan,
-/// dan bahwa urutan tidak boleh berubah — adalah hal yang harus bisa dibantah tanpa
-/// membangun satu layar pun. Sama seperti `HomeSummary` dan `ProjectPresentation`, yang
-/// juga memutuskan sebelum ada widget yang menggambar.
-///
-/// **Yang dicocokkan tiga hal, dan ketiganya punya alasan sendiri:**
-///
-/// - **nama**, karena itu yang operator ingat;
-/// - **mesin**, karena delapan project di dua mesin adalah sebab field ini ada, dan
-///   "yang di VPS" sesering ditanyakan seperti nama;
-/// - **path**, karena dua project bernama sama hanya dibedakan direktorinya
-///   ([ProjectPresentation.disambiguate]), jadi direktori itulah yang diketik untuk
-///   memilih di antara keduanya.
-///
-/// Substring, bukan subsequence: `lot` menemukan `Lotus`, tetapi `lts` tidak. Pencocokan
-/// yang lebih pintar terdengar membantu sampai ia mulai menampilkan baris yang operator
-/// tidak bisa jelaskan kenapa ada di situ — dan pada delapan project, substring sudah
-/// menyelesaikan seluruh pekerjaan.
+/// Filters the index by what the operator typed.
+/// A function so its decisions (what matches, empty query, order unchanged) are testable without
+/// a screen. Matches name, machine and path (path tells same-named projects apart). Substring,
+/// not subsequence, so every visible row is explainable.
 List<ProjectPresentation> matchProjects(
   List<ProjectPresentation> rows,
   String query,

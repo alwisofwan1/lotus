@@ -2,20 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../app/theme/theme.dart';
 
-/// The one row that is not a project.
-///
-/// Separated by a hairline and set in the quietest weight the screen has, because it is
-/// the only row here that is never the reason the operator opened it. It sits outside
-/// the scrolling list so a long fleet cannot push the only route to Diagnostics off
-/// the bottom. The rule this follows is the mockup's: `hairline` divides two kinds of
-/// row, it does not fence one of them into a box.
-///
-/// **It moved out of the switcher sheet on 2026-08-11, before that sheet lost its
-/// reason to exist.** `PLAN.md` §4.2 put Diagnostics at the foot of the switcher rather
-/// than behind a tab, and the sheet was the only surface that carried it — so retiring
-/// the sheet first and relocating after would have shipped a version of the app with no
-/// route at all to the screen that says whether a silent fleet is unpaired, unreachable,
-/// or simply quiet. The foot of the project index is the same position, one level up.
+/// The one row that is not a project, in the screen's quietest weight.
+/// Outside the scrolling list so a long fleet cannot push the only route to Diagnostics off the
+/// bottom. A hairline divides two kinds of row; it does not fence one into a box.
 class DiagnosticsRow extends StatelessWidget {
   const DiagnosticsRow({required this.onSelect, super.key});
 

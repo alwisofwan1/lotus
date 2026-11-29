@@ -7,13 +7,9 @@ import '../data/wake_resolver.dart';
 import '../models/cell.dart';
 import '../models/push_wake.dart';
 
-/// What the app does with a wake-up that reaches it: a line while it is open, a screen
-/// when one is tapped.
-///
-/// The host stays quiet for a pane this phone is already watching (`issues/04`), so a
-/// wake-up that reaches a running app is about an agent on some *other* screen — worth
-/// a sentence with a way there, not a silent drop. A tap resolves the pane against the
-/// fleet, waiting for it when the tap was the launch.
+/// What the app does with a wake-up: a line while open, a screen when tapped.
+/// A running app only hears about an agent on some other screen. A tap resolves the pane against
+/// the fleet, waiting for it when the tap was the launch.
 class WakeRouting {
   WakeRouting({
     required PushMessages messages,

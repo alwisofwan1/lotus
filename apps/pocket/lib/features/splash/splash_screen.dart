@@ -3,17 +3,10 @@ import 'package:flutter/material.dart';
 import '../../app/theme/theme.dart';
 import '../shared/lotus_mark.dart';
 
-/// The first frame Flutter draws, on the same colour the OS launch window already
-/// holds — so the handover from `launch_background.xml` to Dart is invisible.
-///
-/// It draws three things and decides nothing. How long it stays up, and what [line]
-/// says, belong to `SplashGate` in `app/`: this is `features/`, and the rule there is
-/// render and copy only.
-///
-/// **The mark blooms and then stops.** A spinner means *waiting*; something that opens
-/// and holds means *ready*, and that stillness is the cue that the next screen is
-/// about to arrive. It is also honest — by the time the bloom finishes there is
-/// usually nothing left to wait for.
+/// The first frame Flutter draws, on the colour the OS launch window already holds, so the
+/// handover is invisible. Draws three things and decides nothing: duration and [line] belong to
+/// `SplashGate`. The mark blooms and then stops, because stillness cues that the next screen is
+/// about to arrive.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({required this.line, super.key});
 
@@ -31,16 +24,9 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   /// 760 ms covers the eight staggered petals (610 ms) plus the core.
   static const Duration _bloom = Duration(milliseconds: 760);
 
-  /// **The mark is already half open when this screen appears, and it is drawn at the
-  /// size the system just drew it.** Both were found by recording a cold start rather
-  /// than by reasoning about the widget: Android's platform SplashScreen draws the
-  /// launcher icon — which is now this same mark — at roughly 116 dp, holds it, then
-  /// cross-fades to the app. A mark that then blooms from nothing at 74 dp reads as the
-  /// logo collapsing and reopening, which is worse than no animation at all.
-  ///
-  /// Starting at 0.55 keeps a gesture without restarting one: the outer petals are
-  /// already there, the last few arrive, and the core lands. On a device that shows no
-  /// icon first, this is simply a shorter bloom.
+  /// The mark starts half open and at the size the system just drew it: Android's platform splash
+  /// holds the same icon at roughly 116 dp, and blooming from nothing at 74 dp reads as the logo
+  /// collapsing and reopening. Starting at 0.55 keeps a gesture without restarting one.
   static const double _handover = 0.55;
 
   /// Matches what the platform splash draws, so the mark does not change size across
@@ -81,12 +67,8 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       backgroundColor: t.bg,
       body: Stack(
         children: [
-          // **The mark is centred on the screen, and the wordmark is hung off that
-          // centre rather than sharing a column with it.** A `Column` would push the
-          // mark up by half the wordmark's height — about 22 dp — and the platform
-          // splash's icon is dead centre, so the two marks cross-faded past each
-          // other as a visible double exposure for ~130 ms. Seen on a recording; the
-          // widget looked correct either way.
+          // The mark is centred on the screen and the wordmark hung off that centre. A `Column` would
+          // push the mark up ~22 dp and double-expose against the platform splash icon, which is dead centre.
           Center(
             child: AnimatedBuilder(
               animation: _c,

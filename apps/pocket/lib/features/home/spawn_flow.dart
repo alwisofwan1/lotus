@@ -7,18 +7,10 @@ import 'project_presentation.dart';
 import 'spawn_choice.dart';
 import 'widgets/starting_screen.dart';
 
-/// Membuat satu agen, lalu menunggunya benar-benar ada.
-///
-/// Sebuah file sendiri karena `home_screen.dart` melewati batas 300 baris saat langkah
-/// menunggu ini ditambahkan — dan batas itu sedang menunjuk hal yang benar: “memulai agen
-/// lalu menonton ia lahir” adalah satu urutan utuh dengan awal, jeda, dan akhir, sementara
-/// `HomeScreen` mengurus proyek mana yang di layar. Yang tertinggal di sana kini satu
-/// panggilan.
-///
-/// Permintaannya tetap lewat [AgentMutations], jalur yang menjalankan gerbang biometrik dan
-/// pemeriksaan kesegaran kredensial (ADR-8, ADR-12 no. 2) — file ini merakit argumennya, dan
-/// tidak pernah menjadi jalan kedua yang melewatinya. [guard] adalah bendera satu-gestur-
-/// sekali milik layarnya, diserahkan supaya ia tetap tinggal di sana.
+/// Creates one agent, then waits until it exists.
+/// Its own file because the wait pushed `home_screen.dart` past the 300-line limit. The request
+/// still goes through [AgentMutations] (biometric gate, credential freshness; ADR-8, ADR-12 no. 2).
+/// [guard] is the screen's one-gesture-at-a-time flag, handed in so it stays there.
 Future<bool> startAgentAndWatch(
   BuildContext context, {
   required FleetStore fleet,
@@ -67,13 +59,9 @@ Future<bool> startAgentAndWatch(
   return started;
 }
 
-/// Menampilkan [StartingScreen] sampai cell-nya ada, lalu menutupnya sendiri.
-///
-/// **Yang ditunggu adalah cell yang belum ada sebelumnya**, bukan `paneId` dari respons
-/// spawn. `SpawnedCell.paneId` boleh kosong — dokumennya sendiri menyebut alasannya, bahwa
-/// 200 berarti mesinnya menerimanya dan itu keseluruhan jawaban yang HP bertindak atasnya —
-/// jadi menunggu `paneId` akan menggantung selamanya di host yang menjawab `{}`. Selisih
-/// terhadap ref yang sudah dikenal tidak punya masalah itu.
+/// Shows [StartingScreen] until the cell exists, then closes it.
+/// Waits for a cell not seen before, not for `SpawnedCell.paneId`, which may be empty and would
+/// hang forever on a host that answers `{}`.
 Future<void> _showStarting(
   BuildContext context, {
   required FleetStore fleet,

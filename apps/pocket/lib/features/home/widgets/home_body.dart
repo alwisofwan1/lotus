@@ -11,20 +11,8 @@ import 'cell_list.dart';
 import 'project_header.dart';
 
 /// Home with a project on it: title, agents, composer.
-///
-/// Split out of `HomeScreen` when that file crossed the 300-line limit `ADR-13` sets,
-/// and the seam is the one the limit was pointing at rather than a place cut for the
-/// sake of the count: the screen owns **state and policy** — which project is selected,
-/// whether a dispatch is in flight, what a refresh reported — and this owns the
-/// **arrangement**. Nothing here decides anything.
-///
-/// It sits beside `QuietProject` and `NothingYet`, which were already their own widgets
-/// for the same reason. The three are the three answers to *what is on Home right now*,
-/// and until this existed one of them was inline while the other two were not.
-///
-/// [composer] arrives built rather than as its ingredients: it needs `AgentRepository`
-/// to know whether the target's host advertises `stt`, and a layout widget that held a
-/// repository would be the thing ADR-13 no. 1 exists to prevent.
+/// The screen owns state and policy; this owns arrangement and decides nothing. [composer] arrives
+/// built, because a layout widget holding a repository is what ADR-13 no. 1 prevents.
 class HomeBody extends StatefulWidget {
   const HomeBody({
     required this.project,

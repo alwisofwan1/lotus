@@ -1,44 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// Two steps of **one** sheet — a list, and what was chosen from it — swapped along a
-/// shared horizontal axis while the sheet's own height glides between them.
-///
-/// **Why this is not an `AnimatedSwitcher`.** It was one until 2026-08-27, and a screen
-/// recording of the real phone says precisely why it read as a glitch rather than a
-/// movement. Two failures, both structural:
-///
-///  1. `AnimatedSwitcher` lays its children out in a `Stack`, and a `Stack` takes the
-///     size of its **largest** child. So the sheet held the tall list's height for the
-///     whole animation and then **snapped** to the short config step in a single frame —
-///     an ~80px jump that moved every line the operator had already started reading.
-///     Height was never interpolated at all; it stepped twice, at both ends.
-///  2. Its cross-fade runs both opacities on the same curve, so for ~120ms the runner
-///     rows and the MODEL segment were legible *through each other*. That double
-///     exposure is what the eye reports as "broken" — not the slide.
-///
-/// So: the size is animated here, and the leaving step is taken **out of layout**. It
-/// keeps the height it actually had on screen and is clipped away as the sheet closes
-/// over it, instead of being re-laid-out into the arriving step's box — which is what
-/// would make its rows jump in the instant before they fade.
-///
-/// The numbers below are a shared-axis transition, and each one is a decision:
-///
-///  - **300ms in, 250ms back.** 180ms was not slow, it was *too short for the distance*:
-///    a height change of ~300px inside it can only read as a cut. Going back is shorter
-///    because the operator already knows what is behind them.
-///  - **Emphasized decelerate for everything that moves.** One curve for the height and
-///    the arriving content, so the floor and the words arrive together; a sheet whose
-///    frame settles before its content does reads as two animations.
-///  - **Staged opacity, never a cross-fade.** The leaving step is gone by 35% and the
-///    arriving one starts at 25%, so the overlap is ~30ms at low opacity. Fade *through*
-///    the surface, not between two legible layers.
-///  - **28 logical pixels of travel, not a fraction of the width.** The two steps are
-///    different widths; a percentage makes the shorter one travel less for no reason.
-///    28px is far enough to name a direction and short enough not to become the event.
-///
-/// The OS reduce-motion setting collapses all of it to a cut — the same rule the rest of
-/// this sheet follows, and the reason the durations are read per swap rather than baked
-/// into the controller.
+/// Two steps of one sheet swapped on a shared horizontal axis while its height glides.
+/// Not an `AnimatedSwitcher`: its `Stack` snaps to the larger height and cross-fades both steps
+/// legibly. Here the leaving step leaves layout; reduce-motion collapses it to a cut.
 class SheetSteps extends StatefulWidget {
   const SheetSteps({required this.depth, required this.child, super.key});
 
@@ -90,14 +54,8 @@ class _SheetStepsState extends State<SheetSteps> with SingleTickerProviderStateM
 
   bool _deeper = true;
 
-  /// Two anchors, alternating — and the reason they are *global* keys is the whole point.
-  ///
-  /// A swap moves the leaving step from the live slot into a positioned one. Under a local
-  /// key that is a different place in the tree, so its element is rebuilt and every
-  /// `State` inside it is born again: the config step would re-read its `initial` and, for
-  /// the ~90ms it is still visible, flash the model pill the operator had just moved off.
-  /// A `GlobalKey` **reparents** the element instead, `State` and scroll offset intact, so
-  /// what fades out is exactly what was on screen.
+  /// Two alternating anchors, as global keys: a swap reparents the leaving step into a positioned
+  /// slot, and a `GlobalKey` keeps its `State` and scroll offset instead of rebuilding it.
   final List<GlobalKey> _slots = [
     GlobalKey(debugLabel: 'sheet-step-a'),
     GlobalKey(debugLabel: 'sheet-step-b'),

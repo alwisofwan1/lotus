@@ -4,19 +4,11 @@ import '../../../app/theme/theme.dart';
 import '../../shared/tactile.dart';
 import 'close_action.dart';
 
-/// Geser satu baris ke kiri, lalu tahan tombolnya untuk mengakhiri agennya.
-///
-/// Angkanya ada di `plans/lotus-pocket/design/revamp-modern.html` §4, dan konstanta di bawah
-/// adalah satu-satunya salinannya di kode — test membaca yang sama, jadi keduanya tidak bisa
-/// menyimpang.
-///
-/// **Menyingkap, bukan membuang.** Sengaja bukan [Dismissible]: yang dibutuhkan adalah aksi
-/// yang bertahan terbuka sampai ditahan, bukan baris yang lenyap saat dilepas. Pengenal
-/// horizontal sendiri juga membuat `ListView` tetap menang untuk niat vertikal, jadi
-/// menggulir tidak pernah menyenggol aksinya.
-///
-/// **Hanya ke kiri.** Geser dari tepi kiri adalah gestur *back* milik Android dan iOS; aksi
-/// yang muncul dari sana akan berebut dengan keduanya, setiap kali.
+/// Swipe a row left, then hold the button to end its agent.
+/// Numbers come from `revamp-modern.html` §4; the constants below are their only copy.
+/// Reveals rather than dismisses (not [Dismissible]): the action stays open until held, and the
+/// horizontal recognizer leaves vertical scrolling to the list. Left only: a swipe from the left
+/// edge is the platform back gesture.
 class SwipeToClose extends StatefulWidget {
   const SwipeToClose({
     required this.child,
@@ -38,13 +30,9 @@ class SwipeToClose extends StatefulWidget {
   final bool isOpen;
   final ValueChanged<bool> onOpenChanged;
 
-  /// Mengakhiri agennya, dan **melaporkan apakah itu benar-benar terjadi**.
-  ///
-  /// Bukan `VoidCallback`, dan itu koreksi terhadap mockup-nya: §4 menulis “komit: baris
-  /// runtuh”, seolah menahan penuh berarti selesai. Ia tidak — host bisa menolak dan gerbang
-  /// biometrik bisa dibatalkan. Meruntuhkan barisnya lebih dulu lalu memantulkannya kembali
-  /// adalah kebohongan yang lebih buruk daripada tidak beranimasi, jadi yang menentukan apa
-  /// yang terlihat adalah hasilnya.
+  /// Ends the agent, and **reports whether it actually happened**.
+  /// Not a `VoidCallback`: the host can refuse and the biometric gate can be cancelled, so the row
+  /// collapses or bounces back according to the result.
   final Future<bool> Function() onClose;
 
   /// Lebar aksi, dan **sekaligus jarak tempuh barisnya**. Sama persis supaya baris berhenti
@@ -137,12 +125,8 @@ class _SwipeToCloseState extends State<SwipeToClose>
     if (widget.isOpen) widget.onOpenChanged(false);
   }
 
-  /// Sampai, bukan bergerak lebih cepat.
-  ///
-  /// Sebuah gestur adalah gerakan yang diminta operator, tapi *penyelesaiannya* tidak —
-  /// jadi ketika preferensinya mematikan gerak, ia mendarat. Aturan yang sama sudah
-  /// dihormati lembar terminal, dan satu app tidak boleh punya dua pendapat tentang satu
-  /// preferensi.
+  /// Lands instead of moving faster: when motion is off, the completion snaps, as the terminal
+  /// sheet already does for the same preference.
   bool get _stillness => MediaQuery.disableAnimationsOf(context);
 
   void _settle(bool open) {
@@ -229,12 +213,8 @@ class _SwipeToCloseState extends State<SwipeToClose>
                     ),
                   ),
                 ),
-              // Pengenal geser membungkus **barisnya**, bukan seluruh tumpukan.
-              //
-              // Ditemukan oleh test: dengan pengenal di luar, menekan tombolnya juga sampai
-              // ke sana, dan melepasnya menjalankan logika akhir-geser sekali lagi — jadi
-              // satu tahanan meminta jalurnya ditutup dua kali. Yang digeser memang
-              // barisnya; tombolnya hanya ditahan.
+              // The swipe recognizer wraps the row, not the whole stack: outside it, the button press also
+              // reached it and release ran the end-of-swipe logic twice, closing the lane twice.
               Transform.translate(
                 offset: Offset(-shown * SwipeToClose.actionWidth, 0),
                 child: GestureDetector(
@@ -246,12 +226,8 @@ class _SwipeToCloseState extends State<SwipeToClose>
                   child: Stack(
                     children: [
                       ColoredBox(color: t.bg, child: widget.child),
-                      // Tepi belakangnya meleleh alih-alih dipotong tegak.
-                      //
-                      // Dilukis, **bukan** `ShaderMask`: mask menyusun ulang seluruh
-                      // baris ke layer terpisah setiap frame selama gestur, dan gestur
-                      // adalah momen yang paling tidak boleh kehilangan frame. Satu
-                      // strip gradien memberi piksel yang sama tanpa layer baru.
+                      // Painted rather than a `ShaderMask`, which re-composites the whole row into a separate
+                      // layer each frame during the gesture. One gradient strip gives the same pixels.
                       Positioned(
                         top: 0,
                         bottom: 0,

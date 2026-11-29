@@ -4,17 +4,8 @@ import '../../../app/theme/theme.dart';
 import '../../shared/tactile.dart';
 
 /// The model picker: one pill, one segment per alias, the chosen one raised.
-///
-/// A segmented control and not a list, because the host sends three or four aliases
-/// and the whole choice should be readable at once — a list would hide the alternatives
-/// behind the current one, which is how a wrong model goes unnoticed until the bill.
-/// Serif labels, like every word on this sheet that is read rather than scanned.
-///
-/// **Past four, the pill scrolls sideways instead of squeezing.** Measured 2026-08-27
-/// on a real phone against a real Codex account: six aliases (`5.6-sol … 5.4-mini`)
-/// shared one 342px pill and `5.6-terra 5.6-luna` ran into each other. Four equal
-/// segments is the most a phone width holds legibly; beyond that each segment keeps a
-/// readable minimum width and the row scrolls, with the chosen one brought into view.
+/// Segmented rather than a list so every alternative is visible at once. Past four aliases the
+/// pill scrolls sideways with the chosen one in view, since longer labels collide in a phone width.
 class ModelSegment extends StatelessWidget {
   const ModelSegment({
     required this.labels,

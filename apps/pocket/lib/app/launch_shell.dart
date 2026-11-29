@@ -6,23 +6,10 @@ import '../hosts/credentials.dart';
 import 'launch_route.dart';
 import 'splash_gate.dart';
 
-/// Everything between the OS launch window and the screen the operator wanted.
-///
-/// Split out of `PocketApp` because it is one coherent job — hold the splash, then
-/// pick among three first screens — with its own inputs and its own rule about their
-/// precedence. `PocketApp` keeps what it was already doing: the theme, the lifecycle
-/// observer, and every route pushed *after* this one.
-///
-/// It listens to [credentials] rather than being told when to rebuild, which is what
-/// makes the swap work without a flag: pairing calls `Credentials.remember`, that
-/// notifies, and the move from the pairing form to the project index is the same
-/// rebuild that stores the token. Unpairing the last machine comes back by the same
-/// path.
-///
-/// **The intro is built here rather than injected**, unlike the other two. It is the
-/// only one of the three whose *exit* is this file's business — when the bit is
-/// written is the rule below — and handing that out as a callback would put the rule
-/// in whichever file happened to construct the screen.
+/// Everything between the OS launch window and the screen the operator wanted: hold the splash,
+/// then pick among three first screens.
+/// Listens to [credentials], so pairing or unpairing the last machine swaps screens by rebuild.
+/// The intro is built here, not injected, because when its seen bit is written is this file's rule.
 class LaunchShell extends StatefulWidget {
   const LaunchShell({
     required this.credentials,

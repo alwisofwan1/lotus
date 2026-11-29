@@ -4,16 +4,8 @@ import '../../../app/theme/theme.dart';
 import '../add_project.dart';
 
 /// The ways a new project can arrive, asked once.
-///
-/// **One row per machine × way, on one page** — never a machine step followed by a way
-/// step. With one paired host it is exactly the two rows the mockup draws
-/// (`plans/pocket-vps-project-checkout/design/add-project.html`, screen 04); with two it
-/// prints the machine on each row instead of asking twice. The qualifier is
-/// [AddProjectChoice.host], already resolved by the same `hostLabel` four other surfaces
-/// take, so nothing here decides a second time whether a machine is worth naming.
-///
-/// It is never opened for a single row — [ProjectsScreen] goes straight there. A sheet
-/// that asks a question with one answer is not a question.
+/// One row per machine x way on one page. The qualifier is [AddProjectChoice.host], already
+/// resolved by `hostLabel`. Never opened for a single row; [ProjectsScreen] goes straight there.
 void showAddProjectSheet(
   BuildContext context, {
   required List<AddProjectChoice> choices,

@@ -15,18 +15,8 @@ import '../models/cell.dart';
 import '../models/host_id.dart';
 
 /// The project index, wired to the two things that can change under it.
-///
-/// **A widget of its own so the wiring can be tested.** It was four lines inside
-/// `PocketApp` until 2026-09-11, and those four lines held a bug no widget test could
-/// reach: the list of machines that will take a project was computed once, when the route
-/// was built, while `hostCaps` arrive on a `hello` frame seconds later. On a real phone the
-/// door never appeared against a VPS that was advertising it — and Diagnostics, which
-/// listens, printed the flag on the same screen.
-///
-/// So it listens to **both** sources: [FleetStore] for what is running, which
-/// [ProjectsScreen] already watches, and [HostRegistry] for what each machine says it can
-/// do. Everything else reactive on this screen hangs off the first; capabilities only ever
-/// came from the second.
+/// Listens to [FleetStore] (what runs) and [HostRegistry] (what each machine can do): `hostCaps`
+/// arrive on a later `hello`, so computing them once at route build hid the add-project door.
 class ProjectsRoute extends StatefulWidget {
   const ProjectsRoute({
     required this.registry,

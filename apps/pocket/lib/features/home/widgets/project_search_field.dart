@@ -3,18 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../app/theme/theme.dart';
 import '../../shared/field_glyphs.dart';
 
-/// Dock di dasar indeks: satu field untuk mencari project.
-///
-/// **Di bawah, bukan di pojok atas.** Ini layar yang dipegang satu tangan sambil berjalan,
-/// dan pojok kiri atas adalah bagian layar yang paling jauh dari jempol. Mockup M1 menaruhnya
-/// di zona jempol dengan tinggi 50 dan radius 16, dan angka itu yang dipakai di sini.
-///
-/// **Tidak ada tombol `+` di sebelahnya**, meski mockup menggambarnya. Memulai agen butuh
-/// sebuah project, sementara indeks justru satu-satunya layar yang tidak punya satu project —
-/// jadi `+` harus menanyakannya lewat sheet, dan `+` lalu memilih project berbiaya ketukan
-/// yang sama dengan membuka project lalu menekan `New agent`. Ia menambah satu permukaan
-/// tanpa menghemat apa pun, beberapa jam sesudah sheet pengalih dipensiunkan karena alasan
-/// yang persis sama. (Keputusan operator, 2026-08-11.)
+/// The dock at the foot of the index: one field to search projects.
+/// At the bottom for one-handed thumb reach. No `+` beside it: starting an agent needs a project
+/// and the index has none picked, so a `+` would ask via a sheet and save no tap.
 class ProjectSearchField extends StatefulWidget {
   const ProjectSearchField({
     required this.query,

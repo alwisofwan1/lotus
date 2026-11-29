@@ -5,17 +5,9 @@ import '../../../models/cell.dart';
 import '../../shared/glyphs.dart';
 
 /// The destination, stated before anything is typed.
-///
-/// **Given a shape, because it had none.** It was three characters floating on the app
-/// floor — a ~25px strip with nothing to say it could be pressed, sitting between the
-/// list and the composer and belonging visually to neither. Now it is a surface:
-/// `raise`, fully rounded, the same one step off the floor as the pill beneath it, so
-/// the destination and the field it feeds read as one object.
-///
-/// Not a new shape smuggled past the design's own rule. `StepCapsule` is already a
-/// rounded `raise` surface wrapping a control, and what `MVP.md` bans is decoration —
-/// a filled shape has to be something you press. This is the one control on Home that
-/// changes where the words go.
+/// A `raise` rounded surface, one step off the floor like the pill beneath, so the target and
+/// the field it feeds read as one object. It is pressable: the one control that changes where
+/// the words go.
 class ComposerChip extends StatelessWidget {
   const ComposerChip({
     required this.target,

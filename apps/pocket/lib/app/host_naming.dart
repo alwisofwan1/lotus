@@ -4,15 +4,8 @@ import '../hosts/host_registry.dart';
 import '../models/host_id.dart';
 
 /// The operator-facing name of a host, or **empty when naming it says nothing**.
-///
-/// The label exists to keep two same-named projects apart (R-10). With one paired
-/// machine there is nothing to keep apart: every row would carry the same word, and
-/// a real hostname is long — `Alwis-MacBook-Air` was measured beside a project name
-/// it dwarfed. That is the argument `shortHostLabel` already makes for `.local`,
-/// applied one step further (`issues/11`).
-///
-/// Decided here, once, rather than in each widget: three screens print this, and
-/// three copies of the rule is how they start to disagree.
+/// With one paired machine every row would carry the same long hostname, so it is dropped.
+/// Decided here once because three screens print it.
 String hostLabelFor(
   HostId host, {
   required Credentials credentials,

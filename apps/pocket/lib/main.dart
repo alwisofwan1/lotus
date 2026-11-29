@@ -33,13 +33,8 @@ Future<void> main() async {
 }
 
 /// Firebase, or an honest admission that this build cannot receive wake-ups.
-///
-/// `initializeApp` reads `google-services.json` through the platform, so it fails on a
-/// build where that file is absent or names another package. Falling back to
-/// [UnavailablePushTokens] rather than rethrowing is the same discipline the whole push
-/// path follows: the app then registers no token, runs on its live socket exactly as it
-/// did before push existed, and the operator gets a working app instead of a crash on
-/// the only screen there is.
+/// `initializeApp` fails where `google-services.json` is absent or names another package; fall back to
+/// [UnavailablePushTokens] so the app runs on its live socket instead of crashing.
 Future<bool> _firebaseReady() async {
   try {
     await Firebase.initializeApp();

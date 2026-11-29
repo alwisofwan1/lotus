@@ -7,27 +7,10 @@ import '../project_presentation.dart';
 import '../../shared/refreshable.dart';
 import 'project_header.dart';
 
-/// A project that exists with nothing running in it.
-///
-/// Two situations wear this screen, and they are the same fact arriving from two
-/// directions: a dormant project opened from the index, and the project on screen
-/// whose last agent just ended. Before ADR-14 neither could be drawn — a project with
-/// no cells simply was not a project — and the second one instead moved Home to some
-/// other project without a word, changing the title under the operator's thumb.
-///
-/// **Deliberately not `Nothing here yet.`** That sentence means *the fleet is empty
-/// and I cannot say why*, and it offers Diagnostics. This screen is not a fault: the
-/// project is real, the host answered, nothing is running. Pointing at Diagnostics
-/// here would send the operator to debug a healthy machine.
-///
-/// **It used to have no way out but the title's caret**, because `/m/*` had no spawn
-/// route and a control that cannot be honoured is worse than an empty space. That is
-/// the sentence ADR-14 wrote and the condition it named; the condition changed on
-/// 2026-08-09. Where the host advertises `spawn`, the composer is here too — already in
-/// its new-agent mode, because in a project with nothing running there is exactly one
-/// thing worth doing.
-///
-/// Where it does not, this screen is what it always was. The rule did not move.
+/// A project that exists with nothing running in it: a dormant project opened from the index,
+/// or the one whose last agent just ended (ADR-14).
+/// Deliberately not `Nothing here yet.`: that offers Diagnostics, and this is a healthy machine.
+/// Where the host advertises `spawn`, the composer is here too, already in new-agent mode.
 class QuietProject extends StatefulWidget {
   const QuietProject({
     required this.project,

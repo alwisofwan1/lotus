@@ -1,16 +1,8 @@
 part of 'composition_root.dart';
 
 /// Everything [CompositionRoot] has to build before the first frame.
-///
-/// A `part` rather than a method, for the reason `agent_page.dart` split the same way:
-/// the class is a list of what this app is made of, and the ~120 lines of *how each one
-/// is made* pushed that list past the repo's 300-line ceiling. Splitting it keeps the
-/// inventory readable and leaves room for the next dependency.
-/// Builds the graph and loads persisted credentials.
-///
-/// Credentials are read before anything connects, because a socket opened without a
-/// bearer would earn a 401 and then retry with backoff for a token that was sitting
-/// in the Keychain the whole time.
+/// Builds the graph and loads persisted credentials before anything connects, so no socket
+/// opens without a bearer and retries a 401 for a token already in the Keychain.
 Future<CompositionRoot> bootRoot({
   Transport? transport,
   HttpTransport? httpTransport,

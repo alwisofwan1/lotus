@@ -203,11 +203,7 @@ class _CloneFormState extends State<_CloneForm> {
 }
 
 /// The last path segment of a repository url, without its `.git` suffix.
-///
-/// The same rule the host applies (`server/projects/clone.ts`), repeated here for one
-/// reason only: this screen has to *show* the name before anything is sent. The host
-/// stays the one that decides — a name it refuses comes back as a refusal, not as a
-/// field this screen greyed out on a guess.
+/// Mirrors the host's rule only to show the name before sending; the host still decides.
 String folderNameFrom(String url) {
   final trimmed = url.trim().replaceAll(RegExp(r'/+$'), '');
   if (trimmed.isEmpty) return '';

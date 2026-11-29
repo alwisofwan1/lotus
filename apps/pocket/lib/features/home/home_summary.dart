@@ -1,11 +1,7 @@
 import '../../models/cell.dart';
 
 /// The one sentence under the project title: *"**Atlas is waiting.** Chess and Koda
-/// are working."*
-///
-/// Two parts, because the mockup gives them different colours — [waiting] is amber
-/// and weighted, [rest] is muted. Kept as data rather than a formatted string so the
-/// widget can style each half without parsing a sentence back apart.
+/// are working."* Two parts so the widget can colour [waiting] and [rest] differently.
 class HomeSummary {
   const HomeSummary({required this.waiting, required this.rest});
 
@@ -52,30 +48,10 @@ class HomeSummary {
 
   static String _verb(List<Cell> cells) => cells.length == 1 ? 'is' : 'are';
 
-  /// The non-waiting half.
-  ///
-  /// **Deviates from the mockup's literal copy, on purpose.** That example reads
-  /// "Chess and Koda are working." while Koda is a `codex` cell the same screen
-  /// labels `unknown` — and `MVP.md` §2 calls exactly that claim the most expensive
-  /// lie in the product, because "working" reads as "fine" about an agent that may be
-  /// mid-edit. So a cell whose turn is unknown is described as **quiet**, the word
-  /// the mockup's own row copy already uses (`never asks · quiet 4m`).
-  ///
-  /// **Three buckets, not two, since 2026-08-09 — and the third was a real defect
-  /// caught on a phone, not a refinement.** This split on [Cell.turnKnown] alone, so a
-  /// cell reporting `idle` landed in the same bucket as one reporting `running` and
-  /// both were called *working*. A screenshot of a live fleet showed the summary
-  /// reading **"Atlas and Nova are working."** directly above two rows both labelled
-  /// **`IDLE`** — the screen asserting two contradictory things about the same agents,
-  /// forty pixels apart.
-  ///
-  /// It is the same lie this function already deviated from the mockup to avoid, only
-  /// applied to a different state: "working" reads as *busy on my behalf*, and an idle
-  /// agent is not. The tests covered `running` and no-turn and never `idle`, which is
-  /// why it survived.
-  ///
-  /// Order is working → quiet → idle: `unknown` stays ahead of `idle` because
-  /// `MVP.md` §2 ranks an uninterpretable silence as worse than a reported one.
+  /// The non-waiting half, in three buckets: working, quiet, idle.
+  /// A cell with an unknown turn is **quiet**, not working, and an `idle` cell is not working
+  /// either: "working" reads as busy on my behalf, and `MVP.md` §2 calls that the most expensive
+  /// lie. Order is working, quiet, idle, since silence ranks worse than a reported idle.
   static String _restClause(List<Cell> others) {
     final working = others
         .where((c) => c.turnKnown && !c.isIdle)

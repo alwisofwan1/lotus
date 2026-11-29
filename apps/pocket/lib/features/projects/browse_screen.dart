@@ -12,15 +12,8 @@ import '../shared/mutation_notice.dart';
 import 'browse_rows.dart';
 
 /// Screens 05 and 06 of `plans/pocket-vps-project-checkout/design/add-project.html`.
-///
-/// **One touch target per row: tapping means going in.** Two targets (enter / take) on a
-/// thumb-wide screen is the cheapest way to add the wrong repository, so the rule is one —
-/// *you take the folder you are standing in* — and the button prints its path so nothing has
-/// to be remembered (ADR-E).
-///
-/// The screen asks the host what may be taken rather than working it out: only the machine
-/// knows which root is scanned, and a client that guessed would draw a live button over a
-/// request the host refuses.
+/// One touch target per row: tapping goes in, and the button prints the path it takes (ADR-E).
+/// The host says what may be taken, since only it knows which root is scanned.
 Future<void> showBrowseFolder(
   BuildContext context, {
   required ProjectRepository projects,

@@ -6,14 +6,8 @@ import '../../shared/tilde_path.dart';
 import '../project_presentation.dart';
 
 /// One project on the index: a letter, its name, and what is happening inside it.
-///
-/// **The letter is not decoration.** It gives the list a left edge and a rhythm the switcher
-/// sheet never needed, because that sheet was four rows read once; this is the screen the
-/// operator opens on. On a project that has something waiting, the same square is where amber
-/// goes, so the mark answers *which project* and *does it want you* in one slot.
-///
-/// Counts come from [ProjectPresentation], the same value the title and the switcher row are
-/// built from, so three surfaces cannot end up describing one project three ways.
+/// The letter gives the list a left edge and is where amber goes for a waiting project. Counts come
+/// from [ProjectPresentation], shared with the title.
 class ProjectRow extends StatelessWidget {
   const ProjectRow({required this.project, required this.onOpen, super.key});
 

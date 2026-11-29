@@ -20,20 +20,9 @@ import 'widgets/project_search_field.dart';
 import 'widgets/project_row.dart';
 
 /// The root: every project this phone can reach, and what needs the operator.
-///
-/// **This is ADR-3's own falsification clause being triggered, not overruled.** Its second
-/// revision made Home per-project and closed with the condition under which that would be
-/// wrong: *"kalau operator rutin punya `awaiting` di tiga proyek sekaligus, satu baris
-/// `elsewhere` tidak cukup dan ia harus jadi daftar."* Eight projects is that operator.
-///
-/// What the revision protected must survive the change, and it is not the shape of the list —
-/// it is the property: **an agent that needs the operator can never sit behind a tap.** So the
-/// index is two blocks, not one. The first names *agents* and only exists while something
-/// waits; the second is the project index. When nothing waits there is no first block, and the
-/// screen is the calm index the mockup drew.
-///
-/// The strap says so out loud, which is why `Nobody needs you` is a statement of fact here
-/// rather than a joke: it is printed exactly when the block above it is absent.
+/// Two blocks: agents waiting (present only while something waits), then the project index.
+/// This keeps the ADR-3 property that an agent needing the operator never sits behind a tap.
+/// `Nobody needs you` is printed exactly when the first block is absent.
 class ProjectsScreen extends StatefulWidget {
   const ProjectsScreen({
     required this.fleet,

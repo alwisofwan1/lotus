@@ -24,29 +24,8 @@ import 'update_notice.dart';
 import 'wake_routing.dart';
 
 /// The app shell: one theme, and the screen the operator lands on.
-///
-/// `MaterialApp` is here as a **framework**, not as a look — Navigator, gestures, focus
-/// traversal and text handling. Every visible surface takes its colours and type from
-/// `buildAppTheme`, which is why nothing below reads a Material default. That split
-/// mirrors what `apps/desktop` already does with Radix (behaviour) and its own tokens
-/// (visual).
-///
-/// No router package and no route table: `MVP.md` settled on screens reached by tapping a
-/// row, so `Navigator.push` is the whole story and a declarative router would be vocabulary
-/// bought for nothing.
-///
-/// **There are three levels since 2026-08-11, and the first one is new.** The app used to
-/// open on Home, which answered *which project* for itself — from a remembered selection,
-/// falling back to whichever project the fleet happened to put first, changeable through a
-/// sheet. That is now a fact about the route: the root is the project index, opening a project
-/// pushes Home scoped to it, and opening an agent pushes the pager. Three mechanisms went with
-/// the change (the memory, the fallback, the sheet), and no capability did.
-///
-/// **The index deliberately does not restore the last project on launch.** It could, and the
-/// stored value existed to. But Pocket is opened to find out whether an agent needs an answer,
-/// and that question spans every project — pushing Home over the index at startup would put
-/// the other projects' waiting agents behind a back tap, which is the exact failure ADR-3's
-/// falsification clause named. Landing on the index answers it in one glance.
+/// `MaterialApp` is a framework here, not a look. The root is the project index and does not
+/// restore the last project, which would hide other projects' waiting agents (ADR-3).
 class PocketApp extends StatefulWidget {
   const PocketApp({required this.root, this.themeController, super.key});
 
@@ -59,31 +38,9 @@ class PocketApp extends StatefulWidget {
   State<PocketApp> createState() => _PocketAppState();
 }
 
-/// Watches the app's own lifecycle, which nothing did before.
-///
-/// It exists for one rule: **proof of presence does not survive the app leaving the
-/// foreground.** `BiometricGate` lets a proof stand for a few minutes so answering an
-/// agent is a conversation rather than a queue of fingerprint prompts — and the event
-/// that bound is really about is not the clock, it is the phone being handed over,
-/// pocketed, or taken. So the window is dropped here, and the timer is only the
-/// backstop for a phone left unlocked with Pocket open.
-///
-/// **`inactive` deliberately does not count**, and that was found the hard way. The OS
-/// biometric sheet takes focus from the app while it is up, which Flutter reports as
-/// `inactive` — so clearing on it meant every proof was thrown away moments after it was
-/// given, and the gate prompted on every single message exactly as before. Measured on a
-/// real phone 2026-08-07: two dispatches 2m32s apart, both prompting, with
-/// `Changing focus from Window{BiometricPrompt} to Window{com.serayu.lotus_pocket}` in
-/// between. The emulator never showed it, because a device with no lock never opens a
-/// sheet at all.
-///
-/// `paused` is the state that means what this rule is about: the app is in the
-/// background and another app is in front of it. What is given up is the iOS case of
-/// peeking at the task switcher and coming straight back — and nobody can act in Pocket
-/// from there anyway.
-///
-/// This is the same fact `local_auth`'s `persistAcrossBackgrounding: true` exists for:
-/// backgrounding caused by our own prompt is not the operator walking away.
+/// Drops the biometric proof when the app is backgrounded.
+/// Only `paused` counts. `inactive` must not: the OS biometric sheet itself makes Flutter report
+/// `inactive`, so clearing on it threw every proof away right after it was given.
 class _PocketAppState extends State<PocketApp> with WidgetsBindingObserver {
   /// Assembled here rather than on [CompositionRoot], which sits exactly at the 300-line
   /// ceiling `test/architecture/layering_test.dart` enforces — any field added there
@@ -155,12 +112,8 @@ class _PocketAppState extends State<PocketApp> with WidgetsBindingObserver {
         // renewed by dispatching — and an operator who only read for three days met a
         // re-pair instead.
         unawaited(_credentials.refreshDueHosts());
-        // Proof of presence stays dropped — the next mutation asks, which is the
-        // point. What *is* restored is the picture of each machine: a socket that
-        // survived backgrounding says no `hello` on the way back, and `projects[]`
-        // rides only on `GET /m/bootstrap` (see `FleetRepository`). Without this,
-        // a project opened on the desktop while the phone was in a pocket stayed
-        // invisible until the app was killed.
+        // Proof of presence stays dropped. What is restored is the picture of each machine:
+        // `projects[]` rides only on `GET /m/bootstrap`, and a surviving socket sends no new `hello`.
         unawaited(widget.root.fleetRepository.hydrate());
         // Back from the OS prompt or the settings page: the capsule follows the switch.
         unawaited(root.push.checkNotifications());
@@ -209,15 +162,8 @@ class _PocketAppState extends State<PocketApp> with WidgetsBindingObserver {
         // gets a way to draw a camera and never a type it could reach the plugin
         // through (ADR-13 no. 1).
         scanner: root.scanner.view,
-        // A newly paired host has a socket but no cells: `StreamHub.attach` sends
-        // `hello` and nothing else, and `fleet.changed` is only broadcast when the
-        // host's poll sees a change. Without this, Home would sit empty after a
-        // successful pairing until something on the machine happened to move.
-        //
-        // `push.start()` runs again for the host that just joined: it did not exist
-        // when the app booted, so it has not been told where to ring. Re-running is
-        // cheap — FCM returns the same token, and the host skips a write for a value
-        // it already holds.
+        // A newly paired host has a socket but no cells until its next change, so fetch them now.
+        // `push.start()` runs again because this host did not exist at boot; FCM returns the same token.
         onPaired: () {
           unawaited(root.fleetRepository.hydrate());
           unawaited(root.push.start());
@@ -277,12 +223,8 @@ class _PocketAppState extends State<PocketApp> with WidgetsBindingObserver {
   }
 
   /// Pushes Home, scoped to one project.
-  ///
-  /// The [ProjectRef] travels rather than a name: two machines can each run a `CNVS`, and a
-  /// name alone would open one operator's project on the other's machine (R-10).
-  ///
-  /// [startAgent] opens it already choosing a runner — the pager's `New` from a pager that
-  /// was not opened from this Home (index, wake-up), so there is no Home underneath to ask.
+  /// The [ProjectRef] travels, not a name: two machines can each run a `CNVS` (R-10).
+  /// [startAgent] opens it already choosing a runner, for a pager with no Home underneath.
   void _openProject(BuildContext context, ProjectRef project, {bool startAgent = false}) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(

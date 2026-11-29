@@ -1,13 +1,8 @@
 import '../../models/cell.dart';
 import '../shared/age_label.dart';
 
-/// How one row of Home reads — derived from a [Cell], with no widget involved.
-///
-/// Pulled out of the row widget so the rules are testable as values rather than by
-/// pumping a widget tree and reading rendered text. Everything here comes from the
-/// locked mockup (`design/pocket-flow.html`, `.item` / `.state` / `.line2`) and
-/// `MVP.md` §2; nothing here decides colour or size — that is the widget's job, and
-/// it takes them from `context.tokens`.
+/// How one row of Home reads, derived from a [Cell] with no widget involved so the rules
+/// are testable as values. Colour and size are the widget's job.
 class CellPresentation {
   const CellPresentation({
     required this.name,
@@ -36,12 +31,8 @@ class CellPresentation {
   /// then draws no line at all rather than an empty one that still takes height.
   final String detail;
 
-  /// Whether [detail] is machine output (mono) or the agent's own words (sans).
-  ///
-  /// The mockup splits these deliberately: `6 of 13 suites` and
-  /// `never asks · quiet 4m` are mono, while the question a waiting agent is asking
-  /// (`Delete src/legacy/shim.ts?`) is sans. Same discipline as the Agent page —
-  /// mono is what it DID, prose is what it SAID.
+  /// Whether [detail] is machine output (mono) or the agent's own words (sans):
+  /// mono is what it did, prose is what it said.
   final bool detailIsMono;
 
   /// The one row allowed to shout: bigger name, full-strength text, amber mark and
@@ -62,13 +53,9 @@ class CellPresentation {
     );
   }
 
-  /// The word at the row's right edge, lowercase, in the operator's vocabulary.
-  ///
-  /// `needs you` rather than `waiting` because it says who it is waiting *for*; `quiet`
-  /// rather than `unknown` because that is the word `HomeSummary` already uses for the
-  /// same cells, and an uppercase UNKNOWN on every Codex row read as an alarm about
-  /// nothing (measured on a paired phone, 2026-08-27: four rows, four UNKNOWNs). Any
-  /// other turn the host names passes through as-is — a new state stays visible.
+  /// The word at the row's right edge, in the operator's vocabulary.
+  /// `needs you` says who it waits for; `quiet` (not `unknown`) matches `HomeSummary` and avoids an
+  /// alarming label on every Codex row. Other host-named turns pass through.
   static String _state(Cell cell) {
     if (cell.needsInput) return 'needs you';
     if (!cell.turnKnown) return 'quiet';
@@ -89,13 +76,8 @@ class CellPresentation {
     if (!cell.needsInput && headline != null && headline.isNotEmpty) return headline;
     final preview = cell.lastOutputPreview;
     if (preview != null && preview.isNotEmpty) return preview;
-    // No output to quote, but the host did say *how long* it has been like this — and
-    // that is the headline an operator glancing down a list actually wants: `idle 12m`
-    // is "safe to ignore", `quiet 4m` is "nothing heard, not long". Measured on a paired
-    // phone (2026-08-27): four rows, none with a preview, so every second line was
-    // blank and the list had nothing to say about any of them. Still empty when the
-    // host sent no age either — a line invented from nothing would be the placeholder
-    // the test below forbids.
+    // No output to quote, but the host sent an age: `idle 12m` / `quiet 4m` fills the second line.
+    // Still empty with no age, since an invented line would be a placeholder.
     final age = ageLabel(cell.turnAgeMs);
     return age == null ? '' : '${_state(cell)} $age';
   }

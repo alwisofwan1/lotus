@@ -21,11 +21,8 @@ import 'spawn_choice.dart';
 import 'spawn_flow.dart';
 
 /// Home: one project's agents, and what is waiting outside it.
-///
-/// Answers one question — *what is happening, and what do I need to do?* — which is why
-/// there is no tab bar and no navigation chrome (`MVP.md`). Everything it renders comes
-/// from [FleetStore]; it holds no data beyond which project is on screen, and decides no
-/// policy (ADR-13 no. 1).
+/// No tab bar or navigation chrome. Renders from [FleetStore], holds no data beyond which
+/// project is on screen, and decides no policy (ADR-13 no. 1).
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     required this.fleet,
@@ -115,18 +112,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// the list puts first", which is the waiting agent — see [_target].
   CellRef? _targetRef;
 
-  /// Tujuan yang dibekukan selama ada teks di composer.
-  ///
-  /// **Ini menutup salah-kirim yang nyata, bukan yang dibayangkan.** `revamp-audit.html`
-  /// §9 no. 4 mencatatnya sebagai hipotesis; tesnya membuktikannya pada 2026-08-12.
-  /// Mekanismenya: selama operator belum memilih, tujuan default adalah `cells.first`, dan
-  /// `FleetStore` mengurutkan menunggu-dulu (ADR-12 no. 1) — jadi satu snapshot, yang datang
-  /// tiap tiga detik, bisa menukar tujuan **di tengah operator mengetik**. Ia melihat
-  /// `→ Atlas`, menekan kirim, dan kalimatnya mendarat di pane lain.
-  ///
-  /// Dibekukan hanya selama ada teks, bukan selamanya: pada field kosong default
-  /// menunggu-dulu itu justru yang membuat kasus umum jadi ketik-lalu-kirim tanpa satu
-  /// ketukan memilih. Ada tes untuk kedua sisinya.
+  /// The target is frozen while the composer has text.
+  /// Otherwise the default (`cells.first`) can change mid-typing when a snapshot reorders the fleet,
+  /// and the sentence lands in another pane. An empty field keeps the waiting-first default.
   CellRef? _typingAt;
 
   /// In flight, so one gesture cannot become two — a dispatch, and a refresh.

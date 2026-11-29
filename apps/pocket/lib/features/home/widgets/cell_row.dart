@@ -5,16 +5,9 @@ import '../../../models/cell.dart';
 import '../../shared/runner_mark.dart';
 import '../cell_presentation.dart';
 
-/// One agent on Home — `design/pocket-agent-list` (2026-08-27).
-///
-/// Three columns and one idiom shared with the runner sheet and the project index: a
-/// mark, words, a trailing fact. What changed from the first row: the mark is 28px in
-/// its runner's brand colour (`brandColorFor`), the name is the same serif persona the
-/// Agent header uses, the state is a lowercase word beside a dot instead of an
-/// uppercase label, and the hairlines went — rows are told apart by their height.
-///
-/// Amber is still rationed to one meaning. The waiting row paints its name, its dot and
-/// its word amber; every other row's mark keeps the brand and its words keep the ink.
+/// One agent on Home: a mark in the runner's brand colour, words, and a trailing fact.
+/// Amber is rationed to one meaning: a waiting row paints its name, dot and word amber; every
+/// other row keeps brand and ink.
 class CellRow extends StatelessWidget {
   const CellRow({required this.cell, required this.onOpen, this.unread = false, super.key});
 

@@ -5,25 +5,9 @@ import '../../shared/runner_mark.dart';
 import '../../shared/tilde_path.dart';
 
 /// The seconds between *the machine took it* and *the cell is on Home*.
-///
-/// Nothing filled that gap before: the composer sent a spawn, said so in a snackbar, and the
-/// agent appeared whenever the next fleet snapshot happened to arrive. On a tailnet that is a
-/// few seconds of a screen that looks exactly like a screen where nothing was asked for.
-///
-/// **It exists for the fact the operator cannot check anywhere else: where.** A phone can
-/// send an agent into the wrong repository, and that is the risk `R-10` is written against —
-/// so the path and the machine are the largest quiet thing here, stated at the one moment
-/// they can still be acted on.
-///
-/// **The mockup drew `Cancel`, and there is nothing to cancel.** `SpawnedCell.paneId` is
-/// optional by design — its own doc says a 200 *"says the machine took it, and that is the
-/// whole answer the phone acts on"* — so on a host that answered `{}` there is no pane to
-/// end. And even where there is one, ending it is not cancelling: the process started, and it
-/// may already have written something. So this screen offers what is true, which is leaving
-/// it to start. Ending the agent is a left swipe on Home, one screen away, seconds later.
-///
-/// `BACK` rather than a new word: `agent_screen.dart` already uses it for exactly this act,
-/// and a second word for leaving a surface is how two screens start to disagree.
+/// It states **where** (path and machine) at the one moment it can still be acted on (R-10).
+/// There is no `Cancel`: `SpawnedCell.paneId` is optional, and ending a started process is not
+/// cancelling it. Ending the agent is a left swipe on Home. `BACK` matches `agent_screen.dart`.
 class StartingScreen extends StatelessWidget {
   const StartingScreen({
     required this.runner,

@@ -4,15 +4,8 @@ import '../../../models/bootstrap.dart';
 import '../spawn_choice.dart';
 
 /// A runner the composer can offer: what to call it, and what to name in the request.
-///
-/// **This used to be a constant list of three and that was wrong in both directions.**
-/// On the machine it was measured against it offered `gemini`, which was not installed,
-/// and it could not offer `Pi` or `acme`, which were — a custom runner is a name and
-/// a command the operator invented, and only that machine's registry knows it.
-///
-/// So the list comes from the host now ([HostRunner]), and [fallback] is what a host
-/// too old to say gets: the two runners every Lotus machine has had. Never an empty
-/// picker, which would read as *your machine has no agents on it*.
+/// The list comes from the host ([HostRunner]), since only its registry knows custom runners.
+/// [fallback] is for a host too old to say, never an empty picker.
 class SpawnRunner {
   const SpawnRunner(
     this.id, {
@@ -101,14 +94,9 @@ class SpawnRunner {
   }
 
   /// Where the permission knob rests, for a cell born with a terminal or without one.
-  ///
-  /// **Two answers because Codex genuinely has two**, and it has had them since before this
-  /// scale existed: a Codex in a terminal is launched bypassing everything, a headless one is
-  /// started asking. Resting a headless session on *never asks* would throw away the only
-  /// reason it can put an approval in front of this phone. Every other runner marks one stop
-  /// and gets the same answer either way.
-  ///
-  /// Null when this runner advertises no scale at all.
+  /// Codex has two answers: a terminal Codex launches bypassing everything, a headless one asks,
+  /// and resting it on *never asks* would lose its approvals on this phone. Null when the runner
+  /// advertises no scale.
   RunnerPermission? restingPermission({required bool headless}) {
     if (permissions.isEmpty) return null;
     if (headless) {

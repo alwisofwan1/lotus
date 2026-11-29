@@ -9,14 +9,9 @@ import '../shared/mutation_notice.dart';
 import 'clone_form.dart';
 import 'clone_watch.dart';
 
-/// Sends the ask, then watches it happen — the same split `spawn_flow.dart` uses, and
-/// for the same reason: "ask the machine, then watch it land" is one whole sequence with
-/// a beginning, a wait and an end, while the screen that collected the ask has already
-/// gone.
-///
-/// The poll lives here rather than in `data/` because it is a property of *this screen
-/// being open*: nothing else in the app wants a clone's progress, and a repository that
-/// polled on its own would keep doing it after the operator walked away.
+/// Sends the ask, then watches it happen, like `spawn_flow.dart`.
+/// The poll lives here, not in `data/`, because it belongs to this screen being open and must
+/// not outlive the operator walking away.
 Future<void> startCloneAndWatch(
   BuildContext context, {
   required ProjectRepository projects,
@@ -101,11 +96,7 @@ Future<bool> _watch(
 }
 
 /// The screen while it runs, and the timer that belongs to it.
-///
-/// A [StatefulWidget] rather than a timer held by the flow above, because the timer has
-/// to die when the screen does — measured on 2026-09-11, when leaving early left a
-/// `Timer.periodic` running against a screen that no longer existed. `dispose` is the
-/// only place that cannot be forgotten.
+/// A [StatefulWidget] so `dispose` stops the `Timer.periodic` when the screen goes.
 class _Polling extends StatefulWidget {
   const _Polling({
     required this.projects,

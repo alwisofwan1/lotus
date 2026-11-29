@@ -44,16 +44,8 @@ import '../models/app_build.dart';
 import '../models/host_id.dart';
 
 /// The object graph, built once.
-///
-/// This is the **only** place in the app allowed to name a concrete implementation —
-/// `WebSocketTransport`, `KeychainStore`, `DeviceBiometrics`. Everything below
-/// receives its collaborators through a constructor (ADR-13 no. 4), and because that
-/// wiring happens here, `features/` never has to construct anything. That is what
-/// makes the layering rule "features never touch transport" enforceable rather than
-/// aspirational — there is nothing for a widget to reach for.
-///
-/// Every seam is a parameter with a real default, so a test can replace exactly the
-/// one it cares about and let the rest stand.
+/// The only place allowed to name a concrete implementation (ADR-13 no. 4), so `features/` never
+/// constructs anything. Every seam is a parameter with a real default, so a test replaces one.
 part 'composition_boot.dart';
 
 class CompositionRoot {

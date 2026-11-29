@@ -5,27 +5,9 @@ import 'package:flutter/material.dart';
 import '../features/splash/splash_screen.dart';
 
 /// Holds [SplashScreen] up for one bounded moment, then hands over.
-///
-/// **It takes a duration and nothing else, and that is a decision rather than a
-/// simplification.** The first draft of this took a `Future ready` so the splash could
-/// wait for boot — and boot turned out to be already finished: `CompositionRoot.boot`
-/// awaits `credentials.load()` and `seenMarks.load()` itself, and `main()` awaits
-/// *that* before `runApp`. Every local fact this app has is known before the first
-/// Flutter frame exists. The only thing still outstanding at this point is
-/// `root.start()`, the sockets — and `main()` pointedly does not await those, because
-/// a sleeping host retries for as long as it stays asleep and holding the first frame
-/// for it would put the whole screen behind the slowest machine (R-11).
-///
-/// So a splash here can only ever be waiting for its own animation. Giving it a future
-/// to hold would have been a seam whose only possible use is breaking R-11, on the one
-/// screen where breaking it is least visible. There is no such seam.
-///
-/// [hold] is the bloom in [SplashScreen] plus a beat: long enough that the mark reads
-/// as opening rather than appearing, short enough that an operator checking whether an
-/// agent needs them does not notice paying it.
-///
-/// This lives in `app/` rather than beside the screen it shows because it is timing and
-/// routing; `features/` renders (README, Layout).
+/// Takes a duration, not a `Future`: boot is already finished before `runApp`, and waiting on
+/// the sockets would put the first frame behind the slowest machine (R-11).
+/// [hold] is the bloom plus a beat. Lives in `app/` because it is timing and routing.
 class SplashGate extends StatefulWidget {
   const SplashGate({
     required this.builder,

@@ -6,16 +6,9 @@ import '../../../models/host_id.dart';
 import 'cell_row.dart';
 import 'swipe_to_close.dart';
 
-/// One project's agents, in `FleetStore` order — waiting first (ADR-12 no. 1).
-///
-/// Only the hairlines live here; a row draws itself. The last one closes the list
-/// off, mirroring the mockup's `.item:last-of-type { border-bottom }` — a list that
-/// ends on an open edge reads as scrolled rather than finished.
-///
-/// **The action drawer left on 2026-08-11** and a left swipe took over the one action that
-/// was worth keeping in the list ([SwipeToClose]). The list holds the *which lane is open*
-/// state for the same reason it used to hold *which drawer is open*: one at a time, or a
-/// list of agents becomes a list of control panels.
+/// One project's agents, in `FleetStore` order: waiting first (ADR-12 no. 1).
+/// Only the hairlines live here; the last one closes the list. The list holds which lane is open,
+/// one at a time, so agents do not become a list of control panels.
 class CellList extends StatelessWidget {
   const CellList({
     required this.cells,
@@ -55,19 +48,9 @@ class CellList extends StatelessWidget {
   /// Finished since last opened. Null: no row is ever marked.
   final bool Function(Cell cell)? isUnread;
 
-  /// The host stopped answering, so every row here is the last thing it said rather
-  /// than what is true now.
-  ///
-  /// Drawn as a single dimming of the whole list, which is the honest shape: staleness
-  /// is a property of the *source*, not of any one agent, so marking rows individually
-  /// would suggest the phone had checked them one by one. [ProjectHeader] says it in
-  /// words directly above; this is what makes it legible without reading.
-  ///
-  /// **The amber of a waiting row recedes with everything else, and that is intended.**
-  /// A cell cannot be answered while its machine is unreachable — the dispatch fails at
-  /// the transport — so a mark at full strength would be calling the operator to an
-  /// action that cannot complete. Amber still means *something is asked of you*; it is
-  /// simply reported at the confidence the connection actually justifies.
+  /// The host stopped answering, so every row is the last thing it said.
+  /// Dims the whole list once, since staleness belongs to the source, not to one agent. A waiting
+  /// row's amber recedes too: it cannot be answered while the machine is unreachable.
   final bool isStale;
 
   @override
@@ -78,12 +61,8 @@ class CellList extends StatelessWidget {
   }
 
   Widget _list(AppTokens t) => ListView.builder(
-    // Flutter's documented requirement for pull-to-refresh over a list shorter than
-    // the viewport. Verified 2026-08-09 that removing it does **not** break the
-    // gesture today — a `ListView` notifies overscroll even at zero extent — so this
-    // is insurance against a `ScrollBehavior` change rather than the thing that makes
-    // it work. Stated because a comment claiming otherwise would send the next reader
-    // hunting for a dependency that is not there.
+    // Flutter's documented requirement for pull-to-refresh over a short list. Not needed today
+    // (a `ListView` notifies overscroll anyway); insurance against a `ScrollBehavior` change.
     physics: const AlwaysScrollableScrollPhysics(),
     padding: const EdgeInsets.only(top: 20),
     // One past the agents when there is a row to add: the list closes on it, so the
@@ -126,12 +105,9 @@ class CellList extends StatelessWidget {
   }
 }
 
-/// `+  New agent` — the last row, and the same shape as the agents above it.
-///
-/// In the list rather than floating over it. A button that hovers would be the first
-/// piece of chrome on a screen whose whole discipline is *no navigation, one control*,
-/// and it would hover exactly where the composer is. As a row it closes the list, fills
-/// the space an operator's eye already lands on, and needs no new idiom to read.
+/// `+  New agent`: the last row, same shape as the agents above it.
+/// A row rather than a floating button, which would be the first chrome on this screen and
+/// would hover where the composer is.
 class _StartAgentRow extends StatelessWidget {
   const _StartAgentRow({required this.onTap});
 

@@ -1,16 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 /// Whether Home's composer is talking to an agent or starting one.
-///
-/// **Shared because two surfaces set it and one renders it.** The composer's chip
-/// switches the mode, and so does the row at the foot of the list — that row is the
-/// discoverable half, and a mode that only the chip could reach was the half an
-/// operator actually looked for and did not find.
-///
-/// A [ValueNotifier] rather than lifted state: `HomeScreen` owns which project is on
-/// screen and whether a gesture is in flight, and threading a third kind of state
-/// through the body's constructor would invite all three to be reasoned about
-/// together. This is one bit with one meaning, passed to the two widgets that need it.
+/// Shared because two surfaces set it (the chip and the foot row) and one renders it. A
+/// [ValueNotifier] rather than lifted state: one bit, passed to the two widgets that need it.
 class ComposerMode extends ValueNotifier<bool> {
   ComposerMode() : super(false);
 

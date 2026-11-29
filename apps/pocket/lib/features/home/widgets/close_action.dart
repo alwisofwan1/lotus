@@ -4,21 +4,10 @@ import '../../../app/theme/theme.dart';
 import '../../shared/tactile.dart';
 import 'swipe_to_close.dart';
 
-/// Tombol yang mengakhiri satu agen, tersingkap oleh geseran dan **ditahan** untuk komit.
-///
-/// **Tipe, bukan ikon.** Tong sampah adalah elemen paling generik yang bisa ditaruh di sini,
-/// dan di app ini ia juga salah: tidak ada yang terhapus, satu pane yang diakhiri. Dua baris
-/// tipe memakai dua suara yang app ini sudah punya — serif untuk siapa, mono untuk apa — jadi
-/// kontrolnya terlihat seperti Lotus alih-alih seperti daftar mana pun.
-///
-/// **Ditahan, bukan diketuk, dan itu yang menggantikan dialognya.** `Close` hari ini meminta
-/// konfirmasi karena ia mengakhiri agen. Satu ketukan sesudah geser terlalu tipis: satu
-/// ketukan salah sasaran pada target selebar ini tetap mengakhirinya. Menahan memindahkan
-/// deliberasi **ke dalam kontrolnya**, jadi tidak perlu permukaan kedua — dan pembatalannya
-/// adalah hal paling alami yang bisa dilakukan jari, yaitu melepas.
-///
-/// **Tetap tanpa undo.** Host membunuh pane-nya; tidak ada yang bisa dibatalkan. Menawarkan
-/// `UNDO` yang tidak bekerja lebih buruk daripada menahan yang jujur.
+/// The button that ends one agent, revealed by a swipe and **held** to commit.
+/// Type, not a trash icon: nothing is deleted, one pane ends. Holding replaces the confirm dialog
+/// by putting the deliberation inside the control; releasing cancels. No undo: the host kills
+/// the pane, and offering `UNDO` that does nothing would be worse.
 class CloseAction extends StatefulWidget {
   const CloseAction({
     required this.agent,
@@ -79,13 +68,8 @@ class _CloseActionState extends State<CloseAction>
     return Semantics(
       container: true,
       button: true,
-      // Menyebut agennya, karena `Close` sendirian tidak memberi tahu pembaca layar apa yang
-      // akan berakhir — dan menyebut caranya, karena satu ketukan di sini tidak melakukan
-      // apa pun.
-      //
-      // `container` supaya ia benar-benar menjadi satu node, dan isinya dikecualikan: dua
-      // baris tipe di dalam tombol mengucapkan hal yang sama dengan label ini, dan membacakan
-      // keduanya berarti mengatakannya dua kali.
+      // Names the agent and the way (a tap does nothing here) for screen readers. `container` makes
+      // it one node with its children excluded, which would say the same thing twice.
       label: 'Hold to close ${widget.agent}',
       child: ExcludeSemantics(
         child: GestureDetector(

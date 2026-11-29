@@ -20,26 +20,9 @@ AppearanceSettings appearanceOf(ThemeController theme) => AppearanceSettings(
       onMode: (m) => theme.mode = m,
     );
 
-/// The two routes reached from Diagnostics, and the reason they are one file.
-///
-/// Diagnostics is the only surface that talks about the *set* of paired machines, so
-/// it owns both ends of changing that set: giving one up, and adding one. Splitting
-/// them would put the pairing push somewhere that does not know why it is reachable.
-///
-/// Lifted out of `pocket_app.dart` when adding the second route pushed that file past
-/// the 300-line limit — which is the limit doing its job: this was already a
-/// collaborator hiding inside a widget.
-  /// Pushes the diagnostics screen, which is where the object graph gets joined up.
-  ///
-  /// The `read` closure is what keeps three `ChangeNotifier`s out of a widget: it is
-  /// evaluated on every rebuild, so a socket dropping and a token renewing both land on
-  /// screen without that screen ever holding a registry (ADR-13 no. 1).
-  ///
-  /// Unpairing pops **only when nothing is left to diagnose**. With another host still
-  /// paired, staying is right: the list rebuilds without the one that went, which is
-  /// the confirmation. With none left, `Credentials.forget` has already notified and
-  /// onboarding has replaced Home underneath this route, so leaving the operator on an
-  /// empty Diagnostics with a back button would hide the screen they now need.
+/// The two routes reached from Diagnostics: giving a paired machine up, and adding one.
+  /// Pushes the diagnostics screen. `read` re-evaluates on every rebuild so no registry is held.
+  /// Unpairing pops only when no host is left, since onboarding then replaces Home underneath.
   void openDiagnostics(BuildContext context, CompositionRoot root, ThemeController theme) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -95,15 +78,8 @@ AppearanceSettings appearanceOf(ThemeController theme) => AppearanceSettings(
   }
 
   /// Pushes the pairing screen to add a machine beside the ones already paired.
-  ///
-  /// **The same screen the first run shows**, with `onBack` supplied — one pairing
-  /// path, one set of failures, one diagnosis, exactly as `OnboardingScreen` argues
-  /// for the typed fields. A second screen here would be a second place for the
-  /// address parser and the four-way diagnosis to drift.
-  ///
-  /// It pops itself on success. Diagnostics rebuilds from `Credentials`, which the
-  /// pairing already notified, so the machine is in the list by the time the route is
-  /// gone — no refresh, and no empty beat where the operator wonders if it worked.
+  /// Same screen as the first run, with `onBack` supplied, so there is one pairing path and one
+  /// diagnosis. It pops itself on success; Diagnostics rebuilds from `Credentials`.
   void openPairAnother(BuildContext context, CompositionRoot root, {String? address}) {
     final navigator = Navigator.of(context);
     navigator.push(
