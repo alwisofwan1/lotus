@@ -98,8 +98,13 @@ export class StructuredSessions {
    *
    * A bridge-only provider such as `cursor` has no terminal runner to take a name from.
    */
-  headlessRunnerRows(): Array<{ id: BridgeProvider; label: string }> {
-    return this.registry.available().map((f) => ({ id: f.agentType, label: f.runnerLabel }));
+  headlessRunnerRows(): Array<{ id: BridgeProvider; label: string; installed?: false }> {
+    const here = new Set(this.headlessRunners());
+    return this.registry.all().map((f) => ({
+      id: f.agentType,
+      label: f.runnerLabel,
+      ...(here.has(f.agentType) ? {} : { installed: false as const }),
+    }));
   }
 
   /** A predicate, so a route that passes this check may hand the name straight to `spawn`. */

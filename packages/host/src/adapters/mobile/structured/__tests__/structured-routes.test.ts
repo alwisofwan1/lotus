@@ -183,8 +183,8 @@ describe("routes with a structured session store", () => {
       items: [
         { id: "claude", name: "Claude", claudeFamily: false, custom: false, pinsTuning: false },
         { id: "codex", name: "Codex", claudeFamily: false, custom: false, pinsTuning: false },
-        { id: "cursor", name: "Cursor Agent", claudeFamily: false, custom: false, pinsTuning: false },
-        { id: "custom-hss", name: "HSS", claudeFamily: true, custom: true, pinsTuning: false },
+        { id: "cursor", name: "Cursor", claudeFamily: false, custom: false, pinsTuning: false },
+        { id: "custom-acme", name: "Acme", claudeFamily: true, custom: true, pinsTuning: false },
       ],
     });
     const boot = (await call(router, "GET", "/m/bootstrap", undefined, await token())).json as {
@@ -195,7 +195,9 @@ describe("routes with a structured session store", () => {
       ["codex", true],
       ["cursor", true],
       // A claude-family wrapper is not a runner any bridge is keyed by.
-      ["custom-hss", false],
+      ["custom-acme", false],
+      // Known to the desktop catalog but not on this machine: listed, not installed.
+      ["antigravity", false],
     ]);
   });
 

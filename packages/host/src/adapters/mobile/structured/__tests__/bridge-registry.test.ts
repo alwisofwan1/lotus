@@ -9,7 +9,7 @@ const emptyPath: NodeJS.ProcessEnv = { PATH: "" };
 describe("BridgeRegistry", () => {
   it("knows every bridge, installed or not", () => {
     const registry = new BridgeRegistry({ env: emptyPath });
-    expect(registry.all().map((f) => f.agentType)).toEqual(["claude", "codex", "cursor"]);
+    expect(registry.all().map((f) => f.agentType)).toEqual(["claude", "codex", "cursor", "antigravity"]);
   });
 
   it("reports Claude as asking, except in the one mode that cannot", () => {
@@ -20,7 +20,7 @@ describe("BridgeRegistry", () => {
     expect(claude?.gating("read-only")).toBe("asks");
     expect(claude?.gating(undefined)).toBe("asks");
     expect(claude?.gating("full-access")).toBe("skipped");
-    expect(claude?.runnerLabel).toBe("Claude Code");
+    expect(claude?.runnerLabel).toBe("Claude");
   });
 
   it("reports an ACP agent as never asking, because it does not", () => {

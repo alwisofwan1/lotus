@@ -30,6 +30,16 @@ export const KNOWN_ACP_AGENTS: readonly AcpAgentDefinition[] = [
     readOnlyModeId: "plan",
     signInCommand: "cursor-agent login",
   },
+  {
+    // Same as the desktop's Chat (`apps/desktop/src/agents.json`): native ACP, signed in through its own CLI.
+    agentType: "antigravity",
+    runnerLabel: "Antigravity",
+    command: "agy",
+    args: ["acp"],
+    authMethodIds: [],
+    readOnlyModeId: "plan",
+    signInCommand: "agy",
+  },
 ];
 
 export function acpAgent(agentType: string): AcpAgentDefinition | undefined {

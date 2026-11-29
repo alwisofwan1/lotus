@@ -287,6 +287,20 @@ describe("StructuredSessions, what this host can run headless", () => {
     expect(store.canRun("codex")).toBe(false);
   });
 
+  it("still names every bridge it knows, the missing ones marked not installed", () => {
+    const store = new StructuredSessions({
+      publishNotification: () => undefined,
+      fleetChanged: () => undefined,
+      registry: new BridgeRegistry({ env: { PATH: "" } }),
+    });
+    expect(store.headlessRunnerRows()).toEqual([
+      { id: "claude", label: "Claude", installed: false },
+      { id: "codex", label: "Codex", installed: false },
+      { id: "cursor", label: "Cursor", installed: false },
+      { id: "antigravity", label: "Antigravity", installed: false },
+    ]);
+  });
+
   it("refuses a runner it has no bridge for, by name", async () => {
     const { store } = harness();
     await expect(store.spawn({ ...spawnReq, agentType: "qwen" })).rejects.toThrow(/no provider bridge for "qwen"/);

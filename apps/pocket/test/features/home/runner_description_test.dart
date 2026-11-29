@@ -11,7 +11,7 @@ void main() {
   test('runner yang dikenal disebut dengan nama manusiawinya', () {
     expect(
       runnerDescription(const SpawnRunner('claude', label: 'claude', gates: true)),
-      'Claude Code · asks first',
+      'Claude · asks first',
     );
     expect(
       runnerDescription(const SpawnRunner('codex', label: 'codex', gates: false)),
@@ -19,7 +19,7 @@ void main() {
     );
     expect(
       runnerDescription(const SpawnRunner('gemini', label: 'gemini', gates: false)),
-      'Gemini CLI · never asks',
+      'Gemini · never asks',
     );
   });
 

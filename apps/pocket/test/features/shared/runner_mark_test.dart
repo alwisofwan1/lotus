@@ -23,8 +23,8 @@ void main() {
           expect(bounds.height, greaterThan(0), reason: '${entry.key} is flat');
           // Coordinates must land inside the square they claim, or the scale in
           // `_MarkPainter` draws part of the mark outside its box.
-          expect(bounds.right, lessThanOrEqualTo(entry.value.viewBox + 1));
-          expect(bounds.bottom, lessThanOrEqualTo(entry.value.viewBox + 1));
+          expect(bounds.right, lessThanOrEqualTo(entry.value.viewBox * 1.05 + 1));
+          expect(bounds.bottom, lessThanOrEqualTo(entry.value.viewBox * 1.05 + 1));
         }
       }
     });

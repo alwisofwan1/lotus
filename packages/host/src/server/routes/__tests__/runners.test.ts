@@ -46,7 +46,7 @@ describe("GET /api/runners on a standalone host", () => {
     // Empty `items` and a missing route are the same thing to `orNotSupported`, which is how
     // this went unnoticed — but only one of them is a host saying "I have no runners".
     expect(body).toEqual({
-      items: [{ id: "claude", name: "Claude Code", claudeFamily: false, custom: false, pinsTuning: false, installed: false }],
+      items: [{ id: "claude", name: "Claude", claudeFamily: false, custom: false, pinsTuning: false, installed: false }],
     });
   });
 
@@ -60,34 +60,19 @@ describe("GET /api/runners on a standalone host", () => {
   it("names a native runner the way the desktop does", () => {
     const { body } = call(listRunnersHandler(registryOf("claude", "codex"), () => true));
     expect((body as { items: unknown[] }).items).toEqual([
-      { id: "claude", name: "Claude Code", claudeFamily: false, custom: false, pinsTuning: false },
+      { id: "claude", name: "Claude", claudeFamily: false, custom: false, pinsTuning: false },
       { id: "codex", name: "Codex", claudeFamily: false, custom: false, pinsTuning: false },
     ]);
   });
 
-  it("marks a ccs account as the claude-family wrapper it is", () => {
-    // `ccs:<account>` runs the `claude` binary under another config dir, so Lotus' hooks fire
-    // for it and it can be gated — which is exactly what `claudeFamily` tells the phone.
-    const { body } = call(listRunnersHandler(registryOf("ccs:initech"), () => true));
-    expect((body as { items: unknown[] }).items).toEqual([
-      {
-        id: "ccs:initech",
-        name: "initech",
-        claudeFamily: true,
-        custom: true,
-        pinsTuning: false,
-      },
-    ]);
+  it("lists no ccs account: an account is picked under Claude, not offered as an agent", () => {
+    const { body } = call(listRunnersHandler(registryOf("claude", "ccs:initech"), () => true));
+    expect((body as { items: Array<{ id: string }> }).items.map((r) => r.id)).toEqual(["claude"]);
   });
 
-  it("checks the binary a runner actually needs, not its id", () => {
-    // A ccs account is startable when `claude` is, never when a `ccs:initech` binary is.
-    const asked: string[] = [];
-    call(listRunnersHandler(registryOf("ccs:initech", "codex"), (c) => {
-      asked.push(c);
-      return true;
-    }));
-    expect(asked).toEqual(["claude", "codex"]);
+  it("names Antigravity and Cursor the way the desktop does", () => {
+    const { body } = call(listRunnersHandler(registryOf("cursor", "antigravity"), () => true));
+    expect((body as { items: Array<{ name: string }> }).items.map((r) => r.name)).toEqual(["Cursor", "Antigravity"]);
   });
 
   it("keeps a runner it has no name for, rather than hiding it", () => {

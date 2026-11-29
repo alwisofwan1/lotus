@@ -93,7 +93,7 @@ void main() {
 
     await tester.tap(find.text('codex'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('claude'));
+    await tester.tap(find.text('Claude'));
     await tester.pumpAndSettle();
     expect(changes.last.runner.id, 'claude');
     expect(changes.last.model, 'opus');

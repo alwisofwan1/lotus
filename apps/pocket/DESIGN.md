@@ -265,7 +265,9 @@ updated 3 days ago" (host fields `installed`, `signedIn`, `modelsSource`, `model
 Claude's own for that account, as on the desktop: full names (Opus 5.5, Haiku 4.5), "From Claude on this machine ·
 read 10 min ago", and a search field from 7 models. Thinking is a segmented control of named stops (auto, low …
 max) from the chosen model's own scale; a model with no scale hides it, and a stop the new model lacks falls back
-to auto.
+to auto. Agents are the desktop catalog with the desktop names and logos: Claude, Codex, Cursor, Antigravity (marks
+generated from `apps/desktop/public/assets/ai-logo/` by `scripts/generate-runner-marks.mjs`). An account (ccs) is
+never an agent: it is picked under Claude, as Account.
 
 ## 9. Icons and logos
 

@@ -69,7 +69,7 @@ export interface LaunchPtyResult {
 }
 
 /** Keep the provider union closed so new bridges force consumers to handle their type. */
-export type BridgeProvider = "claude" | "codex" | "cursor" | "qwen";
+export type BridgeProvider = "claude" | "codex" | "cursor" | "antigravity" | "qwen";
 
 export type BridgeIntent = "read" | "plan" | "write";
 

@@ -129,9 +129,10 @@ class SpawnRunner {
   /// between sending it as a provider and sending it as a runner id.
   bool get isCustom => id.startsWith('custom-');
 
+  /// A native agent goes by the desktop's name for it; a custom one by the operator's own.
   factory SpawnRunner.of(HostRunner runner, {bool headless = false}) => SpawnRunner(
         runner.id,
-        label: runner.name,
+        label: (runner.id.startsWith('custom-') ? null : RunnerFamily.of(runner.id).displayName) ?? runner.name,
         gates: runner.gates,
         models: runner.models,
         efforts: runner.efforts,
@@ -150,7 +151,7 @@ class SpawnRunner {
   /// are the runners Lotus itself has always shipped against, and guessing at a third
   /// is how the list came to offer something that was not installed.
   static final List<SpawnRunner> fallback = [
-    SpawnRunner('claude', label: 'claude', gates: RunnerFamily.claude.gatesBeforeActing),
-    SpawnRunner('codex', label: 'codex', gates: RunnerFamily.codex.gatesBeforeActing),
+    SpawnRunner('claude', label: 'Claude', gates: RunnerFamily.claude.gatesBeforeActing),
+    SpawnRunner('codex', label: 'Codex', gates: RunnerFamily.codex.gatesBeforeActing),
   ];
 }

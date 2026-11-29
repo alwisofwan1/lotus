@@ -41,7 +41,7 @@ export function claudeBridge(createSession?: CreateClaudeSession, readableDir?: 
   const create = createSession ?? ((o: ClaudeSessionOptions) => new ClaudeStreamSession(o));
   return {
     agentType: "claude",
-    runnerLabel: "Claude Code",
+    runnerLabel: "Claude",
     available: (env) => onPath("claude", env),
     gating: (mode) => (claudePermissionMode(mode) === "bypassPermissions" ? "skipped" : "asks"),
     posture: claudePermissionMode,

@@ -166,6 +166,16 @@
       "headless": true,
       "terminal": false,
       "chatInTerminal": false
+    },
+    {
+      "id": "antigravity",
+      "name": "Antigravity",
+      "claudeFamily": false,
+      "custom": false,
+      "pinsTuning": false,
+      "installed": false,
+      "terminal": false,
+      "chatInTerminal": false
     }
   ],
   "workspaces": [

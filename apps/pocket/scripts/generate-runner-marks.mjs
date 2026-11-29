@@ -36,6 +36,7 @@ const RUNNERS = {
   claude: 'Claude.svg',
   codex: 'ChatGPT.svg',
   cursor: 'Cursor.svg',
+  antigravity: 'Antigravity.svg',
   gemini: 'Gemini.svg',
   grok: 'Grok.svg',
   kimi: 'Kimi.svg',
@@ -57,12 +58,14 @@ function extract(file) {
   // Every `d` in the file, in document order. `Kimi.svg` also carries a
   // `<rect stroke="black">` — a bounding box left in by the exporter, not part of the
   // mark — and taking only `<path d=...>` drops it without a special case.
-  const paths = [...svg.matchAll(/<path\b[^>]*\sd=["']([^"']+)["']/g)].map((m) => m[1]);
+  // A gradient mark (`Antigravity.svg`) keeps its silhouette in a <mask>; the rest is colour.
+  const shape = svg.match(/<mask\b[\s\S]*?<\/mask>/)?.[0] ?? svg;
+  const paths = [...shape.matchAll(/<path\b[^>]*\sd=["']([^"']+)["']/g)].map((m) => m[1]);
   if (paths.length === 0) throw new Error(`${file}: no <path d=...>`);
 
   const unsupported = [...paths.join(' ').matchAll(/[A-Za-z]/g)]
     .map((m) => m[0])
-    .filter((c) => !'MLHVCZz'.includes(c));
+    .filter((c) => !'MLHVCcZz'.includes(c));
   if (unsupported.length) {
     throw new Error(
       `${file}: uses path commands the Dart parser does not cover: ` +

@@ -115,11 +115,12 @@ export function claudeRowsToModels(rows: readonly ClaudeModelRow[]): RunnerModel
 export function tuneRunners(
   runners: RunnerSummary[],
   codexModels: () => ModelOption[],
-  headlessRunners: readonly HeadlessRunner[] = [],
+  bridges: readonly HeadlessRunner[] = [],
   profiles: readonly RunnerProfile[] = [],
   codex: CodexFacts = {},
   claudeModels: (profileId: string) => ClaudeModelList | undefined = () => undefined,
 ): TunedRunner[] {
+  const headlessRunners = bridges.filter((b) => b.installed !== false);
   // Only where there is a choice to make: a machine with one account needs no picker, and an
   // empty one would read as "your accounts are missing".
   const claudeProfiles = profiles.length > 1
@@ -203,7 +204,7 @@ export function tuneRunners(
   const known = new Set(tuned.map((r) => r.id));
   return [
     ...tuned,
-    ...headlessRunners
+    ...bridges
       .filter((h) => !known.has(h.id))
       .map((h) => ({
         id: h.id,
@@ -211,8 +212,8 @@ export function tuneRunners(
         claudeFamily: false,
         custom: false,
         pinsTuning: false,
-        headless: true,
-        terminal: false,
+        ...(h.installed === false ? { installed: false as const } : { headless: true as const }),
+        terminal: false as const,
         // No terminal at all is the strongest form of "a terminal cell has no Chat".
         chatInTerminal: false as const,
       })),

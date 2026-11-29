@@ -18,7 +18,7 @@ void main() {
   });
 
   test('a runner this app cannot name has no display name to invent', () {
-    expect(RunnerFamily.of('claude').displayName, 'Claude Code');
+    expect(RunnerFamily.of('claude').displayName, 'Claude');
     expect(RunnerFamily.of('custom-x').displayName, isNull);
   });
 }

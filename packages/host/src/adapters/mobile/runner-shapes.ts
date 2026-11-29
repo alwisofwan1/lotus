@@ -68,6 +68,8 @@ export interface TunedRunner extends RunnerSummary {
 export interface HeadlessRunner {
   id: string;
   label: string;
+  /** Absent when its binary is here: a missing one is still listed, so the phone can say so. */
+  installed?: false;
 }
 
 /**

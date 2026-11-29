@@ -13,31 +13,33 @@ import 'package:flutter/widgets.dart';
 /// mark cannot come out subtly wrong — and a subtly wrong vendor logo is worse than no
 /// logo at all. What this file buys is fidelity, not convenience.
 ///
-/// Supports `M L H V C Z` in their absolute forms, which is what
-/// `apps/desktop/public/assets/ai-logo/*.svg` actually contains — verified across all
-/// seven files before this was written, not assumed. Anything else **throws**, loudly,
-/// at the moment the asset is introduced rather than silently rendering a mark with a
-/// hole in it: a relative `c`, an arc `A`, a quadratic `Q` are all things a designer
-/// might reasonably hand over next, and the failure has to name itself.
+/// Supports `M L H V C Z` absolute, relative `c`, and a command's numbers repeated without
+/// the letter (`C` with twelve numbers is two curves), which is what the shipped marks use.
+/// Anything else **throws**, so a new asset names its own gap instead of drawing a hole.
 Path parseSvgPath(String d) {
   final path = Path();
   final tokens = _tokenise(d);
   var i = 0;
   var x = 0.0;
   var y = 0.0;
+  String? command;
 
-  double next() {
-    final value = tokens[i++];
-    return double.parse(value as String);
-  }
+  double next() => double.parse(tokens[i++] as String);
+  bool numberNext() => i < tokens.length && !RegExp(r'^[A-Za-z]$').hasMatch(tokens[i] as String);
 
   while (i < tokens.length) {
-    final token = tokens[i++];
-    switch (token) {
+    if (!numberNext()) {
+      command = tokens[i++] as String;
+    } else if (command == null) {
+      throw const FormatException('svg_path: a number before any command');
+    }
+    switch (command) {
       case 'M':
         x = next();
         y = next();
         path.moveTo(x, y);
+        // Further pairs after a move are lines, per the SVG grammar.
+        command = 'L';
       case 'L':
         x = next();
         y = next();
@@ -49,21 +51,22 @@ Path parseSvgPath(String d) {
         y = next();
         path.lineTo(x, y);
       case 'C':
-        final x1 = next();
-        final y1 = next();
-        final x2 = next();
-        final y2 = next();
+        final x1 = next(), y1 = next(), x2 = next(), y2 = next();
         x = next();
         y = next();
+        path.cubicTo(x1, y1, x2, y2, x, y);
+      case 'c':
+        final x1 = x + next(), y1 = y + next(), x2 = x + next(), y2 = y + next();
+        x += next();
+        y += next();
         path.cubicTo(x1, y1, x2, y2, x, y);
       case 'Z':
       case 'z':
         path.close();
       default:
         throw FormatException(
-          'svg_path: unsupported command "$token". This parser covers the absolute '
-          'M L H V C Z that the shipped runner marks use. Add the command here — do '
-          'not simplify the asset to fit.',
+          'svg_path: unsupported command "$command". This parser covers M L H V C c Z. '
+          'Add the command here; do not simplify the asset to fit.',
         );
     }
   }

@@ -444,6 +444,9 @@ runner may also carry:
 - `installed: false`: the binary is not on this machine. The runner is listed so a client
   can say why it is missing, and carries no `models`, `efforts` or `chat`. A client must
   not offer it. Absent means installed (hosts older than the field dropped such runners).
+  This covers every agent the desktop catalog knows (Claude, Codex, Cursor, Antigravity), so
+  the list is the same on every host. A ccs account is never a runner: it is a `profiles[]`
+  entry under Claude (since 2026-11-29).
 - `signedIn: false`: Lotus knows this runner's account is signed out (Claude: no identity
   in its config; Codex: no `~/.codex/auth.json`). Also on `profiles[]`. Absent means signed
   in **or unknown**, so a client warns only on `false`.

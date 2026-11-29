@@ -304,6 +304,22 @@ describe("tuneRunners, a runner that exists only as a bridge", () => {
     expect(cursor).not.toHaveProperty("efforts");
   });
 
+  it("lists a bridge whose binary is missing as not installed, so the phone can say so", () => {
+    const tuned = tuneRunners([claude], () => [], [
+      { id: "claude", label: "Claude" },
+      { id: "antigravity", label: "Antigravity", installed: false },
+    ]);
+    const agy = tuned.find((r) => r.id === "antigravity");
+    expect(agy).toMatchObject({ id: "antigravity", name: "Antigravity", installed: false, terminal: false });
+    expect(agy).not.toHaveProperty("headless");
+  });
+
+  it("does not make a runner headless through a bridge that is not installed", () => {
+    const codex: RunnerSummary = { id: "codex", name: "Codex", claudeFamily: false, custom: false, pinsTuning: false };
+    const [tuned] = tuneRunners([codex], () => [], [{ id: "codex", label: "Codex", installed: false }]);
+    expect(tuned).not.toHaveProperty("headless");
+  });
+
   it("does not duplicate a bridge that already has a terminal runner", () => {
     const tuned = tuneRunners([claude], () => [], [{ id: "claude", label: "Claude Code" }]);
     expect(tuned.map((r) => r.id)).toEqual(["claude"]);

@@ -22,7 +22,7 @@ class CellPresentation {
   final String name;
 
   /// The runner, rendered small and mono — the host's own name for it (`acme`,
-  /// `Claude Code`) when it sends one, else the family (`claude`, `codex`).
+  /// `Claude`) when it sends one, else the family (`claude`, `codex`).
   ///
   /// The desktop's node header prints the same string, and that is the point: the two
   /// screens were describing one cell with two different words.

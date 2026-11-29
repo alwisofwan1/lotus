@@ -536,7 +536,7 @@ void main() {
       // Task first: the field asks what to do, and the bar says who will do it.
       expect(find.byType(SetupSheet), findsNothing);
       expect(find.text('What should it do?'), findsOne);
-      expect(inBar('claude'), findsOne);
+      expect(inBar('Claude'), findsOne);
     });
 
     testWidgets('choosing it swaps the composer, and sending starts the agent',
@@ -568,7 +568,7 @@ void main() {
       await tester.pumpAndSettle();
       // The slot changed rather than a screen opening: same field, new meaning.
       expect(find.text('What should it do?'), findsOne);
-      expect(inBar('claude'), findsOne);
+      expect(inBar('Claude'), findsOne);
       // No path printed, because this fleet never told the phone one. A directory is
       // stated when known and never guessed — inventing one under a control that
       // starts a process in it is the R-10 trap with extra steps.
@@ -713,7 +713,7 @@ void main() {
 
       // Bar-nya kembali ke default host, bukan menahan alias yang sudah tidak ada.
       expect(inBar('opus'), findsNothing);
-      expect(inBar('claude'), findsOne);
+      expect(inBar('Claude'), findsOne);
 
       // Dan yang baru itu yang ditawarkan ketika sheet dibuka lagi.
       await tester.tap(find.byType(SetupBar));
@@ -746,8 +746,8 @@ void main() {
 
       // Never an empty picker: that would read as *your machine has no agents on it*.
       final sheet = find.byType(SetupSheet);
-      expect(find.descendant(of: sheet, matching: find.text('claude')), findsOne);
-      expect(find.descendant(of: sheet, matching: find.text('codex')), findsOne);
+      expect(find.descendant(of: sheet, matching: find.text('Claude')), findsOne);
+      expect(find.descendant(of: sheet, matching: find.text('Codex')), findsOne);
     });
 
     testWidgets('a host that runs codex without a terminal offers it, and the choice is sent as tui: false',
@@ -773,7 +773,7 @@ void main() {
       await tester.pumpAndSettle();
       // No tap on Runs in: a runner this host can run headless already rests there since
       // 2026-09-08 (PLAN §6.1), so `tui: false` is what Start sends by itself.
-      await setup(tester, agent: 'codex');
+      await setup(tester, agent: 'Codex');
       expect(inBar('no terminal'), findsOne);
 
       harness.http.enqueue('{"paneId":"ss-1"}');
@@ -799,7 +799,7 @@ void main() {
       await push(tester, mac, [cell(mac, 'p-1', title: 'Atlas', turn: 'running')]);
       await tester.tap(find.text('New agent'));
       await tester.pumpAndSettle();
-      await setup(tester, agent: 'codex');
+      await setup(tester, agent: 'Codex');
       harness.http.enqueue('{"paneId":"p-new"}');
       await tester.tap(find.byType(SendButton));
       await tester.pumpAndSettle();
@@ -821,7 +821,7 @@ void main() {
       await push(tester, mac, [cell(mac, 'p-1', title: 'Atlas', turn: 'running')]);
       await tester.tap(find.text('New agent'));
       await tester.pumpAndSettle();
-      await setup(tester, agent: 'cursor');
+      await setup(tester, agent: 'Cursor');
 
       harness.http.enqueue('{"paneId":"ss-2"}');
       await tester.tap(find.byType(SendButton));
@@ -836,7 +836,7 @@ void main() {
       await push(tester, mac, [cell(mac, 'p-1', title: 'Atlas', turn: 'running')]);
       await tester.tap(find.text('New agent'));
       await tester.pumpAndSettle();
-      await setup(tester, agent: 'codex');
+      await setup(tester, agent: 'Codex');
       harness.http.enqueue('{"paneId":"p-new"}');
       await tester.tap(find.byType(SendButton));
       await tester.pumpAndSettle();
@@ -849,7 +849,7 @@ void main() {
 
       await tester.tap(find.text('New agent'));
       await tester.pumpAndSettle();
-      await setup(tester, agent: 'codex');
+      await setup(tester, agent: 'Codex');
 
       // Sent with nothing typed: a brief is a head start, not a requirement, and this
       // is the one mode where an empty field is a complete instruction.

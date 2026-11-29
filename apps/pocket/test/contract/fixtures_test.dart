@@ -313,21 +313,23 @@ void main() {
       expect(boot.caps.supports('structured-spawn'), isTrue);
       expect(
         {for (final r in boot.runners) r.id: r.headless},
-        {'claude': false, 'codex': true, 'cursor': true},
+        {'claude': false, 'codex': true, 'cursor': true, 'antigravity': false},
       );
+      // Antigravity is in the desktop catalog but not on this host: listed, never offered.
+      expect(boot.runners.firstWhere((r) => r.id == 'antigravity').installed, isFalse);
       // `cursor` reaches this host only as a bridge: it has no terminal runner behind it, so
       // the sheet must offer it as Chat and never as a terminal it cannot be given. Every
       // runner that does have one says nothing, and absence reads as yes.
       expect(
         {for (final r in boot.runners) r.id: r.terminal},
-        {'claude': true, 'codex': true, 'cursor': false},
+        {'claude': true, 'codex': true, 'cursor': false, 'antigravity': false},
       );
       // And which of them have a Chat page **in** a terminal: codex's steps only reach Lotus
       // over its bridge, so the sheet rests it there instead of on a cell whose Chat is a
       // dead end.
       expect(
         {for (final r in boot.runners) r.id: r.chatInTerminal},
-        {'claude': true, 'codex': false, 'cursor': false},
+        {'claude': true, 'codex': false, 'cursor': false, 'antigravity': false},
       );
     });
 
