@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/theme.dart';
+import '../../shared/tactile.dart';
 import '../page_mode.dart';
 
-/// Chat | Terminal as two small icon segments, always visible, one tap each.
-///
-/// Terminal is a place the operator works in, so the switch earns a place in the header.
-/// Each segment still names itself to a screen reader. [compact] is the mini bar's version:
-/// words `Chat | Term` in a 36px hit box.
+/// Chat ⇄ Terminal as one round key, the twin of `‹`. It shows where a tap goes; the glyph
+/// turns over on the switch, and two pips say which view is on (the dark page says it too).
+/// [compact] is the mini bar's version: a 32px disc in a 36px hit box.
 class ViewSwitch extends StatelessWidget {
   const ViewSwitch({required this.shown, required this.onShow, this.compact = false, super.key});
 
@@ -15,127 +14,187 @@ class ViewSwitch extends StatelessWidget {
   final ValueChanged<AgentSurface> onShow;
   final bool compact;
 
-  static const double segmentWidth = 40;
-  static const double segmentHeight = 32;
-  static const double _track = 2;
+  static const double disc = 38;
+  static const double _compactDisc = 32;
+  static const Duration _turn = Duration(milliseconds: 420);
 
-  double get _width => compact ? 32 : segmentWidth;
-  double get _height => compact ? 22 : segmentHeight;
+  double get _disc => compact ? _compactDisc : disc;
   double get _box => compact ? 36 : kMinHitTarget;
+
+  AgentSurface get _target =>
+      shown == AgentSurface.chat ? AgentSurface.terminal : AgentSurface.chat;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-
-    // One detector over a 44px box, choosing the segment by which half was hit. The track
-    // stays 36px — a taller one would set the header's height — and a detector per
-    // segment would stop at the visible 32px, under the thumb-sized minimum.
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapUp: (tap) {
-        final to = tap.localPosition.dx < _track + _width
-            ? AgentSurface.chat
-            : AgentSurface.terminal;
-        if (to != shown) onShow(to);
-      },
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          vertical: (_box - _height - 2 * _track) / 2,
-        ),
-        child: Container(
-          padding: const EdgeInsets.all(_track),
-          decoration: BoxDecoration(
-            color: t.raise2,
-            borderRadius: context.shape.radius(compact ? ShapeRole.key : ShapeRole.chip),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _segment(context, t, AgentSurface.chat, 'Chat'),
-              _segment(context, t, AgentSurface.terminal, compact ? 'Term' : 'Terminal'),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _segment(BuildContext context, AppTokens t, AgentSurface surface, String label) {
-    final on = shown == surface;
+    final onTerminal = shown == AgentSurface.terminal;
+    final target = _target;
+    final glyph = _disc * 18 / disc;
 
     return Semantics(
-      key: ValueKey('view-${surface.name}'),
+      key: ValueKey('view-${target.name}'),
       button: true,
-      selected: on,
-      label: surface == AgentSurface.chat ? 'Chat' : 'Terminal',
+      label: target == AgentSurface.chat ? 'Chat' : 'Terminal',
+      hint: 'Switch view',
       excludeSemantics: true,
-      onTap: on ? null : () => onShow(surface),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutQuart,
-        width: _width,
-        height: _height,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: on ? t.keyHi : t.keyHi.withValues(alpha: 0),
-          borderRadius: context.shape.radius(compact ? ShapeRole.tag : ShapeRole.key),
-          boxShadow: [
-            BoxShadow(
-              color: t.shadow.withValues(alpha: on ? 0.35 : 0),
-              offset: const Offset(0, 1),
-              blurRadius: 3,
-            ),
-          ],
-        ),
-        child: compact
-            ? Text(
-                label,
-                style: t.ui.copyWith(fontSize: 11, fontWeight: FontWeight.w500, color: on ? t.text : t.muted),
-              )
-            : CustomPaint(
-                size: const Size.square(16),
-                painter: _ViewIconPainter(surface, on ? t.text : t.muted),
+      onTap: () => onShow(target),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          Tactile.chose();
+          onShow(target);
+        },
+        child: SizedBox(
+          width: _box,
+          height: _box,
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutQuart,
+              width: _disc,
+              height: _disc,
+              decoration: BoxDecoration(
+                // The way back's disc, so `‹` and this key read as a pair on either ground.
+                color: t.raise,
+                shape: BoxShape.circle,
+                border: Border.all(color: t.line, width: 1),
               ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(bottom: _disc * 0.1),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        _Turning(
+                          visible: !onTerminal,
+                          away: -1,
+                          child: CustomPaint(
+                            size: Size.square(glyph),
+                            painter: ViewGlyphPainter(AgentSurface.terminal, t.text),
+                          ),
+                        ),
+                        _Turning(
+                          visible: onTerminal,
+                          away: 1,
+                          child: CustomPaint(
+                            size: Size.square(glyph),
+                            painter: ViewGlyphPainter(AgentSurface.chat, t.text),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    bottom: _disc * 0.13,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _pip(t, !onTerminal),
+                        const SizedBox(width: 2),
+                        _pip(t, onTerminal),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
+
+  Widget _pip(AppTokens t, bool on) => AnimatedContainer(
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+        width: on ? 7 : 3,
+        height: 3,
+        decoration: BoxDecoration(
+          color: on ? t.text : t.faint,
+          borderRadius: BorderRadius.circular(2),
+        ),
+      );
 }
 
-/// Painted rather than typed (`glyphs.dart`): a speech bubble for Chat, `>_` for Terminal.
-class _ViewIconPainter extends CustomPainter {
-  const _ViewIconPainter(this.surface, this.color);
+/// A glyph that turns a quarter and shrinks away when it is not the one shown.
+/// [away] is the turn's direction, so the two glyphs cross rather than follow each other.
+class _Turning extends StatelessWidget {
+  const _Turning({required this.visible, required this.away, required this.child});
+
+  final bool visible;
+  final double away;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(end: visible ? 0 : 1),
+        duration: ViewSwitch._turn,
+        curve: Curves.easeOutBack,
+        builder: (_, gone, child) => Opacity(
+          opacity: (1 - gone).clamp(0.0, 1.0),
+          child: Transform.rotate(
+            angle: away * gone * 1.5708,
+            child: Transform.scale(scale: 1 - 0.5 * gone.clamp(0.0, 1.0), child: child),
+          ),
+        ),
+        child: child,
+      );
+}
+
+/// Painted rather than typed (`glyphs.dart`), on a 20-unit grid: a bubble with a soft tail
+/// and two lines of text for Chat; a small window with a prompt and a cursor for Terminal.
+class ViewGlyphPainter extends CustomPainter {
+  const ViewGlyphPainter(this.surface, this.color);
 
   final AgentSurface surface;
   final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 20);
     final pen = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
+      ..strokeWidth = 1.6
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
+    const r = Radius.circular(2.75);
     if (surface == AgentSurface.chat) {
       final bubble = Path()
-        ..addRRect(RRect.fromRectAndRadius(
-            Rect.fromLTWH(1, 1.5, size.width - 2, size.height - 6), const Radius.circular(3)))
-        ..moveTo(4.5, size.height - 4.5)
-        ..lineTo(4.5, size.height - 1)
-        ..lineTo(8, size.height - 4.5);
-      canvas.drawPath(bubble, pen);
+        ..moveTo(6, 3.75)
+        ..lineTo(14, 3.75)
+        ..arcToPoint(const Offset(16.75, 6.5), radius: r)
+        ..lineTo(16.75, 11.25)
+        ..arcToPoint(const Offset(14, 14), radius: r)
+        ..lineTo(10.4, 14)
+        ..lineTo(6.5, 16.8)
+        ..lineTo(6.5, 14)
+        ..lineTo(6, 14)
+        ..arcToPoint(const Offset(3.25, 11.25), radius: r)
+        ..lineTo(3.25, 6.5)
+        ..arcToPoint(const Offset(6, 3.75), radius: r)
+        ..close();
+      canvas
+        ..drawPath(bubble, pen)
+        ..drawLine(const Offset(7, 7.6), const Offset(13, 7.6), pen)
+        ..drawLine(const Offset(7, 10.2), const Offset(10.5, 10.2), pen);
     } else {
-      canvas.drawPath(
-        Path()
-          ..moveTo(2, 4.5)
-          ..lineTo(7, 8.5)
-          ..lineTo(2, 12.5),
-        pen,
-      );
-      canvas.drawLine(Offset(9, 13), Offset(size.width - 1, 13), pen);
+      canvas
+        ..drawRRect(
+            RRect.fromRectAndRadius(const Rect.fromLTWH(2.75, 3.75, 14.5, 12.5), const Radius.circular(3)),
+            pen)
+        ..drawPath(
+            Path()
+              ..moveTo(6.4, 8.1)
+              ..lineTo(8.7, 10)
+              ..lineTo(6.4, 11.9),
+            pen)
+        ..drawLine(const Offset(10.9, 12.1), const Offset(13.7, 12.1), pen);
     }
   }
 
   @override
-  bool shouldRepaint(_ViewIconPainter old) => old.surface != surface || old.color != color;
+  bool shouldRepaint(ViewGlyphPainter old) => old.surface != surface || old.color != color;
 }

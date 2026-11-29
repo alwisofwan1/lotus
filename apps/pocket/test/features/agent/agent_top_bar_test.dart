@@ -103,20 +103,19 @@ void main() {
     expect(find.byType(ChangesChip), findsNothing);
   });
 
-  testWidgets('the switch asks for the other view, and never for the one shown',
-      (tester) async {
+  testWidgets('the key offers only the other view', (tester) async {
     await bar(tester, surface: AgentSurface.terminal);
 
-    await tester.tap(segment('Terminal'));
+    expect(segment('Terminal'), findsNothing);
     await tester.tap(segment('Chat'));
 
     expect(shown, [AgentSurface.chat]);
   });
 
-  testWidgets('the switch is two icons in the header, on Chat too', (tester) async {
+  testWidgets('the switch is one round key in the header, on Chat too', (tester) async {
     await bar(tester);
     expect(find.byType(ViewSwitch), findsOne);
-    expect(find.text('Chat'), findsNothing, reason: 'icons, not words');
+    expect(find.text('Chat'), findsNothing, reason: 'a glyph, not words');
     expect(find.text('Terminal'), findsNothing);
     await tester.tap(segment('Terminal'));
     expect(shown, [AgentSurface.terminal]);
@@ -167,28 +166,24 @@ void main() {
     expect(find.text('Close agent'), findsOne);
   });
 
-  testWidgets('each segment is at least a thumb tall, though the track is not', (tester) async {
+  testWidgets('the key is a thumb wide and tall, though the disc is not', (tester) async {
     await bar(tester, surface: AgentSurface.terminal);
 
     expect(tester.getSize(find.byType(ViewSwitch)).height, greaterThanOrEqualTo(44));
-    // The top edge of the 44px box, outside the drawn track, still counts as Chat.
+    expect(tester.getSize(find.byType(ViewSwitch)).width, greaterThanOrEqualTo(44));
+    // The corner of the 44px box, outside the drawn disc, still counts.
     final box = tester.getRect(find.byType(ViewSwitch));
-    await tester.tapAt(Offset(box.left + 10, box.top + 1));
+    await tester.tapAt(Offset(box.left + 1, box.top + 1));
     expect(shown, [AgentSurface.chat]);
   });
 
-  testWidgets('the selected segment says so to a screen reader', (tester) async {
+  testWidgets('the key names where it goes to a screen reader', (tester) async {
     final handle = tester.ensureSemantics();
     await bar(tester, surface: AgentSurface.terminal);
 
     expect(
-      tester.getSemantics(segment('Terminal')),
-      matchesSemantics(label: 'Terminal', isButton: true, isSelected: true, hasSelectedState: true,
-          hasTapAction: false),
-    );
-    expect(
       tester.getSemantics(segment('Chat')),
-      matchesSemantics(label: 'Chat', isButton: true, hasSelectedState: true, hasTapAction: true),
+      matchesSemantics(label: 'Chat', hint: 'Switch view', isButton: true, hasTapAction: true),
     );
     handle.dispose();
   });

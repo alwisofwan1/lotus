@@ -1115,7 +1115,7 @@ void main() {
       await tester.tap(typeToSession());
       await tester.pumpAndSettle();
 
-      await tester.tap(find.descendant(of: find.byType(MiniBar), matching: find.text('Chat')));
+      await tester.tap(find.descendant(of: find.byType(MiniBar), matching: find.byKey(const ValueKey('view-chat'))));
       await tester.pumpAndSettle();
 
       expect(find.byType(RawTerminal), findsNothing);
