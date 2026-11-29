@@ -6,6 +6,11 @@ String? modelsSourceNote(SpawnRunner runner, {DateTime? now}) {
   switch (runner.modelsSource) {
     case 'lotus':
       return 'Built into Lotus on this machine';
+    case 'claude':
+      final asOf = runner.modelsAsOf;
+      if (asOf == null) return 'From Claude on this machine';
+      final age = (now ?? DateTime.now()).difference(DateTime.fromMillisecondsSinceEpoch(asOf * 1000));
+      return 'From Claude on this machine · read ${_ago(age)}';
     case 'codex-cache':
       final asOf = runner.modelsAsOf;
       if (asOf == null) return 'From Codex on this machine';

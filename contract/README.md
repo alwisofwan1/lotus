@@ -447,9 +447,14 @@ runner may also carry:
 - `signedIn: false`: Lotus knows this runner's account is signed out (Claude: no identity
   in its config; Codex: no `~/.codex/auth.json`). Also on `profiles[]`. Absent means signed
   in **or unknown**, so a client warns only on `false`.
-- `modelsSource`: `"lotus"` for a list built into Lotus (Claude), `"codex-cache"` for the
-  list Codex itself cached on this machine. `modelsAsOf`, epoch seconds, is that cache's
-  age. Both are absent when the runner has no `models`.
+- `modelsSource`: `"claude"` for the list the `claude` CLI itself gave for that account
+  (the same list the desktop's Chat shows, read with one `initialize` and cached 6 h);
+  `"lotus"` for the built-in aliases, sent until that read lands; `"codex-cache"` for the
+  list Codex cached on this machine. `modelsAsOf`, epoch seconds, is when the list was
+  read or written. Both are absent when the runner has no `models`.
+- `models[].efforts`: that model's own effort scale, when Claude says it differs by model.
+  `[]` means the model takes no effort (Haiku 4.5). Absent: use the runner's `efforts`.
+- `models[].id` may be a full id (`claude-fable-5-1`), not only an alias; a client sends it as is.
 
 **A cell nobody named gets a name, not a brand.** `POST /m/cells` has no name field, so until
 2026-09-17 a `tui: false` cell fell back to its runner's label and every claude cell a phone

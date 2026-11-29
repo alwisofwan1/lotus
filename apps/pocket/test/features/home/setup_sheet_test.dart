@@ -145,4 +145,45 @@ void main() {
 
     expect(find.text('Built into Lotus on this machine'), findsOne);
   });
+
+  final fromClaude = SpawnRunner.of(HostRunner.fromJson({
+    'id': 'claude',
+    'claudeFamily': true,
+    'efforts': ['low', 'medium', 'high', 'xhigh', 'max'],
+    'modelsSource': 'claude',
+    'models': [
+      {'id': 'opus', 'label': 'Opus 5.5', 'default': true, 'efforts': ['low', 'medium', 'high', 'xhigh', 'max']},
+      {'id': 'claude-haiku-4-5', 'label': 'Haiku 4.5', 'efforts': <String>[]},
+      for (final n in ['Sonnet 5.5', 'Fable 5.2', 'Haiku 5.5', 'Fable 5.1', 'Opus 5'])
+        {'id': n.toLowerCase().replaceAll(' ', '-'), 'label': n, 'efforts': ['low', 'high']},
+    ],
+  }));
+
+  testWidgets("Claude's own list: full names, named thinking stops, a scale per model", (tester) async {
+    await show(tester, [fromClaude]);
+
+    expect(find.text('Opus 5.5'), findsOne);
+    expect(find.text('xhigh'), findsOne, reason: 'stops are words, not dots');
+    await tester.ensureVisible(find.text('xhigh'));
+    await tester.tap(find.text('xhigh'));
+    await tester.pumpAndSettle();
+    expect(changes.last.effort, 'xhigh');
+
+    await tester.ensureVisible(find.text('Haiku 4.5'));
+    await tester.tap(find.text('Haiku 4.5'));
+    await tester.pumpAndSettle();
+    expect(changes.last.model, 'claude-haiku-4-5');
+    expect(changes.last.effort, isNull, reason: 'a model with no scale takes no effort');
+    expect(find.text('Thinking'), findsNothing);
+  });
+
+  testWidgets('a long model list gets a search field', (tester) async {
+    await show(tester, [fromClaude]);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Search models'), 'fable');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Fable 5.2'), findsOne);
+    expect(find.text('Opus 5.5'), findsNothing);
+  });
 }

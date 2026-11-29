@@ -1,6 +1,7 @@
 import { loadEnv } from "./core/load-env.js";
 loadEnv(); // must run before any module reads process.env
 
+import { ClaudeModelCatalog, probeClaudeModels } from "./core/claude-model-probe.js";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -131,6 +132,7 @@ async function resolveAdapter(
       mode: process.env["LOTUS_MODE"] === "standalone" ? "standalone" : "client",
     },
     bind: config.mobileBind,
+    claudeModels: new ClaudeModelCatalog(probeClaudeModels(), process.env),
     devicesPath: join(stateDir(), "mobile-devices.json"),
     structuredCellsPath: join(stateDir(), "structured-cells.json"),
     attachmentsDir: join(stateDir(), CHAT_ATTACHMENTS_DIR),

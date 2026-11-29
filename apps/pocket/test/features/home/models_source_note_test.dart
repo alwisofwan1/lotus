@@ -17,6 +17,11 @@ void main() {
     expect(modelsSourceNote(codex(null), now: now), 'From Codex on this machine');
   });
 
+  test("names Claude's own list and when it was read", () {
+    final r = SpawnRunner.of(HostRunner.fromJson({'id': 'claude', 'modelsSource': 'claude', 'modelsAsOf': 1795000000 - 600}));
+    expect(modelsSourceNote(r, now: now), 'From Claude on this machine · read 10 min ago');
+  });
+
   test('says nothing when the host did not say', () {
     expect(modelsSourceNote(SpawnRunner.of(HostRunner.fromJson({'id': 'cursor'}))), isNull);
   });

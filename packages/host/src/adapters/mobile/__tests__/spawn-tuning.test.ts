@@ -8,6 +8,7 @@ import type { RunnerSummary } from "../../../types/runners.js";
 import {
   codexFactsFromHome,
   CLAUDE_EFFORTS,
+  claudeRowsToModels,
   CLAUDE_PERMISSIONS,
   CODEX_EFFORTS,
   CODEX_PERMISSIONS,
@@ -430,5 +431,38 @@ describe("codexFactsFromHome", () => {
     expect(codexFactsFromHome(home)).toEqual({ signedIn: false, modelsAsOf: 1795000000 });
     writeFileSync(join(home, ".codex", "auth.json"), "{}");
     expect(codexFactsFromHome(home).signedIn).toBe(true);
+  });
+});
+
+describe("tuneRunners, Claude's own model list", () => {
+  const native = (id: string): RunnerSummary => ({ id, name: id, claudeFamily: id === "claude", custom: false, pinsTuning: false });
+  const list = {
+    asOf: 1795000000,
+    rows: [
+      { value: "default", resolvedModel: "claude-opus-5-5", displayName: "Default (recommended)" },
+      { value: "opus", resolvedModel: "claude-opus-5-5", displayName: "Opus 5.5", supportedEffortLevels: ["low", "max"] },
+      { value: "claude-haiku-4-5", resolvedModel: "claude-haiku-4-5", displayName: "Haiku 4.5" },
+    ],
+  };
+
+  it("folds the default row into the model it resolves to, with each model's own scale", () => {
+    expect(claudeRowsToModels(list.rows)).toEqual([
+      { id: "opus", label: "Opus 5.5", default: true, efforts: ["low", "max"] },
+      { id: "claude-haiku-4-5", label: "Haiku 4.5", efforts: [] },
+    ]);
+  });
+
+  it("uses the list for the account's profile, and says it came from Claude", () => {
+    const asked: string[] = [];
+    const [claude] = tuneRunners([native("claude")], () => [], [], [], {}, (id) => (asked.push(id), list));
+    expect(claude).toMatchObject({ modelsSource: "claude", modelsAsOf: 1795000000 });
+    expect(claude?.models?.map((m) => m.label)).toEqual(["Opus 5.5", "Haiku 4.5"]);
+    expect(asked).toEqual(["default"]);
+  });
+
+  it("keeps the built-in aliases until the list is read", () => {
+    const [claude] = tuneRunners([native("claude")], () => [], [], [], {}, () => undefined);
+    expect(claude).toMatchObject({ modelsSource: "lotus" });
+    expect(claude).not.toHaveProperty("modelsAsOf");
   });
 });

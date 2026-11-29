@@ -135,10 +135,11 @@ class SpawnChoice {
   SpawnChoice rebound(SpawnRunner fresh) {
     if (fresh.id != runner.id) return SpawnChoice.resting(fresh);
     if (identical(fresh, runner)) return this;
+    final nextModel = fresh.models.any((m) => m.id == model) ? model : fresh.restingModel;
     return SpawnChoice(
       runner: fresh,
-      model: fresh.models.any((m) => m.id == model) ? model : fresh.restingModel,
-      effort: fresh.efforts.contains(effort) ? effort : null,
+      model: nextModel,
+      effort: effortsFor(fresh, nextModel).contains(effort) ? effort : null,
       // A stop the new catalog no longer offers is dropped rather than carried, exactly as a
       // model is: the CLI would be what refused it, far from the operator who chose it.
       posture: fresh.permissions.any((p) => p.id == posture)
@@ -195,6 +196,22 @@ class SpawnChoice {
   bool get modelIsResting => model == runner.restingModel;
 
   /// What the operator reads for the model: the host's short label, never the id.
+  /// The thinking scale for the chosen model: its own when the host sent one, else the runner's.
+  List<String> get efforts => effortsFor(runner, model);
+
+  static List<String> effortsFor(SpawnRunner runner, String? model) {
+    for (final m in runner.models) {
+      if (m.id == model) return m.efforts ?? runner.efforts;
+    }
+    return runner.efforts;
+  }
+
+  /// A new model, with an effort its scale does not offer dropped back to auto.
+  SpawnChoice withModel(String id) {
+    final next = copyWith(model: id);
+    return next.efforts.contains(effort) ? next : next.copyWith(effort: null);
+  }
+
   String? get modelLabel {
     final id = model;
     if (id == null) return null;

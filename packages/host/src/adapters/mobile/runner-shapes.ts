@@ -59,7 +59,7 @@ export interface TunedRunner extends RunnerSummary {
    * Where [models] came from: `lotus` is the list built into this host, `codex-cache` is
    * `~/.codex/models_cache.json`. Absent: an older host, or no models.
    */
-  modelsSource?: "lotus" | "codex-cache";
+  modelsSource?: "lotus" | "claude" | "codex-cache";
   /** When [modelsSource] was last written, epoch seconds. Absent for a built-in list. */
   modelsAsOf?: number;
 }
@@ -90,6 +90,8 @@ export interface RunnerModel {
   label: string;
   /** The one the CLI picks on its own. At most one per runner. */
   default?: boolean;
+  /** This model's own effort scale when it differs by model (Claude's list); `[]` means none. */
+  efforts?: string[];
 }
 
 /**

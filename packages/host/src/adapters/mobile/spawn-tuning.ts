@@ -2,6 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import type { ClaudeModelList, ClaudeModelRow } from "../../core/claude-model-probe.js";
 import { CLAUDE_MODELS } from "../../core/claude-models.js";
 import { CodexModelCatalog, type ModelOption } from "../../core/codex-models.js";
 import { runnerFamily, runnerProfileId } from "../../core/runner-family.js";
@@ -67,24 +68,43 @@ export const CODEX_PERMISSIONS: RunnerPermission[] = [
 ];
 
 const DEFAULT_CLAUDE_MODEL = "sonnet";
+const DEFAULT_PROFILE = "default";
 
-/** The claude picker: aliases, with the tier the CLI would pick marked. */
-function claudeTuning(): {
-  models: RunnerModel[];
-  efforts: string[];
-  permissions: RunnerPermission[];
-  modelsSource: "lotus";
-} {
+/** The claude picker: Claude's own list when read, else the built-in aliases. */
+function claudeTuning(list?: ClaudeModelList): Pick<TunedRunner, "models" | "efforts" | "permissions" | "modelsSource" | "modelsAsOf"> {
+  const fromClaude = list ? claudeRowsToModels(list.rows) : [];
   return {
-    modelsSource: "lotus",
-    models: CLAUDE_MODELS.map((m) => ({
-      id: m.slug,
-      label: m.slug,
-      ...(m.slug === DEFAULT_CLAUDE_MODEL ? { default: true } : {}),
-    })),
+    ...(fromClaude.length > 0 && list
+      ? { modelsSource: "claude" as const, modelsAsOf: list.asOf, models: fromClaude }
+      : {
+          modelsSource: "lotus" as const,
+          models: CLAUDE_MODELS.map((m) => ({
+            id: m.slug,
+            label: m.slug,
+            ...(m.slug === DEFAULT_CLAUDE_MODEL ? { default: true } : {}),
+          })),
+        }),
     efforts: [...CLAUDE_EFFORTS],
     permissions: CLAUDE_PERMISSIONS,
   };
+}
+
+/** Claude's rows as picker rows: its `default` row folds into the model it resolves to, as the desktop does. */
+export function claudeRowsToModels(rows: readonly ClaudeModelRow[]): RunnerModel[] {
+  const target = rows.find((r) => r.value === "default")?.resolvedModel;
+  let marked = false;
+  return rows
+    .filter((r) => r.value !== "default")
+    .map((r) => {
+      const isDefault = !marked && target !== undefined && r.resolvedModel === target;
+      if (isDefault) marked = true;
+      return {
+        id: r.value,
+        label: r.displayName,
+        ...(isDefault ? { default: true } : {}),
+        efforts: r.supportedEffortLevels ?? [],
+      };
+    });
 }
 
 /**
@@ -98,6 +118,7 @@ export function tuneRunners(
   headlessRunners: readonly HeadlessRunner[] = [],
   profiles: readonly RunnerProfile[] = [],
   codex: CodexFacts = {},
+  claudeModels: (profileId: string) => ClaudeModelList | undefined = () => undefined,
 ): TunedRunner[] {
   // Only where there is a choice to make: a machine with one account needs no picker, and an
   // empty one would read as "your accounts are missing".
@@ -141,13 +162,13 @@ export function tuneRunners(
       // A claude-family wrapper carries claude's knobs, and now claude's bridge too when this
       // machine has the account behind it.
       return runner.claudeFamily
-        ? { ...runner, ...claudeTuning(), ...headlessOf(runner) }
+        ? { ...runner, ...claudeTuning(claudeModels(runnerProfileId(runner.id) ?? DEFAULT_PROFILE)), ...headlessOf(runner) }
         : { ...runner };
     }
     const headless = headlessOf(runner);
     switch (runner.id) {
       case "claude":
-        return { ...runner, ...claudeTuning(), ...headless, ...claudeProfiles };
+        return { ...runner, ...claudeTuning(claudeModels(DEFAULT_PROFILE)), ...headless, ...claudeProfiles };
       case "codex": {
         // Best-first per codex's own priority, so the first entry is what codex would
         // choose on its own (`resolveCodexModel`) — that is the `default`.

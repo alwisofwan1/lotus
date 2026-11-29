@@ -3,16 +3,23 @@ library;
 
 /// The default sends no model so the host CLI can choose its current default.
 class RunnerModel {
-  const RunnerModel({required this.id, required this.label, this.isDefault = false});
+  const RunnerModel({required this.id, required this.label, this.isDefault = false, this.efforts});
 
   final String id;
   final String label;
   final bool isDefault;
 
+  /// This model's own effort scale when the host sent one; empty means no effort; null: the runner's.
+  final List<String>? efforts;
+
   factory RunnerModel.fromJson(Map<String, Object?> json) => RunnerModel(
         id: json['id']! as String,
         label: json['label'] as String? ?? json['id']! as String,
         isDefault: json['default'] as bool? ?? false,
+        efforts: switch (json['efforts']) {
+          final List<Object?> raw => raw.whereType<String>().toList(growable: false),
+          _ => null,
+        },
       );
 
   static List<RunnerModel> listFromJson(Object? raw) => raw is! List<Object?>

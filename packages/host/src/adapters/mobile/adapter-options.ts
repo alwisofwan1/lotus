@@ -1,4 +1,5 @@
 import type { ApiClient } from "../../core/api-client.js";
+import type { ClaudeModelCatalog } from "../../core/claude-model-probe.js";
 import type { Logger } from "../../core/logger.js";
 import type { MobileHostIdentity } from "./http-routes.js";
 import type { PushSender } from "./push/fcm-sender.js";
@@ -8,6 +9,8 @@ export interface MobileAdapterOptions {
   api: ApiClient;
   logger: Logger;
   host: MobileHostIdentity;
+  /** Claude's own model list per account, for the phone's picker; absent keeps the built-in aliases. */
+  claudeModels?: ClaudeModelCatalog;
   /** Where the façade listens. Port 0 asks the OS for a free port. */
   bind: { host: string; port: number };
   /** Path to the persisted device credentials. */

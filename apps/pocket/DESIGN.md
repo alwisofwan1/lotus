@@ -261,7 +261,11 @@ model, Runs in, thinking, permission, account and folder; each change applies at
 agent is never a tile; under All agents it is dimmed, "Not installed on this machine", and cannot be picked. A
 signed-out agent or account shows "Sign in" on its tile and leads the bar line with "Sign in on your Mac". Under
 Model, one note says where the list came from: "Built into Lotus on this machine" or "From Codex on this machine ·
-updated 3 days ago" (host fields `installed`, `signedIn`, `modelsSource`, `modelsAsOf`).
+updated 3 days ago" (host fields `installed`, `signedIn`, `modelsSource`, `modelsAsOf`). The Claude list is
+Claude's own for that account, as on the desktop: full names (Opus 5.5, Haiku 4.5), "From Claude on this machine ·
+read 10 min ago", and a search field from 7 models. Thinking is a segmented control of named stops (auto, low …
+max) from the chosen model's own scale; a model with no scale hides it, and a stop the new model lacks falls back
+to auto.
 
 ## 9. Icons and logos
 

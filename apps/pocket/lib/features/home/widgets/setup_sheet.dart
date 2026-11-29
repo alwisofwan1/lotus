@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../app/theme/theme.dart';
 import '../../../models/bootstrap.dart';
-import '../../shared/encrypted_text.dart';
 import '../../shared/glyphs.dart';
 import '../../shared/runner_mark.dart';
 import '../../shared/state_shapes.dart';
@@ -12,10 +11,8 @@ import '../models_source_note.dart';
 import '../permission_words.dart';
 import '../runner_description.dart';
 import '../spawn_choice.dart';
-import 'scale_track.dart';
 import 'sheet_steps.dart';
 import 'spawn_controls.dart';
-import 'spawn_runner_view.dart';
 import 'summon_controls.dart';
 
 /// The one Setup sheet: agent, model, thinking, permission, then where. Every change
@@ -76,9 +73,29 @@ class _SetupSheetState extends State<SetupSheet> {
   late final Map<String, SpawnChoice> _kept = {widget.current.runner.id: widget.current};
   bool _all = false;
   String _query = '';
+  String _modelQuery = '';
+
+  /// The models matching the search, by name or id.
+  List<RunnerModel> get _shownModels {
+    final q = _modelQuery.trim().toLowerCase();
+    if (q.isEmpty) return _runner.models;
+    return _runner.models.where((m) => '${m.label} ${m.id}'.toLowerCase().contains(q)).toList(growable: false);
+  }
+
+  Widget _search(AppTokens t, String hint, ValueChanged<String> onChanged) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: TextField(
+          onChanged: onChanged,
+          decoration: InputDecoration(
+            hintText: hint,
+            isDense: true,
+            prefixIcon: Icon(Icons.search, size: 20, color: t.muted),
+            border: OutlineInputBorder(borderRadius: context.shape.radius(ShapeRole.field)),
+          ),
+        ),
+      );
 
   SpawnRunner get _runner => _choice.runner;
-  SpawnRunnerView get _r => SpawnRunnerView(_runner);
 
   void _set(SpawnChoice next) {
     setState(() => _choice = next);
@@ -92,6 +109,7 @@ class _SetupSheetState extends State<SetupSheet> {
     setState(() {
       _all = false;
       _query = '';
+      _modelQuery = '';
     });
   }
 
@@ -273,6 +291,7 @@ class _SetupSheetState extends State<SetupSheet> {
   List<Widget> _tuning(AppTokens t) => [
         if (_runner.models.isNotEmpty) ...[
           _h(t, 'Model'),
+          if (_runner.models.length >= SetupSheet.searchFrom) _search(t, 'Search models', (v) => setState(() => _modelQuery = v)),
           _models(t),
           if (modelsSourceNote(_runner) case final note?) _note(t, note),
         ],
@@ -286,13 +305,14 @@ class _SetupSheetState extends State<SetupSheet> {
           ),
           _note(t, 'Chat streams and asks you here. Terminal is the full CLI.'),
         ],
-        if (_runner.efforts.isNotEmpty) ...[
-          _valueHead(t, 'Thinking', _choice.effort ?? 'auto'),
-          ScaleTrack(
-            label: 'Thinking',
-            stops: ['auto', ..._runner.efforts],
-            selected: _r.effortIndex(_choice.effort),
-            onSelect: (i) => _set(_choice.copyWith(effort: _r.effortAt(i))),
+        // Named stops, as on the desktop; the scale is the chosen model's own.
+        if (_choice.efforts case final efforts when efforts.isNotEmpty) ...[
+          _h(t, 'Thinking'),
+          ModelSegment(
+            semanticsPrefix: 'Thinking',
+            labels: ['auto', ...efforts],
+            selected: efforts.indexOf(_choice.effort ?? '') + 1,
+            onSelect: (i) => _set(_choice.copyWith(effort: i == 0 ? null : efforts[i - 1])),
           ),
         ],
         if (_runner.permissions.isNotEmpty) ...[
@@ -306,16 +326,6 @@ class _SetupSheetState extends State<SetupSheet> {
           Semantics(liveRegion: true, child: _note(t, _blurb ?? '')),
         ],
       ];
-
-  Widget _valueHead(AppTokens t, String label, String value) => Padding(
-        padding: const EdgeInsets.only(top: 18, bottom: 8, left: 4),
-        child: Row(
-          children: [
-            Expanded(child: Text(label, style: t.ui.copyWith(fontSize: 13, fontWeight: FontWeight.w500, color: t.muted))),
-            EncryptedText(text: value, style: t.ui.copyWith(fontSize: 13, fontWeight: FontWeight.w600, color: t.text)),
-          ],
-        ),
-      );
 
   Widget _note(AppTokens t, String text) => Padding(
         padding: const EdgeInsets.fromLTRB(4, 7, 4, 0),
@@ -331,7 +341,7 @@ class _SetupSheetState extends State<SetupSheet> {
         ),
         child: Column(
           children: [
-            for (final (i, m) in _runner.models.indexed) _modelRow(t, m, first: i == 0),
+            for (final (i, m) in _shownModels.indexed) _modelRow(t, m, first: i == 0),
           ],
         ),
       );
@@ -346,7 +356,7 @@ class _SetupSheetState extends State<SetupSheet> {
         onTap: () {
           if (on) return;
           Tactile.chose();
-          _set(_choice.copyWith(model: m.id));
+          _set(_choice.withModel(m.id));
         },
         child: ExcludeSemantics(
           child: Container(
@@ -434,15 +444,7 @@ class _SetupSheetState extends State<SetupSheet> {
         if (widget.runners.length >= SetupSheet.searchFrom)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: TextField(
-              onChanged: (v) => setState(() => _query = v),
-              decoration: InputDecoration(
-                hintText: 'Search agents',
-                isDense: true,
-                prefixIcon: Icon(Icons.search, size: 20, color: t.muted),
-                border: OutlineInputBorder(borderRadius: context.shape.radius(ShapeRole.field)),
-              ),
-            ),
+            child: _search(t, 'Search agents', (v) => setState(() => _query = v)),
           ),
         Flexible(
           child: shown.isEmpty
