@@ -10,6 +10,8 @@ export interface RunnerSummary {
   custom: boolean;
   /** Treat missing pinsTuning as false so older hosts still offer model and effort controls. */
   pinsTuning?: boolean;
+  /** `false`: this machine knows the runner but cannot find its binary. Absent reads as installed. */
+  installed?: boolean;
 }
 
 export interface ListRunnersResponse {

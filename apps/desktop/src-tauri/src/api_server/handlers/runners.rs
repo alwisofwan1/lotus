@@ -36,6 +36,10 @@ pub struct RunnerSummary {
     /// client must not offer to set one: the flag it sent would be appended *after* the
     /// operator's own and fight it.
     pub pins_tuning: bool,
+    /// `false` when the binary is not on this machine; absent when it is, so an older
+    /// client that never read the field sees the same list it always did, plus these.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub installed: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -45,9 +49,9 @@ pub struct ListRunnersResponse {
 
 /// `GET /api/runners` — what can be started here.
 ///
-/// Uninstalled entries are dropped rather than reported: a client's only use for this
-/// list is to offer a choice, and offering a runner the machine cannot execute is the
-/// same broken promise as offering a control the host cannot honour.
+/// An uninstalled entry is reported with `installed: false`, not dropped: the phone shows
+/// it as "not installed on this machine" and does not offer it, which tells the operator
+/// why a runner they expected is missing instead of hiding it.
 pub async fn list_runners(_: RequireAuth) -> Result<Json<ListRunnersResponse>, ApiError> {
     let registry = runners::list_runners().map_err(ApiError::from)?;
 
@@ -55,8 +59,8 @@ pub async fn list_runners(_: RequireAuth) -> Result<Json<ListRunnersResponse>, A
         items: registry
             .runners
             .into_iter()
-            .filter(|r| r.installed)
             .map(|r| RunnerSummary {
+                installed: (!r.installed).then_some(false),
                 claude_family: is_claude_family(&r.id, r.claude_family),
                 pins_tuning: pins_tuning(&r.command, &r.extra_flags),
                 id: r.id,

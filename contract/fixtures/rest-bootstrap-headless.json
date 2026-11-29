@@ -60,6 +60,7 @@
       "claudeFamily": false,
       "custom": false,
       "pinsTuning": false,
+      "modelsSource": "lotus",
       "models": [
         {
           "id": "fable",
@@ -122,6 +123,7 @@
       "claudeFamily": false,
       "custom": false,
       "pinsTuning": false,
+      "modelsSource": "codex-cache",
       "models": [
         {
           "id": "gpt-5.4-codex",

@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
 
-import { accountPaths, claudeAccountsIn } from "../../../../../core/accounts/index.js";
+import { accountPaths, claudeAccountsIn, identityOf } from "../../../../../core/accounts/index.js";
 
 /**
  * Accounts a cell can run under (`CLAUDE_CONFIG_DIR` dirs), a view over `core/accounts` so the
@@ -14,6 +14,8 @@ export interface ClaudeProfile {
   label: string;
   /** What `CLAUDE_CONFIG_DIR` is set to for a cell on this profile. */
   configDir: string;
+  /** Whether the dir holds a Claude login; read from the state file, no credential opened. */
+  signedIn: boolean;
 }
 
 export const DEFAULT_PROFILE_ID = "default";
@@ -31,7 +33,7 @@ export function claudeProfiles(opts: ProfileLookupOptions = {}): ClaudeProfile[]
   // An explicit home is a test (or a tool) naming a whole machine: the real env must not leak in.
   const paths = accountPaths(opts.home === undefined ? process.env : {}, opts.home ?? homedir());
   return claudeAccountsIn(paths.home, opts.stateDir ?? paths.stateDir, opts.envDirs ?? paths.claudeEnvDirs)
-    .map((a) => ({ id: a.id, label: a.id, configDir: a.dir }));
+    .map((a) => ({ id: a.id, label: a.id, configDir: a.dir, signedIn: identityOf(a) !== null }));
 }
 
 /** The config dir for one profile id, or `undefined` when this machine has no such profile. */

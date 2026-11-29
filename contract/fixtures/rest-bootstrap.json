@@ -60,6 +60,7 @@
       "claudeFamily": false,
       "custom": false,
       "pinsTuning": false,
+      "modelsSource": "lotus",
       "models": [
         {
           "id": "fable",
@@ -112,7 +113,8 @@
         },
         {
           "id": "initech",
-          "label": "initech"
+          "label": "initech",
+          "signedIn": false
         }
       ]
     },
@@ -122,6 +124,8 @@
       "claudeFamily": false,
       "custom": false,
       "pinsTuning": false,
+      "modelsSource": "codex-cache",
+      "modelsAsOf": 1795000000,
       "models": [
         {
           "id": "gpt-5.4-codex",
@@ -164,6 +168,7 @@
       "claudeFamily": true,
       "custom": true,
       "pinsTuning": false,
+      "modelsSource": "lotus",
       "models": [
         {
           "id": "fable",
@@ -223,6 +228,14 @@
       "claudeFamily": false,
       "custom": true,
       "pinsTuning": false
+    },
+    {
+      "id": "gemini",
+      "name": "gemini",
+      "claudeFamily": false,
+      "custom": false,
+      "pinsTuning": false,
+      "installed": false
     }
   ],
   "workspaces": [

@@ -5,7 +5,7 @@ import type { ListRunnersResponse, RunnerSummary } from "../../types/runners.js"
 import type { AgentRunnerRegistry } from "../agent/registry.js";
 import type { RouteHandler } from "../router.js";
 
-/** Advertise only installed runners because every entry is a launch choice. */
+/** Every registered runner; one whose binary is missing is marked `installed: false`, not dropped. */
 export function listRunnersHandler(
   registry: AgentRunnerRegistry,
   installed: (command: string) => boolean = (command) => onPath(command),
@@ -14,7 +14,7 @@ export function listRunnersHandler(
     const items = registry
       .list()
       .map((id) => summarise(id))
-      .filter((runner) => installed(binaryFor(runner.id)));
+      .map((runner) => (installed(binaryFor(runner.id)) ? runner : { ...runner, installed: false }));
     sendJson(res, 200, { items } satisfies ListRunnersResponse);
   };
 }

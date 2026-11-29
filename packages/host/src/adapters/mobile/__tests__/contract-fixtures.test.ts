@@ -116,6 +116,8 @@ describe("contract fixtures", () => {
           { id: "custom-acme", name: "acme", claudeFamily: true, custom: true, pinsTuning: true },
           // A command Lotus knows nothing about, claude-family or not: no knob either.
           { id: "custom-opencode", name: "Opencode", claudeFamily: false, custom: true, pinsTuning: false },
+          // Known here, binary missing: named so the phone can say why it cannot be chosen.
+          { id: "gemini", name: "gemini", claudeFamily: false, custom: false, pinsTuning: false, installed: false },
         ],
       }),
       listTasks: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 10 }),
@@ -138,8 +140,9 @@ describe("contract fixtures", () => {
       // Two, because one is not a choice and the fixture must show the picker.
       claudeProfiles: () => [
         { id: "default", label: "default" },
-        { id: "initech", label: "initech" },
+        { id: "initech", label: "initech", signedIn: false },
       ],
+      codexFacts: () => ({ signedIn: true, modelsAsOf: 1795000000 }),
     });
   });
 
@@ -195,6 +198,7 @@ describe("contract fixtures", () => {
       codexModels: () => [{ slug: "gpt-5.4-codex", displayName: "GPT-5.4 Codex" }],
       // Without this the route scans this machine's real accounts, and the fixture holds its paths.
       claudeProfiles: () => [{ id: "default", label: "default" }, { id: "initech", label: "initech" }],
+      codexFacts: () => ({}),
     });
     const { code } = pairing.create();
     const paired = await call(headlessRouter, "POST", "/m/pair", { pairingCode: code, deviceName: "iPhone" });

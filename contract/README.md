@@ -438,6 +438,19 @@ absent reads as `false`.
 The `default` entry is what the CLI would choose unasked; a client sends nothing for it,
 so a default that moves later is still honoured.
 
+**Where a model list came from, and whether a runner can run at all** (2026-11-29). Each
+runner may also carry:
+
+- `installed: false`: the binary is not on this machine. The runner is listed so a client
+  can say why it is missing, and carries no `models`, `efforts` or `chat`. A client must
+  not offer it. Absent means installed (hosts older than the field dropped such runners).
+- `signedIn: false`: Lotus knows this runner's account is signed out (Claude: no identity
+  in its config; Codex: no `~/.codex/auth.json`). Also on `profiles[]`. Absent means signed
+  in **or unknown**, so a client warns only on `false`.
+- `modelsSource`: `"lotus"` for a list built into Lotus (Claude), `"codex-cache"` for the
+  list Codex itself cached on this machine. `modelsAsOf`, epoch seconds, is that cache's
+  age. Both are absent when the runner has no `models`.
+
 **A cell nobody named gets a name, not a brand.** `POST /m/cells` has no name field, so until
 2026-09-17 a `tui: false` cell fell back to its runner's label and every claude cell a phone
 started was called *Claude Code* — two of them were one name, in `cells[].title`, in the push that

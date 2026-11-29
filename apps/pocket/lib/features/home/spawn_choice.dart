@@ -100,6 +100,14 @@ class SpawnChoice {
   /// chosen — then nothing is sent (`plans/portable-accounts/issues/07`).
   final String? profile;
 
+  /// Whether the account this choice would run as is known to be signed out.
+  bool get signedOut {
+    for (final p in runner.profiles) {
+      if (p.id == profile) return p.signedOut;
+    }
+    return runner.signedOut;
+  }
+
   /// What the operator reads for the account: the host's label, never the id.
   String? get profileLabel {
     final id = profile;

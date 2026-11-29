@@ -48,6 +48,20 @@ export interface TunedRunner extends RunnerSummary {
    * `false` is codex: no transcript read, so its terminal cell never has steps. The phone rests it on its bridge.
    */
   chatInTerminal?: boolean;
+
+  /**
+   * `false`: the runner's account on this machine is not signed in, so a start would stop at a
+   * login. Absent reads as signed in or unknown: only a known `false` is sent.
+   */
+  signedIn?: boolean;
+
+  /**
+   * Where [models] came from: `lotus` is the list built into this host, `codex-cache` is
+   * `~/.codex/models_cache.json`. Absent: an older host, or no models.
+   */
+  modelsSource?: "lotus" | "codex-cache";
+  /** When [modelsSource] was last written, epoch seconds. Absent for a built-in list. */
+  modelsAsOf?: number;
 }
 
 /** A provider this host can run without a terminal, and what the operator reads for it. */
@@ -65,6 +79,8 @@ export interface RunnerProfile {
   id: string;
   /** What the operator reads — the name they gave the account. */
   label: string;
+  /** `false`: no login in this account's dir. Absent reads as signed in or unknown. */
+  signedIn?: boolean;
 }
 
 export interface RunnerModel {

@@ -25,7 +25,21 @@ class SpawnRunner {
     this.headless = false,
     this.terminal = true,
     this.chatInTerminal = true,
+    this.installed = true,
+    this.signedOut = false,
+    this.modelsSource,
+    this.modelsAsOf,
   });
+
+  /// False when the binary is not on that machine: listed so the operator sees why, never picked.
+  final bool installed;
+
+  /// The host knows this runner's own account is signed out ([HostRunner.signedOut]).
+  final bool signedOut;
+
+  /// Where [models] came from, and when, as [HostRunner.modelsSource] / [HostRunner.modelsAsOf].
+  final String? modelsSource;
+  final int? modelsAsOf;
 
   /// Whether this host can run it with no terminal at all (`tui: false`). Decided per host
   /// and per runner where the runner list is built, never from the id alone: the host says
@@ -126,6 +140,10 @@ class SpawnRunner {
         headless: headless,
         terminal: runner.terminal,
         chatInTerminal: runner.chatInTerminal,
+        installed: runner.installed,
+        signedOut: runner.signedOut,
+        modelsSource: runner.modelsSource,
+        modelsAsOf: runner.modelsAsOf,
       );
 
   /// For a host that named none. Deliberately shorter than the old constant: these two

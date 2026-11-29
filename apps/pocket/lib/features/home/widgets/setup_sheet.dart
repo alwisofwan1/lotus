@@ -8,6 +8,7 @@ import '../../shared/runner_mark.dart';
 import '../../shared/state_shapes.dart';
 import '../../shared/tactile.dart';
 import '../../shared/tilde_path.dart';
+import '../models_source_note.dart';
 import '../permission_words.dart';
 import '../runner_description.dart';
 import '../spawn_choice.dart';
@@ -94,9 +95,9 @@ class _SetupSheetState extends State<SetupSheet> {
     });
   }
 
-  /// The first agents in the host's order, with the chosen one always among them.
+  /// The first installed agents in the host's order, with the chosen one always among them.
   List<SpawnRunner> get _tileRunners {
-    final first = widget.runners.take(SetupSheet.tiles).toList();
+    final first = widget.runners.where((r) => r.installed).take(SetupSheet.tiles).toList();
     if (!first.any((r) => r.id == _runner.id) && first.isNotEmpty) first[first.length - 1] = _runner;
     return first;
   }
@@ -161,7 +162,7 @@ class _SetupSheetState extends State<SetupSheet> {
                       ],
                     ],
                   ),
-                  if (widget.runners.length > SetupSheet.tiles) _allRow(t),
+                  if (widget.runners.length > _tileRunners.length) _allRow(t),
                   ..._tuning(t),
                   ..._where(t),
                 ],
@@ -237,6 +238,7 @@ class _SetupSheetState extends State<SetupSheet> {
                     overflow: TextOverflow.ellipsis,
                     style: t.ui.copyWith(fontSize: 13, color: on ? t.text : t.dim),
                   ),
+                  if (r.signedOut) Text('Sign in', style: t.ui.copyWith(fontSize: 11, color: t.muted)),
                 ],
               ),
             ),
@@ -269,7 +271,11 @@ class _SetupSheetState extends State<SetupSheet> {
       );
 
   List<Widget> _tuning(AppTokens t) => [
-        if (_runner.models.isNotEmpty) ...[_h(t, 'Model'), _models(t)],
+        if (_runner.models.isNotEmpty) ...[
+          _h(t, 'Model'),
+          _models(t),
+          if (modelsSourceNote(_runner) case final note?) _note(t, note),
+        ],
         if (_runner.headless && _runner.terminal) ...[
           _h(t, 'Runs in'),
           ModelSegment(
@@ -455,28 +461,36 @@ class _SetupSheetState extends State<SetupSheet> {
     );
   }
 
+  /// A missing agent is drawn dimmed and cannot be picked; a signed-out one says so.
   Widget _agentRow(AppTokens t, SpawnRunner r) {
     final on = r.id == _runner.id;
+    final line = !r.installed
+        ? 'Not installed on this machine'
+        : r.signedOut
+            ? 'Sign in on your Mac · ${runnerDescription(r)}'
+            : runnerDescription(r);
     return Semantics(
-      button: true,
+      button: r.installed,
+      enabled: r.installed,
       selected: on,
-      label: 'Agent ${r.label}',
+      label: 'Agent ${r.label}, $line',
       child: InkWell(
-        onTap: () => _pickRunner(r),
+        onTap: r.installed ? () => _pickRunner(r) : null,
         child: ExcludeSemantics(
           child: Container(
             decoration: BoxDecoration(border: Border(top: BorderSide(color: t.line))),
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             child: Row(
               children: [
-                SizedBox.square(dimension: 36, child: Center(child: _mark(t, r, 24))),
+                SizedBox.square(dimension: 36, child: Center(child: Opacity(opacity: r.installed ? 1 : 0.4, child: _mark(t, r, 24)))),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(r.label, style: t.ui.copyWith(fontSize: 15, fontWeight: FontWeight.w500, color: t.text)),
-                      Text(runnerDescription(r), style: t.ui.copyWith(fontSize: 13, color: t.muted)),
+                      Text(r.label,
+                          style: t.ui.copyWith(fontSize: 15, fontWeight: FontWeight.w500, color: r.installed ? t.text : t.faint)),
+                      Text(line, style: t.ui.copyWith(fontSize: 13, color: r.installed ? t.muted : t.faint)),
                     ],
                   ),
                 ),

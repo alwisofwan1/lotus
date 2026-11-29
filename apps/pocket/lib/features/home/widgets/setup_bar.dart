@@ -88,6 +88,7 @@ class SetupBar extends StatelessWidget {
 /// `Sonnet · high thinking · asks first`: the whole setup, resting values included, because
 /// this bar is the last place it can be read before Start.
 String setupLine(SpawnChoice choice) => [
+      if (choice.signedOut) 'Sign in on your Mac',
       ?choice.modelLabel,
       if (choice.effort case final e?) '$e thinking',
       ?choice.postureLabel,

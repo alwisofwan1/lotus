@@ -45,13 +45,16 @@ describe("GET /api/runners on a standalone host", () => {
     expect(status).toBe(200);
     // Empty `items` and a missing route are the same thing to `orNotSupported`, which is how
     // this went unnoticed — but only one of them is a host saying "I have no runners".
-    expect(body).toEqual({ items: [] });
+    expect(body).toEqual({
+      items: [{ id: "claude", name: "Claude Code", claudeFamily: false, custom: false, pinsTuning: false, installed: false }],
+    });
   });
 
-  it("lists only runners whose binary is actually here", () => {
+  it("names a runner whose binary is missing instead of dropping it", () => {
     const installed = new Set(["claude"]);
     const { body } = call(listRunnersHandler(registryOf("claude", "codex"), (c) => installed.has(c)));
-    expect((body as { items: Array<{ id: string }> }).items.map((r) => r.id)).toEqual(["claude"]);
+    const items = (body as { items: Array<{ id: string; installed?: boolean }> }).items;
+    expect(items.map((r) => [r.id, r.installed])).toEqual([["claude", undefined], ["codex", false]]);
   });
 
   it("names a native runner the way the desktop does", () => {

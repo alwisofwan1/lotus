@@ -20,7 +20,7 @@ import { body_, bearerOf, query, send, str } from "./http-util.js";
 import type { PairingService } from "./pairing.js";
 import type { ModelOption } from "../../core/codex-models.js";
 import { normalizeProjects } from "./projects-normalize.js";
-import { codexModelsFromHome, tuneRunners, type RunnerProfile } from "./spawn-tuning.js";
+import { codexFactsFromHome, codexModelsFromHome, tuneRunners, type CodexFacts, type RunnerProfile } from "./spawn-tuning.js";
 import { claudeProfiles } from "./structured/bridges/claude/index.js";
 
 export { INTERRUPT_SEQUENCE } from "./cell-routes.js";
@@ -67,6 +67,8 @@ export interface MobileRouterDeps {
   codexModels?: () => ModelOption[];
   /** The Claude accounts this machine is logged into; defaults to a scan of the real dirs. */
   claudeProfiles?: () => RunnerProfile[];
+  /** Codex login and model-cache age; defaults to `~/.codex`. */
+  codexFacts?: () => CodexFacts;
   /** Runs `git` for `/result` and `/diff`; injected by tests, real otherwise. */
   git?: Git;
 }
@@ -124,6 +126,7 @@ export function buildMobileRouter(deps: MobileRouterDeps): Router {
         deps.codexModels ?? codexModelsFromHome,
         deps.structured?.headlessRunnerRows() ?? [],
         deps.claudeProfiles?.() ?? claudeProfiles(),
+        deps.codexFacts?.() ?? codexFactsFromHome(),
       ),
       workspaces: workspaces.items,
       activeTasks: tasks.items,

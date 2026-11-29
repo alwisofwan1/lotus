@@ -13,7 +13,23 @@ class HostRunner {
     this.terminal = true,
     this.chatInTerminal = true,
     this.profiles = const [],
+    this.installed = true,
+    this.signedOut = false,
+    this.modelsSource,
+    this.modelsAsOf,
   });
+
+  /// False when the binary is not on that machine: shown, never offered.
+  final bool installed;
+
+  /// True only when the host knows the account is signed out; absent reads as fine.
+  final bool signedOut;
+
+  /// `lotus` (built into Lotus) or `codex-cache` (Codex's own list); null when unsaid.
+  final String? modelsSource;
+
+  /// When that list was last written, epoch seconds; null when unknown.
+  final int? modelsAsOf;
 
   /// What a spawn names — `claude`, or `custom-acme`.
   final String id;
@@ -75,6 +91,10 @@ class HostRunner {
         terminal: json['terminal'] as bool? ?? true,
         chatInTerminal: json['chatInTerminal'] as bool? ?? true,
         profiles: RunnerProfile.listFromJson(json['profiles']),
+        installed: json['installed'] != false,
+        signedOut: json['signedIn'] == false,
+        modelsSource: json['modelsSource'] as String?,
+        modelsAsOf: (json['modelsAsOf'] as num?)?.toInt(),
       );
 
   /// Absent and empty are the same answer here — *this host named no runners* — and a
@@ -94,7 +114,10 @@ class HostRunner {
 /// Same shape as [RunnerModel] and beside it for the same reason: the phone must not carry a
 /// table of which accounts exist on which machine.
 class RunnerProfile {
-  const RunnerProfile({required this.id, required this.label});
+  const RunnerProfile({required this.id, required this.label, this.signedOut = false});
+
+  /// True only when the host knows this account is signed out.
+  final bool signedOut;
 
   /// What a spawn sends. `default` is the runner's own directory.
   final String id;
@@ -110,6 +133,7 @@ class RunnerProfile {
           .map((e) => RunnerProfile(
                 id: e['id']! as String,
                 label: e['label'] as String? ?? e['id']! as String,
+                signedOut: e['signedIn'] == false,
               ))
           .toList(growable: false);
 }

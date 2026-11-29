@@ -125,10 +125,10 @@ class _HomeComposerState extends State<HomeComposer> {
     final chosen = _chosen;
     if (chosen != null) {
       for (final fresh in _runners) {
-        if (fresh.id == chosen.runner.id) return chosen.rebound(fresh);
+        if (fresh.id == chosen.runner.id && fresh.installed) return chosen.rebound(fresh);
       }
     }
-    return SpawnChoice.resting(_runners.first);
+    return SpawnChoice.resting(_runners.firstWhere((r) => r.installed, orElse: () => _runners.first));
   }
 
   @override

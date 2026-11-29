@@ -109,4 +109,40 @@ void main() {
     expect(line, contains('sonnet'));
     expect(setupLine(SpawnChoice.resting(plain('pi'))), isNot(contains('no terminal')));
   });
+
+  testWidgets('a missing agent is listed under All agents but cannot be picked', (tester) async {
+    const gone = SpawnRunner('gemini', label: 'gemini', gates: false, installed: false);
+    await show(tester, [claude, gone, plain('codex')]);
+
+    expect(find.text('gemini'), findsNothing, reason: 'never a tile');
+    await tester.tap(find.text('All agents'));
+    await tester.pumpAndSettle();
+    expect(find.text('Not installed on this machine'), findsOne);
+    await tester.tap(find.text('gemini'));
+    await tester.pumpAndSettle();
+
+    expect(changes, isEmpty);
+  });
+
+  testWidgets('a signed-out agent says so on its tile and in the bar line', (tester) async {
+    const out = SpawnRunner('codex', label: 'codex', gates: false, signedOut: true);
+    await show(tester, [claude, out]);
+
+    expect(find.text('Sign in'), findsOne);
+    expect(setupLine(SpawnChoice.resting(out)), startsWith('Sign in on your Mac'));
+    expect(setupLine(SpawnChoice.resting(claude)), isNot(contains('Sign in')));
+  });
+
+  testWidgets('the model list says where it came from', (tester) async {
+    final built = SpawnRunner.of(const HostRunner(
+      id: 'claude',
+      name: 'claude',
+      gates: true,
+      models: [RunnerModel(id: 'opus', label: 'opus')],
+      modelsSource: 'lotus',
+    ));
+    await show(tester, [built]);
+
+    expect(find.text('Built into Lotus on this machine'), findsOne);
+  });
 }

@@ -31,14 +31,14 @@ afterEach(() => rmSync(home, { recursive: true, force: true }));
 describe("claudeProfiles", () => {
   it("offers the standard login even before the user has signed in", () => {
     expect(claudeProfiles({ home })).toEqual([
-      { id: DEFAULT_PROFILE_ID, label: DEFAULT_PROFILE_ID, configDir: join(home, ".claude") },
+      { id: DEFAULT_PROFILE_ID, label: DEFAULT_PROFILE_ID, configDir: join(home, ".claude"), signedIn: false },
     ]);
   });
 
   it("names the CLI's own directory `default`", () => {
     const dir = initialised(".claude");
     expect(claudeProfiles({ home })).toEqual([
-      { id: DEFAULT_PROFILE_ID, label: DEFAULT_PROFILE_ID, configDir: dir },
+      { id: DEFAULT_PROFILE_ID, label: DEFAULT_PROFILE_ID, configDir: dir, signedIn: false },
     ]);
   });
 

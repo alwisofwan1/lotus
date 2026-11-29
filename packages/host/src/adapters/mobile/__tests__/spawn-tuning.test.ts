@@ -1,7 +1,12 @@
+import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import type { RunnerSummary } from "../../../types/runners.js";
 import {
+  codexFactsFromHome,
   CLAUDE_EFFORTS,
   CLAUDE_PERMISSIONS,
   CODEX_EFFORTS,
@@ -373,5 +378,57 @@ describe("tuneRunners, a claude-family runner", () => {
     // Lotus does not know what `opencode` speaks, so there is no bridge to route it to.
     const tuned = tuneRunners(runners, () => [], claudeBridge, accounts);
     expect(tuned.find((r) => r.id === "custom-opencode")).not.toHaveProperty("headless");
+  });
+});
+
+describe("tuneRunners, missing, signed out, and where models came from", () => {
+  const native = (id: string, extra: Partial<RunnerSummary> = {}): RunnerSummary =>
+    ({ id, name: id, claudeFamily: false, custom: false, pinsTuning: false, ...extra });
+  const codexList = () => [{ slug: "gpt-5.4", displayName: "GPT-5.4" }];
+
+  it("passes a missing runner through bare: no knobs to offer for a binary that is not here", () => {
+    const [codex] = tuneRunners([native("codex", { installed: false })], codexList);
+    expect(codex).toEqual(native("codex", { installed: false }));
+  });
+
+  it("marks only a known signed-out account, on the runner and on its profile", () => {
+    const profiles = [{ id: "default", label: "default", signedIn: false }, { id: "work", label: "work" }];
+    const tuned = tuneRunners([native("claude"), native("codex")], codexList, [], profiles, { signedIn: true });
+    const claude = tuned.find((r) => r.id === "claude");
+    expect(claude?.signedIn).toBe(false);
+    expect(claude?.profiles).toEqual([{ id: "default", label: "default", signedIn: false }, { id: "work", label: "work" }]);
+    expect(tuned.find((r) => r.id === "codex")).not.toHaveProperty("signedIn");
+  });
+
+  it("reads codex sign-in from its own facts", () => {
+    const [codex] = tuneRunners([native("codex")], codexList, [], [], { signedIn: false });
+    expect(codex?.signedIn).toBe(false);
+  });
+
+  it("says where each model list came from, and how old the codex cache is", () => {
+    const tuned = tuneRunners([native("claude"), native("codex")], codexList, [], [], { modelsAsOf: 1795000000 });
+    expect(tuned.find((r) => r.id === "claude")).toMatchObject({ modelsSource: "lotus" });
+    expect(tuned.find((r) => r.id === "codex")).toMatchObject({ modelsSource: "codex-cache", modelsAsOf: 1795000000 });
+  });
+
+  it("claims no source when codex has no catalog", () => {
+    const [codex] = tuneRunners([native("codex")], () => [], [], [], { modelsAsOf: 1795000000 });
+    expect(codex).not.toHaveProperty("modelsSource");
+  });
+});
+
+describe("codexFactsFromHome", () => {
+  it("says nothing for a machine with no codex dir", () => {
+    expect(codexFactsFromHome(mkdtempSync(join(tmpdir(), "codex-")))).toEqual({});
+  });
+
+  it("reads the login file and the cache's mtime", () => {
+    const home = mkdtempSync(join(tmpdir(), "codex-"));
+    mkdirSync(join(home, ".codex"));
+    writeFileSync(join(home, ".codex", "models_cache.json"), "{}");
+    utimesSync(join(home, ".codex", "models_cache.json"), 1795000000, 1795000000);
+    expect(codexFactsFromHome(home)).toEqual({ signedIn: false, modelsAsOf: 1795000000 });
+    writeFileSync(join(home, ".codex", "auth.json"), "{}");
+    expect(codexFactsFromHome(home).signedIn).toBe(true);
   });
 });

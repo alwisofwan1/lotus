@@ -257,9 +257,11 @@ inverted snackbars, where a start failure reads "Could not start a … agent" wi
 carry yet (no exit status on a cell, no record of where an approval was answered).
 **Setup (#332):** New agent is task first ("What should it do?"), with one Setup bar under the field (mark, name,
 one setup line). The bar opens one Setup sheet: three agent tiles, All agents one step deeper (search from 7),
-model, Runs in, thinking, permission, account and folder; each change applies at once, Done only closes. "Models
-stale (from X · 3 min ago)" and "agent missing / sign-in needed" wait on the host: the wire has no model source or
-age, and no installed or signed-in flag per agent.
+model, Runs in, thinking, permission, account and folder; each change applies at once, Done only closes. A missing
+agent is never a tile; under All agents it is dimmed, "Not installed on this machine", and cannot be picked. A
+signed-out agent or account shows "Sign in" on its tile and leads the bar line with "Sign in on your Mac". Under
+Model, one note says where the list came from: "Built into Lotus on this machine" or "From Codex on this machine ·
+updated 3 days ago" (host fields `installed`, `signedIn`, `modelsSource`, `modelsAsOf`).
 
 ## 9. Icons and logos
 

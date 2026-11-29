@@ -425,6 +425,17 @@ void main() {
       expect(claude.permissions.where((p) => p.isDefaultHeadless), isEmpty);
     });
 
+    test('bootstrap says which agents are missing or signed out, and where models came from', () {
+      final boot = Bootstrap.fromJson(read('rest-bootstrap'));
+      final gemini = boot.runners.singleWhere((r) => r.id == 'gemini');
+      expect((gemini.installed, gemini.tunable), (false, false));
+      final claude = boot.runners.singleWhere((r) => r.id == 'claude');
+      expect((claude.installed, claude.signedOut, claude.modelsSource), (true, false, 'lotus'));
+      expect(claude.profiles.singleWhere((p) => p.id == 'initech').signedOut, isTrue);
+      final codex = boot.runners.singleWhere((r) => r.id == 'codex');
+      expect((codex.modelsSource, codex.modelsAsOf), ('codex-cache', 1795000000));
+    });
+
     test('a host without spawn-tuning is a version difference, not a failure', () {
       final payload = Map<String, Object?>.from(read('rest-bootstrap'));
       final runners = (payload['runners']! as List<Object?>)
@@ -443,7 +454,7 @@ void main() {
 
       final boot = Bootstrap.fromJson(payload);
       expect(boot.caps.supports('spawn-tuning'), isFalse);
-      expect(boot.runners, hasLength(5), reason: 'the runners are still offered');
+      expect(boot.runners, hasLength(6), reason: 'the runners are still offered');
       expect(boot.runners.any((r) => r.tunable), isFalse, reason: 'just nothing to tune');
       // Termasuk skala izinnya: host yang tidak menyebut apa pun tidak sedang mengatakan
       // "pakai default" — ia sedang mengatakan *jangan tawarkan kontrolnya*, dan itu satu-

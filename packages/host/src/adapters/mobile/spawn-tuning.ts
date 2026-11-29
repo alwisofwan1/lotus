@@ -1,3 +1,4 @@
+import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -72,8 +73,10 @@ function claudeTuning(): {
   models: RunnerModel[];
   efforts: string[];
   permissions: RunnerPermission[];
+  modelsSource: "lotus";
 } {
   return {
+    modelsSource: "lotus",
     models: CLAUDE_MODELS.map((m) => ({
       id: m.slug,
       label: m.slug,
@@ -94,10 +97,19 @@ export function tuneRunners(
   codexModels: () => ModelOption[],
   headlessRunners: readonly HeadlessRunner[] = [],
   profiles: readonly RunnerProfile[] = [],
+  codex: CodexFacts = {},
 ): TunedRunner[] {
   // Only where there is a choice to make: a machine with one account needs no picker, and an
   // empty one would read as "your accounts are missing".
-  const claudeProfiles = profiles.length > 1 ? { profiles: [...profiles] } : {};
+  const claudeProfiles = profiles.length > 1
+    ? { profiles: profiles.map((p) => ({ id: p.id, label: p.label, ...signedOut(p.signedIn) })) }
+    : {};
+  // Only a known `false` travels: a runner whose login Lotus cannot read stays silent.
+  const signedInOf = (runner: RunnerSummary): { signedIn?: false } => {
+    if (runner.id === "codex") return signedOut(codex.signedIn);
+    const profileId = runner.id === "claude" ? "default" : runnerProfileId(runner.id);
+    return signedOut(profiles.find((p) => p.id === profileId)?.signedIn);
+  };
   // A claude-family runner is headless when the claude bridge is here and has that account
   // (`ccs initech` is the same binary under another config dir; `core/runner-family.ts`).
   // Anything else custom stays out: Lotus does not know what a command the operator invented speaks.
@@ -120,6 +132,8 @@ export function tuneRunners(
       ? { headless: true }
       : {};
   const one = (runner: RunnerSummary): TunedRunner => {
+    // Named so the phone can say why it cannot be chosen; nothing to tune on a missing binary.
+    if (runner.installed === false) return { ...runner };
     // The launch already fixes a model or an effort, so there is nothing to offer: the
     // phone's flag would land after the operator's own and fight it.
     if (runner.pinsTuning === true) return { ...runner, ...headlessOf(runner) };
@@ -144,6 +158,9 @@ export function tuneRunners(
         }));
         return {
           ...runner,
+          ...(models.length > 0
+            ? { modelsSource: "codex-cache" as const, ...(codex.modelsAsOf === undefined ? {} : { modelsAsOf: codex.modelsAsOf }) }
+            : {}),
           // An empty catalog (no `~/.codex/models_cache.json` yet) sends no `models`
           // at all: absent means "no picker", and an empty picker would be a lie.
           ...(models.length > 0 ? { models } : {}),
@@ -158,7 +175,8 @@ export function tuneRunners(
         return { ...runner, ...headless };
     }
   };
-  const tuned = runners.map((runner) => ({ ...one(runner), ...chatOf(runner) }));
+  const tuned = runners.map((runner) =>
+    runner.installed === false ? one(runner) : { ...one(runner), ...chatOf(runner), ...signedInOf(runner) });
   // A bridge with no terminal runner behind it is still something this machine can start —
   // and until it is named here the phone cannot start it at all.
   const known = new Set(tuned.map((r) => r.id));
@@ -178,6 +196,30 @@ export function tuneRunners(
         chatInTerminal: false as const,
       })),
   ];
+}
+
+/** What this host can read about its Codex login and model cache; each absent when unknown. */
+export interface CodexFacts {
+  signedIn?: boolean;
+  /** `models_cache.json`'s mtime, epoch seconds. */
+  modelsAsOf?: number;
+}
+
+function signedOut(signedIn: boolean | undefined): { signedIn?: false } {
+  return signedIn === false ? { signedIn: false } : {};
+}
+
+/** Codex keeps its login in `auth.json` and its catalog in `models_cache.json`, both under `~/.codex`. */
+export function codexFactsFromHome(home: string = homedir()): CodexFacts {
+  const dir = join(home, ".codex");
+  if (!existsSync(dir)) return {};
+  let modelsAsOf: number | undefined;
+  try {
+    modelsAsOf = Math.floor(statSync(join(dir, "models_cache.json")).mtimeMs / 1000);
+  } catch {
+    modelsAsOf = undefined;
+  }
+  return { signedIn: existsSync(join(dir, "auth.json")), ...(modelsAsOf === undefined ? {} : { modelsAsOf }) };
 }
 
 /**
