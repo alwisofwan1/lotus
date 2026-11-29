@@ -170,7 +170,7 @@ class _ProjectsRouteState extends State<ProjectsRoute> {
         ? hosts.single
         : hosts.where((host) => host.id == filter).firstOrNull;
     return HostPickerPill(
-      label: selected?.label ?? 'All Macs',
+      label: selected?.label ?? 'All machines',
       state:
           selected?.state ??
           (hosts.any((h) => h.state == HostPickerState.connected)

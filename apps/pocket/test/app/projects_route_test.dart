@@ -134,7 +134,7 @@ void main() {
     fleet.adopt(vps, [running(vps, 'VPS project', turn: 'needs-input')]);
 
     await tester.pumpWidget(route(onPairHost: (_) {}));
-    await tester.tap(find.text('All Macs'));
+    await tester.tap(find.text('All machines'));
     await tester.pumpAndSettle();
     expect(find.text('Studio Mac'), findsOneWidget);
     expect(find.text('1 need you'), findsWidgets);
@@ -146,11 +146,11 @@ void main() {
 
     await tester.tap(find.text('Studio Mac'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('All Macs'));
+    await tester.tap(find.text('All machines'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(ProjectRow, 'VPS project'), findsOneWidget);
 
-    await tester.tap(find.text('All Macs'));
+    await tester.tap(find.text('All machines'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('vps'));
     await tester.pumpAndSettle();
@@ -179,7 +179,7 @@ void main() {
 
       await tester.tap(find.text('Studio Mac'));
       await tester.pumpAndSettle();
-      expect(find.text('All Macs'), findsNothing);
+      expect(find.text('All machines'), findsNothing);
       expect(find.text('Key expired'), findsOneWidget);
       await tester.tap(find.text('Pair again'));
       await tester.pumpAndSettle();
@@ -188,7 +188,7 @@ void main() {
       paired = false;
       await tester.tap(find.text('Studio Mac'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Pair another Mac'));
+      await tester.tap(find.text('Pair another machine'));
       await tester.pumpAndSettle();
       expect(paired, isTrue);
       expect(pairedAddress, isNull);

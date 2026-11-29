@@ -113,7 +113,7 @@ class HostPickerPill extends StatelessWidget {
   }
 }
 
-/// The Macs sheet: one card per machine, its state in words, amber only for "need you".
+/// The machines sheet: one card per machine, its state in words, amber only for "need you".
 class HostPickerSheet extends StatelessWidget {
   const HostPickerSheet({
     required this.hosts,
@@ -152,7 +152,7 @@ class HostPickerSheet extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
             child: Text(
-              'Macs',
+              'Machines',
               style: t.ui.copyWith(
                 fontSize: 17,
                 fontWeight: FontWeight.w600,
@@ -167,7 +167,7 @@ class HostPickerSheet extends StatelessWidget {
               children: [
                 if (many)
                   _HostRow(
-                    title: 'All Macs',
+                    title: 'All machines',
                     icon: Icons.layers_outlined,
                     subtitle: _activity(
                       context,
@@ -460,7 +460,7 @@ class _PairAnother extends StatelessWidget {
               Icon(Icons.add_rounded, size: 20, color: t.dim),
               const SizedBox(width: 8),
               Text(
-                'Pair another Mac',
+                'Pair another machine',
                 style: t.ui.copyWith(
                   fontSize: 15,
                   fontWeight: FontWeight.w500,
