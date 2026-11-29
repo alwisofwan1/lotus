@@ -229,6 +229,8 @@ class _PocketAppState extends State<PocketApp> with WidgetsBindingObserver {
           registry: root.registry,
           fleet: root.fleet,
           hostLabel: root.hostLabel,
+          credentials: root.credentials,
+          onPairHost: (address) => openPairAnother(context, root, address: address),
           onOpenProject: (project) => _openProject(context, project),
           // Straight to the agent, skipping the project it lives in. That shortcut is why a
           // level could be added at all: the thing an operator opens Pocket for is still one

@@ -42,6 +42,8 @@ class ProjectsScreen extends StatefulWidget {
     required this.onOpenAgent,
     required this.onOpenDiagnostics,
     required this.onRefresh,
+    this.hostFilter,
+    this.hostPicker,
     this.addTargets = const [],
     this.onAddProject,
     this.loadAsk,
@@ -55,6 +57,8 @@ class ProjectsScreen extends StatefulWidget {
         );
 
   final FleetStore fleet;
+  final HostId? hostFilter;
+  final Widget? hostPicker;
 
   /// Resolves a host's operator-facing name, empty where it distinguishes nothing. The same
   /// function three other screens take, so this one cannot become the copy that disagrees.
@@ -118,7 +122,11 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
 
   Widget _body(BuildContext context) {
     final t = context.tokens;
-    final projects = fleet.projects;
+    final filter = widget.hostFilter;
+    final projects = filter == null
+        ? fleet.projects
+        : fleet.projects.where((project) => project.host == filter).toList(growable: false);
+    final hasAnswer = filter == null ? fleet.hasAnswer : fleet.hasAnswerFrom(filter);
     // Satu keputusan yang tidak bisa diambil per baris: sebuah baris butuh path-nya ketika
     // baris lain punya nama **dan** mesin yang sama. Dua `pocket` di satu laptop akan
     // terbaca identik tanpa ini (`ProjectPresentation.disambiguate`).
@@ -143,14 +151,24 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Projects',
-                style: t.serif.copyWith(
-                  fontSize: 34,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: -0.8,
-                  color: t.text,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Projects',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.serif.copyWith(
+                        fontSize: 34,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.8,
+                        color: t.text,
+                      ),
+                    ),
+                  ),
+                  if (widget.hostPicker case final picker?)
+                    Flexible(child: picker),
+                ],
               ),
               const SizedBox(height: 7),
               Row(
@@ -198,7 +216,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
             onAnswer: widget.onAnswer,
             offline: (c) => fleet.isStale(c.host),
           ),
-        if (projects.isEmpty && !fleet.hasAnswer)
+        if (projects.isEmpty && !hasAnswer)
           const Expanded(child: HomeSkeleton())
         else if (projects.isEmpty)
           Expanded(

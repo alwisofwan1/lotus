@@ -56,6 +56,9 @@ class FleetStore extends ChangeNotifier {
   /// so a cold start never says "Nothing here yet" about a fleet it has not read.
   bool get hasAnswer => _byHost.isNotEmpty || _projectsByHost.isNotEmpty || _stale.isNotEmpty;
 
+  bool hasAnswerFrom(HostId host) =>
+      _byHost.containsKey(host) || _projectsByHost.containsKey(host) || _stale.contains(host);
+
   /// Every host that stopped answering, for the one capsule that says so on Home.
   List<HostId> get staleHosts => List.unmodifiable(_stale);
 

@@ -70,10 +70,10 @@ AppearanceSettings appearanceOf(ThemeController theme) => AppearanceSettings(
           // adding to the list they are looking at, and coming back to see the new
           // machine in it is the confirmation. `LaunchShell` cannot do this — it only
           // ever shows the pairing screen to a phone with *no* machines.
-          onPairAnother: () => _pairAnother(context, root),
+          onPairAnother: () => openPairAnother(context, root),
           // Re-pairing replaces the entry in place: the host answers with the same id,
           // and both `Credentials` and `HostRegistry` key by it.
-          onPairAgain: (address) => _pairAnother(context, root, address: address),
+          onPairAgain: (address) => openPairAnother(context, root, address: address),
           // The same operation Home's pull runs. Diagnostics is where an operator lands
           // *because* something is wrong, so the ability to ask again belongs here at
           // least as much as it does there.
@@ -104,7 +104,7 @@ AppearanceSettings appearanceOf(ThemeController theme) => AppearanceSettings(
   /// It pops itself on success. Diagnostics rebuilds from `Credentials`, which the
   /// pairing already notified, so the machine is in the list by the time the route is
   /// gone — no refresh, and no empty beat where the operator wonders if it worked.
-  void _pairAnother(BuildContext context, CompositionRoot root, {String? address}) {
+  void openPairAnother(BuildContext context, CompositionRoot root, {String? address}) {
     final navigator = Navigator.of(context);
     navigator.push(
       MaterialPageRoute<void>(
