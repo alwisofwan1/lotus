@@ -5969,6 +5969,12 @@ pub mod commands {
         crate::s2s_stream::cmd_diagnostics(&session_id)
     }
 
+    /// Make an open voice-to-voice session speak between turns (a late assistant result).
+    #[tauri::command]
+    pub fn s2s_stream_say(session_id: String, text: String) -> Result<(), AppError> {
+        crate::s2s_stream::cmd_say(&session_id, &text)
+    }
+
     /// Send a realtime function-call result back to an open voice-to-voice session.
     #[tauri::command]
     pub fn s2s_stream_tool_result(
@@ -7487,6 +7493,7 @@ pub fn run() {
             commands::s2s_stream_truncate,
             commands::s2s_stream_diagnostics,
             commands::s2s_stream_tool_result,
+            commands::s2s_stream_say,
             commands::s2s_stream_update,
             commands::s2s_stream_close,
             commands::s2s_debug_log,

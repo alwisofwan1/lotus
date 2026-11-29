@@ -61,6 +61,7 @@ function baseOptions(overrides: Partial<Parameters<typeof useCanvasTurnVoiceCont
       micMuted: false,
       setMicMuted: vi.fn(),
       ending: false,
+      say: vi.fn(),
     },
     speechGate: { interrupt: vi.fn(), open: vi.fn(() => vi.fn()) } as unknown as SpeechGate,
     setTrace: vi.fn(),

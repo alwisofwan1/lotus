@@ -1,4 +1,5 @@
 "use client";
+import { reportAgentTurnEnd } from "@/modules/voice-core/live-voice-agent-follow-up";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import {
   ReactFlow,
@@ -393,7 +394,11 @@ export function CanvasPage() {
     isVisible: isAgentVisible,
     activeProjectId,
     resolveProjectLabel,
-    onFinish: emitCompletionToast,
+    onFinish: (info) => {
+      emitCompletionToast(info);
+      // Live Voice follows up on work it sent (voice-core/live-voice-agent-follow-up.ts).
+      reportAgentTurnEnd({ id: info.agentId, name: info.agentName });
+    },
     // Narration speaks a richer turn-end line from the same stop hook; two utterances through a
     // latest-wins speaker would abort each other.
     narrationCoversTurnEnd: liveNarration,

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { reportAgentTurnEnd } from "@/modules/voice-core/live-voice-agent-follow-up";
 import { act, renderHook } from "@testing-library/react";
 import { evaluateDelegationFidelity } from "../delegation-fidelity";
 import { useCanvasLiveVoiceController } from "../use-canvas-live-voice-controller";
@@ -29,6 +30,8 @@ const harness = vi.hoisted(() => ({
   liveOptions: null as CapturedLiveOptions | null,
   executedCall: null as CapturedToolCall | null,
   runtimeDispatchAgentId: null as string | null,
+  liveActive: false,
+  say: (() => {}) as (text: string) => void,
   sentMessages: [] as Array<{ target: string; text: string }>,
   sendResult: { delivered: [] as string[], queued: [] as string[], skipped: [] as string[] },
   deliveryCompletion: Promise.resolve([] as Array<{ agentId: string; state: "written" | "queued" | "failed" }>),
@@ -93,7 +96,7 @@ vi.mock("../use-command-bar-live-voice", () => ({
     harness.liveOptions = options;
     return {
       available: true,
-      active: false,
+      active: harness.liveActive,
       phase: "idle",
       turn: 1,
       agentSpeaking: false,
@@ -101,6 +104,7 @@ vi.mock("../use-command-bar-live-voice", () => ({
       start: vi.fn(),
       stop: vi.fn(),
       interrupt: vi.fn(),
+      say: harness.say,
     };
   },
 }));
@@ -111,6 +115,8 @@ describe("useCanvasLiveVoiceController", () => {
     harness.liveOptions = null;
     harness.executedCall = null;
     harness.runtimeDispatchAgentId = null;
+    harness.liveActive = false;
+    harness.say = vi.fn();
     harness.sentMessages = [];
     harness.sendResult = { delivered: [], queued: [], skipped: [] };
     harness.deliveryCompletion = Promise.resolve([]);
@@ -569,6 +575,28 @@ describe("useCanvasLiveVoiceController", () => {
       targetNodeId: "agent-codex",
       outcome: "delivered",
     }));
+  });
+
+  it("speaks up when the agent a dispatch reached finishes, even with no target named", async () => {
+    harness.liveActive = true;
+    harness.runtimeDispatchAgentId = "agent-codex";
+    harness.sendResult = { delivered: ["agent-codex"], queued: [], skipped: [] };
+    renderHook(() =>
+      useCanvasLiveVoiceController({
+        nodes: [{ id: "agent-codex", type: "agent", position: { x: 0, y: 0 }, data: { name: "Codex" } }],
+        cwd: "/repo",
+        runCommand: vi.fn(),
+        runApp: vi.fn(),
+        onCommandDelivery: vi.fn(),
+        setTrace: vi.fn(),
+      }),
+    );
+    await act(async () => {
+      harness.liveOptions?.onFinalUserTranscript?.("fix the login bug");
+      await harness.liveOptions?.onConciergeAction?.({}, { callId: "no-target", name: "dispatch", args: { task: "fix the login bug" } });
+    });
+    act(() => reportAgentTurnEnd({ id: "agent-codex" }));
+    expect(harness.say).toHaveBeenCalledWith(expect.stringContaining("Codex"));
   });
 
   it("waits for the concrete agent write receipt before reporting dispatch success", async () => {

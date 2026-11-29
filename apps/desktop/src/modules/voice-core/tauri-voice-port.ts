@@ -15,6 +15,7 @@ import {
   s2sStreamInterrupt,
   s2sStreamTruncate,
   s2sStreamToolResult,
+  s2sStreamSay,
   s2sStreamUpdate,
   s2sStreamClose,
   s2sDebugLog,
@@ -76,6 +77,8 @@ export interface TauriVoicePort {
     truncate(sessionId: string, itemId: string, audioEndMs: number): Promise<void>;
     toolResult(sessionId: string, callId: string, output: string, continueResponse?: boolean): Promise<void>;
     update(sessionId: string, instructions?: string, tools?: string): Promise<void>;
+    /** Speak between turns about `text`; sent only while nobody is talking. */
+    say(sessionId: string, text: string): Promise<void>;
     close(sessionId: string): Promise<void>;
   };
   /** Play an Agent-Done Alert sound (by id) outside the webview. Rejects where it can't. */
@@ -109,6 +112,7 @@ export const tauriVoicePort: TauriVoicePort = {
     toolResult: (sessionId, callId, output, continueResponse) =>
       s2sStreamToolResult(sessionId, callId, output, continueResponse),
     update: (sessionId, instructions, tools) => s2sStreamUpdate(sessionId, instructions, tools),
+    say: (sessionId, text) => s2sStreamSay(sessionId, text),
     close: (sessionId) => s2sStreamClose(sessionId),
   },
   playAgentDoneSound: (id) => playAgentDoneSoundNative(id),

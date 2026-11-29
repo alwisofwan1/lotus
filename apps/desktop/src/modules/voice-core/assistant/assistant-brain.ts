@@ -23,6 +23,10 @@ export interface AssistantChatClient {
   /** No user or project settings for this thread, so no `allow` rule there can skip `classifyBrainAction`. */
   lockPermissions: (threadId: string) => Promise<void>;
   rename: (threadId: string, title: string) => Promise<void>;
+  /** Switches a thread's model and effort from its next message. */
+  setModel: (threadId: string, model: string, effort: string | null) => Promise<void>;
+  /** Puts away a thread the brain replaced; also ends its idle agent process. */
+  archive: (threadId: string) => Promise<void>;
   /** Starts the thread's agent process ahead of the first message. */
   warm: (threadId: string) => Promise<void>;
   send: (threadId: string, text: string) => Promise<void>;
@@ -40,7 +44,7 @@ export type BrainOutcome =
   | { kind: "answer"; text: string }
   /** The brain wants to do something risky; nothing runs until `decide`. */
   | { kind: "approval"; action: string }
-  /** Still working after the wait; the answer stays in the brain thread for the next ask. */
+  /** Still working after the wait; the outcome comes later through `onLate`. */
   | { kind: "pending" }
   | { kind: "error"; message: string };
 
@@ -60,6 +64,9 @@ export interface AssistantBrainDeps {
   store: AssistantThreadStore;
   settings: () => AssistantSettings;
   waitMs?: number;
+  /** How a request ends after its voice turn already said "still working": the answer, a question
+   *  before a risky action, or the failure. */
+  onLate?: (outcome: Exclude<BrainOutcome, { kind: "pending" }>) => void;
 }
 
 /** A thread is reused only while the settings that shaped it stay the same. */
@@ -93,9 +100,11 @@ interface Attached {
   /** Resolves once the stored history has replayed; events before it are history, not answers. */
   ready: Promise<void>;
   fresh: boolean;
+  /** Said before the next request: a setting changed since the preamble. */
+  note?: string;
 }
 
-export function createAssistantBrain({ client, store, settings, waitMs = ASSISTANT_WAIT_MS }: AssistantBrainDeps): AssistantBrain {
+export function createAssistantBrain({ client, store, settings, waitMs = ASSISTANT_WAIT_MS, onLate }: AssistantBrainDeps): AssistantBrain {
   let attached: Attached | null = null;
   let live = false;
   let waiter: { settle: (outcome: BrainOutcome) => void } | null = null;
@@ -104,6 +113,8 @@ export function createAssistantBrain({ client, store, settings, waitMs = ASSISTA
   let disposed = false;
   /** A `prepare` still running; an ask waits for it so the two never create two threads. */
   let preparing: Promise<void> | null = null;
+  /** A request or a decision is with the brain and its turn has not ended. */
+  let working = false;
 
   const settle = (outcome: BrainOutcome) => {
     const current = waiter;
@@ -123,6 +134,16 @@ export function createAssistantBrain({ client, store, settings, waitMs = ASSISTA
         },
       };
     });
+  };
+
+  /** How the brain's turn ended: to the voice turn still waiting, or `onLate` when it gave up. Only
+   *  once per request: a turn ends with both "answered" and "completed". */
+  const finish = (outcome: Exclude<BrainOutcome, { kind: "pending" }>) => {
+    if (!working) return;
+    // A question keeps the turn open: it goes on after the user's yes or no.
+    if (outcome.kind !== "approval") working = false;
+    if (waiter) settle(outcome);
+    else if (!disposed) onLate?.(outcome);
   };
 
   const resolveInteraction = (threadId: string, interactionId: string, decision: ApprovalDecision) =>
@@ -147,7 +168,7 @@ export function createAssistantBrain({ client, store, settings, waitMs = ASSISTA
           return;
         }
         pending = { threadId, interactionId: interaction.id };
-        settle({ kind: "approval", action: describeBrainAction(interaction.toolName, interaction.input) });
+        finish({ kind: "approval", action: describeBrainAction(interaction.toolName, interaction.input) });
         return;
       }
       case "interaction/resolved":
@@ -155,14 +176,14 @@ export function createAssistantBrain({ client, store, settings, waitMs = ASSISTA
         if (pending?.interactionId === event.interactionId) pending = null;
         return;
       case "turn/answered":
-        settle({ kind: "answer", text: reply ?? "Done." });
+        finish({ kind: "answer", text: reply ?? "Done." });
         return;
       case "turn/completed":
-        if (event.status === "failed") settle({ kind: "error", message: event.error ?? "The assistant's turn failed." });
-        else settle({ kind: "answer", text: reply ?? "Done." });
+        if (event.status === "failed") finish({ kind: "error", message: event.error ?? "The assistant's turn failed." });
+        else finish({ kind: "answer", text: reply ?? "Done." });
         return;
       case "session/ended":
-        if (event.error) settle({ kind: "error", message: event.error });
+        if (event.error) finish({ kind: "error", message: event.error });
         return;
     }
   };
@@ -185,15 +206,44 @@ export function createAssistantBrain({ client, store, settings, waitMs = ASSISTA
     return attached;
   };
 
+  /** Brings a folder's thread to new settings in place, so a settings change starts no new thread.
+   *  False when it cannot: a switch back to the default model has no in-place form. */
+  const adopt = async (threadId: string, oldConfig: string, current: AssistantSettings): Promise<string | undefined | false> => {
+    let old: unknown;
+    try {
+      old = JSON.parse(oldConfig);
+    } catch {
+      return false;
+    }
+    if (!Array.isArray(old) || old[0] !== current.brain) return false;
+    const [, model, effort, delegateTo] = old as string[];
+    if (model !== current.model || effort !== current.effort) {
+      if (!current.model) return false;
+      const changed = await client.setModel(threadId, current.model, current.effort || null).then(() => true, () => false);
+      if (!changed) return false;
+    }
+    return delegateTo === current.delegateTo ? undefined : `From now on, delegate with provider "${current.delegateTo}".`;
+  };
+
   /** The brain thread for this folder and these settings: the one in use, a stored one, or a new one. */
   const ensure = async (cwd: string, newTopic: boolean): Promise<Attached> => {
     const current = settings();
     const config = brainConfigKey(current);
+    const previous = store.get(cwd);
     if (newTopic) store.set(cwd, null);
     if (!newTopic && attached?.cwd === cwd && attached.config === config) return attached;
-    const stored = newTopic ? null : store.get(cwd);
+    const stored = newTopic ? null : previous;
     if (stored && stored.config === config) return attach(cwd, stored.threadId, config, false);
     if (current.brain === "off") throw new Error("The assistant brain is off.");
+    if (stored) {
+      const note = await adopt(stored.threadId, stored.config, current);
+      if (note !== false) {
+        store.set(cwd, { threadId: stored.threadId, config });
+        const target = await attach(cwd, stored.threadId, config, false);
+        target.note = note;
+        return target;
+      }
+    }
     const thread = await client.createThread({
       cwd,
       runner: current.brain,
@@ -204,6 +254,8 @@ export function createAssistantBrain({ client, store, settings, waitMs = ASSISTA
     // Before the first message starts its session, and fail closed: an unlocked brain is never used.
     await client.lockPermissions(thread.id);
     store.set(cwd, { threadId: thread.id, config });
+    // One brain thread per folder: the one this replaces is put away (its delegated work goes on).
+    if (previous && previous.threadId !== thread.id) void client.archive(previous.threadId).catch(() => {});
     // The title only helps find it in the rail; a failed rename must not lose the request.
     await client.rename(thread.id, ASSISTANT_THREAD_TITLE).catch(() => {});
     return attach(cwd, thread.id, config, true);
@@ -211,8 +263,9 @@ export function createAssistantBrain({ client, store, settings, waitMs = ASSISTA
 
   const sendTo = async (target: Attached, text: string) => {
     await target.ready;
-    await client.send(target.threadId, target.fresh ? `${brainPreamble(settings())}\n\nRequest: ${text}` : text);
+    await client.send(target.threadId, target.fresh ? `${brainPreamble(settings())}\n\nRequest: ${text}` : target.note ? `${target.note}\n\n${text}` : text);
     target.fresh = false;
+    target.note = undefined;
   };
 
   const denyPending = async () => {
@@ -252,6 +305,7 @@ export function createAssistantBrain({ client, store, settings, waitMs = ASSISTA
       try {
         const target = await ensure(cwd, options.newTopic === true);
         const outcome = wait();
+        working = true;
         try {
           await sendTo(target, request);
         } catch (error) {
@@ -263,6 +317,7 @@ export function createAssistantBrain({ client, store, settings, waitMs = ASSISTA
         return await outcome;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
+        working = false;
         settle({ kind: "error", message });
         return { kind: "error", message };
       }

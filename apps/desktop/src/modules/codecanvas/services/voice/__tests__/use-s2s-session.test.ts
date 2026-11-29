@@ -11,6 +11,7 @@ const tauri = vi.hoisted(() => ({
   toolResult: vi.fn(),
   toolResultContinues: [] as boolean[],
   update: vi.fn(),
+  say: vi.fn(),
   updateRejectOnce: undefined as undefined | Error,
   diagnostics: vi.fn(),
   diagnosticsResult: null as null | {
@@ -60,6 +61,10 @@ vi.mock("@/lib/tauri-api", () => ({
       tauri.updateRejectOnce = undefined;
       return Promise.reject(err);
     }
+    return Promise.resolve();
+  },
+  s2sStreamSay: (sid: string, text: string) => {
+    tauri.say(sid, text);
     return Promise.resolve();
   },
   s2sStreamDiagnostics: (sid: string) => {
@@ -409,6 +414,32 @@ describe("useS2sSession — lifecycle hardening", () => {
       ok: false,
       error: "Tool call ignored because the user is still speaking.",
     });
+  });
+
+  it("says a late result at once when the line is quiet", async () => {
+    tauri.say.mockClear();
+    const { result } = renderHook(() => useS2sSession({ providerId: "openai" }));
+    await act(async () => {
+      await result.current.start();
+    });
+    act(() => result.current.say("The build is done."));
+    expect(tauri.say).toHaveBeenCalledWith("sid-1", "The build is done.");
+  });
+
+  it("holds a late result until the user's turn and its response are over", async () => {
+    tauri.say.mockClear();
+    const { result } = renderHook(() => useS2sSession({ providerId: "openai" }));
+    await act(async () => {
+      await result.current.start();
+    });
+    act(() => {
+      tauri.lastCb!({ kind: "userSpeechStart" });
+      result.current.say("The build is done.");
+    });
+    act(() => tauri.lastCb!({ kind: "userSpeechEnd" } as never));
+    expect(tauri.say).not.toHaveBeenCalled();
+    act(() => tauri.lastCb!({ kind: "responseDone" } as never));
+    expect(tauri.say).toHaveBeenCalledTimes(1);
   });
 
   it("polls native queue diagnostics into sanitized health", async () => {

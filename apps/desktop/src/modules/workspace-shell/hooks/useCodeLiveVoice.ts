@@ -7,6 +7,7 @@ import { useCommandBarLiveVoice, type CommandBarLiveVoice } from "@/modules/code
 import { useLiveVoiceStripRecorder } from "@/modules/codecanvas/services/voice/use-live-voice-strip-recorder";
 import { useVoiceAssistant } from "@/modules/voice-core/assistant/use-voice-assistant";
 import { getAssistantSettings } from "@/modules/voice-core/assistant/assistant-settings";
+import { useLiveVoiceAgentFollowUp } from "@/modules/voice-core/live-voice-agent-follow-up";
 import {
   codeLiveVoiceContextKey,
   createCodeLiveVoiceTools,
@@ -40,14 +41,32 @@ export function useCodeLiveVoice({
   const pendingClose = useRef<string | null>(null);
   // One "Should I send it?" at a time, the same way.
   const pendingSend = useRef<{ paneId: string; text: string } | null>(null);
-  const deps: CodeLiveVoiceDeps = { ...input, pendingClose, pendingSend, confirmMode: () => getAssistantSettings().confirm };
-  const assistant = useVoiceAssistant(assistantCwd);
+  // The follow-up is made below with the session; a delivered message reaches it through this.
+  const noteSentRef = useRef<(agent: { id: string; name: string }) => void>(() => {});
+  const deps: CodeLiveVoiceDeps = {
+    ...input,
+    send: async (paneId, text) => {
+      const outcome = await input.send(paneId, text);
+      const name = input.getPanes().find((pane) => pane.id === paneId)?.name;
+      if (outcome.ok && name) noteSentRef.current({ id: paneId, name });
+      return outcome;
+    },
+    pendingClose,
+    pendingSend,
+    confirmMode: () => getAssistantSettings().confirm,
+  };
+  const { strip, recordTranscript, recordTool, recordNote, noteTurn, reset } = useLiveVoiceStripRecorder();
+  // The session is made below; a late result reaches it through this.
+  const sayRef = useRef<(text: string) => void>(() => {});
+  const assistant = useVoiceAssistant(assistantCwd, (notice) => {
+    recordNote(notice.line, notice.ok);
+    sayRef.current(notice.say);
+  });
   // Deps are fresh closures every render; a tool call acts on the panes as they are when it runs.
   const depsRef = useRef(deps);
   useEffect(() => {
     depsRef.current = deps;
   });
-  const { strip, recordTranscript, recordTool, noteTurn, reset } = useLiveVoiceStripRecorder();
 
   // The provider is told again only when what it is told changes, not on every render. Built from
   // THIS render's deps: the ref is only updated after render, so it would describe the panes as they
@@ -85,6 +104,11 @@ export function useCodeLiveVoice({
     onAutoEnd: (reason, message) => setEndNote(reason === "max-duration" ? message : undefined),
   });
   useEffect(() => noteTurn(session.turn), [noteTurn, session.turn]);
+  const { noteSent } = useLiveVoiceAgentFollowUp({ active: session.active, say: session.say, note: recordNote });
+  useEffect(() => {
+    sayRef.current = session.say;
+    noteSentRef.current = noteSent;
+  });
 
   // A new session starts with an empty strip; the last one's stays readable until then.
   const live: CommandBarLiveVoice = {

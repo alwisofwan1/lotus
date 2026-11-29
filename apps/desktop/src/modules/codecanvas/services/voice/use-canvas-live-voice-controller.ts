@@ -1,4 +1,5 @@
 "use client";
+import { useLiveVoiceAgentFollowUp } from "@/modules/voice-core/live-voice-agent-follow-up";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Node } from "@xyflow/react";
 import { useTtsProviderRegistry } from "@/lib/hooks/useTtsProviderRegistry";
@@ -210,6 +211,9 @@ export function useCanvasLiveVoiceController({
 
   useEffect(() => () => transcriptWaitQueueRef.current.reset(), []);
 
+  // The follow-up is made further down with the session; each message the voice delivers reaches it
+  // through this, with the agent the tools resolved (named or not).
+  const noteSentRef = useRef<(agent: { id: string; name?: string }) => void>(() => {});
   const handleLiveVoiceTool = useCallback(
     async (
       _action: unknown,
@@ -399,6 +403,7 @@ export function useCanvasLiveVoiceController({
         {
           runCommand,
           dispatch: (agentId, message) => {
+            noteSentRef.current({ id: agentId, name: (liveVoiceContext.roster.find((agent) => agent.id === agentId) ?? liveVoiceContext.nodeRefs.find((node) => node.id === agentId))?.name });
             const send = sendAgentMessageTracked(
               agentId,
               message,
@@ -457,9 +462,14 @@ export function useCanvasLiveVoiceController({
     [activeProjectId, callModel, contextVersion, cwd, liveVoiceContext, nodes, onCommandDelivery, previousProjectId, projectName, projects, runApp, runCommand, setTrace, waitForFinalUserTranscript],
   );
 
-  const { strip, recordTranscript, recordTool, noteTurn, reset: resetStrip } = useLiveVoiceStripRecorder();
+  const { strip, recordTranscript, recordTool, recordNote, noteTurn, reset: resetStrip } = useLiveVoiceStripRecorder();
+  // The session is made below; a late result reaches it through this.
+  const sayRef = useRef<(text: string) => void>(() => {});
   // Every tool call, whichever path it took, is one line in the strip and one action in the summary.
-  const assistant = useVoiceAssistant(cwd || null);
+  const assistant = useVoiceAssistant(cwd || null, (notice) => {
+    recordNote(notice.line, notice.ok);
+    sayRef.current(notice.say);
+  });
   const { decorate: decorateForAssistant, handles: assistantHandles, execute: executeAssistant } = assistant;
   // One "Should I send it?" at a time (voice-core/risky-ask.ts): a message to an agent that asks for a
   // push, a delete, a send… waits for the user's yes, then goes exactly as it was asked about.
@@ -515,6 +525,11 @@ export function useCanvasLiveVoiceController({
     onAutoEnd: (_reason, message) => setTrace({ text: message, tone: "ok" }),
   });
   useEffect(() => noteTurn(session.turn), [noteTurn, session.turn]);
+  const { noteSent } = useLiveVoiceAgentFollowUp({ active: session.active, say: session.say, note: recordNote });
+  useEffect(() => {
+    sayRef.current = session.say;
+    noteSentRef.current = noteSent;
+  });
   // A new session starts with an empty strip; the last one's stays readable until then.
   const live: CommandBarLiveVoice = {
     ...session,

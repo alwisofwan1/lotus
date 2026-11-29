@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { assistantResult, executeAssistantTool, firstSentences, withAssistantTools } from "../assistant-tools";
+import { assistantResult, executeAssistantTool, firstSentences, lateAssistantNotice, withAssistantTools } from "../assistant-tools";
 import { parseAssistantSettings, DEFAULT_ASSISTANT_SETTINGS } from "../assistant-settings";
 import type { AssistantBrain } from "../assistant-brain";
 
@@ -67,5 +67,21 @@ describe("parseAssistantSettings", () => {
     expect(parseAssistantSettings(JSON.stringify({ askBeforeRisky: true })).confirm).toBe("auto");
     expect(parseAssistantSettings(JSON.stringify({ confirm: "always" })).confirm).toBe("always");
     expect(parseAssistantSettings(JSON.stringify({ brain: "gemini" })).brain).toBe("off");
+  });
+});
+
+describe("lateAssistantNotice", () => {
+  it("speaks a late answer only when readback is on", () => {
+    expect(lateAssistantNotice({ kind: "answer", text: "Built it. All tests pass." }, "short")).toEqual({
+      ok: true,
+      line: "Done · Built it.",
+      say: "The earlier request is done. Tell the user, in their language: Built it. All tests pass.",
+    });
+    expect(lateAssistantNotice({ kind: "answer", text: "Built it." }, "off").say).toContain("the answer is on screen");
+  });
+
+  it("always asks a late question, and reports a failure", () => {
+    expect(lateAssistantNotice({ kind: "approval", action: "push to origin main" }, "off").say).toContain('"This will push to origin main. Should I go ahead?"');
+    expect(lateAssistantNotice({ kind: "error", message: "rate limited" }, "full")).toMatchObject({ ok: false, line: "Couldn't finish the earlier request" });
   });
 });

@@ -16,6 +16,7 @@ function harness(initial: Partial<AssistantSettings> = {}) {
   const resolved: { threadId: string; interactionId: string; decision: ApprovalDecision }[] = [];
   const created: unknown[] = [];
   const missing = new Set<string>();
+  const late: unknown[] = [];
 
   const client: AssistantChatClient = {
     createThread: vi.fn(async (input) => {
@@ -24,6 +25,8 @@ function harness(initial: Partial<AssistantSettings> = {}) {
     }),
     lockPermissions: vi.fn(async () => {}),
     rename: vi.fn(async () => {}),
+    setModel: vi.fn(async () => {}),
+    archive: vi.fn(async () => {}),
     warm: vi.fn(async () => {}),
     send: vi.fn(async (threadId, text) => {
       if (missing.has(threadId)) throw new Error("thread not found");
@@ -39,7 +42,7 @@ function harness(initial: Partial<AssistantSettings> = {}) {
     }),
   };
   const store: AssistantThreadStore = { get: (cwd) => stored.get(cwd) ?? null, set: (cwd, v) => (v ? stored.set(cwd, v) : stored.delete(cwd)) };
-  const brain = createAssistantBrain({ client, store, settings: () => settings, waitMs: 1_000 });
+  const brain = createAssistantBrain({ client, store, settings: () => settings, waitMs: 1_000, onLate: (outcome) => late.push(outcome) });
   const emit = (threadId: string, event: Event) => listeners.get(threadId)?.({ threadId, seq: ++seq, at: 0, event });
   const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
   return {
@@ -50,6 +53,7 @@ function harness(initial: Partial<AssistantSettings> = {}) {
     resolved,
     created,
     missing,
+    late,
     emit,
     flush,
     setSettings: (patch: Partial<AssistantSettings>) => (settings = { ...settings, ...patch }),
@@ -165,6 +169,32 @@ describe("assistant brain", () => {
     await expect(asking).resolves.toEqual({ kind: "pending" });
   });
 
+  it("hands the answer that comes after 'still working' to onLate, once", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    const asking = h.brain.ask("/repo", "build the feature");
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect(asking).resolves.toEqual({ kind: "pending" });
+    h.reply("t1", "Built it.");
+    h.emit("t1", { type: "turn/completed", turnId: "u1", status: "completed", error: null, usage: null } as Event);
+    expect(h.late).toEqual([{ kind: "answer", text: "Built it." }]);
+  });
+
+  it("hands a late question to onLate, and the yes answers in the voice turn", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    const asking = h.brain.ask("/repo", "ship it");
+    await vi.advanceTimersByTimeAsync(1_000);
+    await asking;
+    h.permission("t1", "i1", "Bash", { command: "git push origin main" });
+    expect(h.late).toEqual([{ kind: "approval", action: "push to origin main" }]);
+    const decided = h.brain.decide(true);
+    await vi.advanceTimersByTimeAsync(0);
+    h.reply("t1", "Pushed.");
+    await expect(decided).resolves.toEqual({ kind: "answer", text: "Pushed." });
+    expect(h.late).toHaveLength(1);
+  });
+
   it("replaces a stored thread that is gone, and a thread from other settings", async () => {
     const h = harness();
     h.stored.set("/repo", { threadId: "gone", config: brainConfigKey({ ...DEFAULT_ASSISTANT_SETTINGS, brain: "claude" }) });
@@ -176,10 +206,26 @@ describe("assistant brain", () => {
     h.reply("t1", "Hi.");
     await expect(asking).resolves.toEqual({ kind: "answer", text: "Hi." });
 
+    // Back to the default model has no in-place switch: a new thread, and the old one put away.
     h.setSettings({ effort: "high" });
     void h.brain.ask("/repo", "hello again");
     await h.flush();
     expect(h.created.at(-1)).toMatchObject({ runner: "claude", effort: "high" });
+    expect(h.client.archive).toHaveBeenCalledWith("t1");
+  });
+
+  it("keeps one thread per folder when the model, effort or delegate agent changes", async () => {
+    const h = harness();
+    void h.brain.ask("/repo", "one");
+    await h.flush();
+    h.reply("t1", "Ok.");
+    h.setSettings({ model: "opus", effort: "high", delegateTo: "codex" });
+    void h.brain.ask("/repo", "two");
+    await h.flush();
+    expect(h.client.createThread).toHaveBeenCalledTimes(1);
+    expect(h.client.setModel).toHaveBeenCalledWith("t1", "opus", "high");
+    expect(h.sent[1]).toEqual({ threadId: "t1", text: 'From now on, delegate with provider "codex".\n\ntwo' });
+    expect(h.stored.get("/repo")).toEqual({ threadId: "t1", config: brainConfigKey({ ...DEFAULT_ASSISTANT_SETTINGS, brain: "claude", model: "opus", effort: "high", delegateTo: "codex" }) });
   });
 
   it("warms the folder's existing thread before the first ask, and the ask reuses it", async () => {
@@ -230,6 +276,7 @@ describe("assistant brain", () => {
     void h.brain.ask("/repo", "two", { newTopic: true });
     await h.flush();
     expect(h.client.createThread).toHaveBeenCalledTimes(2);
+    expect(h.client.archive).toHaveBeenCalledWith("t1");
 
     const failing = h.brain.ask("/repo", "three");
     await h.flush();

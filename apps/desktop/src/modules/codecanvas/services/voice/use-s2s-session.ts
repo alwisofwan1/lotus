@@ -135,6 +135,8 @@ export interface S2sSessionHandle {
   setMicMuted: (muted: boolean) => void;
   /** The model accepted a sign-off and is saying goodbye; the session closes when it finishes. */
   ending: boolean;
+  /** Has the model speak about `text` (a late result) once nobody is talking. Dropped with no session. */
+  say: (text: string) => void;
 }
 
 /** Who a transcript fragment is from and where it belongs. `turn` is the session turn it arrived in. */
@@ -205,6 +207,11 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
   }, []);
 
   const sessionIdRef = useRef<string | null>(null);
+  /** A provider response is being made (from the user's turn end, a tool continuation or `say`) and
+   *  its response.done has not come. A second response.create then is a provider error, which ends
+   *  the session. */
+  const responseOpenRef = useRef(false);
+  const flushSayRef = useRef<() => void>(() => {});
   const sessionRef = useRef<S2sSession>(session);
   const playerRef = useRef<Pcm16StreamPlayer | null>(null);
   const playbackRef = useRef<S2sPlayback | null>(null);
@@ -301,8 +308,10 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
         return s2sEndRefusal(last?.turn === turn ? last.text : null, healthRef.current.tools === "running");
       },
       latencyTracker: latencyTrackerRef.current,
-      sendToolResult: (sessionId, callId, output, continueResponse) =>
-        portRef.current.s2s.toolResult(sessionId, callId, output, continueResponse),
+      sendToolResult: (sessionId, callId, output, continueResponse) => {
+        if (continueResponse) responseOpenRef.current = true;
+        return portRef.current.s2s.toolResult(sessionId, callId, output, continueResponse);
+      },
     });
   }
 
@@ -586,8 +595,12 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
       );
     }
     if (ev.kind === "responseDone") {
+      responseOpenRef.current = false;
       toolCallRuntimeRef.current?.markResponseDone();
+      flushSayRef.current();
     }
+    // Server VAD starts a response when the user stops talking.
+    if (ev.kind === "userSpeechEnd") responseOpenRef.current = true;
     if (ev.kind === "audioDelta") {
       autoEndRuntimeRef.current?.markTurnActive();
       // Never play model audio while server VAD says the user has the floor. Any delta in this
@@ -776,6 +789,7 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
       return;
     }
     sessionIdRef.current = sid;
+    responseOpenRef.current = false;
     lastReconnectAtRef.current = Date.now();
     startNativeDiagnostics(sid);
     markActivity();
@@ -822,6 +836,7 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
         return;
       }
       sessionIdRef.current = sid;
+      responseOpenRef.current = false;
       startNativeDiagnostics(sid);
       autoEndRuntimeRef.current?.startPolling();
       updateHealth({ socket: "connected", mic: "starting" }, true);
@@ -849,10 +864,45 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
     return () => clearTimeout(timer);
   }, [opts.instructions, opts.onConciergeAction, opts.realtimeTools, refreshContext]);
 
+  // `say` waits for a quiet moment: a response.create during the user's turn or the model's own reply
+  // would cut one of them off. Everything queued goes out as one message.
+  const sayQueueRef = useRef<string[]>([]);
+  const flushSay = useCallback(() => {
+    const sid = sessionIdRef.current;
+    if (!sid) {
+      sayQueueRef.current = [];
+      responseOpenRef.current = false;
+      return;
+    }
+    const { phase } = sessionRef.current;
+    const quiet =
+      !responseOpenRef.current &&
+      (phase === "listening" || phase === "thinking") &&
+      !playerRef.current?.active &&
+      healthRef.current.tools !== "running";
+    if (!quiet || sayQueueRef.current.length === 0) return;
+    const text = sayQueueRef.current.join("\n\n");
+    sayQueueRef.current = [];
+    responseOpenRef.current = true;
+    void portRef.current.s2s.say(sid, text).catch(() => {
+      responseOpenRef.current = false;
+    });
+  }, []);
+  flushSayRef.current = flushSay;
+  const say = useCallback(
+    (text: string) => {
+      if (!sessionIdRef.current || !text.trim()) return;
+      sayQueueRef.current.push(text.trim());
+      flushSay();
+    },
+    [flushSay],
+  );
+  useEffect(flushSay, [session.phase, agentSpeaking, health.tools, flushSay]);
+
   const stop = useCallback(() => apply({ type: "close" }), [apply]);
   const interrupt = useCallback(() => apply({ type: "bargeIn" }), [apply]);
 
-  return { session, agentSpeaking, health, start, stop, interrupt, micMuted, setMicMuted, ending };
+  return { session, agentSpeaking, health, start, stop, interrupt, micMuted, setMicMuted, ending, say };
 }
 
 /** Base64 PCM16 silence the same length as `b64`: all-zero bytes encode as "A", padding unchanged. */

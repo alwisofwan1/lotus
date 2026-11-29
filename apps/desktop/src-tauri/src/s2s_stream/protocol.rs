@@ -64,6 +64,19 @@ pub(super) fn build_tool_result_messages(
     messages
 }
 
+/// Something the app tells the voice model between turns (a late result, a question to ask), and
+/// the response that makes it speak. A user-role text item: every provider here accepts it.
+pub(super) fn build_say_messages(text: &str) -> Vec<String> {
+    vec![
+        json!({
+            "type": "conversation.item.create",
+            "item": { "type": "message", "role": "user", "content": [{ "type": "input_text", "text": text }] },
+        })
+        .to_string(),
+        json!({ "type": "response.create" }).to_string(),
+    ]
+}
+
 pub(super) fn build_context_session_update(
     instructions: Option<&str>,
     tools: Option<&serde_json::Value>,

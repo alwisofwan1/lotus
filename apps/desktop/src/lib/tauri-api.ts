@@ -1915,6 +1915,12 @@ export async function s2sStreamToolResult(
   });
 }
 
+/** Make an open voice-to-voice session speak between turns about `text` (a late assistant result). */
+export async function s2sStreamSay(sessionId: string, text: string): Promise<void> {
+  if (!isTauri()) return;
+  await tauriInvoke<void>("s2s_stream_say", { sessionId, text });
+}
+
 /** Refresh realtime voice session instructions/tools without restarting mic/audio. */
 export async function s2sStreamUpdate(sessionId: string, instructions?: string, tools?: string): Promise<void> {
   if (!isTauri()) return;

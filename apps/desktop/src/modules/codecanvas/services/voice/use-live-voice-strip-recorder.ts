@@ -10,6 +10,8 @@ export interface LiveVoiceStripRecorder {
   /** Runs a tool call and files it as one line, in the turn in progress when it was called — a slow
    *  tool can finish after the next turn has begun. */
   recordTool: <R extends { ok: boolean }>(call: { name: string; args: Record<string, unknown> }, run: () => Promise<R>) => Promise<R>;
+  /** One line that came from no tool call of this turn (a late assistant result). */
+  recordNote: (text: string, ok: boolean) => void;
   /** The session's current turn. Tool calls carry none of their own. */
   noteTurn: (turn: number) => void;
   /** Empty the strip for a new session. */
@@ -33,9 +35,12 @@ export function useLiveVoiceStripRecorder(): LiveVoiceStripRecorder {
     },
     [],
   );
+  const recordNote = useCallback((text: string, ok: boolean) => {
+    dispatch({ type: "tool", turn: turnRef.current, name: "note", args: {}, ok, summary: text });
+  }, []);
   const noteTurn = useCallback((turn: number) => {
     turnRef.current = turn;
   }, []);
   const reset = useCallback(() => dispatch({ type: "reset" }), []);
-  return { strip, recordTranscript, recordTool, noteTurn, reset };
+  return { strip, recordTranscript, recordTool, recordNote, noteTurn, reset };
 }

@@ -88,7 +88,7 @@ export function AssistantBrainSettings() {
           />
           <SettingSegmentedRow
             title="Read results aloud"
-            description="Off shows the answer only in the strip, and saves voice tokens. Questions before risky actions are always spoken."
+            description="Off: the voice only says when work is done, and the answer shows in the strip. Saves voice tokens. Questions before risky actions are always spoken."
             options={READBACK_OPTIONS}
             value={settings.readback}
             onChange={(readback) => updateAssistantSettings({ readback })}

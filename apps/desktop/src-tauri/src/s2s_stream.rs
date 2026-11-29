@@ -32,7 +32,7 @@ use crate::error::{other, AppError};
 
 mod protocol;
 use protocol::{
-    build_context_session_update, build_realtime_url, build_session_update,
+    build_context_session_update, build_realtime_url, build_say_messages, build_session_update,
     build_tool_result_messages, build_truncate_message, log_inbound, parse_realtime_message,
     parse_tools_json,
 };
@@ -141,6 +141,8 @@ enum ControlMsg {
         output: String,
         continue_response: bool,
     },
+    /// Make the model speak between turns about what the app tells it (`build_say_messages`).
+    Say(String),
     /// Refresh instructions/tools while the realtime socket stays open.
     SessionUpdate(String),
     /// Close the session.
@@ -355,6 +357,13 @@ pub async fn cmd_start(
                             }
                         }
                     }
+                    Some(ControlMsg::Say(text)) => {
+                        for ev in build_say_messages(&text) {
+                            if write.send(Message::Text(ev)).await.is_err() {
+                                break;
+                            }
+                        }
+                    }
                     Some(ControlMsg::SessionUpdate(update)) => {
                         if write.send(Message::Text(update)).await.is_err() {
                             break;
@@ -478,6 +487,18 @@ pub fn cmd_tool_result(
         })
         .map_err(|_| other("s2s stream closed"))?;
     Ok(())
+}
+
+/// Make an open session speak between turns; the frontend sends it only while nobody is talking.
+pub fn cmd_say(session_id: &str, text: &str) -> Result<(), AppError> {
+    if text.trim().is_empty() {
+        return Err(other("s2s say text is required"));
+    }
+    let map = sessions().lock();
+    let session = map
+        .get(session_id)
+        .ok_or_else(|| other(format!("s2s stream '{session_id}' is not active")))?;
+    session.tx.send(ControlMsg::Say(text.to_string())).map_err(|_| other("s2s stream closed"))
 }
 
 /// Refresh instructions/tools on an open voice-to-voice session.

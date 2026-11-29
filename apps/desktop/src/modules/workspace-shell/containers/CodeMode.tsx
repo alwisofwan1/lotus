@@ -60,6 +60,7 @@ import { codeModeStatusLabel } from "@/modules/workspace-shell/services/mode-sta
 import { usePaneActivities } from "@/modules/workspace-shell/hooks/usePaneActivities";
 import { usePaneUnread } from "@/modules/workspace-shell/hooks/usePaneUnread";
 import { useCodeAgentDoneAlerts } from "@/modules/workspace-shell/hooks/useCodeAgentDoneAlerts";
+import { reportAgentTurnEnd } from "@/modules/voice-core/live-voice-agent-follow-up";
 import { usePaneAutoTitles } from "@/modules/workspace-shell/hooks/usePaneAutoTitles";
 import {
   needsYouPaneIds,
@@ -608,13 +609,20 @@ export function CodeMode({
     [focusedCellId, keyboardLive],
   );
   // A finished turn the user is not looking at is announced — voice, chime or nothing (Lotus #184).
-  const alertAgentDone = useCodeAgentDoneAlerts({
-    nameFor: (paneId) => {
-      const cell = allCells.find((candidate) => candidate.id === paneId);
-      return cell ? railPaneForCell(cell).title : undefined;
+  const paneTitle = (paneId: string) => {
+    const cell = allCells.find((candidate) => candidate.id === paneId);
+    return cell ? railPaneForCell(cell).title : undefined;
+  };
+  const alertAgentDone = useCodeAgentDoneAlerts({ nameFor: paneTitle });
+  const paneUnread = usePaneUnread({
+    cells: allCells,
+    isSeen: isPaneSeen,
+    onTurnEnd: (paneId, turn) => {
+      alertAgentDone(paneId, turn);
+      // Live Voice follows up on work it sent (voice-core/live-voice-agent-follow-up.ts).
+      reportAgentTurnEnd({ id: paneId });
     },
   });
-  const paneUnread = usePaneUnread({ cells: allCells, isSeen: isPaneSeen, onTurnEnd: alertAgentDone });
   /*
     Only an idle or done pane still HAS an unread result — one that has started its next turn, or
     stopped to ask, is described by that state instead. One set, read by the header, the rail and

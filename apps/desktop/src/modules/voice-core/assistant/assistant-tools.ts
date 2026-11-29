@@ -79,10 +79,26 @@ export function assistantResult(outcome: BrainOutcome, readback: AssistantReadba
     case "approval":
       return { ok: true, summary: `Asks to ${outcome.action}`, speak: `This will ${outcome.action}. Should I go ahead?` };
     case "pending":
-      return { ok: true, summary: "Still working", speak: "This is taking a while. Ask me again in a moment for the result." };
+      return { ok: true, summary: "Still working", speak: "This is taking a while. I'll tell you when it's done." };
     case "error":
       return { ok: false, error: outcome.message, speak: "I couldn't do that." };
   }
+}
+
+/** A request that ended after its voice turn said "still working": a strip line, and what to tell
+ *  the voice model so it speaks up (with readback off, only that it is done). */
+export function lateAssistantNotice(
+  outcome: Exclude<BrainOutcome, { kind: "pending" }>,
+  readback: AssistantReadback,
+): { ok: boolean; line: string; say: string } {
+  const result = assistantResult(outcome, readback);
+  if (!result.ok) return { ok: false, line: "Couldn't finish the earlier request", say: "Tell the user in one short sentence that the earlier request failed." };
+  if (outcome.kind === "approval") {
+    return { ok: true, line: result.summary, say: `The earlier request needs a yes. Ask the user exactly: "${result.speak}" Then call confirm_action with their answer.` };
+  }
+  return { ok: true, line: `Done · ${result.summary}`, say: result.speak
+      ? `The earlier request is done. Tell the user, in their language: ${result.speak}`
+      : "Tell the user in one short sentence, in their language, that the earlier request is done and the answer is on screen." };
 }
 
 export function isAssistantTool(name: string): boolean {

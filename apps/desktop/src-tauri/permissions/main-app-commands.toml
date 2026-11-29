@@ -410,6 +410,7 @@ commands.allow = [
   "s2s_stream_truncate",
   "s2s_stream_diagnostics",
   "s2s_stream_tool_result",
+  "s2s_stream_say",
   "s2s_stream_update",
   "s2s_stream_close",
   "s2s_debug_log",

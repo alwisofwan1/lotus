@@ -405,6 +405,16 @@ fn tool_result_messages_create_one_continuation_only_for_the_final_batch_item() 
 }
 
 #[test]
+fn say_adds_a_user_text_item_then_asks_for_a_response() {
+    let messages = build_say_messages("The tests passed.");
+    let item: serde_json::Value = serde_json::from_str(&messages[0]).unwrap();
+    assert_eq!(item["item"]["role"], "user");
+    assert_eq!(item["item"]["content"][0]["text"], "The tests passed.");
+    let response: serde_json::Value = serde_json::from_str(&messages[1]).unwrap();
+    assert_eq!(response["type"], "response.create");
+}
+
+#[test]
 fn parses_response_done_separately_from_audio_done() {
     assert!(matches!(
         parse_realtime_message(r#"{"type":"response.done"}"#).unwrap(),

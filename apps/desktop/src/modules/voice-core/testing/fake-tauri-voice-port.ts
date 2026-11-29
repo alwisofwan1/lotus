@@ -121,6 +121,7 @@ export function createFakeTauriVoicePort(opts: FakeTauriVoicePortOptions = {}): 
       truncate: async (...args) => record("s2s.truncate", args),
       toolResult: async (...args) => record("s2s.toolResult", args),
       update: async (...args) => record("s2s.update", args),
+      say: async (...args) => record("s2s.say", args),
       close: async (sessionId) => {
         record("s2s.close", [sessionId]);
         s2sStreams.delete(sessionId);

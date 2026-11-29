@@ -26,6 +26,8 @@ export interface CommandBarLiveVoice {
   micMuted: boolean;
   setMicMuted: (muted: boolean) => void;
   ending: boolean;
+  /** Has the model speak about `text` once nobody is talking (a late assistant result). */
+  say: (text: string) => void;
   /** The assistant brain is on a request (set by the surface that owns the brain). */
   working?: boolean;
 }
@@ -77,5 +79,6 @@ export function useCommandBarLiveVoice(opts?: Omit<UseS2sSessionOpts, "providerI
     micMuted: s2s.micMuted,
     setMicMuted: s2s.setMicMuted,
     ending: s2s.ending,
+    say: s2s.say,
   };
 }
