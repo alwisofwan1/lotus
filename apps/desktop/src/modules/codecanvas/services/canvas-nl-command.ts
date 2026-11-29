@@ -1030,7 +1030,7 @@ export const INTENT_REGISTRY: readonly IntentDef[] = [
           : `Spawning a ${runnerLabel(i.runner ?? "claude")} agent`
         : "",
     promptSchema: () => {
-      return `{"action":"spawn_agent","runner":<one of: ${NL_RUNNERS.join(", ")} — default claude>,"count":<optional integer 1-${MAX_NL_SPAWN_COUNT}, default 1>,"model":<optional model id, e.g. "opus" or "claude-opus-4-8">,"brief":<optional first task to start every agent in this group on>}  (for mixed runners, emit one counted spawn_agent intent per runner group)`;
+      return `{"action":"spawn_agent","runner":<one of: ${NL_RUNNERS.join(", ")} — default claude>,"count":<optional integer 1-${MAX_NL_SPAWN_COUNT}, default 1>,"model":<optional model id, e.g. "opus" or "claude-opus-5-5">,"brief":<optional first task to start every agent in this group on>}  (for mixed runners, emit one counted spawn_agent intent per runner group)`;
     },
     toolParams: () => ({
       type: "object",
