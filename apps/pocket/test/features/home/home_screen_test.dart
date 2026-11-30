@@ -335,6 +335,43 @@ void main() {
       expect(harness.biometrics.prompts, 1);
     });
 
+    /// Found live 2026-11-30: closing one of three left one or zero rows visible until the
+    /// screen was rebuilt. The collapsed lane belonged to a list position, not to its cell.
+    testWidgets('the rows left after a close stay visible once the snapshot drops it',
+        (tester) async {
+      await showWithClose(tester);
+      await push(tester, mac, [
+        cell(mac, 'p-1', title: 'Atlas', turn: 'running'),
+        cell(mac, 'p-2', title: 'Bima', turn: 'running'),
+        cell(mac, 'p-3', title: 'Cakra', turn: 'running'),
+      ]);
+
+      await tester.timedDrag(
+        inList(find.text('Atlas')),
+        const Offset(-(SwipeToClose.snapAt + kTouchSlop + 8), 0),
+        const Duration(milliseconds: 400),
+      );
+      await tester.pumpAndSettle();
+      final press = await tester.startGesture(tester.getCenter(find.byType(CloseAction)));
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pumpAndSettle();
+      await press.up();
+      await tester.pumpAndSettle();
+      expect(harness.http.last.uri.path, '/m/cell/p-1');
+
+      await push(tester, mac, [
+        cell(mac, 'p-2', title: 'Bima', turn: 'running'),
+        cell(mac, 'p-3', title: 'Cakra', turn: 'running'),
+      ]);
+
+      // A collapsed lane counts as offstage, so the plain text finder would not see it at all.
+      double heightOf(String title) => tester
+          .getSize(find.byWidgetPredicate((w) => w is SwipeToClose && w.agent == title, skipOffstage: false))
+          .height;
+      expect(heightOf('Bima'), greaterThan(0));
+      expect(heightOf('Cakra'), greaterThan(0));
+    });
+
     testWidgets('tidak ada jalur geser di host yang tak mengiklankan close',
         (tester) async {
       await show(tester);

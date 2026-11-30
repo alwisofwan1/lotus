@@ -69,12 +69,21 @@ class CellList extends StatelessWidget {
     // hairline that used to end the list now sits under something pressable rather
     // than under nothing.
     itemCount: cells.length + (onStartAgent == null ? 0 : 1),
+    // A row's state (its open lane, its collapse after a close) belongs to its cell, not to
+    // its position: unkeyed, a closed row's collapse passed to the cell that moved up into
+    // its slot, and that agent vanished until the screen was rebuilt (2026-11-30).
+    findChildIndexCallback: (key) {
+      if (key is! ValueKey<CellRef>) return null;
+      final i = cells.indexWhere((c) => c.ref == key.value);
+      return i < 0 ? null : i;
+    },
     itemBuilder: (context, i) {
       final last = i == cells.length + (onStartAgent == null ? 0 : 1) - 1;
       // No hairlines since the 2026-08-27 revamp: rows are 76px and told apart by
       // their own height and mark. One rule below the last row keeps the list's foot
       // where the composer begins.
       return DecoratedBox(
+        key: i < cells.length ? ValueKey<CellRef>(cells[i].ref) : null,
         decoration: BoxDecoration(
           border: Border(bottom: last ? BorderSide(color: t.line) : BorderSide.none),
         ),
