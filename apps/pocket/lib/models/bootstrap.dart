@@ -1,4 +1,5 @@
 import 'cell.dart';
+import 'fleet_stamp.dart';
 import 'host_id.dart';
 import 'host_runner.dart';
 
@@ -20,6 +21,7 @@ class Bootstrap {
     required this.hostId,
     required this.hostLabel,
     required this.mode,
+    this.fleetStamp,
   });
 
   final List<Cell> cells;
@@ -48,6 +50,9 @@ class Bootstrap {
   final String hostLabel;
   final String mode;
 
+  /// Orders this answer against socket snapshots; null from an older host.
+  final FleetStamp? fleetStamp;
+
   factory Bootstrap.fromJson(Map<String, Object?> json) {
     final hostId = HostId(json['hostId']! as String);
     return Bootstrap(
@@ -67,6 +72,7 @@ class Bootstrap {
         hostId: hostId,
         hostLabel: json['hostLabel']! as String,
         mode: json['mode']! as String,
+        fleetStamp: FleetStamp.fromJson(json),
       );
   }
 }

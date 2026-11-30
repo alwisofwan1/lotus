@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lotus_pocket/models/fleet_stamp.dart';
 import 'package:lotus_pocket/models/bootstrap.dart';
 import 'package:lotus_pocket/models/cell_result.dart';
 import 'package:lotus_pocket/models/browse.dart';
@@ -106,6 +107,17 @@ void main() {
       expect(hello.caps.supports('projects-browse'), isTrue);
       expect(hello.caps.supports('spawn-tuning'), isTrue,
           reason: 'the knobs are served by this host, not by a desktop');
+    });
+
+    test('both fleet lanes carry a stamp the store can order them by', () {
+      final fleet = ServerEvent.fromJson(read('stream-fleet-changed'), host: onMac)! as FleetChangedEvent;
+      final boot = Bootstrap.fromJson(read('rest-bootstrap'));
+
+      expect(fleet.stamp, const FleetStamp(epoch: 'boot-7f3a', seq: 42));
+      expect(boot.fleetStamp, const FleetStamp(epoch: 'boot-7f3a', seq: 41));
+      expect(boot.fleetStamp!.isOlderThan(fleet.stamp!), isTrue);
+      expect(Bootstrap.fromJson(read('rest-bootstrap-headless')).fleetStamp, isNull,
+          reason: 'a host without stamps is still read');
     });
 
     test('fleet.changed keeps turn absent for a runner that cannot report it', () {

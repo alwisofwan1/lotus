@@ -63,6 +63,9 @@ export interface ConversationTruncatedEvent {
 export interface FleetChangedEvent {
   type: "fleet.changed";
   cells: FleetMember[];
+  /** Orders this snapshot against `/m/bootstrap`'s (`fleet-publisher.ts`). Absent from older hosts. */
+  fleetEpoch?: string;
+  fleetSeq?: number;
 }
 
 export interface CellOutputEvent {

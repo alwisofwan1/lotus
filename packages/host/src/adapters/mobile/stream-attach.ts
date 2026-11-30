@@ -6,6 +6,7 @@ import type { AuditEvent, Fields } from "../../core/logger.js";
 
 import type { Device, DeviceStore } from "./device-store.js";
 import type { FleetMember } from "../../types/fleet.js";
+import type { FleetStamp } from "./fleet-publisher.js";
 import type { StreamHub } from "./stream-hub.js";
 import { StreamHeartbeat } from "./stream-heartbeat.js";
 
@@ -19,7 +20,7 @@ export interface StreamAttachDeps {
   hub: StreamHub;
   heartbeat: StreamHeartbeat | null;
   /** The fleet as last seen, so a socket that arrives between changes is not left blank. */
-  lastFleet: () => FleetMember[];
+  lastFleet: () => { cells: FleetMember[]; stamp: FleetStamp } | null;
 }
 
 export function attachStreamSocket(ws: WebSocket, deviceId: string, deps: StreamAttachDeps): void {
@@ -36,8 +37,8 @@ export function attachStreamSocket(ws: WebSocket, deviceId: string, deps: Stream
 
   // The fleet a client needs is the current one, not the next change.
   const fleet = deps.lastFleet();
-  if (fleet.length > 0) {
-    deps.hub.sendToDevice(device.deviceId, { type: "fleet.changed", cells: fleet });
+  if (fleet !== null && fleet.cells.length > 0) {
+    deps.hub.sendToDevice(device.deviceId, { type: "fleet.changed", cells: fleet.cells, ...fleet.stamp });
   }
 
   // Answered automatically by every WebSocket client, so an already-installed phone build gets

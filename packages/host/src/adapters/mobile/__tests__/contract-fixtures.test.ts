@@ -130,6 +130,7 @@ describe("contract fixtures", () => {
       host: HOST,
       audit: () => undefined,
       fleetSnapshot: async () => [cell, ungatedCell],
+      fleetStamp: () => ({ fleetEpoch: "boot-7f3a", fleetSeq: 41 }),
       // What `~/.codex/models_cache.json` lists on a real account, best-first. Two
       // entries so the fixture shows a `default` that is *not* the only choice, and
       // a slug whose short label differs from its id (`gpt-5.4-codex` → `5.4-codex`).
@@ -219,7 +220,7 @@ describe("contract fixtures", () => {
     const conn = hub.attach(socket, devices.issue("iPhone"));
     hub.handleMessage(conn, JSON.stringify({ type: "subscribe", paneId: "p-1" }));
 
-    hub.publishFleet([cell, ungatedCell]);
+    hub.publishFleet([cell, ungatedCell], { fleetEpoch: "boot-7f3a", fleetSeq: 42 });
     hub.publishOutput("p-1", "npm test\n", 4096);
     hub.publishTruncated("p-1", 1024, 4096);
     // No `as never`: the previous cast let this fixture document `agent-stop`

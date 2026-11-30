@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { ApiClient } from "../../core/api-client.js";
 import type { AuditEvent, Fields } from "../../core/logger.js";
+import type { FleetStamp } from "./fleet-publisher.js";
 import type { FleetMember } from "../../types/fleet.js";
 import { ApiError } from "../../core/api-error.js";
 import { Router } from "../../server/router.js";
@@ -48,6 +49,8 @@ export interface MobileRouterDeps {
   audit: (event: AuditEvent, fields?: Fields) => void;
   /** Current fleet, used to resolve a paneId to the session behind it. */
   fleetSnapshot: () => Promise<FleetMember[]>;
+  /** Taken before the fleet read, so the phone can order this answer against socket snapshots. */
+  fleetStamp?: () => FleetStamp;
   /** Forwarded to the cell routes — see `CellRouteDeps.onInput`. */
   onInput?: (paneId: string) => void;
   /** Forwarded to the cell routes — see `CellRouteDeps.onAsk`. */
@@ -94,6 +97,7 @@ export function buildMobileRouter(deps: MobileRouterDeps): Router {
 
   router.add("GET", "/m/bootstrap", guarded(async ({ req, res }) => {
     const workspaceId = query(req, "workspaceId");
+    const stamp = deps.fleetStamp?.();
     const [fleet, workspaces, projects, runners, tasks] = await Promise.all([
       deps.api.listFleet(workspaceId === undefined ? {} : { workspaceId }),
       deps.api.listWorkspaces(),
@@ -138,6 +142,7 @@ export function buildMobileRouter(deps: MobileRouterDeps): Router {
       activeTasks: tasks.items,
       hostCaps: hostCaps(deps),
       ...deps.host,
+      ...stamp,
     });
   }));
 

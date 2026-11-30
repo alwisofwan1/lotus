@@ -1,3 +1,4 @@
+import type { FleetStamp } from "./fleet-publisher.js";
 import type { FleetMember } from "../../types/fleet.js";
 import type { ConversationUpdate } from "../../types/conversation.js";
 import { ConversationDeltaLog, type DeltasSince } from "./conversation/delta-log.js";
@@ -125,14 +126,14 @@ export class StreamHub {
     this.resumeHandler = handler;
   }
 
-  publishFleet(cells: FleetMember[]): void {
+  publishFleet(cells: FleetMember[], stamp?: FleetStamp): void {
     // The resume log is pruned here rather than by the caller: this method already sees every
     // fleet snapshot, and a cache whose owner has to be reminded to trim it is one that grows
     // for the life of the process the first time somebody forgets.
     const alive = new Set(cells.map((c) => c.paneId));
     this.deltas.retain(alive);
     this.grammar.retain(alive);
-    this.broadcast({ type: "fleet.changed", cells });
+    this.broadcast({ type: "fleet.changed", cells, ...stamp });
   }
 
   publishNotification(event: NotificationEvent): void {

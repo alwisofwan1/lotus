@@ -39,5 +39,7 @@
         "resetsAt": 1788763800
       }
     }
-  ]
+  ],
+  "fleetEpoch": "boot-7f3a",
+  "fleetSeq": 42
 }

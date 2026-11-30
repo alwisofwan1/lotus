@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../core/clock.dart';
 import '../models/bootstrap.dart';
 import '../models/cell.dart';
+import '../models/fleet_stamp.dart';
 import '../models/host_event.dart';
 import '../models/host_id.dart';
 import '../models/server_event.dart';
@@ -34,6 +35,9 @@ class FleetStore extends ChangeNotifier {
 
   /// When each host last spoke — see [lastHeardFrom] for why it outlives staleness.
   final Map<HostId, DateTime> _heard = {};
+
+  /// The newest snapshot taken from each host, so a late one cannot undo it.
+  final Map<HostId, FleetStamp> _stamps = {};
 
   /// What each host says **exists**, as opposed to what is running (ADR-14). Kept
   /// per host for the same reason cells are: one machine going quiet must not erase
@@ -163,6 +167,7 @@ class FleetStore extends ChangeNotifier {
     // Unpaired, so even *when we last heard from it* is no longer this phone's
     // business — unlike `markUnreachable`, which keeps it precisely to report it.
     _heard.remove(host);
+    _stamps.remove(host);
     if (!hadCells && !hadProjects && !wasStale) return;
     _ordered = _merge();
     notifyListeners();
@@ -177,7 +182,15 @@ class FleetStore extends ChangeNotifier {
   }
 
   /// Replace each host snapshot so removed cells do not remain as ghosts (ADR-12 no. 3).
-  void adopt(HostId host, List<Cell> cells) {
+  /// A snapshot older than the one already taken is dropped: it would bring a closed cell back.
+  void adopt(HostId host, List<Cell> cells, {FleetStamp? stamp}) {
+    final held = _stamps[host];
+    if (stamp != null && held != null && stamp.isOlderThan(held)) {
+      _heard[host] = now();
+      if (_stale.remove(host)) notifyListeners();
+      return;
+    }
+    if (stamp != null) _stamps[host] = stamp;
     _byHost[host] = cells;
     _stale.remove(host); // It just spoke, so it is reachable by definition.
     // …and this is when. Same statement as the line above, kept as a time rather than
@@ -190,7 +203,7 @@ class FleetStore extends ChangeNotifier {
   void _onEvent(HostEvent hostEvent) {
     final (host, event) = hostEvent;
     if (event is! FleetChangedEvent) return;
-    adopt(host, event.cells);
+    adopt(host, event.cells, stamp: event.stamp);
   }
 
   /// Keep ordering stable within priority groups so targets do not move between updates (MVP.md).

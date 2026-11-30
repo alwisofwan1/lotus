@@ -22,6 +22,7 @@ import { OutputTail } from "./output-tail.js";
 import { pushServiceOrNull, type PushService } from "./push/push-service.js";
 import { NotificationRelay } from "./notification-relay.js";
 import { StreamHub } from "./stream-hub.js";
+import { FleetPublisher } from "./fleet-publisher.js";
 import { BridgeRegistry } from "./structured/bridge-registry.js";
 import { CellBook } from "./structured/cell-book.js";
 import { StructuredSessions } from "./structured/structured-sessions.js";
@@ -50,10 +51,7 @@ export class MobileAdapter implements RemoteAdapter {
   private wss: WebSocketServer | null = null;
   private heartbeat: StreamHeartbeat | null = null;
   private fleetTimer: ReturnType<typeof setInterval> | null = null;
-  private lastFleetJson = "";
-
-  /** Last snapshot pushed: `pushFleet` dedupes process-wide, so a phone attaching mid-session got silence. */
-  private lastFleet: FleetMember[] = [];
+  private readonly fleetPublisher: FleetPublisher;
 
   private outputTail: OutputTail | null = null;
   /** Agents this host runs itself over `codex app-server` — absent when the binary is not on PATH. */
@@ -107,6 +105,14 @@ export class MobileAdapter implements RemoteAdapter {
       // A producer that misbehaves against a real CLI is heard here rather than on a phone.
       onGrammarViolation: reportGrammarViolation((event, fields) => opts.logger.warn(event, fields)),
     });
+    this.fleetPublisher = new FleetPublisher({
+      read: () => this.fleet(),
+      publish: (cells, stamp) => this.hub.publishFleet(cells, stamp),
+      shouldRead: () => this.hub.connectionCount() > 0,
+      // A cell that is gone gains no more steps. The hub prunes its own resume log.
+      onSnapshot: (cells) => this.steps.retain(new Set(cells.map((c) => c.paneId))),
+      warn: (err) => opts.logger.warn("mobile.fleet.poll_failed", { error: String(err) }),
+    });
     this.push = pushServiceOrNull({
       devices: this.devices,
       ...(opts.pushSender === undefined ? {} : { sender: opts.pushSender }),
@@ -123,7 +129,7 @@ export class MobileAdapter implements RemoteAdapter {
             void this.push?.notify(event);
           },
           publishConversation: (p, agent, u) => this.hub.publishConversation(p, agent, u),
-          fleetChanged: () => void this.pushFleet(),
+          fleetChanged: () => void this.fleetPublisher.push(),
         })
       : null;
     this.steps = new StepPublisher({
@@ -172,6 +178,7 @@ export class MobileAdapter implements RemoteAdapter {
       host: this.opts.host,
       audit: (event, fields) => this.opts.logger.audit(event, fields),
       fleetSnapshot: () => this.fleet(),
+      fleetStamp: () => this.fleetPublisher.stamp(),
       // Read at request time, so it does not matter that the tail is built after the
       // router: by the time a key can arrive, the adapter has started.
       onInput: (paneId) => this.outputTail?.quicken(paneId),
@@ -194,7 +201,7 @@ export class MobileAdapter implements RemoteAdapter {
     const stream = serveStreamSockets(server, {
       devices: this.devices,
       hub: this.hub,
-      lastFleet: () => this.lastFleet,
+      lastFleet: () => this.fleetPublisher.latest(),
       audit: (event, fields) => this.opts.logger.audit(event, fields),
     });
     this.wss = stream.wss;
@@ -230,7 +237,7 @@ export class MobileAdapter implements RemoteAdapter {
 
     this.notifications.start();
 
-    this.fleetTimer = setInterval(() => void this.pushFleet(), this.opts.fleetPollMs ?? FLEET_POLL_MS);
+    this.fleetTimer = setInterval(() => void this.fleetPublisher.push(), this.opts.fleetPollMs ?? FLEET_POLL_MS);
     this.opts.logger.audit("host.start", { adapter: this.name, ...(this.address() ?? {}) });
   }
 
@@ -284,24 +291,5 @@ export class MobileAdapter implements RemoteAdapter {
   private async fleet(): Promise<FleetMember[]> {
     const desktop = (await this.opts.api.listFleet({ pageSize: 100 })).items;
     return this.structured === null ? desktop : [...desktop, ...this.structured.list()];
-  }
-
-  /** Pushes the fleet only when it actually changed — idle devices stay idle. */
-  private async pushFleet(): Promise<void> {
-    if (this.hub.connectionCount() === 0) return;
-    try {
-      const cells = await this.fleet();
-      const json = JSON.stringify(cells);
-      // Remember it either way: the dedupe below decides whether to *broadcast*, but a
-      // device attaching later still needs the current snapshot.
-      this.lastFleet = cells;
-      // A cell that is gone gains no more steps. The hub prunes its own resume log.
-      this.steps.retain(new Set(cells.map((c) => c.paneId)));
-      if (json === this.lastFleetJson) return;
-      this.lastFleetJson = json;
-      this.hub.publishFleet(cells);
-    } catch (err) {
-      this.opts.logger.warn("mobile.fleet.poll_failed", { error: String(err) });
-    }
   }
 }

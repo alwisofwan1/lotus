@@ -72,6 +72,14 @@ UPDATE_CONTRACT_FIXTURES=1 bunx vitest run src/adapters/mobile/__tests__/contrac
 Review the diff before committing. A diff you did not expect is the signal this
 mechanism exists to produce.
 
+## Fleet ordering: `fleetEpoch` + `fleetSeq`
+
+`fleet.changed` and `GET /m/bootstrap` both carry the whole fleet, and either can arrive
+late. Both now carry `fleetEpoch` (new on every host start) and `fleetSeq` (one counter,
+taken when the read starts). A client keeps a host's last stamp and ignores a snapshot with
+the **same epoch and a lower seq**. A different epoch means the host restarted: take it.
+Both fields are optional; a host without them is taken as before.
+
 ## Transport shape
 
 One WebSocket per host for everything push-shaped; HTTP for every mutation.

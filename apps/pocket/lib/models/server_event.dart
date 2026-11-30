@@ -1,5 +1,6 @@
 import 'cell.dart';
 import 'conversation_update.dart';
+import 'fleet_stamp.dart';
 import 'host_id.dart';
 import 'notification_event.dart';
 
@@ -17,7 +18,10 @@ sealed class ServerEvent {
       case 'hello':
         return HelloEvent.fromJson(json);
       case 'fleet.changed':
-        return FleetChangedEvent(cells: Cell.listFromJson(json['cells'], host: host));
+        return FleetChangedEvent(
+          cells: Cell.listFromJson(json['cells'], host: host),
+          stamp: FleetStamp.fromJson(json),
+        );
       case 'cell.output':
         return CellOutputEvent(
           paneId: json['paneId']! as String,
@@ -86,9 +90,10 @@ class HelloEvent extends ServerEvent {
 }
 
 class FleetChangedEvent extends ServerEvent {
-  const FleetChangedEvent({required this.cells});
+  const FleetChangedEvent({required this.cells, this.stamp});
 
   final List<Cell> cells;
+  final FleetStamp? stamp;
 }
 
 class CellOutputEvent extends ServerEvent {

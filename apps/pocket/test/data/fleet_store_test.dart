@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lotus_pocket/data/fleet_store.dart';
 import 'package:lotus_pocket/models/bootstrap.dart';
 import 'package:lotus_pocket/models/cell.dart';
+import 'package:lotus_pocket/models/fleet_stamp.dart';
 import 'package:lotus_pocket/models/host_event.dart';
 import 'package:lotus_pocket/models/host_id.dart';
 import 'package:lotus_pocket/models/server_event.dart';
@@ -365,6 +366,74 @@ void main() {
 
       expect(notified, 0, reason: 'a no-op must not redraw every screen');
       expect(store.cells, hasLength(1));
+    });
+  });
+
+  /// Bootstrap (HTTP) and `fleet.changed` (socket) both carry the whole fleet, and either
+  /// can arrive late. The host stamps both from one counter (contract/README.md).
+  group('a late snapshot never undoes a newer one', () {
+    const boot = 'boot-1';
+    FleetStamp at(int seq, {String epoch = boot}) => FleetStamp(epoch: epoch, seq: seq);
+
+    test('an older snapshot from the same host start is ignored', () {
+      store.adopt(mac, [cell(mac, 'a')], stamp: at(5));
+      store.adopt(mac, [cell(mac, 'a'), cell(mac, 'ghost')], stamp: at(4));
+
+      expect(store.cells.map((c) => c.paneId), ['a']);
+    });
+
+    test('an ignored snapshot still counts as the host speaking', () {
+      store.adopt(mac, [cell(mac, 'a')], stamp: at(5));
+      store.markUnreachable(mac);
+      store.adopt(mac, const [], stamp: at(4));
+
+      expect(store.isStale(mac), isFalse);
+      expect(store.cells.map((c) => c.paneId), ['a']);
+    });
+
+    test('the same or a newer seq is taken', () {
+      store.adopt(mac, [cell(mac, 'a')], stamp: at(5));
+      store.adopt(mac, [cell(mac, 'a'), cell(mac, 'b')], stamp: at(5));
+      expect(store.cells, hasLength(2));
+      store.adopt(mac, [cell(mac, 'b')], stamp: at(9));
+      expect(store.cells.map((c) => c.paneId), ['b']);
+    });
+
+    test('a new epoch is a restarted host, so its low seq is taken', () {
+      store.adopt(mac, [cell(mac, 'a')], stamp: at(900));
+      store.adopt(mac, [cell(mac, 'b')], stamp: at(1, epoch: 'boot-2'));
+
+      expect(store.cells.map((c) => c.paneId), ['b']);
+    });
+
+    test('an unstamped snapshot from an older host is taken as before', () {
+      store.adopt(mac, [cell(mac, 'a')], stamp: at(5));
+      store.adopt(mac, [cell(mac, 'b')]);
+
+      expect(store.cells.map((c) => c.paneId), ['b']);
+    });
+
+    test('stamps are per host', () {
+      store.adopt(mac, [cell(mac, 'a')], stamp: at(50));
+      store.adopt(vps, [cell(vps, 'v')], stamp: at(1));
+
+      expect(store.cells.map((c) => c.paneId), containsAll(['a', 'v']));
+    });
+
+    test('the socket lane is ordered too', () async {
+      store.adopt(mac, [cell(mac, 'a')], stamp: at(7));
+      events.add((mac, FleetChangedEvent(cells: [cell(mac, 'a'), cell(mac, 'ghost')], stamp: at(6))));
+      await pumpEventQueue();
+
+      expect(store.cells.map((c) => c.paneId), ['a']);
+    });
+
+    test('forgetting a host forgets its stamp', () {
+      store.adopt(mac, [cell(mac, 'a')], stamp: at(9));
+      store.forget(mac);
+      store.adopt(mac, [cell(mac, 'b')], stamp: at(2));
+
+      expect(store.cells.map((c) => c.paneId), ['b']);
     });
   });
 }

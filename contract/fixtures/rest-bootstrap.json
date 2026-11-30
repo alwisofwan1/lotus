@@ -282,5 +282,7 @@
   },
   "hostId": "mac",
   "hostLabel": "MacBook",
-  "mode": "client"
+  "mode": "client",
+  "fleetEpoch": "boot-7f3a",
+  "fleetSeq": 41
 }

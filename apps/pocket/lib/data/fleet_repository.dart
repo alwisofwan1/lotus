@@ -106,7 +106,7 @@ class FleetRepository {
       // empty list, and the phone behaves exactly as it did before.
       store.adoptProjects(host, boot.projects);
       store.adoptRunners(host, boot.runners);
-      store.adopt(host, boot.cells);
+      store.adopt(host, boot.cells, stamp: boot.fleetStamp);
       answered.add(host);
     } on TransportUnavailable catch (failure) {
       _lose(host, HostFailure.fromCause(failure.cause), failed);
