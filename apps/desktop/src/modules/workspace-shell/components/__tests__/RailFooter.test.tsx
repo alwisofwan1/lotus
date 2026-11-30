@@ -37,8 +37,27 @@ describe("RailFooter", () => {
     expect(setThemePreference).toHaveBeenCalledWith("dark", { x: expect.any(Number), y: expect.any(Number) });
   });
 
-  it("draws the shortcut hints as keycaps", () => {
-    renderFooter("dark");
-    expect(screen.getByText("⌘J").tagName).toBe("KBD");
+  // The hint is formatted for the platform, and jsdom reports none; each case names its own.
+  function onPlatform(value: string, run: () => void) {
+    Object.defineProperty(navigator, "platform", { configurable: true, value });
+    try {
+      run();
+    } finally {
+      Reflect.deleteProperty(navigator, "platform");
+    }
+  }
+
+  it("draws the shortcut hints as keycaps, in Mac glyphs on a Mac", () => {
+    onPlatform("MacIntel", () => {
+      renderFooter("dark");
+      expect(screen.getByText("⌘J").tagName).toBe("KBD");
+    });
+  });
+
+  it("spells the hint with Ctrl off a Mac", () => {
+    onPlatform("Win32", () => {
+      renderFooter("dark");
+      expect(screen.getByText("Ctrl+J").tagName).toBe("KBD");
+    });
   });
 });
