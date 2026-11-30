@@ -84,3 +84,30 @@ describe("CliSources", () => {
     expect(sources.sourceOf("c")?.transcriptPath).toBe("/c.jsonl");
   });
 });
+
+describe("CliSources across a host restart", () => {
+  const memory = () => {
+    let held: unknown;
+    return { load: () => held, save: (value: unknown) => { held = value; } };
+  };
+
+  it("a new host knows the transcript a hook named before the restart", () => {
+    const snapshot = memory();
+    new CliSources(Date.now, 512, snapshot).record("pane-7", { transcriptPath: "/t/a.jsonl", sessionId: "s-1" });
+
+    expect(new CliSources(Date.now, 512, snapshot).sourceOf("pane-7")?.transcriptPath).toBe("/t/a.jsonl");
+  });
+
+  it("a forgotten pane stays forgotten", () => {
+    const snapshot = memory();
+    const before = new CliSources(Date.now, 512, snapshot);
+    before.record("pane-7", { transcriptPath: "/t/a.jsonl" });
+    before.forget("pane-7");
+
+    expect(new CliSources(Date.now, 512, snapshot).sourceOf("pane-7")).toBeUndefined();
+  });
+
+  it("a snapshot it cannot read starts empty", () => {
+    expect(new CliSources(Date.now, 512, { load: () => ({ "pane-7": 3 }), save: () => {} }).sourceOf("pane-7")).toBeUndefined();
+  });
+});

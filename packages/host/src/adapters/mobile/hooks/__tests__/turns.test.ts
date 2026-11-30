@@ -138,3 +138,33 @@ describe("awaitingPermission", () => {
     expect(awaitingPermission(undefined, "")).toEqual({ awaiting: false, prompt: null });
   });
 });
+
+describe("HookTurns across a host restart", () => {
+  const memory = () => {
+    let held: unknown;
+    return { load: () => held, save: (value: unknown) => { held = value; } };
+  };
+
+  it("a new host still knows the last turn, so the phone does not read 'state unknown'", () => {
+    const snapshot = memory();
+    new HookTurns(() => NOW, snapshot).recordTurn("pane-7", "idle", NOW - 1000);
+
+    expect(new HookTurns(() => NOW, snapshot).statusOf("pane-7")).toEqual({ status: "idle", at: NOW - 1000, agentType: "" });
+  });
+
+  it("a restored turn still ages out", () => {
+    const snapshot = memory();
+    new HookTurns(() => NOW, snapshot).recordTurn("pane-7", "idle", NOW - TURN_TTL_MS - 1);
+
+    expect(new HookTurns(() => NOW, snapshot).statusOf("pane-7")).toBeUndefined();
+  });
+
+  it("a closed cell is not restored", () => {
+    const snapshot = memory();
+    const before = new HookTurns(() => NOW, snapshot);
+    before.recordTurn("pane-7", "idle", NOW);
+    before.forget("pane-7");
+
+    expect(new HookTurns(() => NOW, snapshot).statusOf("pane-7")).toBeUndefined();
+  });
+});

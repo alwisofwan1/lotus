@@ -1,3 +1,4 @@
+import type { Snapshot } from "../../../core/json-snapshot.js";
 import type { PermissionPrompt } from "../../../types/index.js";
 import { parsePermissionPrompt } from "../permission/prompt.js";
 import type { DropPayload } from "./payload.js";
@@ -25,7 +26,19 @@ export interface HookTurn {
 export class HookTurns {
   private readonly turns = new Map<string, HookTurn>();
 
-  constructor(private readonly now: () => number = Date.now) {}
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly snapshot?: Snapshot,
+  ) {
+    const held = snapshot?.load();
+    if (held === null || typeof held !== "object") return;
+    for (const [paneId, turn] of Object.entries(held)) {
+      const t = turn as Partial<HookTurn> | null;
+      if (typeof t?.status === "string" && typeof t.at === "number") {
+        this.turns.set(paneId, { status: t.status, at: t.at, agentType: typeof t.agentType === "string" ? t.agentType : "" });
+      }
+    }
+  }
 
   record(payload: DropPayload): boolean {
     if (payload.paneId === null) return false;
@@ -34,6 +47,7 @@ export class HookTurns {
       at: payload.timestamp > 0 ? payload.timestamp : this.now(),
       agentType: payload.agentType,
     });
+    this.save();
     return true;
   }
 
@@ -43,6 +57,7 @@ export class HookTurns {
    */
   recordTurn(paneId: string, status: string, atMs: number): void {
     this.turns.set(paneId, { status, at: atMs, agentType: "" });
+    this.save();
   }
 
   /** The last thing a pane's hooks said, or undefined once it has aged out. */
@@ -65,7 +80,11 @@ export class HookTurns {
 
   /** Drops a pane's turn — called when its cell closes, so a closed cell asks nothing. */
   forget(paneId: string): void {
-    this.turns.delete(paneId);
+    if (this.turns.delete(paneId)) this.save();
+  }
+
+  private save(): void {
+    this.snapshot?.save(Object.fromEntries(this.turns));
   }
 }
 

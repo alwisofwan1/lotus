@@ -28,6 +28,8 @@ import { createApp } from "./app.js";
 import { CHAT_ATTACHMENTS_DIR, ChatAttachmentStore } from "../core/chat-attachments.js";
 import { createAccountServices, processAccountPaths } from "../core/accounts/index.js";
 import { HookTurns } from "../adapters/mobile/hooks/turns.js";
+import { CliSources } from "../adapters/mobile/hooks/sources.js";
+import { jsonFileSnapshot } from "../core/json-snapshot.js";
 import { DropWatcher, defaultDropDir } from "../adapters/mobile/hooks/watcher.js";
 import { installClaudeHook } from "../adapters/mobile/hooks/install.js";
 import { StructuredFleetRef } from "./structured-fleet-ref.js";
@@ -65,7 +67,10 @@ export async function createStandaloneHost(): Promise<StandaloneHostHandle> {
     ...(process.env["LOTUS_SESSIOND_BIN"] ? { sessiondBin: process.env["LOTUS_SESSIOND_BIN"] } : {}),
   });
   const ptyManager = ptyRuntime.manager;
-  const hookTurns = new HookTurns();
+  // On disk, so a restart does not leave every cell "state unknown" with an empty Chat until it next speaks.
+  const stateDir = resolveStateDir(process.env, homedir());
+  const hookTurns = new HookTurns(Date.now, jsonFileSnapshot(join(stateDir, "hook-turns.json")));
+  const cliSources = new CliSources(Date.now, undefined, jsonFileSnapshot(join(stateDir, "hook-sources.json")));
   const agentRunners = AgentRunnerRegistry.build(ptyManager, (paneId, since) => (hookTurns.statusOf(paneId)?.at ?? -1) >= since);
   const notificationBus = new NotificationBus();
   // Default the workspace root to ~/lotus-workspaces when nothing is configured,
@@ -159,7 +164,7 @@ export async function createStandaloneHost(): Promise<StandaloneHostHandle> {
 
   const handler = createApp({
     attachments,
-    ptyManager, agentRunners, projectRegistry, notificationBus, taskStore, apiKey, port, hookTurns,
+    ptyManager, agentRunners, projectRegistry, notificationBus, taskStore, apiKey, port, hookTurns, cliSources,
     structuredFleet,
     accounts: { machine: hostname(), ...createAccountServices(processAccountPaths()) },
     ...(projectCloner ? { projectCloner } : {}),
