@@ -52,6 +52,7 @@ import { WorkspaceGrid } from "@/modules/workspace-shell/components/WorkspaceGri
 import { SplitTree } from "@/modules/workspace-shell/components/SplitTree";
 import { reconcileLayoutWithPanes } from "@/modules/workspace-shell/services/layout-reconcile";
 import { screenViewOf } from "@/modules/workspace-shell/services/screen-view";
+import { startOffscreenPane } from "@/modules/workspace-shell/services/offscreen-pane-start";
 import { rememberedFocusCellId } from "@/modules/codespace/services/workspace-focus-memory";
 import { addPaneToFrame, anchorFramesAt, createFrame, deleteFrame, frameOfPane, isSplit, migrateFrames, placeNewPanes, reconcileFrames, recolorFrame, renameFrame, restoreFrame, setFrameLayout, takePaneOut, type DeletedFrame, type ScreenTarget } from "@/modules/workspace-shell/services/code-frames";
 import { TasksToast } from "@/modules/tasks/components/TasksToast";
@@ -208,6 +209,9 @@ interface CodeModeProps {
 function isLinkAgent(cell: GridCell): boolean {
   return cell.type === "chat" || (cell.type === "terminal" && Boolean(railPaneForCell(cell).runner));
 }
+
+/** How long a spawned pane's view gets to start its PTY before it is started without one. */
+const OFFSCREEN_START_GRACE_MS = 1500;
 
 /** `chat_attachment_save_pasted` keeps pictures under a UUID-named folder only. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -915,6 +919,11 @@ export function CodeMode({
     if (!target) return null;
     const paneId = addPane(target, agentCommand, undefined, claudeAccount);
     if (!paneId) return paneId;
+    // A pane nothing draws (another workspace, a Frame off screen) would wait for its view to start.
+    setTimeout(() => {
+      const home = workspacesRef.current.find((candidate) => candidate.id === target);
+      if (home) startOffscreenPane(home, paneId);
+    }, OFFSCREEN_START_GRACE_MS);
     const spawnerFrame = fromPaneId && spawnerHome?.id === target ? frameOfPane(spawnerHome.paneLayout?.frames ?? [], fromPaneId) : null;
     if (spawnerFrame) spawnerOfNewPaneRef.current.set(paneId, fromPaneId!);
     // #319: joining a Frame that is not on screen must not change the screen, so focus stays put.
