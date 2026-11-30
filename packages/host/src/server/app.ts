@@ -15,6 +15,8 @@ import {
   createSessionHandler,
   writeSessionHandler,
   resizeSessionHandler,
+  holdSizeHandler,
+  releaseSizeHandler,
   killSessionHandler,
   streamSessionHandler,
 } from "./routes/sessions.js";
@@ -130,6 +132,8 @@ export function createApp(deps: AppDeps): RequestListener {
   router.add("POST", "/api/sessions", createSessionHandler(deps.ptyManager));
   router.add("POST", "/api/sessions/:id/input", writeSessionHandler(deps.ptyManager));
   router.add("POST", "/api/sessions/:id/resize", resizeSessionHandler(deps.ptyManager));
+  router.add("POST", "/api/sessions/:id/size", holdSizeHandler(deps.ptyManager));
+  router.add("POST", "/api/sessions/:id/size/release", releaseSizeHandler(deps.ptyManager));
   router.add("DELETE", "/api/sessions/:id", killSessionHandler(deps.ptyManager));
   router.add("GET", "/api/sessions/:id/stream", streamSessionHandler(deps.ptyManager));
   router.add("GET", "/api/projects", listProjectsHandler(deps.projectRegistry));

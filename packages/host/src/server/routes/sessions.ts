@@ -70,6 +70,53 @@ export function resizeSessionHandler(ptyManager: PtyManager): RouteHandler {
   };
 }
 
+/** `POST /api/sessions/:id/size` — a phone holds the pane at its own size; same wire as the desktop. */
+export function holdSizeHandler(ptyManager: PtyManager): RouteHandler {
+  return async (req, res, params) => {
+    const id = params["id"] ?? "";
+    let body: { cols?: unknown; rows?: unknown; token?: unknown };
+    try {
+      body = await readJson(req);
+    } catch {
+      return sendJson(res, 400, { error: "Bad request" });
+    }
+    const { cols, rows, token } = body;
+    if (!positive(cols) || !positive(rows)) return sendJson(res, 400, { error: "cols and rows must be positive integers" });
+    if (token !== undefined && typeof token !== "number") return sendJson(res, 400, { error: "token must be a number" });
+    try {
+      sendJson(res, 200, ptyManager.holdSize(id, { cols, rows }, token));
+    } catch (err) {
+      if (err instanceof SessionNotFoundError) send404(res, id);
+      else throw err;
+    }
+  };
+}
+
+/** `POST /api/sessions/:id/size/release` — the phone left Terminal. */
+export function releaseSizeHandler(ptyManager: PtyManager): RouteHandler {
+  return async (req, res, params) => {
+    let body: { token?: unknown };
+    try {
+      body = await readJson(req);
+    } catch {
+      return sendJson(res, 400, { error: "Bad request" });
+    }
+    if (typeof body.token !== "number") return sendJson(res, 400, { error: "token is required" });
+    ptyManager.releaseSize(params["id"] ?? "", body.token);
+    res.writeHead(204);
+    res.end();
+  };
+}
+
+function positive(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1;
+}
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(body));
+}
+
 export function killSessionHandler(ptyManager: PtyManager): RouteHandler {
   return (_req, res, params) => {
     const id = params["id"] ?? "";

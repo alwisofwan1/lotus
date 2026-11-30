@@ -19,6 +19,9 @@ const TYPING_POLL_MS = 70;
  */
 const TYPING_WINDOW_MS = 3_000;
 
+/** How soon after an input the echo is read: the PTY needs a moment to answer, the next beat is up to 70ms away. */
+const ECHO_READ_MS = 12;
+
 /** One ring's worth, so a full interval can be drained in one read. Measured: 256KB/250ms
  *  clears the ~794KB/s this PTY path sustains; 64KB/400ms lost 25% of it (`issues/01`). */
 export const MAX_BYTES = 256 * 1024;
@@ -58,6 +61,9 @@ export class OutputTail {
   private rate = 0;
 
   private polling = false;
+  private echoRead: ReturnType<typeof setTimeout> | null = null;
+  /** A read was asked for while one was running: run once more when it ends, or the echo waits a beat. */
+  private again = false;
 
   start(): void {
     if (this.timer !== null) return;
@@ -72,7 +78,12 @@ export class OutputTail {
    */
   quicken(paneId: string): void {
     this.quickUntil.set(paneId, Date.now() + TYPING_WINDOW_MS);
-    if (this.timer !== null) this.schedule(this.fastRate);
+    if (this.timer === null) return;
+    this.schedule(this.fastRate);
+    this.echoRead ??= setTimeout(() => {
+      this.echoRead = null;
+      void this.tick(true);
+    }, ECHO_READ_MS);
   }
 
   private get slowRate(): number {
@@ -93,7 +104,9 @@ export class OutputTail {
 
   stop(): void {
     if (this.timer !== null) clearInterval(this.timer);
+    if (this.echoRead !== null) clearTimeout(this.echoRead);
     this.timer = null;
+    this.echoRead = null;
     this.rate = 0;
     // Fire-and-forget: `stop()` stays synchronous for existing callers, and a final
     // flush failing is already handled inside `SessionHistoryDiagnostics` itself.
@@ -109,10 +122,13 @@ export class OutputTail {
   }
 
   /** One poll across every pane somebody is watching. */
-  private async tick(): Promise<void> {
+  private async tick(echo = false): Promise<void> {
     // A slow host must not queue overlapping polls; a skipped tick costs one interval
     // of latency, while overlapping ones would reorder chunks.
-    if (this.polling) return;
+    if (this.polling) {
+      if (echo) this.again = true;
+      return;
+    }
     this.polling = true;
     try {
       const panes = new Set(this.deps.subscribedPanes());
@@ -139,6 +155,10 @@ export class OutputTail {
       }
     } finally {
       this.polling = false;
+    }
+    if (this.again) {
+      this.again = false;
+      await this.tick();
     }
   }
 

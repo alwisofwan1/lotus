@@ -8,7 +8,7 @@ const MAX_ROWS = 300;
 
 /**
  * `/m/cell/:paneId/size` — the phone draws a pane at its own size while Terminal is open
- * (ADR-6 addendum). A façade over the desktop's lease (`pty/size_lease.rs`); `pty-size`.
+ * (ADR-6 addendum). A façade over the host's lease: the desktop's, or `server/pty/size-lease.ts`.
  */
 export function addCellSizeRoutes(router: Router, deps: CellRouteDeps): void {
   const { guarded } = deps;

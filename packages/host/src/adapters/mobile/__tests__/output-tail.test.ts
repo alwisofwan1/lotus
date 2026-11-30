@@ -80,6 +80,24 @@ describe("OutputTail", () => {
     }
   });
 
+  it("reads the echo of an input at once, not on the next 70ms beat", async () => {
+    vi.useFakeTimers();
+    try {
+      const h = harness([{ text: "", offset: 0, totalBytes: 0 }]);
+      h.tail.start();
+      await vi.advanceTimersByTimeAsync(260);
+      const before = h.requests.length;
+
+      h.tail.quicken("p-1");
+      await vi.advanceTimersByTimeAsync(20);
+
+      expect(h.requests.length).toBeGreaterThan(before);
+      h.tail.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("publishes what the pane produced, at the offset it ends on", async () => {
     const h = harness([{ text: "npm test\n", offset: 0, totalBytes: 9 }]);
 

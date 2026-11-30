@@ -17,7 +17,8 @@
       "result",
       "spawn",
       "close",
-      "spawn-tuning"
+      "spawn-tuning",
+      "pty-size"
     ]
   }
 }

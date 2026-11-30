@@ -105,8 +105,8 @@ describe("the phone's hold on a pane's size", () => {
     expect((await call(router, "POST", "/m/cell/p-1/size/release", { token: 7 }, undefined)).status).toBe(401);
   });
 
-  it("is advertised by a desktop-backed host only", () => {
+  it("is advertised by both host modes", () => {
     expect(hostFeatures("client")).toContain("pty-size");
-    expect(hostFeatures("standalone")).not.toContain("pty-size");
+    expect(hostFeatures("standalone")).toContain("pty-size");
   });
 });

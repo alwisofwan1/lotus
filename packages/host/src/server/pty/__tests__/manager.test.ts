@@ -268,3 +268,65 @@ describe("PtyManager.stop with sessions that outlive the host", () => {
     expect(kill).toHaveBeenCalled();
   });
 });
+
+describe("PtyManager size lease", () => {
+  afterEach(() => vi.useRealTimers());
+
+  function setup() {
+    const { pty, emit } = makeMockPty();
+    const manager = new PtyManager(makeSpawnFn(pty));
+    const { id } = manager.create({ cols: 160, rows: 40 });
+    return { pty, emit, manager, id };
+  }
+
+  it("holds the phone's size, then gives the old size back on release", () => {
+    const { pty, manager, id } = setup();
+    const hold = manager.holdSize(id, { cols: 54, rows: 30 });
+    expect(hold).toEqual({ held: true, token: expect.any(Number) });
+    expect(pty.resize).toHaveBeenLastCalledWith(54, 30);
+    expect(manager.getSession(id).state).toMatchObject({ cols: 54, rows: 30 });
+
+    manager.releaseSize(id, (hold as { token: number }).token);
+    expect(pty.resize).toHaveBeenLastCalledWith(160, 40);
+  });
+
+  it("renews with the token and restores the old size when the phone goes quiet for 30 s", () => {
+    vi.useFakeTimers();
+    const { pty, manager, id } = setup();
+    const { token } = manager.holdSize(id, { cols: 54, rows: 30 }) as { token: number };
+    vi.advanceTimersByTime(20_000);
+    expect(manager.holdSize(id, { cols: 54, rows: 30 }, token)).toEqual({ held: true, token });
+    vi.advanceTimersByTime(20_000);
+    expect(pty.resize).toHaveBeenLastCalledWith(54, 30);
+    vi.advanceTimersByTime(11_000);
+    expect(pty.resize).toHaveBeenLastCalledWith(160, 40);
+    expect(manager.holdSize(id, { cols: 54, rows: 30 }, token)).toEqual({ held: false });
+  });
+
+  it("a resize from another client takes the pane back and the next renewal is lost", () => {
+    vi.useFakeTimers();
+    const { pty, manager, id } = setup();
+    const { token } = manager.holdSize(id, { cols: 54, rows: 30 }) as { token: number };
+    manager.resize(id, 140, 38);
+    expect(pty.resize).toHaveBeenLastCalledWith(140, 38);
+    expect(manager.holdSize(id, { cols: 54, rows: 30 }, token)).toEqual({ held: false });
+    manager.releaseSize(id, token);
+    vi.advanceTimersByTime(60_000);
+    expect(pty.resize).toHaveBeenLastCalledWith(140, 38);
+  });
+
+  it("a hold on an unknown session throws; a release on one is a no-op", () => {
+    const { manager } = setup();
+    expect(() => manager.holdSize("nope", { cols: 54, rows: 30 })).toThrow(SessionNotFoundError);
+    expect(() => manager.releaseSize("nope", 1)).not.toThrow();
+  });
+
+  it("forgets the lease when the session is killed", () => {
+    vi.useFakeTimers();
+    const { pty, manager, id } = setup();
+    manager.holdSize(id, { cols: 54, rows: 30 });
+    manager.kill(id);
+    vi.advanceTimersByTime(60_000);
+    expect(pty.resize).toHaveBeenLastCalledWith(54, 30);
+  });
+});

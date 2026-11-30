@@ -36,12 +36,14 @@ const BASE_FEATURES = [
   "spawn-tuning",
 ] as const;
 
+/** `/m/cell/:id/size` in both modes: the desktop's lease, or `server/pty/size-lease.ts`. Last, to keep the wire order. */
+const SIZE_FEATURES = ["pty-size"] as const;
+
 /**
  * What only a desktop-backed host can do: `transcript`/`permission` (TUI cells, Rust-side
- * watcher; see `STRUCTURED_FEATURES`), `stt` (ADR-11), `conversation` (rides on `transcript`),
- * `pty-size` (ADR-6 addendum; lease in `pty/size_lease.rs`).
+ * watcher; see `STRUCTURED_FEATURES`), `stt` (ADR-11), `conversation` (rides on `transcript`).
  */
-const DESKTOP_ONLY_FEATURES = ["transcript", "permission", "stt", "conversation", "pty-size"] as const;
+const DESKTOP_ONLY_FEATURES = ["transcript", "permission", "stt", "conversation"] as const;
 
 /**
  * `close` and `spawn` left this list only after the permission hazard was closed
@@ -70,8 +72,8 @@ const HOOK_FEATURES = ["permission", "transcript", "conversation", "conversation
 export function hostFeatures(mode: HostMode, opts: HostCapabilityOpts = {}): string[] {
   const features: string[] =
     mode === "standalone"
-      ? [...BASE_FEATURES]
-      : [...BASE_FEATURES, ...DESKTOP_ONLY_FEATURES];
+      ? [...BASE_FEATURES, ...SIZE_FEATURES]
+      : [...BASE_FEATURES, ...DESKTOP_ONLY_FEATURES, ...SIZE_FEATURES];
 
   // Advertised only when this host can actually send — the same discipline `stt`
   // follows (§7 no. 10). Without it the app would register a push token with a host
