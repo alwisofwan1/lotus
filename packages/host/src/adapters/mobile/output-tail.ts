@@ -39,7 +39,7 @@ const PRIVATE_MODE = /\x1b\[\?([\d;]+)([hl])/g;
 /** The private modes [text] leaves set, as one `CSI ? n h|l` each, in first-seen order. */
 function modesIn(text: string): string {
   const last = new Map<string, string>();
-  for (const [, params, end] of text.matchAll(PRIVATE_MODE)) {
+  for (const [, params = "", end = ""] of text.matchAll(PRIVATE_MODE)) {
     for (const mode of params.split(";")) if (mode !== "") last.set(mode, end);
   }
   return [...last].map(([mode, end]) => `\x1b[?${mode}${end}`).join("");
