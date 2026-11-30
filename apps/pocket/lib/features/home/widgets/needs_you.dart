@@ -222,7 +222,10 @@ class _SlipState extends State<_Slip> {
   }
 
   Widget _askLine(AppTokens t) {
-    final text = widget.cell.lastOutputPreview ?? _ask?.prompt?.question ?? '';
+    final question = _ask?.prompt?.question;
+    // A screen-read "Do you want to…?" says less than the screen line; a held hook's "Bash rm x" says more.
+    final named = question != null && !question.startsWith('Do you want');
+    final text = (named ? question : widget.cell.lastOutputPreview) ?? question ?? '';
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       child: Text(

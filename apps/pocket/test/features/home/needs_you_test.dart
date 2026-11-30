@@ -84,6 +84,23 @@ void main() {
     expect(find.text('Bash(bun test --watch)'), findsOneWidget);
   });
 
+  /// A held hook names the action exactly; the screen line beside a dialog is TUI chrome (found live 2026-11-30).
+  testWidgets('a prompt that names its action is shown instead of the screen line', (tester) async {
+    final held = PermissionSnapshot(
+      paneId: 'p1',
+      awaiting: true,
+      hostSupports: true,
+      prompt: const PermissionPrompt(question: 'Bash touch /tmp/x', options: [
+        PromptOption(key: '1', label: 'Allow once', selected: true),
+        PromptOption(key: '2', label: 'Deny', selected: false),
+      ]),
+    );
+    await tester.pumpWidget(app(snapshot: held));
+    await tester.pumpAndSettle();
+    expect(find.text('Bash touch /tmp/x'), findsOneWidget);
+    expect(find.text('Bash(bun test --watch)'), findsNothing);
+  });
+
   testWidgets('sliding right past 70% sends the printed digit of plain Yes', (tester) async {
     await tester.pumpWidget(app(snapshot: threeWay));
     await tester.pumpAndSettle();
