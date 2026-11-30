@@ -7,7 +7,7 @@ import type { AgentChatRequest, AgentChatResponse, AgentRunner, AgentSpawnReques
 import { ProviderUnavailableError } from "../errors.js";
 import { trustProjectFolder } from "../../../core/claude-trust.js";
 import type { PtyManager } from "../../pty/manager.js";
-import { paneOf, sleep, typeInitialPrompt } from "../tui-prompt.js";
+import { paneOf, sleep, typeInitialPrompt, type PromptTaken } from "../tui-prompt.js";
 import { permissionFlags, tuningFlags } from "./claude.js";
 
 export type ChildSpawnFn = (file: string, args: string[], options: SpawnOptions) => ChildProcess;
@@ -50,6 +50,7 @@ export class CcsRunner implements AgentRunner {
     private readonly ptyManager: PtyManager,
     private readonly spawnFn: ChildSpawnFn = spawn,
     private readonly env: NodeJS.ProcessEnv = process.env,
+    private readonly promptTaken?: PromptTaken,
   ) {
     this.providerId = `ccs:${account}`;
   }
@@ -86,7 +87,11 @@ export class CcsRunner implements AgentRunner {
     if (req.prompt) {
       // Dropped silently until 2026-09-07: a ccs cell spawned with an opening prompt typed the
       // command and nothing else. Same handover to wait for — `ccs` runs the same TUI.
-      void typeInitialPrompt(paneOf(this.ptyManager, ptySessionId), req.prompt, { sleep });
+      const taken = this.promptTaken;
+      void typeInitialPrompt(paneOf(this.ptyManager, ptySessionId), req.prompt, {
+        sleep,
+        promptTaken: taken && ((since) => taken(ptySessionId, since)),
+      });
     }
   }
 }

@@ -50,6 +50,19 @@ describe("typeInitialPrompt", () => {
     expect(waits.slice(-3)).toEqual([100, 400, 700]);
   });
 
+  /** A retry Enter on a permission dialog approves it (found live 2026-11-30). */
+  it("stops pressing Enter once a turn hook came in after the text was typed", async () => {
+    const p = pane([ALT_SCREEN]);
+    const asked: number[] = [];
+    await typeInitialPrompt(p.port, "hello", {
+      ...noSleep,
+      now: () => 5_000,
+      promptTaken: (since) => { asked.push(since); return p.writes.includes("\r"); },
+    });
+    expect(p.writes).toEqual(["hello", "\r"]);
+    expect(asked[0]).toBe(5_000);
+  });
+
   it("recognises bracketed paste after the shell let go, for a TUI that does not switch screens", async () => {
     const p = pane([`${SHELL_PROMPT}${SHELL_RUNS}${BRACKETED_PASTE}`]);
     expect(await typeInitialPrompt(p.port, "hi", { ...noSleep, enterAttempts: 1 })).toBe("sent");

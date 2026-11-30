@@ -6,6 +6,7 @@ import { ClaudeRunner } from "./runners/claude.js";
 import { CodexRunner } from "./runners/codex.js";
 import { CcsRunner } from "./runners/ccs.js";
 import { discoverCcsAccounts } from "./ccs-discovery.js";
+import type { PromptTaken } from "./tui-prompt.js";
 
 export class AgentRunnerRegistry {
   private readonly runners = new Map<string, AgentRunner>();
@@ -23,14 +24,14 @@ export class AgentRunnerRegistry {
   }
 
   /** Builds a registry with all built-in and auto-discovered runners. */
-  static build(ptyManager: PtyManager): AgentRunnerRegistry {
+  static build(ptyManager: PtyManager, promptTaken?: PromptTaken): AgentRunnerRegistry {
     const reg = new AgentRunnerRegistry();
-    reg.register(new ClaudeRunner(ptyManager));
+    reg.register(new ClaudeRunner(ptyManager, undefined, undefined, undefined, undefined, promptTaken));
     reg.register(new CodexRunner(ptyManager));
 
     const ccsConfig = join(homedir(), ".ccs", "config.yaml");
     for (const account of discoverCcsAccounts(ccsConfig)) {
-      reg.register(new CcsRunner(account, ptyManager));
+      reg.register(new CcsRunner(account, ptyManager, undefined, undefined, promptTaken));
     }
 
     return reg;

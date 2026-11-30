@@ -69,6 +69,31 @@ describe("submitAsKeystrokes", () => {
 
     expect(waits).toEqual([250, 150, 600, 1050]);
   });
+
+  /** A retry Enter that lands on a permission dialog approves it (found live 2026-11-30). */
+  it("stops pressing Enter once the prompt is known to be accepted", async () => {
+    const writes: string[] = [];
+    let accepted = false;
+    await submitAsKeystrokes((data) => {
+      writes.push(data);
+      if (data === "\r") accepted = true;
+    }, "hi", { sleep: async () => {}, enterAttempts: 3, stopRetrying: () => accepted });
+
+    expect(writes).toEqual(["hi", "\r"]);
+  });
+
+  it("checks for acceptance after each wait, not before it", async () => {
+    const writes: string[] = [];
+    let accepted = false;
+    await submitAsKeystrokes((data) => { writes.push(data); }, "hi", {
+      sleep: async (ms) => { if (ms === 600) accepted = true; },
+      enterMs: 150,
+      enterAttempts: 3,
+      stopRetrying: () => accepted,
+    });
+
+    expect(writes).toEqual(["hi", "\r"]);
+  });
 });
 
 describe("handover gate behind a shell", () => {

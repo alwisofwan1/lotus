@@ -2,7 +2,7 @@ import {
   getTerminalRuntimeSessionId,
   subscribeTerminalSessionStatus,
 } from "@/modules/codespace/services/terminal-session-registry";
-import { awaitTerminalHandover } from "@/modules/codespace/services/terminal-handover";
+import { awaitTerminalHandover, watchPromptAccepted } from "@/modules/codespace/services/terminal-handover";
 import { getPtySessionMetrics, killPtySession, writeToSession } from "@/lib/tauri-api";
 import { awaitSessionId } from "@/modules/tasks/services/await-session";
 import type { PaneTask, TaskExecutionPrimitives } from "@/modules/codespace/services/task-execution/useTaskExecution";
@@ -69,7 +69,7 @@ export function createTaskSpawner(
       const opened = addPane(workspaceId, agentCommand, cwdOverride, task, claudeAccount);
       return opened instanceof Promise ? opened.then(must) : must(opened);
     },
-    ...(options.launchesAgentDirectly ? { awaitHandover: awaitTerminalHandover } : {}),
+    ...(options.launchesAgentDirectly ? { awaitHandover: awaitTerminalHandover, watchPromptAccepted } : {}),
     awaitSessionId: (paneId, opts) =>
       awaitSessionId(
         paneId,

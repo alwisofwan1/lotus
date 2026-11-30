@@ -13,6 +13,7 @@ function makeMockPtyManager(): PtyManager {
 }
 
 type SpawnFn = ConstructorParameters<typeof ClaudeRunner>[1];
+const MOUNT_FOR_PROMPT = "/tmp/lotus-test-mount";
 
 /** Returns a fake ChildProcess and a trigger() that fires stdout data then close. */
 function makeProc(stdout: string, exitCode = 0): { proc: ChildProcess; trigger(): void } {
@@ -330,6 +331,21 @@ describe("ClaudeRunner.spawnPty()", () => {
     await vi.waitFor(() => expect(calls()).toHaveLength(3));
     expect(calls()[1]).toEqual(["pty-42", "do the thing"]);
     expect(calls()[2]).toEqual(["pty-42", "\r"]);
+  });
+
+  /** A retry Enter on a permission dialog approves it (found live 2026-11-30). */
+  it("asks the hook map about its own pane, and presses Enter once when the prompt was taken", async () => {
+    const pty = {
+      write: vi.fn(),
+      getSession: () => ({ getBufferTail: () => "\u001b[?1049h" }),
+    } as unknown as PtyManager;
+    const promptTaken = vi.fn(() => true);
+    const runner = new ClaudeRunner(pty, vi.fn() as unknown as SpawnFn, {}, MOUNT_FOR_PROMPT, "", promptTaken);
+    await runner.spawnPty({ cwd: "/tmp", provider: "claude", prompt: "do the thing" }, "pty-7");
+
+    await vi.waitFor(() => expect(promptTaken).toHaveBeenCalled(), { timeout: 3000 });
+    expect(promptTaken).toHaveBeenCalledWith("pty-7", expect.any(Number));
+    expect((pty.write as ReturnType<typeof vi.fn>).mock.calls.slice(1)).toEqual([["pty-7", "do the thing"], ["pty-7", "\r"]]);
   });
 
   it("does not write a second time when no prompt is provided", async () => {

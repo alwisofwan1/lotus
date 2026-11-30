@@ -19,6 +19,15 @@ vi.mock("@/modules/codespace/services/terminal-session-registry", () => ({
   writeTerminalSession: (_paneId: string, data: string) => writes.push(data),
 }));
 
+const turnListeners = new Set<(event: { paneId: string; turn: string; atMs: number }) => void>();
+vi.mock("@/lib/tauri-api", () => ({
+  subscribeCanvasPaneTurn: (onTurn: (event: { paneId: string; turn: string; atMs: number }) => void) => {
+    turnListeners.add(onTurn);
+    return () => turnListeners.delete(onTurn);
+  },
+}));
+const turn = (paneId: string) => { for (const l of turnListeners) l({ paneId, turn: "running", atMs: 1 }); };
+
 const { deliverInitialPrompt } = await import("../spawn-brief");
 
 const fast = { sleep: async () => {} };
@@ -29,6 +38,7 @@ afterEach(() => {
   statusSubscribers.clear();
   writes.length = 0;
   status = "live";
+  turnListeners.clear();
   vi.restoreAllMocks();
 });
 
@@ -43,6 +53,24 @@ describe("deliverInitialPrompt", () => {
     expect(writes.slice(1)).toEqual(["\r", "\r", "\r"]);
     expect(taps.has("p1")).toBe(false);
     expect(statusSubscribers.has("p1")).toBe(false);
+  });
+
+  /** A retry Enter on a permission dialog approves it (found live 2026-11-30). */
+  it("stops pressing Enter once the pane's agent reports a turn", async () => {
+    const keystrokes = { sleep: async () => { if (writes.includes("\r")) turn("p6"); } };
+    const delivering = deliverInitialPrompt("p6", "brief", { behindShell: false, keystrokes });
+    output("p6", "\x1b[?2004h");
+    await expect(delivering).resolves.toBe("submitted");
+    expect(writes).toEqual(["brief", "\r"]);
+    expect(turnListeners.size).toBe(0);
+  });
+
+  it("ignores a turn from another pane", async () => {
+    const keystrokes = { sleep: async () => { turn("other"); } };
+    const delivering = deliverInitialPrompt("p7", "brief", { behindShell: false, keystrokes });
+    output("p7", "\x1b[?2004h");
+    await expect(delivering).resolves.toBe("submitted");
+    expect(writes).toEqual(["brief", "\r", "\r", "\r"]);
   });
 
   it("behind a shell, never types at the shell's own prompt", async () => {

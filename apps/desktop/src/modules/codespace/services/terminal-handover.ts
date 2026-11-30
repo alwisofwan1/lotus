@@ -1,4 +1,5 @@
 import { createHandoverGate } from "@/lib/agent-runtime/tui-handover";
+import { subscribeCanvasPaneTurn } from "@/lib/tauri-api";
 import { peekTerminalTranscript, tapTerminalOutput } from "./terminal-session-registry";
 
 /**
@@ -19,4 +20,16 @@ export function awaitTerminalHandover(
       setTimeout(resolve, ms);
     });
   return gate.wait({ timeoutMs: opts.timeoutMs, sleep }).finally(untap);
+}
+
+/** Any turn hook from the pane after this call means its agent took the prompt. */
+export function watchPromptAccepted(
+  paneId: string,
+  subscribe: typeof subscribeCanvasPaneTurn = subscribeCanvasPaneTurn,
+): { accepted: () => boolean; stop: () => void } {
+  let accepted = false;
+  const stop = subscribe((event) => {
+    if (event.paneId === paneId) accepted = true;
+  });
+  return { accepted: () => accepted, stop };
 }

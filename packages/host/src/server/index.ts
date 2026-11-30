@@ -65,7 +65,8 @@ export async function createStandaloneHost(): Promise<StandaloneHostHandle> {
     ...(process.env["LOTUS_SESSIOND_BIN"] ? { sessiondBin: process.env["LOTUS_SESSIOND_BIN"] } : {}),
   });
   const ptyManager = ptyRuntime.manager;
-  const agentRunners = AgentRunnerRegistry.build(ptyManager);
+  const hookTurns = new HookTurns();
+  const agentRunners = AgentRunnerRegistry.build(ptyManager, (paneId, since) => (hookTurns.statusOf(paneId)?.at ?? -1) >= since);
   const notificationBus = new NotificationBus();
   // Default the workspace root to ~/lotus-workspaces when nothing is configured,
   // so agent-cloned repos land somewhere the registry already watches (Slice 6).
@@ -130,7 +131,6 @@ export async function createStandaloneHost(): Promise<StandaloneHostHandle> {
   // Hooks: install the script, watch the drop dir, and hand both producers one map. Failure is
   // never fatal — `hostCaps` reports what this host can actually do, and a permission it cannot
   // observe is one it must not advertise.
-  const hookTurns = new HookTurns();
   const hooks = installClaudeHook({ stateDir: join(homedir(), ".lotus"), discoveryPath });
   const dropWatcher = new DropWatcher({
     dir: defaultDropDir(),

@@ -71,6 +71,25 @@ describe("useTaskExecution — an agent launched as the PTY's own process", () =
     expect(writes.length).toBeGreaterThan(1);
   });
 
+  /** A retry Enter on a permission dialog approves it (found live 2026-11-30). */
+  it("presses Enter once when the agent reports it took the prompt", async () => {
+    const p = makePrimitives();
+    const stop = vi.fn();
+    const pane = Object.assign(p, {
+      awaitHandover: vi.fn().mockResolvedValue(true),
+      watchPromptAccepted: vi.fn(() => ({ accepted: () => p._calls.writeToSession.mock.calls.length > 1, stop })),
+      addPane: vi.fn().mockResolvedValue("pane_1"),
+    });
+    const { result } = renderHook(() =>
+      useTaskExecution({ workspaceId: "ws_a", primitives: pane, promptSettle: async () => {}, handoverKeystrokes: instant }),
+    );
+    await act(async () => { await result.current.execute(task()); });
+    const writes = p._calls.writeToSession.mock.calls as [string, string][];
+    expect(writes.map(([, data]) => data === "\r")).toEqual([false, true]);
+    expect(pane.watchPromptAccepted).toHaveBeenCalledWith("pane_1");
+    expect(stop).toHaveBeenCalled();
+  });
+
   it("falls back to the quiet-output wait when no handover is seen", async () => {
     const p = makePrimitives();
     const pane = Object.assign(p, { awaitHandover: vi.fn().mockResolvedValue(false) });

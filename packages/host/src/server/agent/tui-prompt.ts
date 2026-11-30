@@ -23,6 +23,9 @@ export interface TypePromptDeps {
    * that hands over cleanly; a wrapper that is still settling swallows the first.
    */
   enterAttempts?: number;
+  /** True once the agent reported a turn after `sinceMs`: a retry Enter then lands on a dialog as Yes. */
+  promptTaken?: ((sinceMs: number) => boolean) | undefined;
+  now?: () => number;
 }
 
 const TAIL_BYTES = 4096;
@@ -40,12 +43,14 @@ export async function typeInitialPrompt(
   for (let i = 0; i < attempts; i++) {
     if (ready(pane)) {
       await deps.sleep(deps.settleMs ?? 250);
+      const typedAt = (deps.now ?? Date.now)();
       pane.write(prompt);
       const gap = deps.enterMs ?? 150;
       for (let attempt = 0; attempt < (deps.enterAttempts ?? 3); attempt++) {
         // 150ms, then 600, then 1350: each wait is longer than the last, so a TUI that was
         // busy on the first press has had time to finish by the next.
         await deps.sleep(gap * (attempt * 3 + 1));
+        if (attempt > 0 && deps.promptTaken?.(typedAt)) break;
         pane.write("\r");
       }
       return "sent";
@@ -56,6 +61,9 @@ export async function typeInitialPrompt(
   // command, and the operator can still see the cell and send it themselves.
   return "not-ready";
 }
+
+/** Did pane `paneId`'s agent report a turn at or after `sinceMs`? Fed by the hook turn map. */
+export type PromptTaken = (paneId: string, sinceMs: number) => boolean;
 
 /** Enough of `PtyManager` to type into one pane and read what it drew back. */
 export interface TuiPanes {

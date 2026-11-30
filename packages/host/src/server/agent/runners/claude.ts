@@ -9,7 +9,7 @@ import { LOTUS_AGENT_PERSONA } from "../persona.js";
 import { attachAbort } from "./process-abort.js";
 import { claudeConfigFile, trustProjectFolder } from "../../../core/claude-trust.js";
 import type { PtyManager } from "../../pty/manager.js";
-import { paneOf, sleep, typeInitialPrompt } from "../tui-prompt.js";
+import { paneOf, sleep, typeInitialPrompt, type PromptTaken } from "../tui-prompt.js";
 
 export type ChildSpawnFn = (file: string, args: string[], options: SpawnOptions) => ChildProcess;
 
@@ -77,6 +77,7 @@ export class ClaudeRunner implements AgentRunner {
     private readonly remoteSkillMount: string = resolveRemoteSkillMount(),
     /** Lotus agent identity appended to claude's base prompt (ADR-0018 persona). */
     private readonly systemPrompt: string = LOTUS_AGENT_PERSONA,
+    private readonly promptTaken?: PromptTaken,
   ) {}
 
   async chat(req: AgentChatRequest): Promise<AgentChatResponse> {
@@ -131,7 +132,11 @@ export class ClaudeRunner implements AgentRunner {
       // Not awaited: the opening prompt waits for the TUI to take the terminal, and a spawn
       // call must answer before then. Fire-and-forget is the same choice the conversation lane
       // makes for a dispatch.
-      void typeInitialPrompt(paneOf(this.ptyManager, ptySessionId), req.prompt, { sleep });
+      const taken = this.promptTaken;
+      void typeInitialPrompt(paneOf(this.ptyManager, ptySessionId), req.prompt, {
+        sleep,
+        promptTaken: taken && ((since) => taken(ptySessionId, since)),
+      });
     }
   }
 }

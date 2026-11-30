@@ -14,7 +14,8 @@
  *    command and the TUI's after it. Prose on screen is not used: it changes with every release.
  * 2. **Text and Enter are separate writes, and Enter repeats.** A single burst carrying a newline
  *    is taken as pasted text and left sitting in the input box. Enter on an empty box is a no-op,
- *    so repeating it costs nothing and rescues a runner that was still settling on the first press.
+ *    so repeating it rescues a runner that was still settling on the first press — but only until
+ *    the prompt is taken: an Enter on a permission dialog is a Yes (`stopRetrying`).
  */
 
 /**
@@ -103,6 +104,11 @@ export interface SubmitKeystrokeOptions {
   enterMs?: number;
   /** How many Enters to press, spaced further apart each time. */
   enterAttempts?: number;
+  /**
+   * True once the agent has taken the prompt (a turn hook arrived). A retry Enter after that is
+   * not a no-op: it lands on whatever the agent drew next, and a permission dialog takes it as Yes.
+   */
+  stopRetrying?: () => boolean;
 }
 
 /**
@@ -127,6 +133,7 @@ export async function submitAsKeystrokes(
     // next. (The prose in `tui-prompt.ts` says 1350 for the third; its own formula gives 1050.
     // The behaviour, not the comment, is what was measured working.)
     await sleep(gap * (attempt * 3 + 1));
+    if (attempt > 0 && options.stopRetrying?.()) return;
     await write("\r");
   }
 }

@@ -48,6 +48,8 @@ export type TaskExecutionPrimitives = {
    * same marker before the agent has even been typed. Absent: wait for the output to go quiet.
    */
   awaitHandover?: (paneId: string, opts: { timeoutMs: number; signal?: AbortSignal }) => Promise<boolean>;
+  /** Reports once the pane's agent took the prompt, so no retry Enter lands on a permission dialog. */
+  watchPromptAccepted?: (paneId: string) => { accepted: () => boolean; stop: () => void };
   /** Wait for the PTY session id to materialise on a freshly added pane. */
   awaitSessionId: (paneId: string, opts: { timeoutMs?: number; signal?: AbortSignal }) => Promise<string | null>;
   /** Send a string into the PTY (terminating CR included by caller). */
@@ -275,11 +277,16 @@ export function useTaskExecution({
           : false;
         if (ctrl.signal.aborted) throw new DOMException("aborted", "AbortError");
         if (handed) {
-          await submitAsKeystrokes(
-            (data) => primitives.writeToSession(sessionId, data),
-            prompt.replace(/[\r\n\s]+$/, ""),
-            handoverKeystrokes,
-          );
+          const taken = primitives.watchPromptAccepted?.(paneId);
+          try {
+            await submitAsKeystrokes(
+              (data) => primitives.writeToSession(sessionId, data),
+              prompt.replace(/[\r\n\s]+$/, ""),
+              { ...handoverKeystrokes, stopRetrying: taken?.accepted },
+            );
+          } finally {
+            taken?.stop();
+          }
         } else {
           const ready = await waitForPtyReady(sessionId, primitives.getMetrics, {
             timeoutMs: readyTimeoutMs,

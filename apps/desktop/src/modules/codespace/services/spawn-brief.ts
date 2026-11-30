@@ -1,5 +1,5 @@
 import { submitAsKeystrokes, type SubmitKeystrokeOptions } from "@/lib/agent-runtime/tui-handover";
-import { awaitTerminalHandover } from "./terminal-handover";
+import { awaitTerminalHandover, watchPromptAccepted } from "./terminal-handover";
 import {
   getTerminalSessionStatus,
   subscribeTerminalSessionStatus,
@@ -53,7 +53,12 @@ export async function deliverInitialPrompt(
       write(text);
       return "typed";
     }
-    await submitAsKeystrokes(write, text, opts.keystrokes);
+    const taken = watchPromptAccepted(paneId);
+    try {
+      await submitAsKeystrokes(write, text, { ...opts.keystrokes, stopRetrying: taken.accepted });
+    } finally {
+      taken.stop();
+    }
     return "submitted";
   } catch (error) {
     console.warn("[spawn-brief]", error instanceof Error ? error.message : error);
