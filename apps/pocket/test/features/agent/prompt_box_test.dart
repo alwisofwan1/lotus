@@ -41,7 +41,12 @@ void main() {
     await events.close();
   });
 
-  Future<void> show(WidgetTester tester, {String provider = 'claude'}) => tester.pumpWidget(MaterialApp(
+  Future<void> show(
+    WidgetTester tester, {
+    String provider = 'claude',
+    PromptState state = PromptState.idle,
+    Widget? answers,
+  }) => tester.pumpWidget(MaterialApp(
         theme: buildAppTheme(),
         home: Scaffold(
           body: StatefulBuilder(
@@ -52,11 +57,12 @@ void main() {
               live: live,
               onToggleLive: () => setState(() => live = !live),
               onInput: (data) async => keys.add(data),
+              answers: answers,
               prompt: PromptLink(
                 draft: draft,
                 title: 'Atlas',
                 agent: 'claude',
-                state: PromptState.idle,
+                state: state,
                 rows: 4,
                 rawKeys: rawKeys,
                 onRawKeys: () => setState(() => rawKeys = !rawKeys),
@@ -137,5 +143,60 @@ void main() {
 
     expect(keys, ['\x03']);
     expect(button('Command'), findsNothing);
+  });
+
+  testWidgets('working: esc stops it, the clock runs, and the field queues', (tester) async {
+    var now = DateTime(2026);
+    promptClock = () => now;
+    addTearDown(() => promptClock = DateTime.now);
+    await show(tester, state: PromptState.working);
+    expect(find.textContaining('working 0:00'), findsOne);
+    expect(find.text('Add to the queue'), findsOne);
+    expect(button('Command'), findsNothing);
+
+    now = now.add(const Duration(seconds: 74));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.textContaining('working 1:14'), findsOne);
+
+    await tester.tap(button('Stop'));
+    await tester.pump();
+    expect(keys, ['\x1b']);
+  });
+
+  testWidgets('asking: esc is offered, and the field says it can answer too', (tester) async {
+    await show(tester, state: PromptState.asking);
+    expect(button('Escape'), findsOne);
+    expect(find.text('Or tell Atlas what to do'), findsOne);
+  });
+
+  testWidgets('a failed send offers retry, which sends the same text again', (tester) async {
+    sendOk = false;
+    await show(tester);
+    await tester.enterText(find.byType(TextField), 'fix the tests');
+    await tester.pump();
+    await tester.tap(button('Send'));
+    await tester.pump();
+    expect(button('Command'), findsNothing);
+
+    sendOk = true;
+    await tester.tap(button('Retry'));
+    await tester.pump();
+
+    expect(sent, [
+      ['fix the tests', '\r'],
+      ['fix the tests', '\r'],
+    ]);
+    expect(draft.text, isEmpty);
+    expect(button('Command'), findsOne);
+  });
+
+  testWidgets('answers stay under the box while its keyboard is down', (tester) async {
+    await show(tester, state: PromptState.asking, answers: const Text('1 Yes'));
+    await tester.pump();
+    expect(find.text('1 Yes'), findsOne);
+
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    expect(find.text('1 Yes'), findsNothing);
   });
 }

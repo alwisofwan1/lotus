@@ -1,8 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/theme.dart';
 import '../../shared/glyphs.dart';
 import '../../shared/tactile.dart';
+
+/// The box's clock for `working 0:14`; a test sets it, since fake time leaves `now` alone.
+@visibleForTesting
+DateTime Function() promptClock = DateTime.now;
 
 /// What the agent is doing, as the box's title says it.
 enum PromptState { unknown, idle, working, asking }
@@ -42,7 +48,15 @@ class PromptLink {
 /// A tool in the box's bottom row: text put into the field, or bytes sent to the pane.
 @immutable
 class PromptTool {
-  const PromptTool(this.label, {this.hint, this.insert, this.bytes, required this.semantics});
+  const PromptTool(
+    this.label, {
+    this.hint,
+    this.insert,
+    this.bytes,
+    this.resend = false,
+    this.urgent = false,
+    required this.semantics,
+  });
 
   final String label;
   final String? hint;
@@ -52,6 +66,12 @@ class PromptTool {
 
   /// Sent to the pane at once, as a key would be.
   final String? bytes;
+
+  /// Sends the field again, after a send that did not reach the pane.
+  final bool resend;
+
+  /// Stops the agent: drawn in the error tone.
+  final bool urgent;
   final String semantics;
 }
 
@@ -101,15 +121,21 @@ class PromptBox extends StatefulWidget {
 }
 
 class _PromptBoxState extends State<PromptBox> {
+  /// When this box first saw the agent working; the phone's clock, not the host's.
+  DateTime? _since;
+  Timer? _clock;
+
   @override
   void initState() {
     super.initState();
     widget.controller.addListener(_changed);
+    _watchClock();
   }
 
   @override
   void didUpdateWidget(PromptBox old) {
     super.didUpdateWidget(old);
+    _watchClock();
     if (old.controller == widget.controller) return;
     old.controller.removeListener(_changed);
     widget.controller.addListener(_changed);
@@ -117,8 +143,28 @@ class _PromptBoxState extends State<PromptBox> {
 
   @override
   void dispose() {
+    _clock?.cancel();
     widget.controller.removeListener(_changed);
     super.dispose();
+  }
+
+  /// The `0:14` after `working` is the only motion in the box: it moves once a second.
+  void _watchClock() {
+    if (widget.state != PromptState.working) {
+      _clock?.cancel();
+      _clock = null;
+      _since = null;
+      return;
+    }
+    _since ??= promptClock();
+    _clock ??= Timer.periodic(const Duration(seconds: 1), (_) => _changed());
+  }
+
+  String get _elapsed {
+    final since = _since;
+    if (since == null) return '';
+    final s = promptClock().difference(since).inSeconds;
+    return ' ${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
   }
 
   void _changed() => setState(() {});
@@ -146,7 +192,7 @@ class _PromptBoxState extends State<PromptBox> {
     _ when widget.failed => 'not sent',
     _ when widget.sending => 'sending',
     PromptState.idle => 'idle',
-    PromptState.working => 'working',
+    PromptState.working => 'working$_elapsed',
     PromptState.asking => 'needs you',
     PromptState.unknown => '',
   };
@@ -232,7 +278,11 @@ class _PromptBoxState extends State<PromptBox> {
             cursorColor: t.live,
             style: t.ui.copyWith(fontSize: 15, height: 22 / 15, color: t.text),
             decoration: InputDecoration.collapsed(
-              hintText: 'Message ${widget.title}',
+              hintText: switch (widget.state) {
+                PromptState.working => 'Add to the queue',
+                PromptState.asking => 'Or tell ${widget.title} what to do',
+                _ => 'Message ${widget.title}',
+              },
               hintStyle: t.ui.copyWith(fontSize: 15, height: 22 / 15, color: t.muted),
             ),
           ),
@@ -241,7 +291,7 @@ class _PromptBoxState extends State<PromptBox> {
     ),
   );
 
-  /// Under [_hintWidth] the tools drop their words and keep their marks.
+  /// Under [_hintWidth] a row of three or more tools drops its words and keeps its marks.
   static const double _hintWidth = 420;
 
   Widget _toolRow(AppTokens t) => SizedBox(
@@ -251,7 +301,8 @@ class _PromptBoxState extends State<PromptBox> {
       child: LayoutBuilder(
         builder: (context, box) => Row(
           children: [
-            for (final tool in widget.tools) _tool(t, tool, hints: box.maxWidth >= _hintWidth),
+            for (final tool in widget.tools)
+              _tool(t, tool, hints: widget.tools.length <= 2 || box.maxWidth >= _hintWidth),
             const Spacer(),
             _button(
               label: 'Raw keys',
@@ -285,14 +336,18 @@ class _PromptBoxState extends State<PromptBox> {
         Tactile.chose();
         widget.onKey(bytes);
       }
+      if (tool.resend) {
+        Tactile.sent();
+        widget.onSend();
+      }
     },
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(tool.label, style: t.mono.copyWith(fontSize: 13, color: t.text)),
+        Text(tool.label, style: t.mono.copyWith(fontSize: 13, color: tool.urgent ? t.error : t.text)),
         if (tool.hint case final hint? when hints) ...[
           const SizedBox(width: 5),
-          Text(hint, style: t.ui.copyWith(fontSize: 12, color: t.muted)),
+          Text(hint, style: t.ui.copyWith(fontSize: 12, color: tool.urgent ? t.error.withValues(alpha: 0.75) : t.muted)),
         ],
       ],
     ),

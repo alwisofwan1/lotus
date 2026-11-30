@@ -4,13 +4,13 @@ import 'package:xterm/xterm.dart';
 import '../../../app/theme/theme.dart';
 import '../../../data/output_buffer.dart';
 import '../../../models/host_id.dart';
-import '../../../models/runner_family.dart';
 import '../terminal_feed.dart';
 import '../terminal_geometry.dart';
 import '../input_latency_probe.dart';
 import '../key_outbox.dart';
 import '../mouse_wheel.dart';
 import '../prompt_send.dart';
+import '../prompt_tools.dart';
 import '../wheel_lane.dart';
 import '../sticky_keys.dart';
 import '../terminal_search.dart';
@@ -86,8 +86,8 @@ class RawTerminal extends StatefulWidget {
   final String? provider;
 
   /// The prompt's quick answers, drawn right above the dock (v4 tiket 06). Built by the
-  /// caller, which holds the ADR-8 gate; here it is only placed — and dropped while keys
-  /// are live, when the digit is typed and the keyboard needs the rows.
+  /// caller, which holds the ADR-8 gate; here it is only placed. Under the prompt box
+  /// they stay while its keyboard is down; the raw key bar drops them.
   final Widget? answers;
 
   /// The dock's Sessions button (v4 tiket 08); null draws none.
@@ -326,7 +326,7 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift, _PromptH
         ),
         // Keys live: the key bar. Keys off: the dock, whose `Type to session` is the one
         // door to typing (v4 tiket 04). Never both — they answer the same question.
-        if (widget.answers case final answers? when !widget.live) answers,
+        if (widget.answers case final answers? when !widget.live || (composing && !_boxFocus.hasFocus)) answers,
         if (composing)
           const SizedBox.shrink()
         else if (widget.live)

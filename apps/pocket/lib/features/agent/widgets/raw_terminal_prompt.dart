@@ -15,6 +15,17 @@ mixin _PromptHost on State<RawTerminal> {
 
   bool get _composing => _composingFor(widget);
 
+  /// The box keeps the answers under it only while the keyboard is down.
+  @override
+  void initState() {
+    super.initState();
+    _boxFocus.addListener(_boxFocusChanged);
+  }
+
+  void _boxFocusChanged() {
+    if (mounted) setState(() {});
+  }
+
   Future<void> _send() async {
     final link = widget.prompt;
     if (link == null || _sending) return;
@@ -33,16 +44,6 @@ mixin _PromptHost on State<RawTerminal> {
     if (ok) link.draft.clear();
   }
 
-  static const _claudeTools = [
-    PromptTool('/', hint: 'cmd', insert: '/', semantics: 'Command'),
-    PromptTool('@', hint: 'file', insert: '@', semantics: 'File'),
-    PromptTool('!', hint: 'shell', insert: '!', semantics: 'Shell command'),
-  ];
-  static const _plainTools = [
-    PromptTool('esc', bytes: '\x1b', semantics: 'Escape'),
-    PromptTool('^C', bytes: '\x03', semantics: 'Interrupt'),
-  ];
-
   /// The terminal stops this far above the bottom, so the box hides the agent's own
   /// input rows and nothing else. The box can grow; the terminal does not move.
   double _terminalLift(double fontSize) {
@@ -57,7 +58,7 @@ mixin _PromptHost on State<RawTerminal> {
         title: link.title,
         agent: link.agent,
         state: link.state,
-        tools: RunnerFamily.of(widget.provider).isClaudeFamily ? _claudeTools : _plainTools,
+        tools: promptTools(widget.provider, link.state, failed: _failed),
         sending: _sending,
         failed: _failed,
         onSend: _send,
