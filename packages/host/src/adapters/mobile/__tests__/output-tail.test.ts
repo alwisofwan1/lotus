@@ -188,6 +188,19 @@ describe("OutputTail", () => {
       expect(h.published.map((p) => p.chunk)).toEqual(["whole line\n"]);
     });
 
+    it("yields to a resume that lands first: no gap is announced and no frame sent twice", async () => {
+      const h = harness([
+        { text: "session start\n", offset: 0, totalBytes: total },
+        { text: "new", offset: total - 3, totalBytes: total },
+        { text: "old\x1b[2Jframe", offset: total - JOIN_BYTES, totalBytes: total },
+      ]);
+
+      await Promise.all([tick(h.tail), h.tail.resume("p-1", total - 3)]);
+
+      expect(h.truncated).toEqual([]);
+      expect(h.published.map((p) => p.chunk)).toEqual(["new"]);
+    });
+
     it("cuts only the join: later reads are sent whole", async () => {
       const h = harness([
         { text: "a\n", offset: 0, totalBytes: 2 },

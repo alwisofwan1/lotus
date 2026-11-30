@@ -184,7 +184,11 @@ export class OutputTail {
     let chunk: Chunk;
     try {
       chunk = await this.deps.api.readScrollback({ paneId, fromByte, maxBytes: MAX_BYTES });
-      if (opts.join) chunk = await this.joinWindow(paneId, chunk);
+      if (opts.join) {
+        chunk = await this.joinWindow(paneId, chunk);
+        // A resume placed this pane while the join was reading; the client already has its screen.
+        if (this.offsets.has(paneId)) return;
+      }
     } catch (error) {
       // A pane that vanished mid-poll is normal (the cell closed); reporting it as a
       // stream failure would make a routine event look like a fault.
