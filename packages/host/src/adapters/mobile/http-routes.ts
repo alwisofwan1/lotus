@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { ApiClient } from "../../core/api-client.js";
 import type { AuditEvent, Fields } from "../../core/logger.js";
+import { listWholeFleet } from "./fleet-pages.js";
 import type { FleetStamp } from "./fleet-publisher.js";
 import type { FleetMember } from "../../types/fleet.js";
 import { ApiError } from "../../core/api-error.js";
@@ -99,7 +100,8 @@ export function buildMobileRouter(deps: MobileRouterDeps): Router {
     const workspaceId = query(req, "workspaceId");
     const stamp = deps.fleetStamp?.();
     const [fleet, workspaces, projects, runners, tasks] = await Promise.all([
-      deps.api.listFleet(workspaceId === undefined ? {} : { workspaceId }),
+      // Every page: with no size the desktop answers its first 10, and the phone reads the rest as gone.
+      listWholeFleet(deps.api, workspaceId === undefined ? {} : { workspaceId }),
       deps.api.listWorkspaces(),
       // A desktop older than `/api/projects` answers 404, and that is not a broken
       // host — it is one that can only describe what is running. The phone then
@@ -119,7 +121,7 @@ export function buildMobileRouter(deps: MobileRouterDeps): Router {
         : orNotSupported(() => deps.api.listTasks({ workspaceId }), { items: [], total: 0, page: 1, pageSize: 0 }),
     ]);
     send(res, 200, {
-      cells: [...fleet.items, ...(deps.structured?.list(workspaceId) ?? [])],
+      cells: [...fleet, ...(deps.structured?.list(workspaceId) ?? [])],
       // What exists, running or not (ADR-14). `workspaces` below is the older,
       // fleet-derived grouping: kept for hosts and clients that still read it, but
       // it cannot represent a project whose agents have all ended.

@@ -23,6 +23,7 @@ import { pushServiceOrNull, type PushService } from "./push/push-service.js";
 import { NotificationRelay } from "./notification-relay.js";
 import { StreamHub } from "./stream-hub.js";
 import { FleetPublisher } from "./fleet-publisher.js";
+import { listWholeFleet } from "./fleet-pages.js";
 import { BridgeRegistry } from "./structured/bridge-registry.js";
 import { CellBook } from "./structured/cell-book.js";
 import { StructuredSessions } from "./structured/structured-sessions.js";
@@ -289,7 +290,7 @@ export class MobileAdapter implements RemoteAdapter {
    * product exists for (job story #1).
    */
   private async fleet(): Promise<FleetMember[]> {
-    const desktop = (await this.opts.api.listFleet({ pageSize: 100 })).items;
+    const desktop = await listWholeFleet(this.opts.api, {});
     return this.structured === null ? desktop : [...desktop, ...this.structured.list()];
   }
 }
