@@ -283,6 +283,24 @@ describe("standalone fleet routes", () => {
     expect(again.status).toBe(409);
   });
 
+  /** Claude 2.1.332 keeps the hook alive after a keyboard answer, so the card would sit stale for 10 minutes. */
+  it("closes a held card once the pane's agent reports it moved on", async () => {
+    const hook = api(`${url}/v1/hook/permission`, {
+      method: "POST",
+      headers: { "X-Lotus-Pane-Id": "sess-1" },
+      body: JSON.stringify({ session_id: "s-1", tool_name: "Bash", tool_input: { command: "touch x" } }),
+    });
+    await vi.waitFor(async () => {
+      expect(await (await api(`${url}/api/fleet/sess-1/permission`)).json()).toMatchObject({ awaiting: true });
+    });
+
+    await api(`${url}/v1/hook/turn`, { method: "POST", headers: { "X-Lotus-Pane-Id": "sess-1" }, body: JSON.stringify({ status: "running" }) });
+
+    expect(await (await hook).text()).toBe("");
+    const dispatched = await api(`${url}/api/fleet/dispatch`, { method: "POST", body: JSON.stringify({ paneId: "sess-1", command: "hi" }) });
+    expect(dispatched.status).toBe(200);
+  });
+
   it("returns 404 when reading an unknown cell", async () => {
     const res = await api(`${url}/api/fleet/read`, {
       method: "POST",

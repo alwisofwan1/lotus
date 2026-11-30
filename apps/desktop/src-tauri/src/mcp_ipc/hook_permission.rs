@@ -232,6 +232,11 @@ impl HookPermissions {
         open.tx.send(decision).map_err(|_| AnswerError::NotPending)
     }
 
+    /// The agent moved on: drops whatever the pane holds, so its hook gets "no decision".
+    pub fn dismiss(&self, pane_id: &str) -> bool {
+        self.pending.lock().remove(pane_id).is_some()
+    }
+
     /// Closes request `id` if it is still the open one. True when it was.
     pub fn close(&self, pane_id: &str, id: u64) -> bool {
         let mut pending = self.pending.lock();
@@ -344,6 +349,17 @@ mod tests {
         assert!(!store.close("p-1", first));
         assert!(!store.close("p-1", second), "replaced request is already gone");
         assert!(store.is_pending("p-1"));
+    }
+
+    #[test]
+    fn dismiss_drops_the_open_request_and_its_hook_sees_no_decision() {
+        let store = HookPermissions::default();
+        assert!(!store.dismiss("p-1"));
+        let prompt = build_prompt(&parse_request(&payload(json!({}))).unwrap());
+        let (_id, mut rx) = store.open("p-1", prompt, vec![]);
+        assert!(store.dismiss("p-1"));
+        assert!(!store.is_pending("p-1"));
+        assert!(rx.try_recv().is_err());
     }
 
     #[test]

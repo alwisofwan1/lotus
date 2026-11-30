@@ -161,6 +161,15 @@ export class HookPermissions {
     open.settle(decision);
   }
 
+  /** The agent moved on (its own dialog was answered): the hook gets "no decision". True when one was held. */
+  dismiss(paneId: string): boolean {
+    const open = this.pending.get(paneId);
+    if (open === undefined) return false;
+    this.pending.delete(paneId);
+    open.settle(undefined);
+    return true;
+  }
+
   /** Closes request `id` if it is still the open one. True when it was. */
   close(paneId: string, id: number): boolean {
     const open = this.pending.get(paneId);

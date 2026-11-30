@@ -123,4 +123,16 @@ describe("HookPermissions", () => {
     await expect(second.promise).resolves.toBeUndefined();
     expect(store.isPending("pane-1")).toBe(false);
   });
+
+  /** Claude leaves the hook running when its own dialog is answered from the keyboard (2.1.332). */
+  it("dismisses whatever the pane holds, leaving the hook no decision", async () => {
+    const store = new HookPermissions();
+    expect(store.dismiss("pane-1")).toBe(false);
+    const held = store.open("pane-1", buildPrompt(bash()), []);
+
+    expect(store.dismiss("pane-1")).toBe(true);
+
+    await expect(held.promise).resolves.toBeUndefined();
+    expect(store.isPending("pane-1")).toBe(false);
+  });
 });

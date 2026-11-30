@@ -562,6 +562,10 @@ impl McpIpcState {
         if turn_log_enabled() {
             eprintln!("[pane-turn] pane={pane_id} turn={status} at={at_ms}");
         }
+        // A later turn means Claude's own dialog was answered; the held card would sit stale.
+        if status != "needs-input" {
+            self.hook_permissions.dismiss(pane_id);
+        }
         self.pane_turns
             .lock()
             .insert(pane_id.to_string(), (status.to_string(), at_ms));
@@ -7523,6 +7527,27 @@ mod tests {
             until(|| !state.hook_permissions.is_pending("pane-tui")).await,
             "a dropped connection must close the card"
         );
+        assert_eq!(state.pane_turn("pane-tui").unwrap().0, "running");
+        handle.shutdown().await;
+    }
+
+    /// Claude 2.1.332 keeps the hook alive after its own dialog is answered from the keyboard, so
+    /// the card would sit stale (and block dispatch) for 10 minutes. Found live 2026-11-30.
+    #[tokio::test]
+    async fn hook_permission_closes_when_the_pane_moves_on() {
+        let state = pty_pane_state();
+        let handle = start_test_server(state.clone()).await;
+        let port = handle.port;
+        let call = tokio::spawn(async move { post_permission(port, "pane-tui").await });
+        assert!(until(|| state.hook_permissions.is_pending("pane-tui")).await);
+
+        state.record_hook_turn("pane-tui", "needs-input", now_ms());
+        assert!(state.hook_permissions.is_pending("pane-tui"), "Notification is the same ask");
+
+        state.record_hook_turn("pane-tui", "running", now_ms());
+        let (status, body) = call.await.unwrap();
+        assert_eq!((status, body.as_str()), (200, ""));
+        assert!(!state.hook_permissions.is_pending("pane-tui"));
         assert_eq!(state.pane_turn("pane-tui").unwrap().0, "running");
         handle.shutdown().await;
     }

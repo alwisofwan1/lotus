@@ -193,7 +193,14 @@ export function createApp(deps: AppDeps): RequestListener {
     isLive: (paneId) => providerOf(paneId) !== undefined,
     onChanged: (paneId) => { transcriptEmitter.onTurn(paneId, "claude"); },
   });
-  router.add("POST", "/v1/hook/turn", hookTurnHandler(hookTurns, cliSources, (paneId) => {
+  // A later turn means Claude's own dialog was answered; the held card would otherwise sit stale.
+  const turnSink = {
+    recordTurn: (paneId: string, status: string, atMs: number) => {
+      if (status !== "needs-input") hookPermissions.dismiss(paneId);
+      hookTurns.recordTurn(paneId, status, atMs);
+    },
+  };
+  router.add("POST", "/v1/hook/turn", hookTurnHandler(turnSink, cliSources, (paneId) => {
     // Only a runner whose format this host reads. Anything else has no entries to publish, and
     // an empty read must not look like a cell that went quiet.
     if (providerOf(paneId) !== "claude") return;
