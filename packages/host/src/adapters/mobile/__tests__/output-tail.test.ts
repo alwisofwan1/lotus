@@ -201,6 +201,32 @@ describe("OutputTail", () => {
       expect(h.published.map((p) => p.chunk)).toEqual(["new"]);
     });
 
+    it("keeps the modes set before the clear, so mouse scroll and paste still work", async () => {
+      // Claude's full-screen renderer turns mouse reporting on right before each full clear.
+      const window = "\x1b[?2004hold\x1b[?1000h\x1b[?1006h\x1b[?1000l\x1b[?1000h\x1b[?25l\x1b[2J\x1b[Hframe";
+      const h = harness([
+        { text: "session start\n", offset: 0, totalBytes: total },
+        { text: window, offset: total - JOIN_BYTES, totalBytes: total },
+      ]);
+
+      await tick(h.tail);
+
+      expect(h.published.map((p) => p.chunk)).toEqual([
+        "\x1b[?2004h\x1b[?1000h\x1b[?1006h\x1b[?25l\x1b[2J\x1b[Hframe",
+      ]);
+    });
+
+    it("keeps the alternate screen the session entered at its start", async () => {
+      const h = harness([
+        { text: "\x1b[?1049h\x1b[?1000h start\n", offset: 0, totalBytes: total },
+        { text: "x\n\x1b[?1000l\x1b[2Jframe", offset: total - JOIN_BYTES, totalBytes: total },
+      ]);
+
+      await tick(h.tail);
+
+      expect(h.published.map((p) => p.chunk)).toEqual(["\x1b[?1049h\x1b[?1000l\x1b[2Jframe"]);
+    });
+
     it("cuts only the join: later reads are sent whole", async () => {
       const h = harness([
         { text: "a\n", offset: 0, totalBytes: 2 },

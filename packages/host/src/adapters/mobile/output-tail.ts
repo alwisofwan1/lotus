@@ -34,6 +34,17 @@ const CLEAR = "\x1b[2J";
 
 type Chunk = { text: string; offset: number; totalBytes: number };
 
+const PRIVATE_MODE = /\x1b\[\?([\d;]+)([hl])/g;
+
+/** The private modes [text] leaves set, as one `CSI ? n h|l` each, in first-seen order. */
+function modesIn(text: string): string {
+  const last = new Map<string, string>();
+  for (const [, params, end] of text.matchAll(PRIVATE_MODE)) {
+    for (const mode of params.split(";")) if (mode !== "") last.set(mode, end);
+  }
+  return [...last].map(([mode, end]) => `\x1b[?${mode}${end}`).join("");
+}
+
 /** [chunk] from character [at] on, with its offset moved by the bytes dropped. */
 function from(chunk: Chunk, at: number): Chunk {
   return { ...chunk, text: chunk.text.slice(at), offset: chunk.offset + Buffer.byteLength(chunk.text.slice(0, at), "utf8") };
@@ -228,12 +239,24 @@ export class OutputTail {
   /** A joining client gets the last [JOIN_BYTES], from the last full clear in them when there is one. */
   private async joinWindow(paneId: string, first: Chunk): Promise<Chunk> {
     let chunk = first;
+    let skipped = "";
     if (first.totalBytes - first.offset > JOIN_BYTES) {
+      // The session's start is where `?1049h` and paste mode live; the middle is not read.
+      skipped = first.text;
       chunk = await this.deps.api.readScrollback({ paneId, fromByte: first.totalBytes - JOIN_BYTES, maxBytes: MAX_BYTES });
       const line = chunk.text.indexOf("\n");
-      if (line >= 0) chunk = from(chunk, line + 1);
+      if (line >= 0) {
+        skipped += chunk.text.slice(0, line + 1);
+        chunk = from(chunk, line + 1);
+      }
     }
     const clear = chunk.text.lastIndexOf(CLEAR);
-    return clear > 0 ? from(chunk, clear) : chunk;
+    if (clear > 0) {
+      skipped += chunk.text.slice(0, clear);
+      chunk = from(chunk, clear);
+    }
+    // Mouse reporting and bracketed paste are switched on before the clear; cut, the phone never learns.
+    const modes = modesIn(skipped);
+    return modes === "" ? chunk : { ...chunk, text: modes + chunk.text, offset: chunk.offset - Buffer.byteLength(modes, "utf8") };
   }
 }
