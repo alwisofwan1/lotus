@@ -40,6 +40,28 @@ Future<void> sendKeys(
     ..showSnackBar(SnackBar(content: Text(notice)));
 }
 
+/// Sends a prompt box's writes in order (`promptWrites`), and stops at the first that
+/// did not land. True when all did; the box keeps its text otherwise.
+Future<bool> sendPrompt(
+  BuildContext context, {
+  required AgentRepository repository,
+  required Cell cell,
+  required List<String> writes,
+}) async {
+  for (final data in writes) {
+    final outcome = await repository.sendInput(cell.ref, data, reason: 'Send to ${cell.title}');
+    if (outcome.succeeded) continue;
+    final notice = context.mounted ? noticeFor(outcome, agent: cell.title) : null;
+    if (notice != null && context.mounted) {
+      ScaffoldMessenger.maybeOf(context)
+        ?..removeCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(notice)));
+    }
+    return false;
+  }
+  return true;
+}
+
 /// Everything the operator can say right now, as one strip at the foot of the page.
 ///
 /// Chat's alone: there is no composer under Terminal, where typing is the dock's job and

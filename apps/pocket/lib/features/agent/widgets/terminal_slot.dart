@@ -3,10 +3,13 @@ import 'package:flutter/material.dart';
 import '../../../data/agent_repository.dart';
 import '../../../models/cell.dart';
 import '../../../models/permission.dart';
+import '../../../models/runner_family.dart';
 import '../page_mode.dart' show PageMode;
+import '../prompt_send.dart';
 import 'agent_input.dart';
 import 'answer_chips.dart';
 import 'immersive_controls.dart';
+import 'prompt_box.dart';
 import 'raw_terminal.dart';
 
 /// The terminal, or nothing at all — and everything it needs handed to it in one place.
@@ -25,6 +28,9 @@ class TerminalSlot extends StatelessWidget {
     required this.onToggleLive,
     required this.prompt,
     required this.onAnswer,
+    this.draft,
+    this.rawKeys = false,
+    this.onRawKeys,
     this.onSessions,
     this.immersive,
     this.onGrid,
@@ -53,6 +59,11 @@ class TerminalSlot extends StatelessWidget {
 
   final void Function(PromptOption option) onAnswer;
 
+  /// The prompt box's draft. Null keeps the raw key bar whenever keys are on.
+  final TextEditingController? draft;
+  final bool rawKeys;
+  final VoidCallback? onRawKeys;
+
   /// The dock's Sessions button; the pager owns the sheet (v4 tiket 08).
   final VoidCallback? onSessions;
 
@@ -65,12 +76,34 @@ class TerminalSlot extends StatelessWidget {
   /// The host holds the pane at the phone's grid (`PtySizeLease.held`).
   final bool sized;
 
+  PromptState get _state => switch (cell) {
+        _ when cell.needsInput => PromptState.asking,
+        _ when !cell.turnKnown => PromptState.unknown,
+        _ when cell.isIdle => PromptState.idle,
+        _ => PromptState.working,
+      };
+
+  PromptLink? _link(BuildContext context, bool canType) => switch (draft) {
+        final draft? when canType => PromptLink(
+            draft: draft,
+            title: cell.title,
+            agent: RunnerFamily.of(cell.agentType).displayName?.toLowerCase(),
+            state: _state,
+            rows: promptRows(cell.agentType),
+            rawKeys: rawKeys,
+            onRawKeys: onRawKeys ?? () {},
+            send: (writes) => sendPrompt(context, repository: repository, cell: cell, writes: writes),
+          ),
+        _ => null,
+      };
+
   @override
   Widget build(BuildContext context) {
     // Before the first visit there is nothing to lay out, and laying one out anyway is a
     // cost paid by every page the operator merely swipes past.
     if (!mode.everOpened) return const SizedBox.shrink();
 
+    final canType = !cell.stopped && repository.canTypeOn(cell.host);
     return RawTerminal(
       // Not the visit: one emulator for as long as the page lives, so going to Chat and
       // back keeps the scroll and the zoom. A re-subscribe empties it (`TerminalFeed.reset`).
@@ -88,13 +121,14 @@ class TerminalSlot extends StatelessWidget {
       immersive: immersive,
       onGrid: onGrid,
       sized: sized,
+      prompt: _link(context, canType),
       answers: switch (cell.stopped ? null : prompt) {
         final asked? => AnswerChips(agent: cell.title, prompt: asked, onAnswer: onAnswer),
         null => null,
       },
       // Absent on a host that predates the route, rather than a `⌨` that 404s into a
       // sentence about the wrong thing.
-      onInput: !cell.stopped && repository.canTypeOn(cell.host)
+      onInput: canType
           ? (data) => sendKeys(context, repository: repository, cell: cell, data: data)
           : null,
     );

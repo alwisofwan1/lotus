@@ -19,6 +19,7 @@ class MiniBar extends StatelessWidget {
     required this.onBack,
     required this.onShow,
     required this.onKeysOff,
+    this.onCompose,
     super.key,
   });
 
@@ -35,6 +36,9 @@ class MiniBar extends StatelessWidget {
   /// Lowers the keyboard. Keys go off with it: a pane that keeps taking keys with no
   /// keyboard on screen is the one state this page must never be in.
   final VoidCallback onKeysOff;
+
+  /// Back to the prompt box from raw keys; null draws no button.
+  final VoidCallback? onCompose;
 
   static const double height = 36;
 
@@ -80,6 +84,15 @@ class MiniBar extends StatelessWidget {
           ],
           const Spacer(),
           ViewSwitch(shown: AgentSurface.terminal, onShow: onShow, compact: true),
+          if (onCompose case final compose?)
+            _button(context,
+              label: 'Prompt box',
+              onTap: () {
+                Tactile.toggled();
+                compose();
+              },
+              child: Text('❯', style: t.mono.copyWith(fontSize: 15, fontWeight: FontWeight.w600, color: t.dim)),
+            ),
           _button(context, 
             label: 'Hide keyboard',
             onTap: () {

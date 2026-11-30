@@ -16,6 +16,7 @@ import 'package:lotus_pocket/core/transport.dart';
 import 'package:lotus_pocket/features/agent/agent_page.dart';
 import 'package:lotus_pocket/features/agent/widgets/agent_top_bar.dart';
 import 'package:lotus_pocket/features/agent/widgets/mini_bar.dart';
+import 'package:lotus_pocket/features/agent/widgets/prompt_box.dart';
 import 'package:lotus_pocket/features/shared/composer.dart';
 import 'package:xterm/xterm.dart' show TerminalView;
 import 'package:lotus_pocket/features/agent/widgets/view_switch.dart';
@@ -836,13 +837,12 @@ void main() {
       await showTerminal(tester);
       await tester.tap(find.ancestor(of: find.byType(KeyboardGlyph), matching: find.byType(InkWell)).first);
       await tester.pumpAndSettle();
-      expect(find.byType(KeyBar), findsOne);
-      expect(find.byType(MiniBar), findsOne);
+      expect(find.byType(PromptBox), findsOne);
 
       // 1. keys off
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.byType(KeyBar), findsNothing);
+      expect(find.byType(PromptBox), findsNothing);
       expect(find.byType(AgentTopBar), findsOne);
       expect(find.byType(RawTerminal), findsOne);
 
@@ -985,7 +985,7 @@ void main() {
         ));
         await tester.pumpAndSettle();
 
-        expect(find.byType(KeyBar), findsOne);
+        expect(find.byType(PromptBox), findsOne);
         expect(find.byType(AnswerChips), findsNothing);
       });
     });
@@ -1068,6 +1068,14 @@ void main() {
           matching: find.byType(InkWell),
         );
 
+    /// Keys on, then the prompt box's `keys`: the raw key bar and its mini bar.
+    Future<void> rawKeys(WidgetTester tester) async {
+      await tester.tap(typeToSession());
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.bySemanticsLabel('Raw keys'), matching: find.byType(InkWell)));
+      await tester.pumpAndSettle();
+    }
+
     testWidgets('the dock offers it, and keys stay off until it is tapped', (tester) async {
       await showKeyedTerminal(tester);
 
@@ -1077,12 +1085,44 @@ void main() {
       expect(find.byType(MiniBar), findsNothing);
     });
 
-    testWidgets('tapping it makes keys live and shrinks the header to a 36px mini bar',
-        (tester) async {
+    testWidgets('tapping it opens the prompt box, and the header steps away', (tester) async {
       await showKeyedTerminal(tester);
 
       await tester.tap(typeToSession());
       await tester.pumpAndSettle();
+
+      expect(find.byType(PromptBox), findsOne);
+      expect(find.byType(KeyBar), findsNothing);
+      expect(find.byType(AgentTopBar), findsNothing);
+      expect(find.byType(MiniBar), findsNothing);
+      expect(typeToSession(), findsNothing);
+    });
+
+    testWidgets('a prompt reaches /input as its text, then Enter on its own', (tester) async {
+      await showKeyedTerminal(tester);
+      await tester.tap(typeToSession());
+      await tester.pumpAndSettle();
+
+      http
+        ..enqueue('{"ok":true}')
+        ..enqueue('{"ok":true}');
+      await tester.enterText(find.descendant(of: find.byType(PromptBox), matching: find.byType(TextField)), 'ls');
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('Send'));
+      await tester.pumpAndSettle();
+
+      final input = http.sent.where((r) => r.uri.path == '/m/cell/p-1/input').toList();
+      expect(input.map((r) => r.json), [
+        {'data': 'ls'},
+        {'data': '\r'},
+      ]);
+    });
+
+    testWidgets('raw keys make keys live and shrink the header to a 36px mini bar',
+        (tester) async {
+      await showKeyedTerminal(tester);
+
+      await rawKeys(tester);
 
       expect(find.byType(KeyBar), findsOne);
       expect(find.byType(AgentTopBar), findsNothing);
@@ -1095,8 +1135,7 @@ void main() {
     testWidgets('the mini bar lowers the keyboard, and the full header comes back',
         (tester) async {
       await showKeyedTerminal(tester);
-      await tester.tap(typeToSession());
-      await tester.pumpAndSettle();
+      await rawKeys(tester);
 
       await tester.tap(find.descendant(
         of: find.bySemanticsLabel('Hide keyboard'),
@@ -1112,8 +1151,7 @@ void main() {
 
     testWidgets('the mini bar\'s switch goes back to Chat', (tester) async {
       await showKeyedTerminal(tester);
-      await tester.tap(typeToSession());
-      await tester.pumpAndSettle();
+      await rawKeys(tester);
 
       await tester.tap(find.descendant(of: find.byType(MiniBar), matching: find.byKey(const ValueKey('view-chat'))));
       await tester.pumpAndSettle();
@@ -1124,8 +1162,7 @@ void main() {
 
     testWidgets('letters reach /input, never /dispatch', (tester) async {
       await showKeyedTerminal(tester);
-      await tester.tap(typeToSession());
-      await tester.pumpAndSettle();
+      await rawKeys(tester);
 
       http.enqueue('{"ok":true}');
       tester.widget<TerminalView>(find.byType(TerminalView)).terminal.textInput('ls');

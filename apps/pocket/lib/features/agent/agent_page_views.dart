@@ -17,6 +17,20 @@ mixin _AgentViews on State<AgentPage> {
   /// Puts text in Chat's quote strip and asks for the keyboard (`_Speech`).
   void _hold(String text);
 
+  /// Terminal's prompt box draft. Lives as long as the page, apart from Chat's field.
+  final _promptDraft = TextEditingController();
+
+  /// The operator's pick between the prompt box and raw keys; null is the runner's default.
+  bool? _rawKeysChoice;
+
+  /// Raw keys by default only for a runner this app cannot name: its prompt is unknown.
+  bool get _rawKeys => _rawKeysChoice ?? RunnerFamily.of(widget.cell.agentType) == RunnerFamily.other;
+
+  void _toggleRawKeys() => setState(() => _rawKeysChoice = !_rawKeys);
+
+  /// Keys on with the prompt box up: the box says the pane's name, so no header shows.
+  bool get _composing => _mode.live && !_mode.immersive && !_rawKeys;
+
   /// Whether Terminal's find bar is open — it takes the header's row while it is.
   bool _finding = false;
 
@@ -153,6 +167,9 @@ mixin _AgentViews on State<AgentPage> {
             onAsk: _ask,
             onFinding: (open) => setState(() => _finding = open),
             onToggleLive: _toggleLive,
+            draft: _promptDraft,
+            rawKeys: _rawKeys,
+            onRawKeys: _toggleRawKeys,
             onSessions: widget.onSessions,
             onGrid: _size.grid,
             sized: _size.held.value,

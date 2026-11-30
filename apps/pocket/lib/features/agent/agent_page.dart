@@ -24,6 +24,7 @@ import 'pty_size_lease.dart';
 import 'question_flow.dart';
 import 'question_poll.dart';
 import 'page_mode.dart';
+import '../../models/runner_family.dart';
 import 'plan_limit_actions.dart';
 import 'diff_screen.dart';
 import 'widgets/agent_input.dart';
@@ -198,6 +199,7 @@ class _AgentPageState extends State<AgentPage> with _AgentViews, _Speech {
     // and this page is the last object that could have written it.
     unawaited(widget.drafts.flush());
     _composer.dispose();
+    _promptDraft.dispose();
     _typing.dispose();
     // Leaving the page stops the stream: bytes nobody is looking at are the cost `MVP.md`
     // counts at ~13 KB for one trivial prompt.
@@ -296,13 +298,16 @@ class _AgentPageState extends State<AgentPage> with _AgentViews, _Speech {
           // Keys live: the header shrinks to what typing needs (v4 tiket 04). Full
           // screen too — it holds the only on-screen way to lower the keyboard.
           // Immersed, the floating ⌨ holds it instead (v4 tiket 10).
-          if (_mode.live && !_mode.immersive)
+          if (_composing)
+            const SizedBox.shrink()
+          else if (_mode.live && !_mode.immersive)
             onGround(MiniBar(
               cell: widget.cell,
               hostLabel: widget.hostLabel,
               onBack: widget.onBack,
               onShow: _show,
               onKeysOff: _toggleLive,
+              onCompose: _toggleRawKeys,
             ))
           // Find open in Terminal: its bar is the header for as long as it lasts (B4).
           else if (!_mode.immersive && !(_finding && _mode.onTerminal))

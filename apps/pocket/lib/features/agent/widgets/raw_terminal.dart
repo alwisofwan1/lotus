@@ -4,11 +4,13 @@ import 'package:xterm/xterm.dart';
 import '../../../app/theme/theme.dart';
 import '../../../data/output_buffer.dart';
 import '../../../models/host_id.dart';
+import '../../../models/runner_family.dart';
 import '../terminal_feed.dart';
 import '../terminal_geometry.dart';
 import '../input_latency_probe.dart';
 import '../key_outbox.dart';
 import '../mouse_wheel.dart';
+import '../prompt_send.dart';
 import '../wheel_lane.dart';
 import '../sticky_keys.dart';
 import '../terminal_search.dart';
@@ -19,9 +21,11 @@ import 'selection_menu.dart';
 import 'terminal_dock.dart';
 import 'terminal_metrics.dart';
 import 'pinch_to_size.dart';
+import 'prompt_box.dart';
 import 'raw_terminal_surface.dart';
 
 part 'raw_terminal_lift.dart';
+part 'raw_terminal_prompt.dart';
 
 /// The PTY as it is — drawn the way *this* pane's output deserves, not one way for all.
 ///
@@ -45,6 +49,7 @@ class RawTerminal extends StatefulWidget {
     this.immersive,
     this.onGrid,
     this.sized = false,
+    this.prompt,
     super.key,
   });
 
@@ -97,11 +102,15 @@ class RawTerminal extends StatefulWidget {
   /// The host holds the pane at the phone's grid — draw it natively (`RawTerminalSurface`).
   final bool sized;
 
+  /// Keys on show a prompt box instead of the key bar, unless the operator picked raw keys.
+  final PromptLink? prompt;
+
   @override
   State<RawTerminal> createState() => _RawTerminalState();
 }
 
-class _RawTerminalState extends State<RawTerminal> with _SelectionLift {
+class _RawTerminalState extends State<RawTerminal> with _SelectionLift, _PromptHost {
+  @override
   late TerminalFeed _feed = _newFeed();
 
   TerminalFeed _newFeed() => TerminalFeed(
@@ -136,6 +145,7 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift {
   final _focus = FocusNode(debugLabel: 'terminal');
 
   /// One sender, in order — see [KeyOutbox] for what happened without it.
+  @override
   late final _outbox = KeyOutbox(_probe.timed((data) async => widget.onInput?.call(data)));
   late final _probe = InputLatencyProbe(widget.buffer, widget.cell); // v4 tiket 12
   late final _wheel = WheelLane((data) async => widget.onInput?.call(data));
@@ -179,12 +189,14 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift {
     super.didUpdateWidget(old);
     // Keys on: take the keyboard rather than making the operator tap the surface too.
     // Keys off: give it back, or one stays open over a terminal that stopped listening.
-    if (old.live != widget.live) {
-      if (widget.live) {
-        _focus.requestFocus();
-      } else {
+    final composing = _composing;
+    if (old.live != widget.live || _composingFor(old) != composing) {
+      if (!widget.live) {
         _focus.unfocus();
+        _boxFocus.unfocus();
         _sticky.release();
+      } else {
+        (composing ? _boxFocus : _focus).requestFocus();
       }
     }
     if (old.sized && !widget.sized) _feed.unsized();
@@ -201,6 +213,7 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift {
     _wheel.dispose();
     _probe.dispose();
     _focus.dispose();
+    _boxFocus.dispose();
     _sticky.dispose();
     _feed
       ..removeListener(_onFeed)
@@ -256,6 +269,7 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final composing = _composing;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -273,7 +287,11 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift {
           child: _immersed(Stack(
             key: _stack,
             children: [
-              Positioned.fill(
+              Positioned(
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: composing ? _terminalLift(_fontSize) : 0,
                 child: Listener(
                   onPointerUp: _noteLift,
                   child: PinchToSize(
@@ -281,7 +299,7 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift {
                     child: RawTerminalSurface(
                       feed: _feed,
                       controller: _selection,
-                      live: widget.live,
+                      live: widget.live && !composing,
                       focusNode: _focus,
                       fontSize: _fontSize,
                       zoom: _zoom,
@@ -302,13 +320,16 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift {
                   onAsk: widget.onAsk,
                 ),
               ),
+              if (composing) Positioned(left: 0, right: 0, bottom: 0, child: _promptBox(widget.prompt!)),
             ],
           )),
         ),
         // Keys live: the key bar. Keys off: the dock, whose `Type to session` is the one
         // door to typing (v4 tiket 04). Never both — they answer the same question.
         if (widget.answers case final answers? when !widget.live) answers,
-        if (widget.live)
+        if (composing)
+          const SizedBox.shrink()
+        else if (widget.live)
           KeyBar(terminal: _feed.terminal, provider: widget.provider, sticky: _sticky)
         else if (widget.immersive == null)
           TerminalDock(
