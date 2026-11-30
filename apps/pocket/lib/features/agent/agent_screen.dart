@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../app/theme/theme.dart';
 import '../../data/agent_repository.dart';
 import '../../data/dictation.dart';
 import '../../data/fleet_store.dart';
@@ -8,9 +7,11 @@ import '../../data/live_conversation.dart';
 import '../../data/transcript_pager.dart';
 import '../../data/draft_keeper.dart';
 import '../../data/snippets.dart';
+import '../../models/cell.dart';
 import '../../models/host_id.dart';
 import '../shared/tactile.dart';
 import 'agent_page.dart';
+import 'widgets/gone_page.dart';
 import 'widgets/sessions_sheet.dart';
 
 /// The agent pager — swipe left and right instead of going home to switch.
@@ -91,11 +92,15 @@ class _AgentScreenState extends State<AgentScreen> {
   /// output — read by pages themselves, so a swipe still needs no `setState` here.
   late final ValueNotifier<int> _active;
 
+  /// Each page's last known cell, so a page whose agent left can still name it.
+  final Map<CellRef, Cell> _lastSeen = {};
+
   @override
   void initState() {
     super.initState();
     final cells = widget.fleet.inProject(widget.project);
     _refs = cells.map((c) => c.ref).toList(growable: false);
+    _lastSeen.addAll({for (final c in cells) c.ref: c});
     _index = _refs.indexOf(widget.initial);
     if (_index < 0) _index = 0;
     _controller = PageController(initialPage: _index);
@@ -144,9 +149,10 @@ class _AgentScreenState extends State<AgentScreen> {
   }
 
   Widget _pager(BuildContext context) {
-    if (_refs.isEmpty) return _gone(context);
+    if (_refs.isEmpty) return _gone(context, null, countdown: false);
 
     final byRef = {for (final cell in widget.fleet.inProject(widget.project)) cell.ref: cell};
+    _lastSeen.addAll(byRef);
     // Amber pips for agents that are waiting, so the pager shows where you are needed
     // before you swipe there.
     final waitingAt = <int>{
@@ -169,7 +175,8 @@ class _AgentScreenState extends State<AgentScreen> {
       },
       itemBuilder: (context, i) {
         final cell = byRef[_refs[i]];
-        if (cell == null) return _gone(context);
+        // Counts down only when it replaced the page in front; one swiped onto stays put.
+        if (cell == null) return _gone(context, _refs[i], countdown: i == _index);
         return AgentPage(
           cell: cell,
           repository: widget.repository,
@@ -214,35 +221,22 @@ class _AgentScreenState extends State<AgentScreen> {
     }
   }
 
-  /// The cell left the fleet while this page was open — it exited, or its host went away.
-  ///
-  /// Shown rather than skipped: silently removing a page would slide the operator onto a
-  /// different agent mid-gesture, which is the same class of surprise the frozen order
-  /// exists to prevent.
-  Widget _gone(BuildContext context) {
-    final t = context.tokens;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'This agent is no longer in the fleet.',
-              textAlign: TextAlign.center,
-              style: t.ui.copyWith(fontSize: 13, color: t.muted),
-            ),
-            const SizedBox(height: 14),
-            TextButton(
-              onPressed: () => Navigator.of(context).maybePop(),
-              child: Text(
-                'BACK',
-                style: t.mono.copyWith(fontSize: 11, letterSpacing: 1.47, color: t.dim),
-              ),
-            ),
-          ],
-        ),
-      ),
+  /// The cell left the fleet while this page was open: closed elsewhere, or its host unpaired.
+  Widget _gone(BuildContext context, CellRef? ref, {required bool countdown}) {
+    final last = ref == null ? null : _lastSeen[ref];
+    final host = ref?.host ?? widget.project.host;
+    return GonePage(
+      key: ValueKey(('gone', ref)),
+      agent: last?.title,
+      agentType: last?.agentType,
+      machine: widget.hostLabel(host),
+      reason: widget.fleet.hasAnswerFrom(host) ? GoneReason.closedElsewhere : GoneReason.unpaired,
+      countdown: countdown,
+      canSwipe: _refs.length > 1,
+      onBack: () {
+        // A sheet or dialog on top keeps the pager where it is.
+        if (ModalRoute.of(context)?.isCurrent ?? true) Navigator.of(context).maybePop();
+      },
     );
   }
 }

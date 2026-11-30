@@ -8,6 +8,7 @@ import 'package:lotus_pocket/data/transcript_pager.dart';
 import 'package:lotus_pocket/app/theme/app_theme.dart';
 import 'package:lotus_pocket/features/agent/agent_screen.dart';
 import 'package:lotus_pocket/features/agent/widgets/agent_top_bar.dart';
+import 'package:lotus_pocket/features/agent/widgets/gone_page.dart';
 import 'package:lotus_pocket/features/agent/widgets/immersive_controls.dart';
 import 'package:lotus_pocket/features/agent/widgets/sessions_sheet.dart';
 import 'package:lotus_pocket/features/agent/widgets/terminal_dock.dart';
@@ -546,6 +547,72 @@ void main() {
       expect(find.byType(ImmersiveControls), findsNothing);
       expect(find.byType(TerminalDock), findsOneWidget);
       expect(chrome.last, 'SystemUiMode.edgeToEdge');
+    });
+  });
+  group('an agent that leaves while the pager is open', () {
+    /// Pushed over a base page, the way Home pushes it, so going back has somewhere to go.
+    Future<void> openPushed(WidgetTester tester) async {
+      holdUpright(tester);
+      final cell = harness.fleet.cells.firstWhere((c) => c.paneId == 'p-1');
+      await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => (pagerOn(cell) as MaterialApp).home!,
+              )),
+              child: const Text('HOME'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('HOME'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('names it, says where it was closed, and goes back by itself', (tester) async {
+      await openPushed(tester);
+
+      harness.withCells(mac, [
+        pagerCell('p-2', 'Borea'),
+        pagerCell('p-3', 'Cirrus'),
+        pagerCell('p-4', 'Dorado'),
+      ]);
+      await tester.pump();
+
+      expect(find.text('Atlas was closed'), findsOne);
+      expect(find.text('It was closed on mac. Its transcript stays on the machine.'), findsOne);
+
+      await tester.pump(GonePage.countdownFor + const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
+      expect(find.byType(AgentScreen), findsNothing);
+      expect(find.text('HOME'), findsOne);
+    });
+
+    testWidgets('says the machine was unpaired when it was', (tester) async {
+      await openPushed(tester);
+
+      harness.fleet.forget(mac);
+      await tester.pump();
+
+      expect(find.text('mac is not on this phone'), findsOne);
+    });
+
+    testWidgets('a page left behind by a swipe does not pull the operator back', (tester) async {
+      await openPushed(tester);
+      await swipe(tester, forward: true);
+
+      harness.withCells(mac, [
+        pagerCell('p-2', 'Borea'),
+        pagerCell('p-3', 'Cirrus'),
+        pagerCell('p-4', 'Dorado'),
+      ]);
+      await tester.pump(GonePage.countdownFor * 2);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AgentScreen), findsOne);
+      expect(find.text('Borea'), findsWidgets);
     });
   });
 }
