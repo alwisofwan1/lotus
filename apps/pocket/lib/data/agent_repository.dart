@@ -28,6 +28,7 @@ class AgentRepository {
     required this.credentials,
     required this.gate,
     required this.output,
+    this.onClosed,
   });
 
   /// Injected collaborators, visible at the call site (ADR-13 no. 4).
@@ -37,6 +38,9 @@ class AgentRepository {
 
   /// Where PTY bytes accumulate for the pane Terminal mode is showing.
   final OutputBuffer output;
+
+  /// Told when the host confirms a close, so the fleet can drop the cell before the next snapshot.
+  final void Function(CellRef ref)? onClosed;
 
   /// Update buffer ownership and socket subscription together (ADR-10).
   void tail(CellRef ref) {
@@ -68,8 +72,11 @@ class AgentRepository {
   /// The one irreversible thing this app can do, and it takes the **same** path as every
   /// other mutation. The extra weight it deserves is a confirmation, and copy belongs to
   /// `features/`. A second gate would be two prompts for one gesture.
-  Future<MutationOutcome> close(CellRef ref, {required String reason}) =>
-      _mutate(ref, reason, (api) => api.closeCell(ref.paneId));
+  Future<MutationOutcome> close(CellRef ref, {required String reason}) async {
+    final outcome = await _mutate(ref, reason, (api) => api.closeCell(ref.paneId));
+    if (outcome.succeeded) onClosed?.call(ref);
+    return outcome;
+  }
 
   /// Starts a cell on [host], in [workspaceId], and says what came back.
   ///

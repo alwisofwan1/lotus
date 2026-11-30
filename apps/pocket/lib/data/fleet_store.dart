@@ -39,6 +39,12 @@ class FleetStore extends ChangeNotifier {
   /// The newest snapshot taken from each host, so a late one cannot undo it.
   final Map<HostId, FleetStamp> _stamps = {};
 
+  /// Cells the host confirmed closed, hidden until a snapshot drops them (or [closeGrace] passes).
+  final Map<CellRef, DateTime> _closed = {};
+
+  /// Past this, a host that still lists a closed cell is believed: the close did not happen.
+  static const Duration closeGrace = Duration(seconds: 15);
+
   /// What each host says **exists**, as opposed to what is running (ADR-14). Kept
   /// per host for the same reason cells are: one machine going quiet must not erase
   /// another machine's projects.
@@ -168,7 +174,15 @@ class FleetStore extends ChangeNotifier {
     // business — unlike `markUnreachable`, which keeps it precisely to report it.
     _heard.remove(host);
     _stamps.remove(host);
+    _closed.removeWhere((ref, _) => ref.host == host);
     if (!hadCells && !hadProjects && !wasStale) return;
+    _ordered = _merge();
+    notifyListeners();
+  }
+
+  /// The host confirmed this close. Hidden now rather than at the next snapshot, up to 3 s later.
+  void markClosed(CellRef ref) {
+    _closed[ref] = now();
     _ordered = _merge();
     notifyListeners();
   }
@@ -192,6 +206,9 @@ class FleetStore extends ChangeNotifier {
     }
     if (stamp != null) _stamps[host] = stamp;
     _byHost[host] = cells;
+    final listed = {for (final c in cells) c.ref};
+    _closed.removeWhere((ref, at) =>
+        (ref.host == host && !listed.contains(ref)) || now().difference(at) >= closeGrace);
     _stale.remove(host); // It just spoke, so it is reachable by definition.
     // …and this is when. Same statement as the line above, kept as a time rather than
     // as a flag — see [lastHeardFrom].
@@ -212,7 +229,7 @@ class FleetStore extends ChangeNotifier {
     final all = _byHost.entries
         .expand((entry) => entry.value)
         // Keep the first pane occurrence because live surfaces precede remembered ones.
-        .where((cell) => seen.add(cell.ref))
+        .where((cell) => !_closed.containsKey(cell.ref) && seen.add(cell.ref))
         .toList(growable: false)
       ..sort((a, b) {
         final byUrgency = _urgency(a).compareTo(_urgency(b));

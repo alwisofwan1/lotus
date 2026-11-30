@@ -80,6 +80,12 @@ Future<CompositionRoot> bootRoot({
     credentials: credentials,
     gate: gate,
     output: output,
+    // After the swipe row's own collapse (`SwipeToClose.leaveIn`, 260 ms): dropping the cell
+    // sooner would cut that animation off mid-way.
+    onClosed: (ref) => Future<void>.delayed(
+      const Duration(milliseconds: 300),
+      () => fleet.markClosed(ref),
+    ),
   );
   // The same three seams the agent mutations take, so both repositories pass the one
   // gate rather than each holding a copy of it (`data/host_gate.dart`).

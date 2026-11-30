@@ -436,4 +436,62 @@ void main() {
       expect(store.cells.map((c) => c.paneId), ['b']);
     });
   });
+
+  /// The host confirms a close at once, but the snapshot that drops the cell comes up to
+  /// 3 s later. Until then counts and the composer target still named it.
+  group('a closed agent leaves at once', () {
+    late DateTime clock;
+    late FleetStore timed;
+
+    setUp(() {
+      clock = DateTime(2026, 11, 30, 16);
+      timed = FleetStore(const Stream.empty(), now: () => clock);
+      timed.adopt(mac, [cell(mac, 'a'), cell(mac, 'b'), cell(mac, 'c')]);
+    });
+
+    tearDown(() => timed.dispose());
+
+    test('it is gone from the list, the count and a pane lookup', () {
+      var notified = 0;
+      timed.addListener(() => notified++);
+
+      timed.markClosed(const CellRef(mac, 'b'));
+
+      expect(timed.cells.map((c) => c.paneId), ['a', 'c']);
+      expect(timed.inProject(const ProjectRef(mac, 'CNVS')), hasLength(2));
+      expect(timed.cellForPane('b'), isNull);
+      expect(notified, 1);
+    });
+
+    test('a snapshot still listing it does not bring it back', () {
+      timed.markClosed(const CellRef(mac, 'b'));
+      clock = clock.add(const Duration(seconds: 3));
+      timed.adopt(mac, [cell(mac, 'a'), cell(mac, 'b'), cell(mac, 'c')]);
+
+      expect(timed.cells.map((c) => c.paneId), ['a', 'c']);
+    });
+
+    test('once the host drops it, the same pane id can come back as a new agent', () {
+      timed.markClosed(const CellRef(mac, 'b'));
+      timed.adopt(mac, [cell(mac, 'a'), cell(mac, 'c')]);
+      timed.adopt(mac, [cell(mac, 'a'), cell(mac, 'b'), cell(mac, 'c')]);
+
+      expect(timed.cells.map((c) => c.paneId), ['a', 'b', 'c']);
+    });
+
+    test('a host that still lists it long after shows it again: that close did not happen', () {
+      timed.markClosed(const CellRef(mac, 'b'));
+      clock = clock.add(FleetStore.closeGrace);
+      timed.adopt(mac, [cell(mac, 'a'), cell(mac, 'b'), cell(mac, 'c')]);
+
+      expect(timed.cells.map((c) => c.paneId), ['a', 'b', 'c']);
+    });
+
+    test('another host with the same pane id is untouched', () {
+      timed.adopt(vps, [cell(vps, 'b')]);
+      timed.markClosed(const CellRef(mac, 'b'));
+
+      expect(timed.cells.map((c) => c.ref), contains(const CellRef(vps, 'b')));
+    });
+  });
 }

@@ -442,6 +442,26 @@ void main() {
       expect(http.last.uri.path, '/m/cell/p-1');
     });
 
+    test('a confirmed close is reported at once, so the fleet need not wait for a snapshot', () async {
+      final closed = <CellRef>[];
+      final reporting = AgentRepository(
+        registry: registry,
+        credentials: credentials,
+        gate: BiometricGate(biometrics),
+        output: output,
+        onClosed: closed.add,
+      );
+
+      // Refused first: the gate keeps a pass for three minutes, so the order matters.
+      biometrics.answer = false;
+      await reporting.close(const CellRef(mac, 'p-2'), reason: 'Close Bima');
+      expect(closed, isEmpty, reason: 'a close that did not happen hides nothing');
+
+      biometrics.answer = true;
+      await reporting.close(ref, reason: 'Close Atlas');
+      expect(closed, [ref]);
+    });
+
     test('a refused check ends no cell', () async {
       biometrics.answer = false;
 
