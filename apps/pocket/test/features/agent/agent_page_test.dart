@@ -1076,6 +1076,41 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    testWidgets('hidden gives the size back; shown asks afresh, the biometric sheet does neither',
+        (tester) async {
+      registry.add(harness.host(vps, features: const [
+        'fleet', 'dispatch', 'transcript', 'permission', 'input', 'pty-size',
+      ]));
+      await harness.pair(vps);
+      http
+        ..enqueue(fixture('rest-transcript'))
+        ..enqueue('{"paneId":"p-1","awaiting":false,"prompt":null}');
+      await show(tester, cell(host: vps, turn: 'running'));
+      await tester.tap(find.byKey(const ValueKey('view-terminal')));
+      await tester.pumpAndSettle();
+      Iterable<SentRequest> asks(int from) =>
+          http.sent.skip(from).where((r) => r.uri.path == '/m/cell/p-1/size');
+      final binding = tester.binding;
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(asks(0), isNotEmpty);
+
+      var before = http.sent.length;
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(asks(before), isEmpty);
+
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.pump(const Duration(milliseconds: 400));
+      before = http.sent.length;
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(asks(before).map((r) => r.json.containsKey('token')), [false]);
+    });
+
     testWidgets('the dock offers it, and keys stay off until it is tapped', (tester) async {
       await showKeyedTerminal(tester);
 

@@ -73,7 +73,24 @@ mixin _AgentViews on State<AgentPage> {
   /// **The page in front, on Terminal** — narrower than the tail on purpose. The tail
   /// outlives a visit so the next one replays nothing; the size must not, or Chat would
   /// keep the desktop drawing at phone width with nobody looking at the terminal.
-  void _syncSize() => _size.want(_inFront && _mode.onTerminal);
+  void _syncSize() => _size.want(_shown && _inFront && _mode.onTerminal);
+
+  /// The app is on screen. Hidden (home, screen off) gives the size back: Android stops the
+  /// renewals there, the lease lapses, and the next renewal is refused as a takeover.
+  /// The biometric sheet only makes the app inactive, so a send keeps the size.
+  bool _shown = true;
+  late final _life = AppLifecycleListener(onHide: () => _setShown(false), onShow: () => _setShown(true));
+
+  void _setShown(bool on) {
+    _shown = on;
+    _syncSize();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _life;
+  }
 
   void _show(AgentSurface surface) {
     // A Chat cell has no terminal; every way in (switch, notice, card button) ends here.
@@ -120,6 +137,7 @@ mixin _AgentViews on State<AgentPage> {
 
   @override
   void dispose() {
+    _life.dispose();
     _size.dispose();
     if (_chromeHidden) {
       unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
