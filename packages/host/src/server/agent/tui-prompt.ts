@@ -72,10 +72,20 @@ export function paneOf(panes: TuiPanes, sessionId: string): TuiPane {
 
 export const sleep = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
 
+const ALT_SCREEN_ON = "\u001b[?1049h";
+const PASTE_ON = "\u001b[?2004h";
+/** zsh and bash turn bracketed paste off to run the typed `exec claude`; their prompt turned it on. */
+const SHELL_RUNS = "\u001b[?2004l";
+
+/** The alt screen is only ever a TUI's; bracketed paste is the TUI's only once the shell let go. */
 function ready(pane: TuiPane): boolean {
+  let tail: string;
   try {
-    return TUI_READY.test(pane.tail(TAIL_BYTES));
+    tail = pane.tail(TAIL_BYTES);
   } catch {
     return false; // no session yet, or gone
   }
+  if (tail.includes(ALT_SCREEN_ON)) return true;
+  const shellRan = tail.lastIndexOf(SHELL_RUNS);
+  return shellRan >= 0 && tail.indexOf(PASTE_ON, shellRan) >= 0;
 }

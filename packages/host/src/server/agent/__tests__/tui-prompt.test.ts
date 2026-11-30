@@ -4,6 +4,9 @@ import { TUI_READY, typeInitialPrompt } from "../tui-prompt.js";
 const ESC = "\u001b";
 const ALT_SCREEN = `${ESC}[?1049h`;
 const BRACKETED_PASTE = `${ESC}[?2004h`;
+/** zsh and bash draw their prompt with bracketed paste on, and turn it off to run the typed command. */
+const SHELL_PROMPT = `${ESC}[?2004hexec claude`;
+const SHELL_RUNS = `${ESC}[?2004l`;
 
 function pane(script: string[]) {
   const writes: string[] = [];
@@ -37,7 +40,7 @@ describe("typeInitialPrompt", () => {
    */
   it("presses Enter more than once, for a runner that is still settling", async () => {
     const waits: number[] = [];
-    const p = pane([BRACKETED_PASTE]);
+    const p = pane([ALT_SCREEN]);
     await typeInitialPrompt(p.port, "hello", {
       sleep: async (ms) => { waits.push(ms); },
       enterMs: 100,
@@ -47,10 +50,17 @@ describe("typeInitialPrompt", () => {
     expect(waits.slice(-3)).toEqual([100, 400, 700]);
   });
 
-  it("recognises bracketed paste alone, for a TUI that does not switch screens", async () => {
-    const p = pane([BRACKETED_PASTE]);
+  it("recognises bracketed paste after the shell let go, for a TUI that does not switch screens", async () => {
+    const p = pane([`${SHELL_PROMPT}${SHELL_RUNS}${BRACKETED_PASTE}`]);
     expect(await typeInitialPrompt(p.port, "hi", { ...noSleep, enterAttempts: 1 })).toBe("sent");
     expect(p.writes).toEqual(["hi", "\r"]);
+  });
+
+  /** Found live 2026-11-30 on a VPS: the prompt sat typed and unsent, every Enter spent before claude started. */
+  it("does not take the shell's own bracketed paste for the TUI's", async () => {
+    const p = pane([SHELL_PROMPT, SHELL_PROMPT, `${SHELL_PROMPT}${SHELL_RUNS}`, `${SHELL_PROMPT}${SHELL_RUNS}${BRACKETED_PASTE}${ALT_SCREEN}`]);
+    expect(await typeInitialPrompt(p.port, "hello", { ...noSleep, enterAttempts: 1 })).toBe("sent");
+    expect(p.readCount()).toBe(4);
   });
 
   it("types nothing while the shell has not handed over", async () => {
