@@ -11,7 +11,7 @@ import '../models/pairing.dart';
 
 /// Refresh on app open but retain presence proof to prevent silent renewal of stolen credentials (PLAN.md §Kredensial).
 class CredentialKeeper {
-  const CredentialKeeper({
+  CredentialKeeper({
     required this.registry,
     required this.credentials,
     this.keys = const NoRefreshKeys(),
@@ -23,8 +23,15 @@ class CredentialKeeper {
   /// Signs renewals for hosts paired with a hardware-bound key (`refresh_keys.dart`).
   final RefreshKeys keys;
 
+  /// The walk in flight. A cold start walks, and the `resumed` after its Keystore sheet
+  /// walks again; the host keeps one nonce per device, so a second renewal is refused.
+  Future<List<HostId>>? _walk;
+
   /// Keep lifecycle refresh failures silent; their existing surfaces report them when needed.
-  Future<List<HostId>> refreshDueHosts() async {
+  Future<List<HostId>> refreshDueHosts() =>
+      _walk ??= _walkHosts().whenComplete(() => _walk = null);
+
+  Future<List<HostId>> _walkHosts() async {
     final renewed = <HostId>[];
     // A copy, because refreshing notifies listeners and a screen may re-enter the store
     // while this walk is in flight.
@@ -97,6 +104,11 @@ class CredentialKeeper {
           return RefreshOutcome.refreshed;
       }
     } on RenewalRefused {
+      // Another writer renewed or re-paired meanwhile; this refusal is about the old pairing.
+      final now = credentials.deviceFor(host);
+      if (now?.deviceToken != device.deviceToken || now?.refreshKeyAlias != alias) {
+        return RefreshOutcome.notDue;
+      }
       // The host holds no key for this device any more (rebuilt, or revoked): the local
       // half is useless, so it goes, and only a new pairing code gets back in.
       await keys.delete(alias);

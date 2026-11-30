@@ -261,6 +261,49 @@ void main() {
       expect(credentials.deviceFor(vps)!.refreshKeyAlias, isNull);
     });
 
+    /// Seen live 2026-11-30: a cold start renewed, then the `resumed` after the Keystore
+    /// sheet renewed again. The host keeps one nonce per device, so the second was refused,
+    /// and that refusal deleted the key and wrote the old token over the new one.
+    test('an app open and the resume after its sheet renew once', () async {
+      await pair(device(host: vps, remaining: -const Duration(days: 1), keyAlias: 'k-vps'));
+      http
+        ..enqueue('{"nonce":"n-1","expiresAt":0}')
+        ..enqueue(renewReply())
+        ..enqueue('{"nonce":"n-2","expiresAt":0}')
+        ..enqueue('{"error":"Renewal refused; pair again"}', status: 401);
+      // The sheet closing is a `resumed`, which walks again while the first walk signs.
+      Future<List<HostId>>? resume;
+      keeper = CredentialKeeper(
+        registry: registry,
+        credentials: credentials,
+        keys: _SignThen(keys, () async { resume ??= keeper.refreshDueHosts(); }),
+      );
+
+      expect(await keeper.refreshDueHosts(), [vps]);
+      await resume;
+      expect(keys.signed, hasLength(1), reason: 'one renewal in flight, not two racing for one nonce');
+      expect(keys.deleted, isEmpty);
+      expect(credentials.deviceFor(vps)!.deviceToken, 'tok-renewed');
+      expect(credentials.deviceFor(vps)!.refreshKeyAlias, 'k-vps');
+    });
+
+    test('a refusal does not undo a credential that changed meanwhile', () async {
+      await pair(device(host: vps, remaining: -const Duration(days: 1), keyAlias: 'k-vps'));
+      http
+        ..enqueue('{"nonce":"n-1","expiresAt":0}')
+        ..enqueue('{"error":"Renewal refused; pair again"}', status: 401);
+      // A new pairing lands while the Keystore sheet is up.
+      keeper = CredentialKeeper(
+        registry: registry,
+        credentials: credentials,
+        keys: _SignThen(keys, () => credentials.remember(device(host: vps, keyAlias: 'k-new'))),
+      );
+
+      expect(await keeper.refreshDueHosts(), isEmpty);
+      expect(keys.deleted, isEmpty);
+      expect(credentials.deviceFor(vps)!.refreshKeyAlias, 'k-new');
+    });
+
     test('a keyed credential with time to spare is left alone', () async {
       await pair(device(host: vps, keyAlias: 'k-vps'));
 
@@ -269,4 +312,24 @@ void main() {
       expect(keys.signed, isEmpty);
     });
   });
+}
+
+/// Runs [during] while the signature is being asked for, as a second writer would.
+class _SignThen implements RefreshKeys {
+  _SignThen(this.inner, this.during);
+
+  final RefreshKeys inner;
+  final Future<void> Function() during;
+
+  @override
+  Future<String?> create(String alias) => inner.create(alias);
+
+  @override
+  Future<KeySignature> sign(String alias, String payload, {required String reason}) async {
+    await during();
+    return inner.sign(alias, payload, reason: reason);
+  }
+
+  @override
+  Future<void> delete(String alias) => inner.delete(alias);
 }
