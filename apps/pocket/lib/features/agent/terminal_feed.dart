@@ -137,6 +137,14 @@ class TerminalFeed extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The host stopped holding the phone's size: the pinned view measures the host's width
+  /// off the emulator, which only works while the emulator is wider than the host.
+  void unsized() {
+    if (_reflowing) return;
+    _terminal.resize(TerminalGeometry.roomyColumns, TerminalGeometry.roomyRows);
+    _settle();
+  }
+
   /// The buffer started over for *this* pane. Bytes for another pane, or none at all,
   /// leave the emulator as it is — it is the record of what this pane last showed.
   void _onBuffer() {

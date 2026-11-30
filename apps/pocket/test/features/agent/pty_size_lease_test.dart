@@ -96,4 +96,29 @@ void main() {
     await tester.pump(PtySizeLease.renewEvery);
     expect(holds, isEmpty);
   });
+
+  testWidgets('held says when the terminal may draw at the phone size', (tester) async {
+    lease
+      ..want(true)
+      ..grid(54, 30);
+    expect(lease.held.value, isFalse);
+    await tester.pump(PtySizeLease.settle);
+    expect(lease.held.value, isTrue);
+
+    answer = () => (held: false, token: null);
+    await tester.pump(PtySizeLease.renewEvery);
+    expect(lease.held.value, isFalse, reason: 'the desk took the size back');
+
+    lease.dispose();
+  });
+
+  testWidgets('held stays false on a host that never answers', (tester) async {
+    final quiet = PtySizeLease(hold: (_, _, _) async => null, release: (_) async {})
+      ..want(true)
+      ..grid(54, 30);
+    await tester.pump(PtySizeLease.settle);
+    expect(quiet.held.value, isFalse);
+    quiet.dispose();
+    await tester.pump(PtySizeLease.renewEvery);
+  });
 }

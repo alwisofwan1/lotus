@@ -28,6 +28,7 @@ class TerminalSlot extends StatelessWidget {
     this.onSessions,
     this.immersive,
     this.onGrid,
+    this.sized = false,
     super.key,
   });
 
@@ -61,6 +62,9 @@ class TerminalSlot extends StatelessWidget {
   /// The terminal's area in cells — the page's `PtySizeLease` (v4 tiket 11).
   final void Function(int cols, int rows)? onGrid;
 
+  /// The host holds the pane at the phone's grid (`PtySizeLease.held`).
+  final bool sized;
+
   @override
   Widget build(BuildContext context) {
     // Before the first visit there is nothing to lay out, and laying one out anyway is a
@@ -83,6 +87,7 @@ class TerminalSlot extends StatelessWidget {
       onSessions: onSessions,
       immersive: immersive,
       onGrid: onGrid,
+      sized: sized,
       answers: switch (cell.stopped ? null : prompt) {
         final asked? => AnswerChips(agent: cell.title, prompt: asked, onAnswer: onAnswer),
         null => null,

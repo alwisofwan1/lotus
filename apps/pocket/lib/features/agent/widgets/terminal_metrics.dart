@@ -1,4 +1,7 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:xterm/xterm.dart';
 
 import '../../../app/theme/theme.dart';
 
@@ -16,27 +19,35 @@ const int terminalFontDefault = 2;
 /// out smaller than measured. The terminal's own A−/A+ is the size control.
 const TextScaler terminalTextScaler = TextScaler.noScaling;
 
-/// The line box for a given cell size. 1.4 is the ratio the pinned surface has always
-/// been laid out with, kept in one place now that the size can move.
-double terminalLineHeight(double fontSize) => fontSize * 1.4;
+/// One cell as xterm itself draws it: the same measurement `TerminalPainter` makes, at the
+/// same style. The old fixed ratio (1.4 × font) disagreed with xterm's 1.2 line box, so the
+/// grid sent to the host was ~15% short and the pinned box was the wrong height (measured
+/// 2026-11-30: ours 15.4 px vs xterm 13.0 px at font 11, 46 vs 54 rows on a 709 px area).
+Size terminalCell(double fontSize) => _cells.putIfAbsent(fontSize, () {
+      const test = 'mmmmmmmmmm';
+      final style = terminalTextStyle(fontSize).toTextStyle();
+      final builder = ui.ParagraphBuilder(style.getParagraphStyle())
+        ..pushStyle(style.getTextStyle())
+        ..addText(test);
+      final p = builder.build()..layout(const ui.ParagraphConstraints(width: double.infinity));
+      final size = Size(p.maxIntrinsicWidth / test.length, p.height);
+      p.dispose();
+      return size;
+    });
 
-/// The advance width of one cell, measured rather than assumed, so a hardcoded ratio
-/// cannot drift from the platform's monospace font. Not cached: a platform font change
-/// could not invalidate it.
-double terminalCellWidth(double fontSize) {
-  final painter = TextPainter(
-    text: TextSpan(
-      text: '0',
-      style: TextStyle(
-        fontSize: fontSize,
-        fontFamily: 'monospace',
-        fontFamilyFallback: terminalFontFallback,
-      ),
-    ),
-    textDirection: TextDirection.ltr,
-  )..layout();
-  return painter.width;
-}
+final Map<double, Size> _cells = {};
+
+double terminalLineHeight(double fontSize) => terminalCell(fontSize).height;
+
+double terminalCellWidth(double fontSize) => terminalCell(fontSize).width;
+
+/// The one text style every terminal surface draws with, so the cell measured above is the
+/// cell drawn.
+TerminalStyle terminalTextStyle(double fontSize) => TerminalStyle(
+      fontSize: fontSize,
+      fontFamily: terminalFont,
+      fontFamilyFallback: terminalFontFallback,
+    );
 
 /// A separator with a rule beneath it, not a block with a coloured stripe down its
 /// left — that shape is banned in this design.
@@ -54,6 +65,10 @@ Widget terminalGapNotice(AppTokens t, int missing) => Container(
 /// font has — Claude's `⏵⏵` arrived as `□□` (LOT2-104).
 const terminalSymbolFont = 'LotusSymbols';
 
-/// After `monospace`: the desktop monos first, the symbols **last**, so they only fill
-/// gaps and never change the width of a cell that already had a glyph.
-const terminalFontFallback = ['Menlo', 'SF Mono', 'Consolas', terminalSymbolFont];
+/// The app's bundled mono (`pubspec.yaml`) — the same face on every phone, with box
+/// drawing, instead of whatever `monospace` resolves to on this vendor's Android.
+const terminalFont = 'GeistMono';
+
+/// After [terminalFont]: the platform mono for anything it lacks, the symbols **last**, so
+/// they only fill gaps and never change the width of a cell that already had a glyph.
+const terminalFontFallback = ['monospace', 'Menlo', terminalSymbolFont];

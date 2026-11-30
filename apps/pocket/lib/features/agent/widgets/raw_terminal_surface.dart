@@ -23,8 +23,18 @@ class RawTerminalSurface extends StatelessWidget {
     required this.zoom,
     this.focusLine,
     this.onGrid,
+    this.sized = false,
     super.key,
   });
+
+  /// The host holds the pane at this phone's grid (`PtySizeLease.held`). Then every pane is
+  /// drawn the way a phone terminal is: edge to edge at the phone's own width, scrolled
+  /// vertically, nothing to pan or pinch around. Only a pane the host would not resize
+  /// falls back to the pinned, fitted view.
+  final bool sized;
+
+  /// Whether this draws at the phone's width (and so pads its text like the flow surface).
+  bool get _native => sized || feed.fit == TerminalFit.flow;
 
   final TerminalFeed feed;
   final TerminalController controller;
@@ -46,7 +56,7 @@ class RawTerminalSurface extends StatelessWidget {
     if (report == null) return _surface(context);
     return LayoutBuilder(builder: (context, box) {
       // The flow surface pads its text; the pinned one draws edge to edge.
-      final inset = feed.fit == TerminalFit.flow ? const Size(24, 20) : Size.zero;
+      final inset = _native ? const Size(24, 20) : Size.zero;
       final cols = ((box.maxWidth - inset.width) / terminalCellWidth(fontSize)).floor();
       final rows = ((box.maxHeight - inset.height) / terminalLineHeight(fontSize)).floor();
       WidgetsBinding.instance.addPostFrameCallback((_) => report(cols, rows));
@@ -54,14 +64,22 @@ class RawTerminalSurface extends StatelessWidget {
     });
   }
 
-  Widget _surface(BuildContext context) {
-    final style = TerminalStyle(
-      fontSize: fontSize,
-      fontFamily: 'monospace',
-      fontFamilyFallback: terminalFontFallback,
-    );
+  /// xterm subtracts the ambient `MediaQuery.padding` from its rows, while the grid above is
+  /// measured from the box alone; a safe-area inset left in place made the emulator a few
+  /// rows shorter than the PTY the host was asked for.
+  Widget _surface(BuildContext context) => MediaQuery.removePadding(
+        context: context,
+        removeTop: true,
+        removeBottom: true,
+        removeLeft: true,
+        removeRight: true,
+        child: Builder(builder: _draw),
+      );
 
-    if (feed.fit == TerminalFit.flow) {
+  Widget _draw(BuildContext context) {
+    final style = terminalTextStyle(fontSize);
+
+    if (_native) {
       return FlowSurface(
         terminal: feed.terminal,
         controller: controller,

@@ -153,4 +153,18 @@ void main() {
       expect(gate.proofStands, isFalse);
     });
   });
+
+  test('asks once for requests that arrive together', () async {
+    final biometrics = FakeBiometrics();
+    final gate = BiometricGate(biometrics);
+
+    final verdicts = await Future.wait([
+      gate.authorize('Type into Chase'),
+      gate.authorize('Type into Chase'),
+      gate.authorize('Type into Chase'),
+    ]);
+
+    expect(verdicts, everyElement(GateVerdict.granted));
+    expect(biometrics.prompts, 1, reason: 'a scroll sends in parallel; one prompt, not three');
+  });
 }

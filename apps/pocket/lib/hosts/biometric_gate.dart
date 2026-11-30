@@ -49,6 +49,13 @@ class BiometricGate {
   /// action rather than the app — "Dispatch to Chase", not "Authenticate".
   Future<GateVerdict> authorize(String reason) async {
     if (proofStands) return GateVerdict.granted;
+    // Requests that arrive while a prompt is up share its answer.
+    return _asking ??= _ask(reason).whenComplete(() => _asking = null);
+  }
+
+  Future<GateVerdict>? _asking;
+
+  Future<GateVerdict> _ask(String reason) async {
 
     try {
       if (!await biometrics.canPrompt) return GateVerdict.grantedWithoutLock;

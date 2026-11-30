@@ -8,6 +8,8 @@ import '../terminal_feed.dart';
 import '../terminal_geometry.dart';
 import '../input_latency_probe.dart';
 import '../key_outbox.dart';
+import '../mouse_wheel.dart';
+import '../wheel_lane.dart';
 import '../sticky_keys.dart';
 import '../terminal_search.dart';
 import 'find_bar.dart';
@@ -16,6 +18,7 @@ import 'key_bar.dart';
 import 'selection_menu.dart';
 import 'terminal_dock.dart';
 import 'terminal_metrics.dart';
+import 'pinch_to_size.dart';
 import 'raw_terminal_surface.dart';
 
 part 'raw_terminal_lift.dart';
@@ -41,6 +44,7 @@ class RawTerminal extends StatefulWidget {
     this.onSessions,
     this.immersive,
     this.onGrid,
+    this.sized = false,
     super.key,
   });
 
@@ -90,6 +94,9 @@ class RawTerminal extends StatefulWidget {
   /// The area in cells, for the phone's hold on the pane's size (v4 tiket 11).
   final void Function(int cols, int rows)? onGrid;
 
+  /// The host holds the pane at the phone's grid — draw it natively (`RawTerminalSurface`).
+  final bool sized;
+
   @override
   State<RawTerminal> createState() => _RawTerminalState();
 }
@@ -105,7 +112,15 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift {
     onOutput: (data) {
       // Empty writes are dropped: `CustomTextEdit` reports state updates that change nothing
       // as `''`, and the host answers 400 *data is required* to it.
-      if (widget.live && data.isNotEmpty) _outbox.add(_probe.pressed(data));
+      if (data.isEmpty) return;
+      final out = fixWheel(data);
+      // A drag over a full-screen TUI is a scroll only the program can do: it goes through
+      // with keys off too (same gate), on its own lane so it never waits a round trip.
+      if (isWheelOnly(out)) {
+        _wheel.add(out);
+      } else if (widget.live) {
+        _outbox.add(_probe.pressed(out));
+      }
     },
   )..addListener(_onFeed);
 
@@ -123,6 +138,7 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift {
   /// One sender, in order — see [KeyOutbox] for what happened without it.
   late final _outbox = KeyOutbox(_probe.timed((data) async => widget.onInput?.call(data)));
   late final _probe = InputLatencyProbe(widget.buffer, widget.cell); // v4 tiket 12
+  late final _wheel = WheelLane((data) async => widget.onInput?.call(data));
 
   TerminalZoom _zoom = TerminalZoom.fit;
 
@@ -171,6 +187,7 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift {
         _sticky.release();
       }
     }
+    if (old.sized && !widget.sized) _feed.unsized();
     if (old.buffer == widget.buffer && old.cell == widget.cell) return;
     _feed
       ..removeListener(_onFeed)
@@ -181,6 +198,7 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift {
   @override
   void dispose() {
     _outbox.dispose();
+    _wheel.dispose();
     _probe.dispose();
     _focus.dispose();
     _sticky.dispose();
@@ -195,6 +213,13 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift {
 
   /// Opens the find bar, or closes it and takes its highlights with it — the bar's `✕`
   /// and the dock's `⌕` are the same instruction from opposite sides.
+  /// One pinch step along [terminalFontSteps], kept inside its ends.
+  void _stepFont(int by) {
+    final at = terminalFontSteps.indexOf(_fontSize);
+    final next = ((at < 0 ? terminalFontDefault : at) + by).clamp(0, terminalFontSteps.length - 1);
+    if (terminalFontSteps[next] != _fontSize) setState(() => _fontSize = terminalFontSteps[next]);
+  }
+
   void _toggleFind() {
     final open = _search;
     setState(() {
@@ -251,15 +276,19 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift {
               Positioned.fill(
                 child: Listener(
                   onPointerUp: _noteLift,
-                  child: RawTerminalSurface(
-                    feed: _feed,
-                    controller: _selection,
-                    live: widget.live,
-                    focusNode: _focus,
-                    fontSize: _fontSize,
-                    zoom: _zoom,
-                    focusLine: _search?.focusLine,
-                    onGrid: widget.onGrid,
+                  child: PinchToSize(
+                    onStep: _stepFont,
+                    child: RawTerminalSurface(
+                      feed: _feed,
+                      controller: _selection,
+                      live: widget.live,
+                      focusNode: _focus,
+                      fontSize: _fontSize,
+                      zoom: _zoom,
+                      focusLine: _search?.focusLine,
+                      onGrid: widget.onGrid,
+                      sized: widget.sized,
+                    ),
                   ),
                 ),
               ),

@@ -7,11 +7,8 @@ import '../../../app/theme/theme.dart';
 import 'terminal_metrics.dart';
 import '../terminal_geometry.dart';
 
-/// The host's screen, shown whole and then zoomed into, as a viewer shows a remote
-/// display it may not resize.
-///
-/// Resizing the PTY is closed to us (ADR-6 is read-first). Fit the whole width by default
-/// and pinch to read; vertical position still follows the cursor.
+/// The host's screen at the host's width — the fallback for a pane the host will not size
+/// to the phone (no `pty-size` lease). Fitted to the width, scrolled on one axis only.
 class PinnedSurface extends StatefulWidget {
   const PinnedSurface({
     required this.terminal,
@@ -168,10 +165,12 @@ class _PinnedSurfaceState extends State<PinnedSurface> {
             transformationController: _view,
             constrained: false,
             minScale: fit,
-            // Four, not three: at a fitted 93 columns the text is around 7px, and a
-            // pinch has to reach something a person can actually read.
             maxScale: 4,
-            boundaryMargin: const EdgeInsets.all(24),
+            // Not a canvas: a pinch steps the text size (`PinchToSize`) and a drag moves
+            // along one axis — up and down when the width fits, one at a time at 1:1.
+            scaleEnabled: false,
+            panAxis: widget.zoom == TerminalZoom.fit ? PanAxis.vertical : PanAxis.aligned,
+            boundaryMargin: EdgeInsets.zero,
             onInteractionStart: (_) => _steered = true,
             // The emulator is laid out at its whole screen and clipped to the host's rows:
             // `TerminalView` shows the *bottom* of its buffer, while a host using fewer rows

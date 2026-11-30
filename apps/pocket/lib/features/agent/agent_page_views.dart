@@ -138,7 +138,7 @@ mixin _AgentViews on State<AgentPage> {
   /// the screen, as Chat does ([questionPrompt]), since the host's parser names no prompt
   /// on a question screen.
   Widget _terminal(AgentView? view) => ListenableBuilder(
-        listenable: widget.live,
+        listenable: Listenable.merge([widget.live, _size.held]),
         builder: (context, _) {
           final turns = widget.live.turnsFor(widget.cell.ref);
           final permission = (view?.answerable ?? false) ? view?.permission?.prompt : null;
@@ -155,6 +155,7 @@ mixin _AgentViews on State<AgentPage> {
             onToggleLive: _toggleLive,
             onSessions: widget.onSessions,
             onGrid: _size.grid,
+            sized: _size.held.value,
             immersive: _mode.immersive
                 ? ImmersiveExits(onChat: () => _show(AgentSurface.chat), onExit: _leaveImmersive)
                 : null,

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 /// Asks the host to hold the pane at `cols × rows`, renewing with [token] once it has one.
 typedef HoldSize = Future<SizeAnswer?> Function(int cols, int rows, int? token);
 
@@ -21,6 +23,11 @@ class PtySizeLease {
   final ReleaseSize release;
 
   static const renewEvery = Duration(seconds: 10);
+
+  /// Whether the host is holding the pane at this phone's grid right now — what lets the
+  /// terminal draw natively instead of fitting the host's width (`RawTerminalSurface.sized`).
+  /// False until the first `held: true`, and again the moment the hold is lost or released.
+  final ValueNotifier<bool> held = ValueNotifier(false);
 
   /// A keyboard opening or a turn of the phone resizes the area over several frames;
   /// the TUI should redraw once, at the size it ends on.
@@ -63,6 +70,7 @@ class PtySizeLease {
   void dispose() {
     want(false);
     _disposed = true;
+    held.dispose();
   }
 
   void _schedule() {
@@ -90,9 +98,14 @@ class PtySizeLease {
       if (!answer.held) {
         _token = null;
         _lost = true;
+        held.value = false;
         return;
       }
       _token = answer.token;
+      held.value = true;
+    } else if (_token == null) {
+      // No answer and nothing held before it: a host without `pty-size`, or a failed first ask.
+      held.value = false;
     }
     // Left Terminal while the hold was in flight: the hold landed after the release
     // would have, so give it back now.
@@ -108,6 +121,7 @@ class PtySizeLease {
   void _giveBack() {
     final token = _token;
     _token = null;
+    if (!_disposed) held.value = false;
     _again = false;
     if (token != null) unawaited(release(token));
   }
