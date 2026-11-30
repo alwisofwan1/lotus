@@ -60,6 +60,9 @@ pub struct PermissionPrompt {
     /// The question line, verbatim.
     pub question: String,
     pub options: Vec<PromptOption>,
+    /// `question` when the agent asks the operator to choose; absent means a permission.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<String>,
 }
 
 /// Parses the trailing permission prompt out of a PTY tail, or `None`.
@@ -139,7 +142,7 @@ pub fn parse_permission_prompt(tail: &str, columns: Option<usize>) -> Option<Per
 
     let question = read_question(&lines, start, columns)?;
 
-    Some(PermissionPrompt { question, options })
+    Some(PermissionPrompt { question, options, ask: None })
 }
 
 /// An option row plus the wrapped remainder of its label, still in physical rows.
@@ -548,6 +551,7 @@ mod tests {
     #[test]
     fn readback_drops_keyboard_hints() {
         let prompt = PermissionPrompt {
+            ask: None,
             question: "Do you want to?".into(),
             options: vec![
                 PromptOption {
@@ -575,6 +579,7 @@ mod tests {
     #[test]
     fn readback_keeps_a_parenthetical_that_is_prose() {
         let prompt = PermissionPrompt {
+            ask: None,
             question: "Do you want to reset?".into(),
             options: vec![
                 PromptOption {

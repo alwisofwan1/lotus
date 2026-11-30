@@ -5,8 +5,7 @@ import type { PermissionPrompt } from "../../../types/permission.js";
 /** Shorter than the hook's own 600 s timeout, so the host says "no decision" before Claude gives up on the hook. */
 export const HOOK_WAIT_MS = 580_000;
 
-/** Gated tools whose questions this card cannot carry; they keep the screen-read path. */
-const TUI_ONLY_TOOLS = new Set(["AskUserQuestion"]);
+const ASK_USER_QUESTION = "AskUserQuestion";
 
 const DENY_MESSAGE = "The operator denied this in Lotus.";
 
@@ -43,9 +42,25 @@ export function parseRequest(body: string): HookPermissionRequest | undefined {
   };
 }
 
-export function isTuiOnly(toolName: string): boolean {
-  return TUI_ONLY_TOOLS.has(toolName);
+/** A request the card cannot carry: a multi-select or several questions keep the screen-read path. */
+export function isTuiOnly(req: HookPermissionRequest): boolean {
+  return req.toolName === ASK_USER_QUESTION && singleQuestion(req.toolInput) === undefined;
 }
+
+/** One single-choice `AskUserQuestion`, every option labelled; else undefined. */
+function singleQuestion(input: unknown): { text: string; labels: string[] } | undefined {
+  const questions = asRecord(input)?.["questions"];
+  if (!Array.isArray(questions) || questions.length !== 1) return undefined;
+  const q = asRecord(questions[0]);
+  if (q === undefined || q["multiSelect"] === true || typeof q["question"] !== "string") return undefined;
+  const options = Array.isArray(q["options"]) ? q["options"] : [];
+  const labels = options.map((o: unknown) => asRecord(o)?.["label"]);
+  if (labels.length === 0 || !labels.every((l): l is string => typeof l === "string")) return undefined;
+  return { text: q["question"], labels };
+}
+
+const numbered = (labels: string[]): PermissionPrompt["options"] =>
+  labels.map((label, i) => ({ key: String(i + 1), label, selected: i === 0 }));
 
 function targetOf(input: unknown): string | undefined {
   const record = asRecord(input);
@@ -95,18 +110,26 @@ function suggestionWords(suggestion: unknown): string | undefined {
 
 /** The card: title like the bridge's (`Bash rm -f x`), digits as printed keys (ADR-8). */
 export function buildPrompt(req: HookPermissionRequest): PermissionPrompt {
+  const asked = req.toolName === ASK_USER_QUESTION ? singleQuestion(req.toolInput) : undefined;
+  if (asked !== undefined) return { question: asked.text, ask: "question", options: numbered(asked.labels) };
   const target = targetOf(req.toolInput);
   const parts = req.suggestions.map(suggestionWords).filter((p): p is string => p !== undefined);
   const labels = ["Allow once", ...(parts.length > 0 ? [`Allow, and ${parts.join(" and ")}`] : []), "Deny"];
   return {
     question: target === undefined ? `Allow ${req.toolName}?` : `${req.toolName} ${target}`,
-    options: labels.map((label, i) => ({ key: String(i + 1), label, selected: i === 0 })),
+    options: numbered(labels),
   };
 }
 
-function decisionFor(prompt: PermissionPrompt, suggestions: unknown[], key: string): HookDecision | undefined {
+function decisionFor(prompt: PermissionPrompt, suggestions: unknown[], input: unknown, key: string): HookDecision | undefined {
   const index = prompt.options.findIndex((o) => o.key === key);
   if (index < 0) return undefined;
+  if (prompt.ask === "question") {
+    const asked = singleQuestion(input);
+    if (asked === undefined) return undefined;
+    const updatedInput = { ...asRecord(input), answers: { [asked.text]: prompt.options[index]!.label } };
+    return { hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow", updatedInput } } };
+  }
   const decision = index === prompt.options.length - 1
     ? { behavior: "deny", message: DENY_MESSAGE }
     : index === 0 ? { behavior: "allow" } : { behavior: "allow", updatedPermissions: suggestions };
@@ -124,6 +147,8 @@ interface Pending {
   id: number;
   prompt: PermissionPrompt;
   suggestions: unknown[];
+  /** The tool's own input; a question's pick goes back inside it. */
+  input: unknown;
   /** `undefined` is "no decision": the TUI dialog decides. */
   settle: (decision: HookDecision | undefined) => void;
 }
@@ -134,11 +159,16 @@ export class HookPermissions {
   private nextId = 0;
 
   /** A request already open for the pane is settled with "no decision", which leaves it to the TUI. */
-  open(paneId: string, prompt: PermissionPrompt, suggestions: unknown[]): { id: number; promise: Promise<HookDecision | undefined> } {
+  open(
+    paneId: string,
+    prompt: PermissionPrompt,
+    suggestions: unknown[],
+    input: unknown = null,
+  ): { id: number; promise: Promise<HookDecision | undefined> } {
     this.pending.get(paneId)?.settle(undefined);
     const id = ++this.nextId;
     const promise = new Promise<HookDecision | undefined>((settle) => {
-      this.pending.set(paneId, { id, prompt, suggestions, settle });
+      this.pending.set(paneId, { id, prompt, suggestions, input, settle });
     });
     return { id, promise };
   }
@@ -155,7 +185,7 @@ export class HookPermissions {
   answer(paneId: string, key: string): void {
     const open = this.pending.get(paneId);
     if (open === undefined) throw new AnswerError("not-pending");
-    const decision = decisionFor(open.prompt, open.suggestions, key.trim());
+    const decision = decisionFor(open.prompt, open.suggestions, open.input, key.trim());
     if (decision === undefined) throw new AnswerError("unknown-key");
     this.pending.delete(paneId);
     open.settle(decision);

@@ -6,8 +6,9 @@
 //! time, so the keyboard can still answer; Claude then kills the hook, the connection drops and
 //! the pending entry closes itself (spike 2026-11-28, `plans/pocket-one-session-two-views/`).
 //!
-//! Replaces reading the options off the screen for every gated tool except `AskUserQuestion`,
-//! which needs choices this card cannot carry and stays on the screen path.
+//! Replaces reading the options off the screen for every gated tool. `AskUserQuestion` is held
+//! too when it is one single-choice question; a multi-select or several questions stay on the
+//! screen path.
 
 use std::collections::HashMap;
 
@@ -21,8 +22,7 @@ use crate::permission_prompt::{PermissionPrompt, PromptOption};
 /// before Claude gives up on the hook: the TUI dialog then simply stays, nothing is decided.
 pub const HOOK_WAIT_SECS: u64 = 580;
 
-/// Gated tools whose questions this card cannot carry; they keep the screen-read path.
-const TUI_ONLY_TOOLS: [&str; 1] = ["AskUserQuestion"];
+const ASK_USER_QUESTION: &str = "AskUserQuestion";
 
 /// What the deny reaches the model as, verbatim.
 const DENY_MESSAGE: &str = "The operator denied this in Lotus.";
@@ -60,8 +60,41 @@ pub fn parse_request(body: &[u8]) -> Option<HookPermissionRequest> {
     })
 }
 
-pub fn is_tui_only(tool_name: &str) -> bool {
-    TUI_ONLY_TOOLS.contains(&tool_name)
+/// A request the card cannot carry; its dialog keeps the screen-read path.
+pub fn is_tui_only(req: &HookPermissionRequest) -> bool {
+    req.tool_name == ASK_USER_QUESTION && single_question(&req.tool_input).is_none()
+}
+
+/// The question text and option labels of an `AskUserQuestion` the card can hold: exactly one
+/// question, single choice, every option labelled.
+fn single_question(input: &Value) -> Option<(&str, Vec<&str>)> {
+    let [q] = input.get("questions")?.as_array()?.as_slice() else {
+        return None;
+    };
+    if q.get("multiSelect").and_then(Value::as_bool) == Some(true) {
+        return None;
+    }
+    let text = q.get("question")?.as_str()?;
+    let labels: Option<Vec<&str>> = q
+        .get("options")?
+        .as_array()?
+        .iter()
+        .map(|o| o.get("label").and_then(Value::as_str))
+        .collect();
+    let labels = labels.filter(|l| !l.is_empty())?;
+    Some((text, labels))
+}
+
+fn numbered(labels: impl IntoIterator<Item = String>) -> Vec<PromptOption> {
+    labels
+        .into_iter()
+        .enumerate()
+        .map(|(i, label)| PromptOption {
+            key: (i + 1).to_string(),
+            label,
+            selected: i == 0,
+        })
+        .collect()
 }
 
 /// One line saying what the tool will touch, or `None` for a tool with no obvious target.
@@ -132,6 +165,15 @@ fn suggestion_words(s: &Value) -> Option<String> {
 
 /// The card: title like the bridge's (`Bash rm -f x`), digits as printed keys (ADR-8).
 pub fn build_prompt(req: &HookPermissionRequest) -> PermissionPrompt {
+    if req.tool_name == ASK_USER_QUESTION {
+        if let Some((text, labels)) = single_question(&req.tool_input) {
+            return PermissionPrompt {
+                question: text.to_string(),
+                options: numbered(labels.into_iter().map(str::to_string)),
+                ask: Some("question".to_string()),
+            };
+        }
+    }
     let question = match target_of(&req.tool_input) {
         Some(target) => format!("{} {target}", req.tool_name),
         None => format!("Allow {}?", req.tool_name),
@@ -141,21 +183,21 @@ pub fn build_prompt(req: &HookPermissionRequest) -> PermissionPrompt {
         labels.push(always);
     }
     labels.push("Deny".to_string());
-    let options = labels
-        .into_iter()
-        .enumerate()
-        .map(|(i, label)| PromptOption {
-            key: (i + 1).to_string(),
-            label,
-            selected: i == 0,
-        })
-        .collect();
-    PermissionPrompt { question, options }
+    PermissionPrompt { question, options: numbered(labels), ask: None }
 }
 
 /// The hook's stdout for the option behind `key`, or `None` for a key the card never printed.
-fn decision_for(prompt: &PermissionPrompt, suggestions: &[Value], key: &str) -> Option<Value> {
+fn decision_for(prompt: &PermissionPrompt, suggestions: &[Value], input: &Value, key: &str) -> Option<Value> {
     let index = prompt.options.iter().position(|o| o.key == key)?;
+    if prompt.ask.as_deref() == Some("question") {
+        let (text, _) = single_question(input)?;
+        let mut updated = input.clone();
+        updated["answers"] = json!({ text: prompt.options[index].label });
+        return Some(json!({ "hookSpecificOutput": {
+            "hookEventName": "PermissionRequest",
+            "decision": { "behavior": "allow", "updatedInput": updated },
+        }}));
+    }
     let last = prompt.options.len() - 1;
     let decision = if index == last {
         json!({ "behavior": "deny", "message": DENY_MESSAGE })
@@ -173,6 +215,8 @@ struct Pending {
     id: u64,
     prompt: PermissionPrompt,
     suggestions: Vec<Value>,
+    /// The tool's own input; a question's answer is sent back inside it.
+    input: Value,
     tx: oneshot::Sender<Value>,
 }
 
@@ -198,6 +242,26 @@ impl HookPermissions {
         prompt: PermissionPrompt,
         suggestions: Vec<Value>,
     ) -> (u64, oneshot::Receiver<Value>) {
+        self.insert(pane_id, prompt, suggestions, Value::Null)
+    }
+
+    /// Opens an `AskUserQuestion`; `input` is echoed back with the pick as `answers`.
+    pub fn open_question(
+        &self,
+        pane_id: &str,
+        prompt: PermissionPrompt,
+        input: Value,
+    ) -> (u64, oneshot::Receiver<Value>) {
+        self.insert(pane_id, prompt, Vec::new(), input)
+    }
+
+    fn insert(
+        &self,
+        pane_id: &str,
+        prompt: PermissionPrompt,
+        suggestions: Vec<Value>,
+        input: Value,
+    ) -> (u64, oneshot::Receiver<Value>) {
         let id = {
             let mut next = self.next_id.lock();
             *next += 1;
@@ -206,7 +270,7 @@ impl HookPermissions {
         let (tx, rx) = oneshot::channel();
         self.pending.lock().insert(
             pane_id.to_string(),
-            Pending { id, prompt, suggestions, tx },
+            Pending { id, prompt, suggestions, input, tx },
         );
         (id, rx)
     }
@@ -225,7 +289,7 @@ impl HookPermissions {
         let mut pending = self.pending.lock();
         let open = pending.get(pane_id).ok_or(AnswerError::NotPending)?;
         let decision =
-            decision_for(&open.prompt, &open.suggestions, key.trim()).ok_or(AnswerError::UnknownKey)?;
+            decision_for(&open.prompt, &open.suggestions, &open.input, key.trim()).ok_or(AnswerError::UnknownKey)?;
         let open = pending.remove(pane_id).expect("checked above");
         // A send that fails means the hook already went away (the keyboard won the race).
         // Reported as not pending, so the caller does not claim an answer nobody received.
@@ -315,11 +379,11 @@ mod tests {
             session_id: None,
         };
         let prompt = build_prompt(&req);
-        let d = |k| decision_for(&prompt, &suggestions, k).unwrap()["hookSpecificOutput"]["decision"].clone();
+        let d = |k| decision_for(&prompt, &suggestions, &Value::Null, k).unwrap()["hookSpecificOutput"]["decision"].clone();
         assert_eq!(d("1"), json!({ "behavior": "allow" }));
         assert_eq!(d("2"), json!({ "behavior": "allow", "updatedPermissions": suggestions }));
         assert_eq!(d("3")["behavior"], "deny");
-        assert!(decision_for(&prompt, &suggestions, "4").is_none());
+        assert!(decision_for(&prompt, &suggestions, &Value::Null, "4").is_none());
     }
 
     #[tokio::test]
@@ -362,9 +426,51 @@ mod tests {
         assert!(rx.try_recv().is_err());
     }
 
+    fn question_payload(questions: Value) -> Vec<u8> {
+        payload(json!({ "tool_name": "AskUserQuestion", "tool_input": { "questions": questions } }))
+    }
+
+    fn color_question(multi: bool) -> Value {
+        json!([{ "question": "Which color?", "header": "Color", "multiSelect": multi, "options": [
+            { "label": "Red", "description": "warm" }, { "label": "Green", "description": "calm" }
+        ]}])
+    }
+
     #[test]
-    fn ask_user_question_stays_on_the_screen_path() {
-        assert!(is_tui_only("AskUserQuestion"));
-        assert!(!is_tui_only("Bash"));
+    fn one_single_choice_question_is_held_as_a_question_card() {
+        let req = parse_request(&question_payload(color_question(false))).unwrap();
+        assert!(!is_tui_only(&req));
+        let prompt = build_prompt(&req);
+        assert_eq!(prompt.question, "Which color?");
+        assert_eq!(prompt.ask.as_deref(), Some("question"));
+        let labels: Vec<_> = prompt.options.iter().map(|o| (o.key.as_str(), o.label.as_str())).collect();
+        assert_eq!(labels, vec![("1", "Red"), ("2", "Green")]);
+    }
+
+    /// The card holds one choice; anything more stays on the screen path, as before.
+    #[test]
+    fn multi_select_or_several_questions_stay_on_the_screen_path() {
+        let multi = parse_request(&question_payload(color_question(true))).unwrap();
+        assert!(is_tui_only(&multi));
+        let mut two = color_question(false);
+        two.as_array_mut().unwrap().push(color_question(false)[0].clone());
+        assert!(is_tui_only(&parse_request(&question_payload(two)).unwrap()));
+        assert!(is_tui_only(&parse_request(&question_payload(json!([]))).unwrap()));
+        assert!(!is_tui_only(&parse_request(&payload(json!({}))).unwrap()));
+    }
+
+    /// Claude takes the pick only as `updatedInput.answers` beside the original questions
+    /// (probed live on 2.1.332: "Which color do you like? → Green").
+    #[tokio::test]
+    async fn a_question_is_answered_with_the_label_as_updated_input() {
+        let store = HookPermissions::default();
+        let req = parse_request(&question_payload(color_question(false))).unwrap();
+        let (_id, rx) = store.open_question("p-1", build_prompt(&req), req.tool_input.clone());
+        store.answer("p-1", "2").unwrap();
+        let out = rx.await.unwrap();
+        let decision = &out["hookSpecificOutput"]["decision"];
+        assert_eq!(decision["behavior"], "allow");
+        assert_eq!(decision["updatedInput"]["answers"], json!({ "Which color?": "Green" }));
+        assert_eq!(decision["updatedInput"]["questions"], color_question(false));
     }
 }

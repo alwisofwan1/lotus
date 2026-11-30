@@ -40,10 +40,48 @@ describe("parseRequest", () => {
   });
 });
 
+const colorQuestion = (multiSelect = false) => [{
+  question: "Which color?",
+  header: "Color",
+  multiSelect,
+  options: [{ label: "Red", description: "warm" }, { label: "Green", description: "calm" }],
+}];
+const ask = (questions: unknown): HookPermissionRequest => ({ toolName: "AskUserQuestion", toolInput: { questions }, suggestions: [] });
+
 describe("isTuiOnly", () => {
-  it("keeps AskUserQuestion on the screen path", () => {
-    expect(isTuiOnly("AskUserQuestion")).toBe(true);
-    expect(isTuiOnly("Bash")).toBe(false);
+  it("holds one single-choice question, and leaves anything more to the screen", () => {
+    expect(isTuiOnly(ask(colorQuestion()))).toBe(false);
+    expect(isTuiOnly(ask(colorQuestion(true)))).toBe(true);
+    expect(isTuiOnly(ask([...colorQuestion(), ...colorQuestion()]))).toBe(true);
+    expect(isTuiOnly(ask([]))).toBe(true);
+    expect(isTuiOnly(bash())).toBe(false);
+  });
+});
+
+describe("a held question", () => {
+  it("is a question card with the agent's own labels", () => {
+    expect(buildPrompt(ask(colorQuestion()))).toEqual({
+      question: "Which color?",
+      ask: "question",
+      options: [
+        { key: "1", label: "Red", selected: true },
+        { key: "2", label: "Green", selected: false },
+      ],
+    });
+  });
+
+  /** Claude takes the pick only as `updatedInput.answers` beside the questions (probed live on 2.1.332). */
+  it("is answered with the label, echoed inside the tool's own input", async () => {
+    const store = new HookPermissions();
+    const req = ask(colorQuestion());
+    const { promise } = store.open("pane-1", buildPrompt(req), [], req.toolInput);
+    store.answer("pane-1", "2");
+    await expect(promise).resolves.toEqual({
+      hookSpecificOutput: {
+        hookEventName: "PermissionRequest",
+        decision: { behavior: "allow", updatedInput: { questions: colorQuestion(), answers: { "Which color?": "Green" } } },
+      },
+    });
   });
 });
 

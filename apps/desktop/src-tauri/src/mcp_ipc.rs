@@ -4495,7 +4495,7 @@ async fn hook_permission_request(
     let Some(req) = hook_permission::parse_request(&body) else {
         return no_decision();
     };
-    if hook_permission::is_tui_only(&req.tool_name) {
+    if hook_permission::is_tui_only(&req) {
         return no_decision();
     }
     // Only a terminal pane of THIS instance: dev and release both install the hook, and each
@@ -4507,9 +4507,11 @@ async fn hook_permission_request(
     }
 
     let prompt = hook_permission::build_prompt(&req);
-    let (id, rx) = state
-        .hook_permissions
-        .open(&pane_id, prompt, req.suggestions.clone());
+    let (id, rx) = if prompt.ask.is_some() {
+        state.hook_permissions.open_question(&pane_id, prompt, req.tool_input.clone())
+    } else {
+        state.hook_permissions.open(&pane_id, prompt, req.suggestions.clone())
+    };
     if turn_log_enabled() {
         eprintln!("[hook-permission] held pane={pane_id} id={id} tool={}", req.tool_name);
     }

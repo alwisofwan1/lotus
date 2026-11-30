@@ -292,6 +292,38 @@ Tabs atau spaces?
       tail: screen,
     );
 
+    /// A held `AskUserQuestion` hook names its own keys and sends no screen (2026-11-30).
+    test('takes the keys of a held question card when there is no screen', () {
+      const held = PermissionSnapshot(
+        paneId: 'p-1',
+        awaiting: true,
+        hostSupports: true,
+        prompt: PermissionPrompt(question: 'Tabs atau spaces?', ask: 'question', options: [
+          PromptOption(key: '1', label: 'Spaces', selected: true),
+          PromptOption(key: '2', label: 'Tabs', selected: false),
+        ]),
+      );
+      final choices = choicesFor(turns, held);
+      expect(choices.digits, {'Spaces': '1', 'Tabs': '2'});
+      expect(choices.extras, isEmpty);
+      final sent = <PromptOption>[];
+      answerer(turns, sent.add, choices: choices)!('2');
+      expect(sent.single.label, 'Tabs');
+    });
+
+    test('ignores a held card that is about another question', () {
+      const other = PermissionSnapshot(
+        paneId: 'p-1',
+        awaiting: true,
+        hostSupports: true,
+        prompt: PermissionPrompt(question: 'Which color?', ask: 'question', options: [
+          PromptOption(key: '1', label: 'Spaces', selected: true),
+          PromptOption(key: '2', label: 'Tabs', selected: false),
+        ]),
+      );
+      expect(choicesFor(turns, other).isEmpty, isTrue);
+    });
+
     test('reads each option digit off the screen the host sent', () {
       expect(choicesFor(turns, waiting).digits, {'Spaces': '1', 'Tabs': '2'});
     });

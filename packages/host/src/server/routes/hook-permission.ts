@@ -46,13 +46,13 @@ export function hookPermissionHandler(store: HookPermissions, deps: HoldDeps): R
       return noDecision(res);
     }
     const request = parseRequest(raw);
-    if (paneId === undefined || request === undefined || isTuiOnly(request.toolName) || !deps.isLivePane(paneId)) {
+    if (paneId === undefined || request === undefined || isTuiOnly(request) || !deps.isLivePane(paneId)) {
       return noDecision(res);
     }
     const known = deps.sessionOf(paneId);
     if (known !== undefined && request.sessionId !== undefined && known !== request.sessionId) return noDecision(res);
 
-    const { id, promise } = store.open(paneId, buildPrompt(request), request.suggestions);
+    const { id, promise } = store.open(paneId, buildPrompt(request), request.suggestions, request.toolInput);
     // At once, not when `Notification` fires seconds later: this is what makes the phone fetch the card.
     deps.recordTurn(paneId, "needs-input");
     const closeUnanswered = (): void => {

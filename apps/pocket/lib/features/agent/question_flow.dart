@@ -58,7 +58,18 @@ PermissionPrompt? questionPrompt(List<Turn> turns, ScreenChoices choices) {
 ScreenChoices choicesFor(List<Turn> turns, PermissionSnapshot? permission) {
   final open = _open(turns);
   if (open == null || permission == null || !permission.awaiting) return ScreenChoices.none;
-  return choicesFromScreen(open.questions, permission.tail);
+  return heldChoices(open.questions, permission.prompt) ?? choicesFromScreen(open.questions, permission.tail);
+}
+
+/// A held `AskUserQuestion` hook's own keys, when its card is this question with these labels.
+/// It is answered through the hook, not the terminal, so no terminal extras ride along.
+ScreenChoices? heldChoices(List<UserQuestion> questions, PermissionPrompt? prompt) {
+  if (prompt == null || !prompt.isQuestion || questions.length != 1) return null;
+  final asked = questions.single;
+  if (asked.question.trim() != prompt.question.trim()) return null;
+  final digits = {for (final o in prompt.options) o.label: o.key};
+  if (!asked.options.every((o) => digits.containsKey(o.label))) return null;
+  return ScreenChoices(digits: digits, extras: const []);
 }
 
 QuestionPart? _open(List<Turn> turns) => turns

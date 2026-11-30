@@ -98,7 +98,7 @@ describe("hookPermissionHandler", () => {
   it.each([
     ["no pane header", payload, {}, {}],
     ["a pane this host does not run", payload, { "x-lotus-pane-id": "pane-9" }, {}],
-    ["a tool only the TUI can ask", { ...payload, tool_name: "AskUserQuestion" }, paneHeaders, {}],
+    ["a question the card cannot carry", { ...payload, tool_name: "AskUserQuestion" }, paneHeaders, {}],
     ["another session in the pane (a nested claude)", payload, paneHeaders, { sessionOf: () => "s-other" }],
     ["a body that is not a request", { nope: true }, paneHeaders, {}],
   ])("answers no decision at once for %s", async (_name, body, headers, over) => {
@@ -106,6 +106,18 @@ describe("hookPermissionHandler", () => {
     const { reply } = call(hookPermissionHandler(store, deps(over as Partial<HoldDeps>)), { body, headers });
     expect(await reply).toEqual({ status: 200, body: "" });
     expect(store.isPending("pane-1")).toBe(false);
+  });
+
+  it("holds a single-choice question and answers it with the picked label", async () => {
+    const store = new HookPermissions();
+    const questions = [{ question: "Which color?", header: "Color", options: [{ label: "Red" }, { label: "Green" }] }];
+    const body = { ...payload, tool_name: "AskUserQuestion", tool_input: { questions } };
+    const { reply } = call(hookPermissionHandler(store, deps()), { body, headers: paneHeaders });
+    await tick();
+    expect(store.promptOf("pane-1")).toMatchObject({ question: "Which color?", ask: "question" });
+    store.answer("pane-1", "1");
+    const out = JSON.parse((await reply).body) as { hookSpecificOutput: { decision: Record<string, unknown> } };
+    expect(out.hookSpecificOutput.decision).toEqual({ behavior: "allow", updatedInput: { questions, answers: { "Which color?": "Red" } } });
   });
 
   it("holds for a pane whose session it has not heard yet", async () => {
