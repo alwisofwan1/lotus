@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { MAX_BYTES, OutputTail, POLL_MS } from "../output-tail.js";
+import { JOIN_BYTES, MAX_BYTES, OutputTail, POLL_MS } from "../output-tail.js";
 import { ApiError } from "../../../core/api-error.js";
 import type { ApiClient } from "../../../core/api-client.js";
 import type { StreamHub } from "../stream-hub.js";
@@ -154,6 +154,51 @@ describe("OutputTail", () => {
 
     expect(h.truncated).toEqual([]);
     expect(h.published).toHaveLength(1);
+  });
+
+  describe("joining a pane with a long history", () => {
+    const total = 1_000_000;
+
+    it("reads only the last JOIN_BYTES, from the last full clear in them", async () => {
+      // A durable log keeps every frame the TUI ever drew, at every size it had; replayed
+      // into the phone's grid, a TUI's partial repaints of them turn into garbage.
+      const window = "old frame\x1b[2J\x1b[Hframe";
+      const h = harness([
+        { text: "session start\n", offset: 0, totalBytes: total },
+        { text: window, offset: total - JOIN_BYTES, totalBytes: total },
+      ]);
+
+      await tick(h.tail);
+
+      expect(h.requests.map((r) => r.fromByte)).toEqual([0, total - JOIN_BYTES]);
+      expect(h.published).toEqual([
+        { paneId: "p-1", chunk: "\x1b[2J\x1b[Hframe", byteOffset: total - JOIN_BYTES + window.length },
+      ]);
+      expect(h.truncated).toEqual([]);
+    });
+
+    it("without a clear, starts after the first newline so no sequence is cut in half", async () => {
+      const h = harness([
+        { text: "session start\n", offset: 0, totalBytes: total },
+        { text: "[1mhalf\nwhole line\n", offset: total - JOIN_BYTES, totalBytes: total },
+      ]);
+
+      await tick(h.tail);
+
+      expect(h.published.map((p) => p.chunk)).toEqual(["whole line\n"]);
+    });
+
+    it("cuts only the join: later reads are sent whole", async () => {
+      const h = harness([
+        { text: "a\n", offset: 0, totalBytes: 2 },
+        { text: "b\x1b[2Jc", offset: 2, totalBytes: 6 },
+      ]);
+
+      await tick(h.tail);
+      await tick(h.tail);
+
+      expect(h.published.map((p) => p.chunk)).toEqual(["a\n", "b\x1b[2Jc"]);
+    });
   });
 
   it("an explicit resume is allowed to report the gap it found", async () => {

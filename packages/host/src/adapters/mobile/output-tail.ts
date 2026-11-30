@@ -26,6 +26,19 @@ const ECHO_READ_MS = 12;
  *  clears the ~794KB/s this PTY path sustains; 64KB/400ms lost 25% of it (`issues/01`). */
 export const MAX_BYTES = 256 * 1024;
 
+/** What a client joining a pane is sent: the old ring's size, not a durable log's whole session. */
+export const JOIN_BYTES = 64 * 1024;
+
+/** A full clear: a TUI repaints its whole screen after it, so the frame that follows is whole. */
+const CLEAR = "\x1b[2J";
+
+type Chunk = { text: string; offset: number; totalBytes: number };
+
+/** [chunk] from character [at] on, with its offset moved by the bytes dropped. */
+function from(chunk: Chunk, at: number): Chunk {
+  return { ...chunk, text: chunk.text.slice(at), offset: chunk.offset + Buffer.byteLength(chunk.text.slice(0, at), "utf8") };
+}
+
 export interface OutputTailDeps {
   api: ApiClient;
   hub: StreamHub;
@@ -137,7 +150,8 @@ export class OutputTail {
       const rate: "fast" | "slow" = this.rate === this.fastRate ? "fast" : "slow";
       for (const paneId of panes) {
         this.deps.diagnostics?.record("poll.tick", 1, { paneId, rate });
-        await this.read(paneId, this.offsets.get(paneId) ?? 0, { announceGap: false });
+        const known = this.offsets.get(paneId);
+        await this.read(paneId, known ?? 0, { announceGap: false, join: known === undefined });
       }
       // Back to the quiet rate once nobody is typing, so a pane left open does not poll
       // a desktop fourteen times a second forever.
@@ -165,11 +179,12 @@ export class OutputTail {
   private async read(
     paneId: string,
     fromByte: number,
-    opts: { announceGap: boolean },
+    opts: { announceGap: boolean; join?: boolean },
   ): Promise<void> {
-    let chunk;
+    let chunk: Chunk;
     try {
       chunk = await this.deps.api.readScrollback({ paneId, fromByte, maxBytes: MAX_BYTES });
+      if (opts.join) chunk = await this.joinWindow(paneId, chunk);
     } catch (error) {
       // A pane that vanished mid-poll is normal (the cell closed); reporting it as a
       // stream failure would make a routine event look like a fault.
@@ -204,5 +219,17 @@ export class OutputTail {
     const end = chunk.offset + bytes;
     this.offsets.set(paneId, end);
     this.deps.hub.publishOutput(paneId, chunk.text, end);
+  }
+
+  /** A joining client gets the last [JOIN_BYTES], from the last full clear in them when there is one. */
+  private async joinWindow(paneId: string, first: Chunk): Promise<Chunk> {
+    let chunk = first;
+    if (first.totalBytes - first.offset > JOIN_BYTES) {
+      chunk = await this.deps.api.readScrollback({ paneId, fromByte: first.totalBytes - JOIN_BYTES, maxBytes: MAX_BYTES });
+      const line = chunk.text.indexOf("\n");
+      if (line >= 0) chunk = from(chunk, line + 1);
+    }
+    const clear = chunk.text.lastIndexOf(CLEAR);
+    return clear > 0 ? from(chunk, clear) : chunk;
   }
 }
