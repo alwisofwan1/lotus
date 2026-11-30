@@ -28,6 +28,8 @@ import { notificationStreamHandler } from "./routes/notifications.js";
 import { listFleetHandler, readCellHandler, readScrollbackHandler, dispatchCellHandler } from "./routes/fleet.js";
 import { spawnFleetHandler, closeFleetHandler } from "./routes/fleet-lifecycle.js";
 import { cellPermissionHandler, hookTurnHandler } from "./routes/hooks.js";
+import { answerPermissionHandler, heldPermissionFirst, hookPermissionHandler } from "./routes/hook-permission.js";
+import { HookPermissions } from "../adapters/mobile/hooks/permission-hold.js";
 import { HookTurns } from "../adapters/mobile/hooks/turns.js";
 import { CliSources } from "../adapters/mobile/hooks/sources.js";
 import { cellTranscriptHandler } from "./routes/transcript.js";
@@ -117,6 +119,7 @@ export function createApp(deps: AppDeps): RequestListener {
   // (`adapters/mobile/hooks/watcher.ts`) records the richer payloads into the same place.
   const hookTurns = deps.hookTurns ?? new HookTurns();
   const cliSources = deps.cliSources ?? new CliSources();
+  const hookPermissions = new HookPermissions();
   const workerPool = new WorkerPool(
     deps.maxWorkers ?? DEFAULT_MAX_WORKERS,
     () => new Set(deps.ptyManager.list().map((s) => s.id)),
@@ -148,7 +151,7 @@ export function createApp(deps: AppDeps): RequestListener {
   ));
   router.add("POST", "/api/fleet/read", readCellHandler(deps.ptyManager));
   router.add("POST", "/api/fleet/scrollback", readScrollbackHandler(deps.ptyManager));
-  router.add("POST", "/api/fleet/dispatch", dispatchCellHandler(deps.ptyManager));
+  router.add("POST", "/api/fleet/dispatch", dispatchCellHandler(deps.ptyManager, (paneId) => hookPermissions.isPending(paneId)));
   // The two `ApiClient` has always called and standalone never served (`issues/03`).
   router.add("POST", "/api/fleet/spawn", spawnFleetHandler(deps.ptyManager, deps.agentRunners, deps.projectRegistry, workerPool, deps.accounts));
   router.add("POST", "/api/fleet/close", closeFleetHandler(deps.ptyManager, workerPool));
@@ -222,7 +225,23 @@ export function createApp(deps: AppDeps): RequestListener {
     providerOf,
     readFile: readTranscriptFile,
   }));
-  router.add("GET", "/api/fleet/:paneId/permission", cellPermissionHandler(hookTurns, {
+  // Claude's blocking `PermissionRequest` hook: a held card beats reading the options off the screen.
+  router.add("POST", "/v1/hook/permission", hookPermissionHandler(hookPermissions, {
+    isLivePane: (paneId) => {
+      try {
+        deps.ptyManager.getSession(paneId);
+        return true;
+      } catch {
+        return false; // not a pane this host runs
+      }
+    },
+    sessionOf: (paneId) => cliSources.sourceOf(paneId)?.sessionId,
+    recordTurn: (paneId, status) => { hookTurns.recordTurn(paneId, status, Date.now()); },
+  }));
+  router.add("POST", "/api/fleet/:paneId/permission", answerPermissionHandler(hookPermissions, (paneId) => {
+    hookTurns.recordTurn(paneId, "running", Date.now());
+  }));
+  router.add("GET", "/api/fleet/:paneId/permission", heldPermissionFirst(hookPermissions, cellPermissionHandler(hookTurns, {
     screenOf: async (paneId) => {
       try {
         const session = deps.ptyManager.getSession(paneId);
@@ -234,7 +253,7 @@ export function createApp(deps: AppDeps): RequestListener {
         return undefined; // no live session — the route answers `hostSupports: false`
       }
     },
-  }));
+  })));
   router.add("GET", "/api/workspaces", listWorkspacesHandler(deps.ptyManager, deps.projectRegistry));
   router.add("GET", "/api/runners", listRunnersHandler(deps.agentRunners));
   router.add("POST", "/api/bridge/chat", bridgeChatHandler(deps.agentRunners, deps.projectRegistry));

@@ -259,6 +259,30 @@ describe("standalone fleet routes", () => {
     expect((pty.write as ReturnType<typeof vi.fn>).mock.calls).toEqual([["pwd"]]);
   });
 
+  /** Typing into an open approval dialog answers it, so a sentence waits until the card is answered. */
+  it("holds a PermissionRequest hook, refuses dispatch meanwhile, and returns the phone's answer", async () => {
+    const hook = api(`${url}/v1/hook/permission`, {
+      method: "POST",
+      headers: { "X-Lotus-Pane-Id": "sess-1" },
+      body: JSON.stringify({ session_id: "s-1", tool_name: "Bash", tool_input: { command: "rm -f x" } }),
+    });
+    await vi.waitFor(async () => {
+      const card = await (await api(`${url}/api/fleet/sess-1/permission`)).json();
+      expect(card).toMatchObject({ awaiting: true, prompt: { question: "Bash rm -f x" } });
+    });
+
+    const blocked = await api(`${url}/api/fleet/dispatch`, { method: "POST", body: JSON.stringify({ paneId: "sess-1", command: "hi" }) });
+    expect(blocked.status).toBe(409);
+    expect(pty.write).not.toHaveBeenCalled();
+
+    const answered = await api(`${url}/api/fleet/sess-1/permission`, { method: "POST", body: JSON.stringify({ key: "2" }) });
+    expect(answered.status).toBe(200);
+    expect(await (await hook).json()).toMatchObject({ hookSpecificOutput: { decision: { behavior: "deny" } } });
+
+    const again = await api(`${url}/api/fleet/sess-1/permission`, { method: "POST", body: JSON.stringify({ key: "1" }) });
+    expect(again.status).toBe(409);
+  });
+
   it("returns 404 when reading an unknown cell", async () => {
     const res = await api(`${url}/api/fleet/read`, {
       method: "POST",

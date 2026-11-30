@@ -297,6 +297,25 @@ describe("mobile HTTP routes", () => {
       ]);
     });
 
+    it("offers terminal approvals from a standalone host only when it installed the hook", async () => {
+      (api.listRunners as ReturnType<typeof vi.fn>).mockResolvedValue({
+        items: [{ id: "claude", name: "Claude", claudeFamily: true, custom: false }],
+      });
+      const approvalsOn = async (hooks: boolean): Promise<unknown> => {
+        const vps = buildMobileRouter({
+          api, devices, pairing, hooks,
+          host: { hostId: "vps", hostLabel: "VPS", mode: "standalone" },
+          audit: () => undefined,
+          fleetSnapshot: async () => [],
+        });
+        const res = await call(vps, "GET", "/m/bootstrap", {}, await pairedToken());
+        return (res.json as { runners: Array<{ terminalApprovals?: true }> }).runners[0]?.terminalApprovals;
+      };
+
+      expect(await approvalsOn(true)).toBe(true);
+      expect(await approvalsOn(false)).toBeUndefined();
+    });
+
     it("treats a desktop without the route as one with no project registry", async () => {
       const token = await pairedToken();
       // 404 is "this desktop predates /api/projects", not "this desktop is broken":

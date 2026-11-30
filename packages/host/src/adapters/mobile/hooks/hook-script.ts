@@ -55,6 +55,40 @@ exit 0
 `;
 }
 
+/** The one hook that blocks, on purpose: it waits up to 590 s for the phone's answer and prints it as the decision. */
+export function buildClaudePermissionHookScript(opts: HookScriptOptions): string {
+  return `#!/bin/sh
+# Lotus PermissionRequest hook — managed by Lotus, do not edit manually.
+# Holds the request until the operator answers in Lotus; prints nothing on any failure,
+# so the TUI dialog decides as usual.
+[ -n "$LOTUS_PANE_ID" ] || exit 0
+IPC="${opts.discoveryPath}"
+[ -r "$IPC" ] || exit 0
+PORT=$(sed -n 's/.*"port"[[:space:]]*:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p' "$IPC")
+SECRET=$(sed -n 's/.*"secret"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p' "$IPC")
+[ -n "$PORT" ] || exit 0
+OUT=$(head -c 262144 | curl -s -f -m 590 -X POST "http://127.0.0.1:$PORT/v1/hook/permission" \\
+  -H "Authorization: Bearer $SECRET" \\
+  -H "Content-Type: application/json" \\
+  -H "X-Lotus-Pane-Id: $LOTUS_PANE_ID" \\
+  --data-binary @- 2>/dev/null) || exit 0
+[ -n "$OUT" ] && printf '%s' "$OUT"
+exit 0
+`;
+}
+
+/** Claude's default is 60 s for a command hook; the host answers at 580 s and the script gives up at 590 s. */
+const PERMISSION_HOOK_TIMEOUT_SECS = 600;
+
+/** Same contract as `withClaudeHook`: only entries naming our script are replaced. */
+export function withClaudePermissionHook(settings: Record<string, unknown>, scriptPath: string): Record<string, unknown> {
+  const hooks = { ...(asRecord(settings["hooks"]) ?? {}) };
+  const existing = Array.isArray(hooks["PermissionRequest"]) ? (hooks["PermissionRequest"] as unknown[]) : [];
+  const entry = { matcher: "*", hooks: [{ type: "command", command: scriptPath, timeout: PERMISSION_HOOK_TIMEOUT_SECS }] };
+  hooks["PermissionRequest"] = [...existing.filter((e) => !ownedBy(e, scriptPath)), entry];
+  return { ...settings, hooks };
+}
+
 /**
  * Merges the hook into a Claude settings document, touching nothing else (the file is shared);
  * re-running replaces only our own entry. The shape is Claude's `{ hooks: [{ type: "command",

@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writ
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { installClaudeHook, HOOK_SCRIPT_NAME } from "../install.js";
+import { installClaudeHook, HOOK_SCRIPT_NAME, PERMISSION_HOOK_SCRIPT_NAME } from "../install.js";
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -34,6 +34,19 @@ describe("installClaudeHook", () => {
     // The phase rides in the command — Claude does not pass the event name as an argument.
     expect(w.settings()["hooks"]["Notification"]).toEqual([
       { hooks: [{ type: "command", command: `${installed!.scriptPath} notification` }] },
+    ]);
+  });
+
+  it("installs the blocking PermissionRequest hook beside it, with its long timeout", () => {
+    const w = workspace();
+
+    const installed = w.install();
+
+    expect(installed?.permissionScriptPath).toBe(join(w.stateDir, PERMISSION_HOOK_SCRIPT_NAME));
+    expect(statSync(installed!.permissionScriptPath).mode & 0o777).toBe(0o755);
+    expect(readFileSync(installed!.permissionScriptPath, "utf8")).toContain("/v1/hook/permission");
+    expect(w.settings()["hooks"]["PermissionRequest"]).toEqual([
+      { matcher: "*", hooks: [{ type: "command", command: installed!.permissionScriptPath, timeout: 600 }] },
     ]);
   });
 

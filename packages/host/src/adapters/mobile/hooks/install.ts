@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 
 import { atomicWriteSync } from "../../../core/atomic-write.js";
 import type { Logger } from "../../../core/logger.js";
-import { buildClaudeHookScript, withClaudeHook } from "./hook-script.js";
+import { buildClaudeHookScript, buildClaudePermissionHookScript, withClaudeHook, withClaudePermissionHook } from "./hook-script.js";
 
 /**
  * Puts a script in the state dir and names it in `~/.claude/settings.json`. Idempotent and
@@ -13,6 +13,8 @@ import { buildClaudeHookScript, withClaudeHook } from "./hook-script.js";
 
 /** Filename in the state dir. The name is shared between profiles; the path is not. */
 export const HOOK_SCRIPT_NAME = "claude-agent-hook.sh";
+/** The blocking `PermissionRequest` hook; separate because it waits for the phone and prints a decision. */
+export const PERMISSION_HOOK_SCRIPT_NAME = "claude-agent-permission-hook.sh";
 
 export interface InstallHookOptions {
   /** This host's state dir — `~/.lotus`, or `~/.lotus-dev` for a dev profile. */
@@ -26,6 +28,7 @@ export interface InstallHookOptions {
 
 export interface InstalledHook {
   scriptPath: string;
+  permissionScriptPath: string;
   settingsPath: string;
 }
 
@@ -35,13 +38,16 @@ export interface InstalledHook {
  */
 export function installClaudeHook(opts: InstallHookOptions): InstalledHook | undefined {
   const scriptPath = join(opts.stateDir, HOOK_SCRIPT_NAME);
+  const permissionScriptPath = join(opts.stateDir, PERMISSION_HOOK_SCRIPT_NAME);
   const settingsPath = opts.settingsPath ?? join(homedir(), ".claude", "settings.json");
 
   try {
     mkdirSync(dirname(scriptPath), { recursive: true });
     writeFileSync(scriptPath, buildClaudeHookScript({ discoveryPath: opts.discoveryPath }));
+    writeFileSync(permissionScriptPath, buildClaudePermissionHookScript({ discoveryPath: opts.discoveryPath }));
     // 0755: Claude executes it directly, not through an interpreter it chooses.
     chmodSync(scriptPath, 0o755);
+    chmodSync(permissionScriptPath, 0o755);
   } catch (error) {
     opts.logger?.warn("hooks.script_unwritable", { path: scriptPath, error: String(error) });
     return undefined;
@@ -65,13 +71,13 @@ export function installClaudeHook(opts: InstallHookOptions): InstalledHook | und
 
   try {
     mkdirSync(dirname(settingsPath), { recursive: true });
-    atomicWriteSync(settingsPath, withClaudeHook(settings, scriptPath));
+    atomicWriteSync(settingsPath, withClaudePermissionHook(withClaudeHook(settings, scriptPath), permissionScriptPath));
   } catch (error) {
     opts.logger?.warn("hooks.settings_unwritable", { path: settingsPath, error: String(error) });
     return undefined;
   }
 
-  return { scriptPath, settingsPath };
+  return { scriptPath, permissionScriptPath, settingsPath };
 }
 
 /** Whether the file simply is not there, as opposed to being there and unreadable. */

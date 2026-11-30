@@ -138,7 +138,8 @@ export function readCellHandler(ptyManager: PtyManager): RouteHandler {
   };
 }
 
-export function dispatchCellHandler(ptyManager: PtyManager): RouteHandler {
+/** `isHeld`: a pane waiting on a held approval, where typed text would answer the dialog. */
+export function dispatchCellHandler(ptyManager: PtyManager, isHeld: (paneId: string) => boolean = () => false): RouteHandler {
   return async (req, res): Promise<void> => {
     let body: DispatchRequest;
     try {
@@ -149,6 +150,10 @@ export function dispatchCellHandler(ptyManager: PtyManager): RouteHandler {
     }
     if (!body.paneId || !body.command) {
       sendJson(res, 400, { error: "paneId and command are required" });
+      return;
+    }
+    if (isHeld(body.paneId)) {
+      sendJson(res, 409, { error: `pane ${body.paneId} is waiting for an approval, not a message` });
       return;
     }
 
