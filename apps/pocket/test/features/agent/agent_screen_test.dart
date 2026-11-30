@@ -599,6 +599,24 @@ void main() {
       expect(find.text('mac is not on this phone'), findsOne);
     });
 
+    testWidgets('a neighbour that leaves does not move the page in front', (tester) async {
+      await open(tester, on: const CellRef(mac, 'p-2'));
+      expect(find.text('Borea'), findsWidgets);
+
+      harness.withCells(mac, [
+        pagerCell('p-2', 'Borea'),
+        pagerCell('p-3', 'Cirrus'),
+        pagerCell('p-4', 'Dorado'),
+      ]);
+      await tester.pump(GonePage.countdownFor * 2);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Borea'), findsWidgets, reason: 'the page in front is still Borea');
+      expect(find.text('Cirrus').hitTestable(), findsNothing, reason: 'Cirrus did not slide into it');
+      await swipe(tester, forward: false);
+      expect(find.text('Atlas was closed'), findsOne, reason: 'the gap stays where Atlas was');
+    });
+
     testWidgets('a page left behind by a swipe does not pull the operator back', (tester) async {
       await openPushed(tester);
       await swipe(tester, forward: true);
