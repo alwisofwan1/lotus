@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createStandaloneHost, type StandaloneHostHandle } from "../index.js";
 
@@ -10,8 +11,14 @@ function resolveLotusRemotePath(relativePath: string): string {
 
 describe("createStandaloneHost", () => {
   let host: StandaloneHostHandle | undefined;
+  let realHome: string | undefined;
+  let home: string;
 
+  // The host installs Claude hooks under HOME; a test that boots it must never touch the real one.
   beforeEach(() => {
+    realHome = process.env.HOME;
+    home = mkdtempSync(join(tmpdir(), "lotus-host-home-"));
+    process.env.HOME = home;
     process.env.LOTUS_SKILLS_SEED_DIR = resolveLotusRemotePath("src/skills");
     process.env.LOTUS_MCP_SIDECAR_PATH = resolveLotusRemotePath("mcp/lotus-mcp-server.mjs");
   });
@@ -23,6 +30,14 @@ describe("createStandaloneHost", () => {
       await host.stop();
       host = undefined;
     }
+    process.env.HOME = realHome;
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it("installs its Claude hooks under HOME, never anywhere else", async () => {
+    host = await createStandaloneHost();
+    expect(existsSync(join(home, ".claude", "settings.json"))).toBe(true);
+    expect(existsSync(join(home, ".lotus", "claude-agent-permission-hook.sh"))).toBe(true);
   });
 
   it("returns a reachable URL on 127.0.0.1", async () => {
