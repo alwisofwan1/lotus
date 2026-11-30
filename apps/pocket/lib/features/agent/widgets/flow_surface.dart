@@ -159,12 +159,7 @@ class _FlowSurfaceState extends State<FlowSurface> {
           // No permanent button: the operator read `↓` in the dock as *download*. This
           // exists only while there is something below to go back to.
           if (_unread > 0)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 12,
-              child: Center(child: NewLinesPill(count: _unread, onTap: _latest)),
-            ),
+            Positioned(right: 14, bottom: 14, child: NewLinesPill(count: _unread, onTap: _latest)),
         ],
       );
 
@@ -191,7 +186,8 @@ class _FlowSurfaceState extends State<FlowSurface> {
       );
 }
 
-/// `↓ 12 new lines` — what arrived below while the operator read further up.
+/// `↓ 12` in the bottom-right corner — what arrived below while the operator read further up.
+/// Small and wordless, so the text in the middle stays clear; it rises in once.
 class NewLinesPill extends StatelessWidget {
   const NewLinesPill({required this.count, required this.onTap, super.key});
 
@@ -201,33 +197,77 @@ class NewLinesPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final shape = RoundedRectangleBorder(
-      borderRadius: context.shape.radius(ShapeRole.pill),
-      side: BorderSide(color: t.lineStrong),
-    );
+    final shape = StadiumBorder(side: BorderSide(color: t.lineStrong));
 
     return Semantics(
       button: true,
       label: 'Jump to latest, $count new',
       excludeSemantics: true,
-      child: Material(
-        color: Color.alphaBlend(t.raise, t.bg),
-        elevation: context.elevation[ElevationRole.floating],
-        shape: shape,
-        child: InkWell(
-          onTap: onTap,
-          customBorder: shape,
-          child: Container(
-            height: 36,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            alignment: Alignment.center,
-            child: Text(
-              '↓ $count new ${count == 1 ? 'line' : 'lines'}',
-              style: t.mono.copyWith(fontSize: 12, color: t.text),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutQuint,
+        builder: (context, v, child) => Opacity(
+          opacity: v,
+          child: Transform.translate(offset: Offset(0, 6 * (1 - v)), child: child),
+        ),
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: shape,
+            shadows: [BoxShadow(color: t.shadow.withValues(alpha: 0.6), blurRadius: 18, offset: const Offset(0, 8), spreadRadius: -8)],
+          ),
+          child: Material(
+            color: t.raise,
+            shape: shape,
+            child: InkWell(
+              onTap: onTap,
+              customBorder: shape,
+              child: Container(
+                height: 34,
+                constraints: const BoxConstraints(minWidth: 34),
+                padding: const EdgeInsets.fromLTRB(10, 0, 12, 0),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CustomPaint(size: const Size.square(12), painter: _DownArrow(t.text)),
+                    const SizedBox(width: 6),
+                    Text('$count', style: t.mono.copyWith(fontSize: 12, fontWeight: FontWeight.w500, color: t.text)),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+class _DownArrow extends CustomPainter {
+  const _DownArrow(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 12;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas
+      ..drawLine(Offset(6 * s, 2 * s), Offset(6 * s, 10 * s), paint)
+      ..drawPath(
+        Path()
+          ..moveTo(2.5 * s, 6.5 * s)
+          ..lineTo(6 * s, 10 * s)
+          ..lineTo(9.5 * s, 6.5 * s),
+        paint,
+      );
+  }
+
+  @override
+  bool shouldRepaint(_DownArrow old) => old.color != color;
 }

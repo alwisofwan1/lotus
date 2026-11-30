@@ -1395,7 +1395,7 @@ void main() {
       emit(twelve, offset: long.length);
       await settle(tester);
 
-      expect(find.text('↓ 12 new lines'), findsOne);
+      expect(find.descendant(of: find.byType(NewLinesPill), matching: find.text('12')), findsOne);
     });
 
     testWidgets('tapping it goes to the bottom, and the pill goes', (tester) async {
@@ -1429,7 +1429,7 @@ void main() {
       emit(twelve, offset: full.length);
       await settle(tester);
 
-      expect(find.text('↓ 12 new lines'), findsOne);
+      expect(find.descendant(of: find.byType(NewLinesPill), matching: find.text('12')), findsOne);
     });
 
     testWidgets('at the bottom, new output raises nothing', (tester) async {
