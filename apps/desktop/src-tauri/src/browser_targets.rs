@@ -59,6 +59,8 @@ struct Target {
 #[derive(Debug, Default)]
 pub struct BrowserTargetRegistry {
     targets: Mutex<HashMap<String, Target>>,
+    /// Woken on each `opened`, for a caller waiting until a browser really exists.
+    opened_signal: tokio::sync::Notify,
 }
 
 impl BrowserTargetRegistry {
@@ -72,6 +74,24 @@ impl BrowserTargetRegistry {
             label.to_string(),
             Target { owner, bounds, parked: false, url: Some(url), committed: false, picking: false },
         );
+        self.opened_signal.notify_waiters();
+    }
+
+    /// Waits up to `budget` for a browser `label` to exist. True at once if it already does.
+    pub async fn wait_until_open(&self, label: &str, budget: std::time::Duration) -> bool {
+        let deadline = tokio::time::Instant::now() + budget;
+        loop {
+            // Listening before the check, so an `opened` between the two is not missed.
+            let notified = self.opened_signal.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if self.owner(label).is_some() {
+                return true;
+            }
+            if tokio::time::timeout_at(deadline, notified).await.is_err() {
+                return false;
+            }
+        }
     }
 
     pub fn owner(&self, label: &str) -> Option<Owner> {
@@ -269,6 +289,27 @@ mod tests {
         registry.opened("canvas-browser-node-1", canvas.clone(), bounds(0.0), url("https://example.com/"));
         assert_eq!(registry.owner("canvas-browser-node-1"), Some(canvas));
         assert_eq!(registry.owner("never-opened"), None);
+    }
+
+    #[tokio::test]
+    async fn waiting_for_a_browser_ends_when_it_opens() {
+        let registry = std::sync::Arc::new(BrowserTargetRegistry::default());
+        let waiter = {
+            let registry = registry.clone();
+            tokio::spawn(async move { registry.wait_until_open(LABEL, std::time::Duration::from_secs(5)).await })
+        };
+        tokio::task::yield_now().await;
+        registry.opened(LABEL, Owner::Preview, bounds(0.0), url("http://localhost:3000/"));
+        assert!(waiter.await.unwrap());
+        // Open already: no wait at all.
+        assert!(registry.wait_until_open(LABEL, std::time::Duration::ZERO).await);
+    }
+
+    #[tokio::test]
+    async fn waiting_for_a_browser_that_never_opens_gives_up() {
+        let registry = BrowserTargetRegistry::default();
+        registry.opened("another", Owner::Preview, bounds(0.0), url("http://localhost:3000/"));
+        assert!(!registry.wait_until_open(LABEL, std::time::Duration::from_millis(30)).await);
     }
 
     #[test]

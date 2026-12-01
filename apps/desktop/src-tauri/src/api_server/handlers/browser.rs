@@ -303,9 +303,8 @@ pub async fn open_browser(
 
     let webview_label = browser_webview_label(&req.terminal_id);
 
-    // Emit Tauri event so the canvas frontend can spawn / navigate the BrowserNode.
-    // Fire-and-forget: if AppHandle is not registered yet (e.g. during tests), ignore.
-    let _ = state.mcp_state.emit_to_frontend(
+    ask_canvas(
+        &state,
         "canvas://browser-open",
         serde_json::json!({
             "terminalId": req.terminal_id,
@@ -313,7 +312,9 @@ pub async fn open_browser(
             "webviewLabel": webview_label,
             "label": req.label,
         }),
-    );
+        &req.terminal_id,
+    )
+    .await?;
 
     Ok(Json(BrowserOpenResponse {
         ok: true,
@@ -339,12 +340,90 @@ pub async fn navigate_browser(
     enforce_origin_policy(&state, &req.terminal_id, &url)?;
     await_write_approval(&state, &req.terminal_id, "navigate", &url).await?;
 
-    let _ = state.mcp_state.emit_to_frontend(
+    ask_canvas(
+        &state,
         "canvas://browser-navigate",
         serde_json::json!({ "terminalId": req.terminal_id, "url": url }),
-    );
+        &req.terminal_id,
+    )
+    .await?;
 
     Ok(Json(BrowserNavigateResponse { ok: true }))
+}
+
+// ─── Open / navigate round trip (G6) ─────────────────────────────────────────
+
+/// How long open and navigate wait for the Canvas to act and the page to exist: under the 8 s the
+/// `lotus-browser` CLI and the MCP tools give a request.
+#[cfg(not(test))]
+const CANVAS_OPEN_BUDGET: Duration = Duration::from_secs(6);
+#[cfg(test)]
+const CANVAS_OPEN_BUDGET: Duration = Duration::from_millis(300);
+
+/// Asks the Canvas to open or navigate `terminal_id`'s browser, and returns once it has: the
+/// Canvas answers through `bridge_resolve_mcp_request`, then the webview must exist. Until
+/// 2026-12 this was fire-and-forget, so an agent got `ok:true` even when no Canvas showed its
+/// terminal and nothing opened.
+async fn ask_canvas(
+    state: &ApiState,
+    event: &str,
+    mut payload: Value,
+    terminal_id: &str,
+) -> Result<(), (StatusCode, String)> {
+    let started = tokio::time::Instant::now();
+    let (request_id, reply) = state.mcp_state.register_pending();
+    payload["requestId"] = Value::String(request_id.clone());
+    if let Err(error) = state.mcp_state.emit_to_frontend(event, payload) {
+        state.mcp_state.forget_pending(&request_id);
+        return Err((
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("Lotus has no window to open the browser in: {error}"),
+        ));
+    }
+    let answer = canvas_answer(reply, CANVAS_OPEN_BUDGET).await;
+    if answer.is_err() {
+        state.mcp_state.forget_pending(&request_id);
+    }
+    answer?;
+
+    let Some(app) = state.app_handle.as_ref() else {
+        return Ok(());
+    };
+    let registry = tauri::Manager::state::<crate::browser_targets::BrowserTargetRegistry>(app);
+    let remaining = CANVAS_OPEN_BUDGET.saturating_sub(started.elapsed());
+    if registry.wait_until_open(&browser_webview_label(terminal_id), remaining).await {
+        Ok(())
+    } else {
+        Err((
+            StatusCode::GATEWAY_TIMEOUT,
+            "The Canvas added the Browser node, but its page did not open in time. Check the Canvas, then retry."
+                .into(),
+        ))
+    }
+}
+
+/// The Canvas's answer to [`ask_canvas`], as an HTTP outcome.
+async fn canvas_answer(
+    reply: tokio::sync::oneshot::Receiver<crate::mcp_ipc::PendingResult>,
+    budget: Duration,
+) -> Result<(), (StatusCode, String)> {
+    match tokio::time::timeout(budget, reply).await {
+        Ok(Ok(result)) if result.ok => Ok(()),
+        Ok(Ok(result)) => Err((
+            StatusCode::CONFLICT,
+            result.error.unwrap_or_else(|| "The Canvas could not open the browser.".into()),
+        )),
+        Ok(Err(_)) => Err((
+            StatusCode::SERVICE_UNAVAILABLE,
+            "The Canvas request was dropped before it was answered.".into(),
+        )),
+        // A Canvas that does not hold this terminal stays silent: another window may hold it.
+        Err(_) => Err((
+            StatusCode::GATEWAY_TIMEOUT,
+            "No open Canvas has this terminal, so no browser opened. Open the Canvas that holds it, then retry."
+                .into(),
+        )),
+    }
 }
 
 // ─── POST /api/browser/snapshot ─────────────────────────────────────────────
@@ -701,6 +780,27 @@ pub async fn action_browser(
 
 #[cfg(test)]
 mod tests {
+
+    /// Plays the Canvas window: answers each open/navigate request with `answer` (ok, error).
+    fn canvas_answers(state: &crate::api_server::ApiState, answer: (bool, Option<&'static str>)) -> tokio::task::JoinHandle<()> {
+        let mcp = state.mcp_state.clone();
+        mcp.act_as_window_for_tests();
+        tokio::spawn(async move {
+            let mut answered = std::collections::HashSet::new();
+            for _ in 0..1000 {
+                for (event, payload) in mcp.emitted_for_tests() {
+                    let Some(id) = payload["requestId"].as_str().map(str::to_string) else { continue };
+                    if event.starts_with("canvas://browser-") && answered.insert(id.clone()) {
+                        mcp.resolve_pending(
+                            &id,
+                            crate::mcp_ipc::PendingResult { ok: answer.0, data: None, error: answer.1.map(String::from) },
+                        );
+                    }
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+            }
+        })
+    }
     use super::{
         resolve_capture_timeout, BrowserOpenRequest, CAPTURE_TIMEOUT_DEFAULT_MS,
         CAPTURE_TIMEOUT_MAX_MS, CAPTURE_TIMEOUT_MIN_MS,
@@ -818,8 +918,9 @@ mod tests {
 
     #[tokio::test]
     async fn open_browser_returns_webview_label() {
-        let dir = tempfile::tempdir().unwrap();
-        let app = test_router(&dir);
+        let state = crate::api_server::tests_support::test_state();
+        let canvas = canvas_answers(&state, (true, None));
+        let app = crate::api_server::build_router(state);
 
         let resp = app
             .oneshot(
@@ -843,6 +944,69 @@ mod tests {
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json["ok"], true);
         assert_eq!(json["webviewLabel"], "canvas-browser-node-abc");
+        canvas.abort();
+    }
+
+    async fn post(app: axum::Router, uri: &str, body: &'static str) -> (StatusCode, String) {
+        let resp = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(uri)
+                    .header(auth_header().0, auth_header().1)
+                    .header("content-type", "application/json")
+                    .body(Body::from(body))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = resp.status();
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+        (status, String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    #[tokio::test]
+    async fn open_without_a_window_says_so_instead_of_ok() {
+        let dir = tempfile::tempdir().unwrap();
+        let (status, body) =
+            post(test_router(&dir), "/api/browser/open", r#"{"terminalId":"node-abc","url":"http://localhost:3000"}"#).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert!(body.contains("no window"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn open_the_canvas_refuses_reports_its_reason() {
+        let state = crate::api_server::tests_support::test_state();
+        let canvas = canvas_answers(&state, (false, Some("That Browser node could not be added.")));
+        let (status, body) = post(
+            crate::api_server::build_router(state),
+            "/api/browser/navigate",
+            r#"{"terminalId":"node-abc","url":"http://localhost:3000"}"#,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body, "That Browser node could not be added.");
+        canvas.abort();
+    }
+
+    #[tokio::test]
+    async fn open_no_canvas_holds_the_terminal_times_out_with_a_reason() {
+        let state = crate::api_server::tests_support::test_state();
+        // A window, but none answers: no Canvas holds this terminal.
+        state.mcp_state.act_as_window_for_tests();
+        let mcp = state.mcp_state.clone();
+        let (status, body) = post(
+            crate::api_server::build_router(state),
+            "/api/browser/open",
+            r#"{"terminalId":"node-gone","url":"http://localhost:3000"}"#,
+        )
+        .await;
+        assert_eq!(status, StatusCode::GATEWAY_TIMEOUT);
+        assert!(body.contains("No open Canvas has this terminal"), "{body}");
+        // The request it sent carried its id, and nothing is left waiting.
+        let (_, payload) = mcp.emitted_for_tests().into_iter().find(|(event, _)| event == "canvas://browser-open").unwrap();
+        let id = payload["requestId"].as_str().unwrap().to_string();
+        assert!(!mcp.resolve_pending(&id, crate::mcp_ipc::PendingResult { ok: true, data: None, error: None }));
     }
 
     #[tokio::test]
@@ -912,7 +1076,6 @@ mod tests {
 
     #[tokio::test]
     async fn open_blocked_by_allowlist_returns_forbidden() {
-        use crate::api_server::tests_support::test_router_with_policies;
         use crate::canvas_browser_policy::{
             CanvasBrowserPolicy, CanvasBrowserPolicyMode, CanvasBrowserPolicyStore,
         };
@@ -925,9 +1088,12 @@ mod tests {
                 origins: vec!["localhost:3000".into()],
             },
         );
-        let app = test_router_with_policies(policies);
+        let mut state = crate::api_server::tests_support::test_state();
+        state.canvas_browser_policies = policies;
+        let _canvas = canvas_answers(&state, (true, None));
+        let app = crate::api_server::build_router(state);
 
-        // In-allowlist origin passes policy (then 200 optimistic open).
+        // In-allowlist origin passes policy (then the Canvas opens it).
         let ok = app
             .clone()
             .oneshot(
@@ -1000,8 +1166,9 @@ mod tests {
     #[tokio::test]
     async fn open_default_open_policy_allows_any_origin() {
         // No policy set → Open default → any http/https origin passes.
-        let dir = tempfile::tempdir().unwrap();
-        let app = test_router(&dir);
+        let state = crate::api_server::tests_support::test_state();
+        let _canvas = canvas_answers(&state, (true, None));
+        let app = crate::api_server::build_router(state);
         let resp = app
             .oneshot(
                 Request::builder()
@@ -1124,9 +1291,10 @@ mod tests {
 
     #[tokio::test]
     async fn navigate_auto_mode_passes_through_without_approval() {
-        // Default approval mode is Auto → navigate returns immediately (200).
-        let dir = tempfile::tempdir().unwrap();
-        let app = test_router(&dir);
+        // Default approval mode is Auto → navigate goes straight to the Canvas (200).
+        let state = crate::api_server::tests_support::test_state();
+        let _canvas = canvas_answers(&state, (true, None));
+        let app = crate::api_server::build_router(state);
         let resp = app
             .oneshot(
                 Request::builder()
@@ -1156,6 +1324,7 @@ mod tests {
             .canvas_browser_approval_modes
             .set("node-1", ApprovalMode::Ask);
         let gate = state.canvas_browser_approval_gate.clone();
+        let _canvas = canvas_answers(&state, (true, None));
         let app = build_router(state);
 
         let resolver = tokio::spawn(async move {

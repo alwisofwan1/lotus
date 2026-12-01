@@ -245,6 +245,9 @@ pub struct McpIpcState {
     /// Every `emit_to_frontend` in a test, where there is no window to receive it.
     #[cfg(test)]
     emitted: ParkMutex<Vec<(String, serde_json::Value)>>,
+    /// A test that plays the window: `emit_to_frontend` then succeeds instead of finding no app.
+    #[cfg(test)]
+    window_for_tests: std::sync::atomic::AtomicBool,
     pending: ParkMutex<HashMap<String, oneshot::Sender<PendingResult>>>,
     /// Recent dispatch timestamps (epoch-ms) per target session, for the cross-agent
     /// handoff rate guard — caps runaway/ping-pong dispatch loops at the choke point (Fase 2).
@@ -282,6 +285,8 @@ impl Default for McpIpcState {
             task_base: RwLock::new(None),
             #[cfg(test)]
             emitted: ParkMutex::new(Vec::new()),
+            #[cfg(test)]
+            window_for_tests: std::sync::atomic::AtomicBool::new(false),
             pending: ParkMutex::new(HashMap::new()),
             dispatch_history: ParkMutex::new(HashMap::new()),
             pane_turns: ParkMutex::new(HashMap::new()),
@@ -310,6 +315,8 @@ impl McpIpcState {
             task_base: RwLock::new(None),
             #[cfg(test)]
             emitted: ParkMutex::new(Vec::new()),
+            #[cfg(test)]
+            window_for_tests: std::sync::atomic::AtomicBool::new(false),
             pending: ParkMutex::new(HashMap::new()),
             dispatch_history: ParkMutex::new(HashMap::new()),
             pane_turns: ParkMutex::new(HashMap::new()),
@@ -340,6 +347,8 @@ impl McpIpcState {
             task_base: RwLock::new(None),
             #[cfg(test)]
             emitted: ParkMutex::new(Vec::new()),
+            #[cfg(test)]
+            window_for_tests: std::sync::atomic::AtomicBool::new(false),
             pending: ParkMutex::new(HashMap::new()),
             dispatch_history: ParkMutex::new(HashMap::new()),
             pane_turns: ParkMutex::new(HashMap::new()),
@@ -366,6 +375,12 @@ impl McpIpcState {
     #[cfg(test)]
     pub(crate) fn emitted_for_tests(&self) -> Vec<(String, serde_json::Value)> {
         self.emitted.lock().clone()
+    }
+
+    /// From now on the test is the window: events count as delivered, and it answers them.
+    #[cfg(test)]
+    pub(crate) fn act_as_window_for_tests(&self) {
+        self.window_for_tests.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
     pub(crate) fn task_base_override(&self) -> Option<PathBuf> {
@@ -945,6 +960,10 @@ impl McpIpcState {
         #[cfg(test)]
         if let Ok(value) = serde_json::to_value(&payload) {
             self.emitted.lock().push((event.to_string(), value));
+        }
+        #[cfg(test)]
+        if self.window_for_tests.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(());
         }
         let guard = self.app.read();
         let handle = guard
