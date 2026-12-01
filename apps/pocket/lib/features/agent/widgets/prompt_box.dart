@@ -8,8 +8,10 @@ import '../../shared/tactile.dart';
 import '../../../models/file_mention.dart';
 import '../../../models/slash_command.dart';
 import '../at_filter.dart';
+import '../prompt_draft.dart';
 import '../slash_filter.dart';
 import 'at_picker.dart';
+import 'shell_note.dart';
 import 'slash_picker.dart';
 
 /// The box's clock for `working 0:14`; a test sets it, since fake time leaves `now` alone.
@@ -37,6 +39,7 @@ class PromptLink {
     this.rows = 0,
     this.commands,
     this.mentions,
+    this.folder,
   });
 
   /// Owned by the page, so a draft outlives a switch to raw keys or to Chat.
@@ -60,6 +63,9 @@ class PromptLink {
 
   /// Files and subagents for the `@` list; null where the host lists none.
   final LoadMentions? mentions;
+
+  /// Where the agent runs, said above the box in shell mode.
+  final String? folder;
 }
 
 /// A tool in the box's bottom row: text put into the field, or bytes sent to the pane.
@@ -72,6 +78,7 @@ class PromptTool {
     this.bytes,
     this.resend = false,
     this.urgent = false,
+    this.shell = false,
     required this.semantics,
   });
 
@@ -89,6 +96,9 @@ class PromptTool {
 
   /// Stops the agent: drawn in the error tone.
   final bool urgent;
+
+  /// Turns the box's shell mode on, or off when it is on.
+  final bool shell;
   final String semantics;
 }
 
@@ -111,6 +121,8 @@ class PromptBox extends StatefulWidget {
     this.failed = false,
     this.loadCommands,
     this.loadMentions,
+    this.shellMode = false,
+    this.folder,
     super.key,
   });
 
@@ -137,6 +149,10 @@ class PromptBox extends StatefulWidget {
 
   /// Asked while the caret is in an `@word`. Null, or an answer of null, keeps `@` plain.
   final LoadMentions? loadMentions;
+
+  /// The runner reads a leading `!` as a shell command (Claude): the box shows that mode.
+  final bool shellMode;
+  final String? folder;
 
   /// The height the box takes with one line of text, margins included. The terminal is
   /// laid out against this; a taller box (more lines) floats over the output instead.
@@ -335,7 +351,23 @@ class _PromptBoxState extends State<PromptBox> {
     );
   }
 
-  bool get _canSend => !widget.sending && widget.controller.text.trim().isNotEmpty;
+  bool get _shell => widget.shellMode && isShellDraft(widget.controller.text);
+
+  bool get _canSend {
+    final text = widget.controller.text.trim();
+    return !widget.sending && text.isNotEmpty && !(_shell && text == '!');
+  }
+
+  static const _exitShell = PromptTool('exit', hint: 'shell', shell: true, semantics: 'Leave shell mode');
+
+  /// The `!` goes first, never at the caret: only a leading one is a shell command.
+  void _toggleShell() {
+    Tactile.chose();
+    final text = widget.controller.text;
+    final next = _shell ? text.substring(1) : '!$text';
+    widget.controller.value = TextEditingValue(text: next, selection: TextSelection.collapsed(offset: next.length));
+    widget.focusNode.requestFocus();
+  }
 
   void _insert(String text) {
     Tactile.chose();
@@ -367,14 +399,19 @@ class _PromptBoxState extends State<PromptBox> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final tone = _tone(t);
+    if (widget.controller case final PromptDraft draft) draft.shellMode = widget.shellMode;
+    final shell = _shell;
+    final magenta = context.terminalPalette[TermRole.magenta];
     final border = widget.failed || widget.state == PromptState.asking
         ? tone.withValues(alpha: 0.55)
+        : shell
+        ? magenta.withValues(alpha: 0.55)
         : (widget.focusNode.hasFocus ? t.text.withValues(alpha: 0.26) : t.lineStrong);
 
     // No solid band behind the box: the glow below fades the output into it, as a TUI's
     // own frame would, and a taller draft covers lines without a hard cut. The `/` list sits
     // on top and floats over the output too: the box is pinned to the bottom.
-    final picker = _picker();
+    final picker = _picker() ?? (shell && widget.focusNode.hasFocus ? ShellNote(folder: widget.folder) : null);
     final box = Padding(
       // One key and one place in the tree, list or no list: a field built anew loses focus,
       // and the phone closes its keyboard.
@@ -387,7 +424,7 @@ class _PromptBoxState extends State<PromptBox> {
             duration: const Duration(milliseconds: 200),
             curve: Curves.easeOutQuint,
             decoration: BoxDecoration(
-              color: t.bg,
+              color: shell ? Color.alphaBlend(magenta.withValues(alpha: 0.06), t.bg) : t.bg,
               borderRadius: context.shape.radius(ShapeRole.block),
               border: Border.all(color: border),
               boxShadow: [BoxShadow(color: t.termBg, offset: const Offset(0, -14), blurRadius: 24, spreadRadius: 6)],
@@ -435,6 +472,7 @@ class _PromptBoxState extends State<PromptBox> {
             Text(widget.title, style: style.copyWith(color: t.text)),
             if (widget.agent != null) Text(' · ${widget.agent}', style: style),
             if (status.isNotEmpty) Text(' · $status', style: style.copyWith(color: widget.failed ? t.error : t.dim)),
+            if (_shell) Text(' · shell', style: style.copyWith(color: context.terminalPalette[TermRole.magenta])),
           ],
         ),
       ),
@@ -446,11 +484,14 @@ class _PromptBoxState extends State<PromptBox> {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          '❯',
-          style: t.mono.copyWith(fontSize: 15, height: 22 / 15, fontWeight: FontWeight.w600, color: tone),
-        ),
-        const SizedBox(width: 8),
+        // In shell mode the field's own `!` stands where `❯` was (`PromptDraft`).
+        if (!_shell) ...[
+          Text(
+            '❯',
+            style: t.mono.copyWith(fontSize: 15, height: 22 / 15, fontWeight: FontWeight.w600, color: tone),
+          ),
+          const SizedBox(width: 8),
+        ],
         Expanded(
           child: _withHint(t, TextField(
             controller: widget.controller,
@@ -458,8 +499,11 @@ class _PromptBoxState extends State<PromptBox> {
             minLines: 1,
             maxLines: 5,
             keyboardType: TextInputType.multiline,
-            textCapitalization: TextCapitalization.sentences,
-            cursorColor: t.live,
+            // A shell wants what was typed: no capital, no autocorrect.
+            textCapitalization: _shell ? TextCapitalization.none : TextCapitalization.sentences,
+            autocorrect: !_shell,
+            enableSuggestions: !_shell,
+            cursorColor: _shell ? context.terminalPalette[TermRole.magenta] : t.live,
             style: _fieldStyle(t),
             decoration: InputDecoration.collapsed(
               hintText: switch (widget.state) {
@@ -481,12 +525,16 @@ class _PromptBoxState extends State<PromptBox> {
   /// and ↑ with nothing typed sends only the command.
   Widget _withHint(AppTokens t, Widget field) {
     final picked = _picked;
-    final hint = picked?.hint;
     final text = widget.controller.text;
-    if (picked == null || hint == null || text != '/${picked.name} ') return field;
-    final width = (TextPainter(text: TextSpan(text: text, style: _fieldStyle(t)), textDirection: TextDirection.ltr)
-          ..layout())
-        .width;
+    final shellEmpty = _shell && text == '!';
+    final hint = shellEmpty ? 'Run a command' : picked?.hint;
+    // Always the same Stack around the field: wrapping it only while a hint shows would
+    // build the field anew, and the phone would close its keyboard.
+    if (hint == null || (!shellEmpty && text != '/${picked?.name} ')) return Stack(children: [field]);
+    final span = shellEmpty
+        ? PromptDraft.shellSpan(context, text, _fieldStyle(t))
+        : TextSpan(text: text, style: _fieldStyle(t));
+    final width = (TextPainter(text: span, textDirection: TextDirection.ltr)..layout()).width;
     return Stack(children: [
       field,
       Positioned(
@@ -496,7 +544,7 @@ class _PromptBoxState extends State<PromptBox> {
         child: IgnorePointer(
           child: Text(
             hint,
-            key: const ValueKey('slash-hint'),
+            key: ValueKey(shellEmpty ? 'shell-hint' : 'slash-hint'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: t.mono.copyWith(fontSize: 14, height: 22 / 14, color: t.muted),
@@ -509,6 +557,10 @@ class _PromptBoxState extends State<PromptBox> {
   /// Under [_hintWidth] a row of three or more tools drops its words and keeps its marks.
   static const double _hintWidth = 420;
 
+  /// In shell mode `/ @ !` step aside for `exit`; stop and retry stay.
+  List<PromptTool> get _tools =>
+      _shell ? [...widget.tools.where((x) => x.insert == null && !x.shell), _exitShell] : widget.tools;
+
   Widget _toolRow(AppTokens t) => SizedBox(
     height: 48,
     child: Padding(
@@ -516,8 +568,8 @@ class _PromptBoxState extends State<PromptBox> {
       child: LayoutBuilder(
         builder: (context, box) => Row(
           children: [
-            for (final tool in widget.tools)
-              _tool(t, tool, hints: widget.tools.length <= 2 || box.maxWidth >= _hintWidth),
+            for (final tool in _tools)
+              _tool(t, tool, hints: _tools.length <= 2 || box.maxWidth >= _hintWidth),
             const Spacer(),
             _button(
               label: 'Raw keys',
@@ -547,6 +599,7 @@ class _PromptBoxState extends State<PromptBox> {
     label: tool.semantics,
     onTap: () {
       if (tool.insert case final text?) _insert(text);
+      if (tool.shell) _toggleShell();
       if (tool.bytes case final bytes?) {
         Tactile.chose();
         widget.onKey(bytes);
@@ -559,7 +612,13 @@ class _PromptBoxState extends State<PromptBox> {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(tool.label, style: t.mono.copyWith(fontSize: 13, color: tool.urgent ? t.error : t.text)),
+        Text(
+          tool.label,
+          style: t.mono.copyWith(
+            fontSize: 13,
+            color: tool.urgent ? t.error : (tool.shell && _shell ? context.terminalPalette[TermRole.magenta] : t.text),
+          ),
+        ),
         if (tool.hint case final hint? when hints) ...[
           const SizedBox(width: 5),
           Text(hint, style: t.ui.copyWith(fontSize: 12, color: tool.urgent ? t.error.withValues(alpha: 0.75) : t.muted)),

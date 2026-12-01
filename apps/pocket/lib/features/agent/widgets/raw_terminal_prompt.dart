@@ -67,5 +67,7 @@ mixin _PromptHost on State<RawTerminal> {
         onHide: () => widget.onToggleLive?.call(),
         loadCommands: link.commands,
         loadMentions: link.mentions,
+        shellMode: RunnerFamily.of(widget.provider).isClaudeFamily,
+        folder: link.folder,
       );
 }

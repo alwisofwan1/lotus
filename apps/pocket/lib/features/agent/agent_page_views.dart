@@ -18,7 +18,7 @@ mixin _AgentViews on State<AgentPage> {
   void _hold(String text);
 
   /// Terminal's prompt box draft. Lives as long as the page, apart from Chat's field.
-  final _promptDraft = TextEditingController();
+  final _promptDraft = PromptDraft();
 
   /// The operator's pick between the prompt box and raw keys; null is the runner's default.
   bool? _rawKeysChoice;

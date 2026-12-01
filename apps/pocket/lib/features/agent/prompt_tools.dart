@@ -20,6 +20,6 @@ const _escape = PromptTool('esc', bytes: '\x1b', semantics: 'Escape');
 const _claude = [
   PromptTool('/', hint: 'cmd', insert: '/', semantics: 'Command'),
   PromptTool('@', hint: 'file', insert: '@', semantics: 'File'),
-  PromptTool('!', hint: 'shell', insert: '!', semantics: 'Shell command'),
+  PromptTool('!', hint: 'shell', shell: true, semantics: 'Shell command'),
 ];
 const _plain = [_escape, PromptTool('^C', bytes: '\x03', semantics: 'Interrupt')];

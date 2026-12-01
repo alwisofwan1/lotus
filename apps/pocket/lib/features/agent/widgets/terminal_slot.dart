@@ -95,6 +95,7 @@ class TerminalSlot extends StatelessWidget {
             send: (writes) => sendPrompt(context, repository: repository, cell: cell, writes: writes),
             commands: () => repository.commands(cell.ref),
             mentions: ({String q = '', String dir = ''}) => repository.mentions(cell.ref, q: q, dir: dir),
+            folder: cell.cwd,
           ),
         _ => null,
       };

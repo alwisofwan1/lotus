@@ -4,6 +4,7 @@ import 'package:xterm/xterm.dart';
 import '../../../app/theme/theme.dart';
 import '../../../data/output_buffer.dart';
 import '../../../models/host_id.dart';
+import '../../../models/runner_family.dart';
 import '../terminal_feed.dart';
 import '../terminal_geometry.dart';
 import '../input_latency_probe.dart';
