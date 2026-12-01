@@ -83,7 +83,6 @@ export type BrowserCellData = BaseCell & {
 export type WorkbenchTab =
   /** `preview`: opened by a single click in the tree, so the next such click replaces it. */
   | { id: string; kind: "file"; filePath: string; dirty?: boolean; preview?: boolean; pinned?: boolean }
-  | { id: string; kind: "url"; url: string; title?: string; pinned?: boolean }
   /** A file's git diff, or the disk copy against unsaved edits (`"disk"`). Lives with the pane
    * only: never written into the saved workspace. */
   | { id: string; kind: "diff"; filePath: string; target: DiffTabTarget; repoRoot?: string; pinned?: boolean }

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { ArrowRightToLine, Code2, Columns2, Copy, GitCommitHorizontal, GitGraph, Globe2, Pin, PinOff, Plus, X, XSquare } from "lucide-react";
+import { ArrowRightToLine, Code2, Columns2, Copy, GitCommitHorizontal, GitGraph, Pin, PinOff, X, XSquare } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { isPathTab, type WorkbenchTab } from "../types";
@@ -17,7 +17,6 @@ interface WorkbenchTabBarProps {
   onCloseTab: (tabId: string) => void;
   /** From the tab's right-click menu. */
   onCloseTabs: (tabId: string, scope: TabCloseScope) => void;
-  onNewUrlTab: () => void;
   /** Double-click on a preview tab: it stays when the next file is clicked in the tree. */
   onKeepTab?: (tabId: string) => void;
   onPinTab?: (tabId: string, pinned: boolean) => void;
@@ -27,8 +26,6 @@ interface WorkbenchTabBarProps {
   onSplitTab?: (tabId: string) => void;
   /** Asked as the menu opens, since whether the pane can split is not React state. */
   canSplit?: () => boolean;
-  allowUrlTabs?: boolean;
-  allowNewUrlTabs?: boolean;
   /** Pane actions at the end of the strip (Go to file). */
   trailing?: ReactNode;
   /** Open files that were deleted on disk: struck through until saved back or reappearing. */
@@ -36,7 +33,6 @@ interface WorkbenchTabBarProps {
 }
 
 function tabLabel(tab: WorkbenchTab): string {
-  if (tab.kind === "url") return tab.title ?? tab.url;
   if (tab.kind === "commit") return tab.subject ? `${tab.subject} · ${tab.sha.slice(0, 7)}` : tab.sha.slice(0, 7);
   if (tab.kind === "graph") return `Git graph · ${tab.repoRoot.split(/[\\/]/).filter(Boolean).pop() ?? tab.repoRoot}`;
   const name = tab.filePath.split(/[\\/]/).pop() ?? tab.filePath;
@@ -46,7 +42,6 @@ function tabLabel(tab: WorkbenchTab): string {
 
 /** What Copy path copies and the tooltip shows. */
 function tabPath(tab: WorkbenchTab): string {
-  if (tab.kind === "url") return tab.url;
   if (tab.kind === "commit") return tab.sha;
   if (tab.kind === "graph") return tab.repoRoot;
   return tab.filePath;
@@ -102,14 +97,11 @@ export function WorkbenchTabBar({
   onSelectTab,
   onCloseTab,
   onCloseTabs,
-  onNewUrlTab,
   onKeepTab,
   onPinTab,
   onMoveTab,
   onSplitTab,
   canSplit,
-  allowUrlTabs = true,
-  allowNewUrlTabs = false,
   trailing,
   deletedPaths,
 }: WorkbenchTabBarProps) {
@@ -273,9 +265,7 @@ export function WorkbenchTabBar({
                 }}
                 className="codespace-workbench-tab-main"
               >
-                {tab.kind === "url" ? (
-                  <Globe2 className="codespace-workbench-tab-icon text-blue-300/64" />
-                ) : tab.kind === "commit" ? (
+                {tab.kind === "commit" ? (
                   <GitCommitHorizontal className="codespace-workbench-tab-icon" aria-hidden="true" />
                 ) : tab.kind === "graph" ? (
                   <GitGraph className="codespace-workbench-tab-icon" aria-hidden="true" />
@@ -326,16 +316,6 @@ export function WorkbenchTabBar({
             </div>
           );
         })}
-        {allowUrlTabs && allowNewUrlTabs && (
-          <button
-            type="button"
-            className="codespace-workbench-tab-new"
-            aria-label="New URL tab"
-            onClick={onNewUrlTab}
-          >
-            <Plus className="h-3 w-3" />
-          </button>
-        )}
       </div>
       {trailing ? <div className="flex shrink-0 items-center gap-1 px-1.5">{trailing}</div> : null}
       {menu && menuTab ? (

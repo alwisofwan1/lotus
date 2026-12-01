@@ -462,6 +462,8 @@ describe("workspace-metadata", () => {
                 { id: "mock-file-card", kind: "file", filePath: "/tmp/project/src/components/CryptoProjectCard.tsx" },
                 { id: "mock-file-route", kind: "file", filePath: "/tmp/project/src/app/page.tsx" },
                 { id: "mock-url-preview", kind: "url", url: "http://localhost:3000", title: "Preview" },
+                // The retired editor browser tab: every one drops, not only the old mock.
+                { id: "old-browser-tab", kind: "url", url: "https://example.com/docs", title: "Docs" },
                 { id: "real-file", kind: "file", filePath: "/tmp/project/src/actual.ts" },
               ],
               activeTabId: "mock-file-card",

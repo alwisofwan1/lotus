@@ -20,7 +20,6 @@ function renderBar(props: Partial<Parameters<typeof WorkbenchTabBar>[0]> = {}) {
       onSelectTab={vi.fn()}
       onCloseTab={vi.fn()}
       onCloseTabs={onCloseTabs}
-      onNewUrlTab={vi.fn()}
       onPinTab={vi.fn()}
       {...props}
     />,
@@ -126,7 +125,6 @@ describe("WorkbenchTabBar overflow (E27)", () => {
         onSelectTab={vi.fn()}
         onCloseTab={vi.fn()}
         onCloseTabs={vi.fn()}
-        onNewUrlTab={vi.fn()}
       />,
     );
     expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });

@@ -2,42 +2,12 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LayoutTemplate } from "@/modules/codespace/components/types";
 import { useCodeSpaceWorkspaceManager } from "@/modules/codespace/hooks/useCodeSpaceWorkspaceManager";
-import { buildCodeSpaceWebviewLabel, destroyWebviewPane } from "@/modules/codespace/services/webview-registry";
+import { closeEmbeddedBrowserPreview } from "@/lib/tauri/browser-preview";
 
-const destroyWebviewPaneMock = vi.hoisted(() => vi.fn((label: string) => {
-  void label;
-  return Promise.resolve();
+vi.mock("@/lib/tauri/browser-preview", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/tauri/browser-preview")>()),
+  closeEmbeddedBrowserPreview: vi.fn(async () => {}),
 }));
-
-vi.mock("@/modules/codespace/services/webview-registry", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/modules/codespace/services/webview-registry")>();
-  return {
-    ...actual,
-    destroyWebviewPane: destroyWebviewPaneMock,
-    destroyCodeSpaceWorkspaceWebviews: vi.fn((
-      workspaceId: string,
-      cells: Array<{ id: string; type: string; tabs?: Array<{ id: string; kind: string }> }>,
-      options: { includeRightPanel?: boolean } = {},
-    ) => {
-      if (options.includeRightPanel) {
-        destroyWebviewPaneMock(actual.buildCodeSpaceWebviewLabel("right-panel", workspaceId, "browser"));
-      }
-
-      for (const cell of cells) {
-        if (cell.type === "browser") {
-          destroyWebviewPaneMock(actual.buildCodeSpaceWebviewLabel("grid", workspaceId, cell.id));
-        }
-        if (cell.type === "workbench") {
-          for (const tab of cell.tabs ?? []) {
-            if (tab.kind === "url") {
-              destroyWebviewPaneMock(actual.buildCodeSpaceWebviewLabel("workbench", cell.id, tab.id));
-            }
-          }
-        }
-      }
-    }),
-  };
-});
 
 const twoPaneTemplate: LayoutTemplate = {
   id: "pair",
@@ -51,7 +21,7 @@ const twoPaneTemplate: LayoutTemplate = {
 
 describe("useCodeSpaceWorkspaceManager browser webviews", () => {
   beforeEach(() => {
-    vi.mocked(destroyWebviewPane).mockClear();
+    vi.mocked(closeEmbeddedBrowserPreview).mockClear();
   });
 
   it("persists browser pane URL changes in workspace state", () => {
@@ -106,8 +76,6 @@ describe("useCodeSpaceWorkspaceManager browser webviews", () => {
       result.current.removePane(workspaceId!, browserCell!.id);
     });
 
-    expect(destroyWebviewPane).toHaveBeenCalledWith(
-      buildCodeSpaceWebviewLabel("grid", workspaceId!, browserCell!.id),
-    );
+    expect(closeEmbeddedBrowserPreview).toHaveBeenCalledWith(`code-${browserCell!.id}`);
   });
 });

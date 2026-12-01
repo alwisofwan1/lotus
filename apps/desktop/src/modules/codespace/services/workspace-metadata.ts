@@ -58,13 +58,16 @@ function legacyMockFilePaths(rootDir: string): Set<string> {
   ]);
 }
 
-function removeLegacyMockWorkbenchTabs(cell: CodeSpaceStoredWorkspace["cells"][number]) {
+/**
+ * Old mock files, and every browser tab: the editor's own browser tab was retired, a page opens in
+ * a Browser pane now. An old save that still holds one restores without it.
+ */
+function removeLegacyWorkbenchTabs(cell: CodeSpaceStoredWorkspace["cells"][number]) {
   const rootDir = cell.rootDir ?? cell.cwd;
   const mockFilePaths = legacyMockFilePaths(rootDir);
-  const tabs = (cell.tabs ?? []).filter((tab) => {
-    if (tab.kind === "file") return !mockFilePaths.has(tab.filePath);
-    return !(tab.url === "http://localhost:3000" && (tab.title ?? "Preview") === "Preview");
-  });
+  const tabs = (cell.tabs ?? []).flatMap((tab) =>
+    tab.kind === "file" && !mockFilePaths.has(tab.filePath) ? [tab] : [],
+  );
   const activeTabId = tabs.some((tab) => tab.id === cell.activeTabId)
     ? cell.activeTabId ?? null
     : tabs[0]?.id ?? null;
@@ -140,7 +143,7 @@ function toStoredWorkspace(workspace: Workspace): CodeSpaceStoredWorkspace {
           runtimeStatus: "idle",
           rootDir: workbenchCell.rootDir,
           // Narrowed for the store: live-only tabs are gone by now.
-          tabs: tabs.filter((tab) => tab.kind === "file" || tab.kind === "url"),
+          tabs: tabs.flatMap((tab) => (tab.kind === "file" ? [tab] : [])),
           activeTabId,
           sidebarCollapsed: workbenchCell.sidebarCollapsed,
           sidebarWidth: workbenchCell.sidebarWidth,
@@ -246,7 +249,7 @@ function fromStoredWorkspace(workspace: CodeSpaceStoredWorkspace): Workspace {
     }
 
     if (cell.type === "workbench") {
-      const { tabs, activeTabId } = removeLegacyMockWorkbenchTabs(cell);
+      const { tabs, activeTabId } = removeLegacyWorkbenchTabs(cell);
       return {
         id: cell.id,
         cwd: cell.cwd,

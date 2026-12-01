@@ -131,7 +131,6 @@ function CodeWorkbench({
     enabled: true,
     initialTabs: initial.tabs,
     initialActiveTabId: initial.activeTabId,
-    allowUrlTabs: false,
     preferences: editorPreferences,
     onTabsChange: (patch) => {
       rememberedTabs = {
@@ -385,12 +384,9 @@ function CodeWorkbench({
               onSelectTab={(tabId) => commitTabs(tabs, tabId)}
               onCloseTab={closeTab}
               onCloseTabs={closeTabsInScope}
-              onNewUrlTab={() => {}}
               onKeepTab={keepPreviewTab}
               onPinTab={pinTab}
               onMoveTab={reorderTab}
-              allowUrlTabs={false}
-              allowNewUrlTabs={false}
               deletedPaths={deletedFiles}
             />
           ) : null}

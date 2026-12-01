@@ -151,7 +151,6 @@ mod trust_reconciler;
 mod tts_providers;
 mod tts_runtime;
 mod voice_http;
-mod webview_panes;
 mod windowing;
 mod youtube_meta;
 
@@ -1695,85 +1694,6 @@ pub mod commands {
                 Ok(url)
             }
         }
-    }
-
-    // ── Native child webview panes ───────────────────────────────────────────
-
-    #[tauri::command]
-    pub fn webview_create(
-        app: tauri::AppHandle,
-        window: Window,
-        label: String,
-        url: String,
-        bounds: webview_panes::WebviewPaneBounds,
-    ) -> Result<(), AppError> {
-        webview_panes::webview_create(&app, &window, &label, &url, bounds)
-    }
-
-    #[tauri::command]
-    pub fn webview_set_bounds(
-        app: tauri::AppHandle,
-        window: Window,
-        label: String,
-        bounds: webview_panes::WebviewPaneBounds,
-    ) -> Result<(), AppError> {
-        webview_panes::webview_set_bounds(&app, &window, &label, bounds)
-    }
-
-    #[tauri::command]
-    pub fn webview_navigate(
-        app: tauri::AppHandle,
-        window: Window,
-        label: String,
-        url: String,
-    ) -> Result<(), AppError> {
-        webview_panes::webview_navigate(&app, &window, &label, &url)
-    }
-
-    #[tauri::command]
-    pub fn webview_reload(
-        app: tauri::AppHandle,
-        window: Window,
-        label: String,
-    ) -> Result<(), AppError> {
-        webview_panes::webview_reload(&app, &window, &label)
-    }
-
-    #[tauri::command]
-    pub fn webview_back(
-        app: tauri::AppHandle,
-        window: Window,
-        label: String,
-    ) -> Result<(), AppError> {
-        webview_panes::webview_back(&app, &window, &label)
-    }
-
-    #[tauri::command]
-    pub fn webview_forward(
-        app: tauri::AppHandle,
-        window: Window,
-        label: String,
-    ) -> Result<(), AppError> {
-        webview_panes::webview_forward(&app, &window, &label)
-    }
-
-    #[tauri::command]
-    pub fn webview_set_visible(
-        app: tauri::AppHandle,
-        window: Window,
-        label: String,
-        visible: bool,
-    ) -> Result<(), AppError> {
-        webview_panes::webview_set_visible(&app, &window, &label, visible)
-    }
-
-    #[tauri::command]
-    pub fn webview_destroy(
-        app: tauri::AppHandle,
-        window: Window,
-        label: String,
-    ) -> Result<(), AppError> {
-        webview_panes::webview_destroy(&app, &window, &label)
     }
 
     // ── Processes ─────────────────────────────────────────────────────────────
@@ -7248,14 +7168,6 @@ pub fn run() {
             commands::machine_tunnel_close,
             commands::machine_recheck,
             commands::machine_disconnect,
-            commands::webview_create,
-            commands::webview_set_bounds,
-            commands::webview_navigate,
-            commands::webview_reload,
-            commands::webview_back,
-            commands::webview_forward,
-            commands::webview_set_visible,
-            commands::webview_destroy,
             // Processes
             commands::list_processes,
             commands::kill_process,

@@ -43,6 +43,7 @@ pub enum CodeSpaceWorkbenchTab {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         dirty: Option<bool>,
     },
+    /// The retired editor browser tab. Still read so an old save loads; the frontend drops it.
     Url {
         id: String,
         url: String,

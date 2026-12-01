@@ -79,9 +79,6 @@ vi.mock("@/modules/codespace/components/workbench/WorkbenchEditor", () => ({
 vi.mock("@/modules/codespace/components/workbench/WorkbenchTabBar", () => ({
   WorkbenchTabBar: () => <div data-testid="workbench-tabs" />,
 }));
-vi.mock("@/modules/codespace/components/workbench/WorkbenchBrowserTab", () => ({
-  WorkbenchBrowserTab: () => <div data-testid="workbench-browser" />,
-}));
 vi.mock("@/modules/codespace/components/workbench/WorkbenchDiffPreview", () => ({
   WorkbenchDiffPreview: () => <div data-testid="workbench-diff" />,
 }));

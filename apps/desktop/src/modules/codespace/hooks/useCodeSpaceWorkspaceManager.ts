@@ -328,7 +328,7 @@ export function useCodeSpaceWorkspaceManager() {
       if (currentIndex < 0) return previous;
       const closedWorkspace = previous[currentIndex];
       clearWorkbenchFileBuffers(closedWorkspace?.cells ?? []);
-      destroyCodeSpaceWorkspaceWebviews(workspaceId, closedWorkspace?.cells ?? []);
+      destroyCodeSpaceWorkspaceWebviews(closedWorkspace?.cells ?? []);
       closeCellSessions(closedWorkspace?.cells ?? []);
       const next = previous.filter((workspace) => workspace.id !== workspaceId);
       setActiveWorkspaceId((currentActiveWorkspaceId) => {
@@ -360,7 +360,7 @@ export function useCodeSpaceWorkspaceManager() {
     setWorkspaces((previous) => {
       for (const workspace of previous) {
         clearWorkbenchFileBuffers(workspace.cells);
-        destroyCodeSpaceWorkspaceWebviews(workspace.id, workspace.cells);
+        destroyCodeSpaceWorkspaceWebviews(workspace.cells);
         closeCellSessions(workspace.cells);
       }
       return [];
@@ -568,7 +568,7 @@ export function useCodeSpaceWorkspaceManager() {
         const removedCell = item.cells.find((cell) => cell.id === cellId);
         if (removedCell) {
           clearWorkbenchFileBuffers([removedCell]);
-          destroyCodeSpaceWorkspaceWebviews(workspaceId, [removedCell]);
+          destroyCodeSpaceWorkspaceWebviews([removedCell]);
           closeCellSessions([removedCell]);
         }
         return applyTerminalV2WorkspaceRemove(item, cellId);

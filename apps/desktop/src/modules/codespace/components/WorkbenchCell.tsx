@@ -34,7 +34,6 @@ import { cn } from "@/lib/utils";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { isPathTab, type DiffTabTarget, type WorkbenchCellData, type WorkbenchPathTab, type WorkbenchTab } from "./types";
 import { FileTree } from "./workbench/FileTree";
-import { WorkbenchBrowserTab } from "./workbench/WorkbenchBrowserTab";
 import { WorkbenchConflictBanner } from "./workbench/WorkbenchConflictBanner";
 import { WorkbenchTrustBanner } from "./workbench/WorkbenchTrustBanner";
 import { WorkbenchDiffTab } from "./workbench/WorkbenchDiffTab";
@@ -58,7 +57,6 @@ import { useWorkbenchSession } from "@/modules/codespace/hooks/useWorkbenchSessi
 import { describeError, fileName, isInsideRoot, normalizePath } from "@/modules/codespace/services/workbench-paths";
 import { resolveEditorLanguage } from "@/modules/codespace/services/editor-languages";
 import { editorMediaType } from "@/modules/codespace/services/editor-media";
-import { buildCodeSpaceWebviewLabel } from "@/modules/codespace/services/webview-registry";
 import {
   EDITOR_LARGE_FILE_LIMIT_BYTES,
   getEditorFileBuffers,
@@ -120,7 +118,6 @@ import { useFormatShortcut } from "@/lib/hooks/useShortcutLabel";
 interface WorkbenchCellProps {
   cell: WorkbenchCellData;
   enabled?: boolean;
-  allowUrlTabs?: boolean;
   onCellChange?: (updater: (cell: WorkbenchCellData) => WorkbenchCellData) => void;
   /**
    * Workspace location. When `kind === "ssh"` the editor + git operations
@@ -164,20 +161,15 @@ function isPrimaryChord(event: KeyboardEvent): boolean {
   return hasPrimaryModifier(event);
 }
 
-function getInitialTabs(cell: WorkbenchCellData, allowUrlTabs: boolean): WorkbenchTab[] {
-  return allowUrlTabs ? cell.tabs : cell.tabs.filter((tab) => tab.kind !== "url");
-}
-
 type WorkbenchSidebarMode = "files" | "source" | "search" | "graph";
 
 export function WorkbenchCell({
   cell,
   enabled = true,
-  allowUrlTabs = true,
   onCellChange,
   location,
 }: WorkbenchCellProps) {
-  const initialTabs = useMemo(() => getInitialTabs(cell, allowUrlTabs), [allowUrlTabs, cell]);
+  const initialTabs = cell.tabs;
   const shortcut = useFormatShortcut();
   const initialActiveTab = useMemo(() => {
     if (initialTabs.some((tab) => tab.id === cell.activeTabId)) return cell.activeTabId;
@@ -333,7 +325,6 @@ export function WorkbenchCell({
     keepPreviewTab,
     pinTab,
     reorderTab,
-    addUrlTab,
     reopenClosedTab,
     canReopenTab,
     pendingClose,
@@ -383,7 +374,6 @@ export function WorkbenchCell({
     enabled,
     initialTabs,
     initialActiveTabId: initialActiveTab,
-    allowUrlTabs,
     preferences: editorPreferences,
     // SSH has no watcher: git is read only while Source is showing.
     gitVisible: sidebarMode === "source",
@@ -406,8 +396,6 @@ export function WorkbenchCell({
       notifyLspFilesChanged(null, change.paths);
     },
   });
-  const activeUrl = activeTab?.kind === "url" ? activeTab.url : "";
-  const activeWebviewLabel = buildCodeSpaceWebviewLabel("workbench", cell.id, activeTab?.id ?? "preview");
   const activeMedia = editorMediaType(activeFilePath);
   // Text with a rendered view beside its source: Markdown, and SVG (drawn by the media viewer).
   const previewKind = activeLanguage === "markdown" ? "markdown" : activeMedia?.textual ? "svg" : null;
@@ -1412,14 +1400,11 @@ export function WorkbenchCell({
               onSelectTab={(tabId) => commitTabs(tabs, tabId)}
               onCloseTab={closeTab}
               onCloseTabs={closeTabsInScope}
-              onNewUrlTab={addUrlTab}
               onKeepTab={keepPreviewTab}
               onPinTab={pinTab}
               onMoveTab={reorderTab}
               onSplitTab={splitTab}
               canSplit={() => canSplitEditor(cell.id)}
-              allowUrlTabs={allowUrlTabs}
-              allowNewUrlTabs={false}
               deletedPaths={deletedFiles}
               trailing={(
                 <button
@@ -1479,9 +1464,7 @@ export function WorkbenchCell({
               onDismiss={() => setTrustAsked(true)}
             />
           ) : null}
-          {activeTab?.kind === "url"
-            ? <WorkbenchBrowserTab url={activeUrl} webviewLabel={activeWebviewLabel} enabled={enabled} />
-            : activeTab?.kind === "commit"
+          {activeTab?.kind === "commit"
               ? (
                 <GitCommitView
                   key={activeTab.id}

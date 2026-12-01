@@ -1,6 +1,5 @@
 import { joinUnder } from "@/lib/path-utils";
 import { isTauri, tauriInvoke } from "@/lib/tauri/runtime";
-import { toWindowRect } from "@/lib/ui-zoom";
 import type { TerminalV2LayoutTree } from "@/modules/codespace/terminal-v2/layout/terminal-v2-layout-tree";
 
 export type CodeSpaceStoredPane = {
@@ -30,6 +29,7 @@ export type CodeSpaceStoredPane = {
   rootDir?: string | null;
   tabs?: Array<
     | { id: string; kind: "file"; filePath: string; dirty?: boolean }
+    /** Old saves only: the browser tab was retired, restore drops it (workspace-metadata.ts). */
     | { id: string; kind: "url"; url: string; title?: string }
   > | null;
   activeTabId?: string | null;
@@ -128,53 +128,6 @@ export type CodeSpaceKnownWorkspace = {
 export async function loadKnownWorkspaces(): Promise<CodeSpaceKnownWorkspace[]> {
   if (!isTauri()) return [];
   return tauriInvoke<CodeSpaceKnownWorkspace[]>("codespace_known_workspaces");
-}
-
-export type CodeSpaceWebviewBounds = {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-};
-
-export async function webviewCreate(label: string, url: string, bounds: CodeSpaceWebviewBounds): Promise<void> {
-  if (!isTauri()) return;
-  return tauriInvoke("webview_create", { label, url, bounds: toWindowRect(bounds) });
-}
-
-export async function webviewSetBounds(label: string, bounds: CodeSpaceWebviewBounds): Promise<void> {
-  if (!isTauri()) return;
-  return tauriInvoke("webview_set_bounds", { label, bounds: toWindowRect(bounds) });
-}
-
-export async function webviewNavigate(label: string, url: string): Promise<void> {
-  if (!isTauri()) return;
-  return tauriInvoke("webview_navigate", { label, url });
-}
-
-export async function webviewReload(label: string): Promise<void> {
-  if (!isTauri()) return;
-  return tauriInvoke("webview_reload", { label });
-}
-
-export async function webviewBack(label: string): Promise<void> {
-  if (!isTauri()) return;
-  return tauriInvoke("webview_back", { label });
-}
-
-export async function webviewForward(label: string): Promise<void> {
-  if (!isTauri()) return;
-  return tauriInvoke("webview_forward", { label });
-}
-
-export async function webviewSetVisible(label: string, visible: boolean): Promise<void> {
-  if (!isTauri()) return;
-  return tauriInvoke("webview_set_visible", { label, visible });
-}
-
-export async function webviewDestroy(label: string): Promise<void> {
-  if (!isTauri()) return;
-  return tauriInvoke("webview_destroy", { label });
 }
 
 export type BrowserAnnotationAgent = {

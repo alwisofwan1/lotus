@@ -51,7 +51,6 @@ describe("unsaved changes", () => {
       fileTab("1", "/repo/a.ts"),
       fileTab("2", "/repo/b.ts", true),
       fileTab("3", "/repo/c.ts"),
-      { id: "4", kind: "url", url: "https://example.com" },
     ];
 
     expect(unsavedFilePaths(tabs)).toEqual(["/repo/a.ts"]);

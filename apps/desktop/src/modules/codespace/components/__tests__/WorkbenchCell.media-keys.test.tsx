@@ -83,9 +83,6 @@ vi.mock("@/modules/codespace/components/workbench/WorkbenchTabBar", () => ({
 vi.mock("@/modules/codespace/components/workbench/WorkbenchMediaPreview", () => ({
   WorkbenchMediaPreview: ({ fileName }: { fileName: string }) => <div data-testid="media-preview">{fileName}</div>,
 }));
-vi.mock("@/modules/codespace/components/workbench/WorkbenchBrowserTab", () => ({
-  WorkbenchBrowserTab: () => <div data-testid="workbench-browser" />,
-}));
 vi.mock("@/modules/codespace/components/workbench/WorkbenchDiffPreview", () => ({
   WorkbenchDiffPreview: () => <div data-testid="workbench-diff" />,
 }));

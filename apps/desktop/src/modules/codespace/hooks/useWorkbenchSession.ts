@@ -32,7 +32,6 @@ import {
   type TabCloseScope,
 } from "@/modules/codespace/services/workbench-tab-state";
 import { resolveEditorLanguage } from "@/modules/codespace/services/editor-languages";
-import { buildCodeSpaceWebviewLabel, destroyWebviewPane } from "@/modules/codespace/services/webview-registry";
 import {
   applyDiskFile,
   allowLargeEditorFile,
@@ -70,7 +69,6 @@ export interface WorkbenchSessionInput {
   enabled: boolean;
   initialTabs?: WorkbenchTab[];
   initialActiveTabId?: string | null;
-  allowUrlTabs?: boolean;
   /** The pane's editor preferences (auto save, save steps). The caller owns them, so a change shows at once. */
   preferences: EditorPreferences;
   /** Whether git status should be read now. SSH has no watcher, so the cell reads it only while Source shows. */
@@ -108,7 +106,6 @@ export function useWorkbenchSession({
   enabled,
   initialTabs = [],
   initialActiveTabId = null,
-  allowUrlTabs = true,
   preferences,
   gitVisible = true,
   onTabsChange,
@@ -350,11 +347,7 @@ export function useWorkbenchSession({
   const closeTabsNow = useCallback((tabIds: readonly string[], preferredActiveId?: string) => {
     const closing = tabs.filter((tab) => tabIds.includes(tab.id));
     for (const tab of closing) {
-      if (tab.kind === "file") {
-        releaseEditorFileBuffer(tab.filePath, holderId);
-      } else if (tab.kind === "url") {
-        void destroyWebviewPane(buildCodeSpaceWebviewLabel("workbench", holderId, tab.id)).catch(() => {});
-      }
+      if (tab.kind === "file") releaseEditorFileBuffer(tab.filePath, holderId);
     }
     const closedFiles = closing.flatMap((tab) => (tab.kind === "file" ? [tab.filePath] : []));
     reopenStackRef.current = pushClosedFiles(reopenStackRef.current, closedFiles);
@@ -398,17 +391,6 @@ export function useWorkbenchSession({
   const reorderTab = useCallback((tabId: string, toIndex: number) => {
     commitTabs(moveTab(tabs, tabId, toIndex), activeTabId);
   }, [activeTabId, commitTabs, tabs]);
-
-  const addUrlTab = useCallback(() => {
-    if (!allowUrlTabs) return;
-    const nextTab: WorkbenchTab = {
-      id: crypto.randomUUID(),
-      kind: "url",
-      url: "",
-      title: "URL",
-    };
-    commitTabs([...tabs, nextTab], nextTab.id);
-  }, [allowUrlTabs, commitTabs, tabs]);
 
   // The save resolves after renders that may have changed the tabs; close against the current list.
   const closeTabsNowRef = useRef(closeTabsNow);
@@ -964,7 +946,6 @@ export function useWorkbenchSession({
     keepPreviewTab,
     pinTab,
     reorderTab,
-    addUrlTab,
     reopenClosedTab,
     canReopenTab,
     pendingClose,
