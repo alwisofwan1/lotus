@@ -343,7 +343,7 @@
 
    The skin defaults sit in :where(), at zero specificity, so a surface class always wins. This file
    loads AFTER globals.css (app/layout.tsx), so at equal specificity these defaults would silently
-   override `.codechat-thinking` — measured in a browser, not assumed. */
+   override a surface class such as `.agent-thinking` — measured in a browser, not assumed. */
 :where(.ui-thinking) {
   --ui-thinking-dim: color-mix(in srgb, var(--fg) 46%, transparent);
   --ui-thinking-bright: var(--fg);

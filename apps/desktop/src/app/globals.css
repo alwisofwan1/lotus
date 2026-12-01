@@ -266,318 +266,26 @@ html[data-windows-caption] .canvas-topnav { max-width: min(calc(100% - 2 * var(-
 
 html[data-ui-ready="false"] .app-shell-main,
 html[data-ui-ready="false"] .glass-sidebar,
-html[data-ui-ready="false"] .shell-chrome,
-html[data-ui-ready="false"] .codechat-shell,
-html[data-ui-ready="false"] .codechat-resize-handle {
+html[data-ui-ready="false"] .shell-chrome {
   transition: none !important;
   animation: none !important;
 }
 
-.codechat-shell {
-  background: var(--bg);
-  color: var(--fg);
-}
-
-/*
- * CodeChat tokens (Theme 14). Each one names a design-system token, so Dark and Light come out of
- * this single declaration: the --ds-* values already differ per theme. Mixes go through
- * color-mix() on a token, never a literal. Mockup decision T6 (plans/app-theme-dark-light-premium).
- */
-:root {
-  --codechat-sidebar-border: var(--ds-border-subtle);
-  --codechat-toolbar-bg: color-mix(in srgb, var(--ds-canvas) 74%, transparent);
-  --codechat-subtoolbar-bg: color-mix(in srgb, var(--ds-bg) 72%, transparent);
-  --codechat-panel-section-bg: color-mix(in srgb, var(--ds-text) 2%, transparent);
-  --codechat-surface-soft: var(--ds-workbench-surface-soft);
-  --codechat-surface-soft-hover: var(--ds-workbench-surface-hover);
-  --codechat-surface-active: var(--ds-workbench-surface-active);
-  --codechat-surface-muted: color-mix(in srgb, var(--ds-canvas) 60%, transparent);
-  --codechat-border-soft: var(--ds-border);
-  --codechat-border-strong: var(--ds-hairline);
-  --codechat-text-primary: var(--ds-text);
-  --codechat-text-secondary: var(--ds-text-secondary);
-  --codechat-text-tertiary: var(--ds-text-muted);
-  --codechat-text-quiet: var(--ds-text-quiet);
-  --codechat-control-shadow: var(--ds-shadow-edge);
-  --codechat-card-shadow: var(--ds-shadow-edge);
-
-  /* User bubble sits one layer up; the assistant has no bubble at all. */
-  --codechat-bubble-user-bg: var(--ds-surface-raised);
-  --codechat-bubble-user-border: var(--ds-border-subtle);
-  /* Code reads on the terminal's well: deeper than bg in Dark, white paper in Light. */
-  --codechat-code-bg: var(--ds-workbench-terminal-bg);
-  --codechat-code-header-bg: var(--ds-workbench-surface-hover);
-  --codechat-tool-chip-bg: var(--bubble-ai-bg);
-  --codechat-composer-bg: var(--ds-surface);
-  --codechat-composer-shadow: var(--ds-shadow-soft);
-  --codechat-send-bg: var(--ds-accent);
-  --codechat-send-fg: var(--ds-accent-text);
-}
-
-.codechat-sidebar-surface {
-  background: var(--ds-canvas);
-  box-shadow: inset -1px 0 0 var(--ds-hairline);
-}
-
-.codechat-main-surface {
-  background: var(--ds-bg);
-}
-
-.codechat-composer-dock {
-  background: linear-gradient(
-    180deg,
-    transparent 0%,
-    color-mix(in srgb, var(--ds-bg) 82%, transparent) 26%,
-    var(--ds-bg) 100%
-  );
-}
 
 /* The mockup draws the composer ringed in focus ink at rest: it is where typing goes. */
-.codechat-composer-surface {
-  background: var(--codechat-composer-bg);
-  border-color: var(--ds-focus-ring);
-  box-shadow: var(--codechat-composer-shadow);
-}
 
 /* Elevation 3 (T7): overlay fill, popover border, the two-layer warm shadow, no backdrop blur. */
-.codechat-popover-surface {
-  background: var(--ds-workbench-popover-bg);
-  border: 1px solid var(--ds-workbench-popover-border);
-  box-shadow: var(--ds-workbench-popover-shadow);
-}
 
 /* A surface holding menu rows IS a menu: the shared corner and entrance (design-system.css).
    The same surface also draws cards and a hover card, which keep their own corner and motion.
    These menus are portalled outside the shell, which is why the tokens live on :root. The inset
    stays per menu: the command menu is two columns, not a padded list. */
-.codechat-popover-surface:has(.codechat-menu-item) {
-  border-radius: var(--ds-menu-radius);
-  animation: var(--ds-menu-in);
-}
-
-.codechat-send-button {
-  background: var(--codechat-send-bg);
-  color: var(--codechat-send-fg);
-}
-
-.codechat-user-bubble {
-  background: var(--codechat-bubble-user-bg);
-  border: 1px solid var(--codechat-bubble-user-border);
-  border-radius: 14px;
-}
-
-.codechat-code-block {
-  background: var(--codechat-code-bg);
-  border: 1px solid var(--codechat-border-soft);
-}
-
-.codechat-code-header {
-  background: var(--codechat-code-header-bg);
-  border-bottom: 1px solid var(--codechat-border-soft);
-}
-
-.codechat-tool-chip {
-  border: 1px solid var(--ds-border-subtle);
-  background: var(--codechat-tool-chip-bg);
-}
-
-.codechat-tool-chip:hover {
-  background: var(--codechat-surface-soft-hover);
-}
-
-.codechat-toolbar-band {
-  background: var(--codechat-toolbar-bg);
-  border-bottom: 1px solid var(--codechat-sidebar-border);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-}
-
-.codechat-panel-card {
-  border: 1px solid var(--codechat-border-soft);
-  background: var(--codechat-surface-soft);
-  box-shadow: var(--codechat-card-shadow);
-}
-
-.codechat-panel-section {
-  border-top: 1px solid var(--codechat-sidebar-border);
-  background: var(--codechat-panel-section-bg);
-}
-
-.codechat-panel-section:first-child {
-  border-top: 0;
-}
-
-.codechat-resize-handle::before {
-  opacity: 0.7;
-  transition:
-    background-color 0.16s ease,
-    opacity 0.16s ease;
-}
-
-.codechat-resize-handle:hover::before {
-  opacity: 1;
-  background-color: var(--codechat-border-strong);
-}
-
-.codechat-metric-card {
-  border: 1px solid var(--codechat-border-soft);
-  background: var(--codechat-surface-muted);
-}
-
-.codechat-ghost-button {
-  border: 1px solid var(--codechat-border-soft);
-  background: var(--codechat-surface-soft);
-  color: var(--codechat-text-secondary);
-  box-shadow: var(--codechat-control-shadow);
-  transition:
-    background 0.16s ease,
-    border-color 0.16s ease,
-    color 0.16s ease;
-}
-
-.codechat-ghost-button:hover {
-  border-color: var(--codechat-border-strong);
-  background: var(--codechat-surface-soft-hover);
-  color: var(--codechat-text-primary);
-}
-
-.codechat-icon-button {
-  border: 1px solid var(--codechat-border-soft);
-  background: var(--codechat-surface-soft);
-  color: var(--codechat-text-tertiary);
-  box-shadow: var(--codechat-control-shadow);
-  transition:
-    background 0.16s ease,
-    border-color 0.16s ease,
-    color 0.16s ease;
-}
-
-.codechat-icon-button:hover {
-  border-color: var(--codechat-border-strong);
-  background: var(--codechat-surface-soft-hover);
-  color: var(--codechat-text-primary);
-}
-
-.codechat-pill {
-  border: 1px solid var(--codechat-border-soft);
-  background: var(--codechat-surface-soft);
-  color: var(--codechat-text-secondary);
-}
-
-.codechat-pill-muted {
-  border: 1px solid var(--codechat-border-soft);
-  background: var(--codechat-surface-muted);
-  color: var(--codechat-text-tertiary);
-}
-
-.codechat-menu-section {
-  border-color: var(--codechat-sidebar-border);
-  background: color-mix(in srgb, var(--ds-overlay) 44%, transparent);
-}
-
-.codechat-menu-section-muted {
-  background: var(--codechat-panel-section-bg);
-}
-
-.codechat-menu-heading {
-  color: var(--ds-text-quiet);
-  font-size: var(--ds-t-micro);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.codechat-menu-item {
-  position: relative;
-  isolation: isolate;
-  border-radius: var(--ds-menu-item-radius);
-  color: var(--codechat-text-secondary);
-  transition:
-    background 0.12s ease,
-    color 0.12s ease;
-}
-
-.codechat-menu-item:hover {
-  background: var(--ds-menu-hover);
-  color: var(--codechat-text-primary);
-}
 
 /* The open submenu's row: the rail's dither, not a raised card inside the menu. */
-.codechat-menu-item-active {
-  color: var(--codechat-text-primary);
-}
-.codechat-menu-item-active::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: var(--ds-dither-ink);
-  -webkit-mask: var(--ds-dither-fill);
-  mask: var(--ds-dither-fill);
-  pointer-events: none;
-}
-
-.codechat-menu-item-disabled {
-  color: var(--codechat-text-quiet);
-}
-
-.codechat-menu-icon {
-  color: var(--codechat-text-tertiary);
-}
-
-.codechat-menu-chevron {
-  color: var(--codechat-text-quiet);
-}
-
-.codechat-menu-title {
-  color: var(--codechat-text-primary);
-}
-
-.codechat-menu-description {
-  color: var(--codechat-text-tertiary);
-}
-
-.codechat-menu-meta {
-  color: var(--codechat-text-quiet);
-}
-
-.codechat-sidebar-item {
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--codechat-text-secondary);
-  transition:
-    background 0.16s ease,
-    border-color 0.16s ease,
-    color 0.16s ease;
-}
-
-.codechat-sidebar-item:hover {
-  border-color: var(--codechat-border-soft);
-  background: var(--codechat-surface-soft);
-  color: var(--codechat-text-primary);
-}
 
 /* Active row (T2): active fill + inset hairline, primary text, no accent colour. */
-.codechat-sidebar-item-active {
-  border-color: transparent;
-  background: var(--codechat-surface-active);
-  color: var(--codechat-text-primary);
-  box-shadow: inset 0 0 0 1px var(--ds-hairline);
-}
-
-.codechat-text-primary { color: var(--codechat-text-primary); }
-.codechat-text-secondary { color: var(--codechat-text-secondary); }
-.codechat-text-tertiary { color: var(--codechat-text-tertiary); }
-.codechat-text-quiet { color: var(--codechat-text-quiet); }
 
 /* ThinkingLoader (styles/design-system.css) on CodeChat's own ink. */
-.codechat-thinking {
-  --ui-thinking-dim: var(--codechat-text-tertiary);
-  --ui-thinking-bright: var(--codechat-text-primary);
-  border-color: var(--codechat-border-soft);
-  background: var(--codechat-surface-soft);
-}
 
 /* The window strip is part of the ground: the canvas step, flat, one hairline under it (T2). */
 .shell-chrome {
@@ -594,14 +302,14 @@ html[data-ui-ready="false"] .codechat-resize-handle {
 }
 
 .shell-chrome-divider {
-  border-color: var(--codechat-sidebar-border);
+  border-color: var(--ds-border-subtle);
 }
 
 .shell-chrome-button {
-  border: 1px solid var(--codechat-border-soft);
-  background: var(--codechat-surface-soft);
-  color: var(--codechat-text-secondary);
-  box-shadow: var(--codechat-control-shadow);
+  border: 1px solid var(--ds-border);
+  background: var(--ds-workbench-surface-soft);
+  color: var(--ds-text-secondary);
+  box-shadow: var(--ds-shadow-edge);
   transition:
     background 0.16s ease,
     border-color 0.16s ease,
@@ -609,9 +317,9 @@ html[data-ui-ready="false"] .codechat-resize-handle {
 }
 
 .shell-chrome-button:hover {
-  border-color: var(--codechat-border-strong);
-  background: var(--codechat-surface-soft-hover);
-  color: var(--codechat-text-primary);
+  border-color: var(--ds-hairline);
+  background: var(--ds-workbench-surface-hover);
+  color: var(--ds-text);
 }
 
 button {
@@ -3689,193 +3397,7 @@ button {
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ds-surface) 34%, transparent);
 }
 
-/* ── CodeChat markdown prose — theme-aware, works in light + dark ── */
-.codechat-prose {
-  font-size: 0.875rem;
-  line-height: 1.65;
-  color: var(--fg);
-}
-.codechat-prose > *:first-child { margin-top: 0; }
-.codechat-prose > *:last-child  { margin-bottom: 0; }
-
-.codechat-prose p { margin: 0.5rem 0; }
-
-.codechat-prose h1 { font-size: 1rem;    font-weight: 700; margin: 1.25rem 0 0.5rem; color: var(--fg); }
-.codechat-prose h2 { font-size: 0.9rem;  font-weight: 600; margin: 1.1rem 0 0.4rem;  color: var(--fg); }
-.codechat-prose h3 { font-size: 0.8rem;  font-weight: 600; margin: 0.9rem 0 0.3rem;  color: var(--text-secondary); }
-.codechat-prose h4 { font-size: 0.75rem; font-weight: 500; margin: 0.75rem 0 0.25rem; color: var(--text-secondary); }
-
-.codechat-prose ul { list-style-type: disc;    padding-left: 1.4rem; margin: 0.5rem 0; }
-.codechat-prose ol { list-style-type: decimal; padding-left: 1.4rem; margin: 0.5rem 0; }
-.codechat-prose li { margin: 0.2rem 0; }
-.codechat-prose li > p { margin: 0; }
-
-.codechat-prose table        { border-collapse: collapse; width: 100%; margin: 0.75rem 0; font-size: 0.8rem; }
-.codechat-prose th           { border: 1px solid var(--border); padding: 0.375rem 0.75rem; font-weight: 600; background: var(--codechat-surface-soft); text-align: left; }
-.codechat-prose td           { border: 1px solid var(--border); padding: 0.375rem 0.75rem; }
-.codechat-prose tr:nth-child(even) td { background: var(--codechat-panel-section-bg); }
-
-.codechat-prose code:not(pre > code) {
-  background: var(--codechat-surface-soft-hover);
-  border-radius: 0.25rem;
-  padding: 0.1em 0.35em;
-  font-size: 0.78rem;
-  font-family: ui-monospace, monospace;
-}
-
-.codechat-prose pre { margin: 0; } /* handled by CodeBlock component */
-
-.codechat-prose blockquote {
-  border-left: 2px solid var(--accent);
-  padding-left: 1rem;
-  color: var(--text-secondary);
-  font-style: italic;
-  margin: 0.5rem 0;
-}
-
-.codechat-prose hr    { border: none; border-top: 1px solid var(--border); margin: 1rem 0; }
-.codechat-prose strong { font-weight: 600; }
-.codechat-prose em     { font-style: italic; }
-.codechat-prose a      { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
-
-.codechat-prose-chat {
-  color: var(--codechat-text-primary);
-  line-height: 1.72;
-}
-
-.codechat-prose-chat p {
-  margin: 0.65rem 0;
-  color: var(--codechat-text-primary);
-}
-
-.codechat-prose-chat h1,
-.codechat-prose-chat h2,
-.codechat-prose-chat h3,
-.codechat-prose-chat h4 {
-  color: var(--codechat-text-primary);
-  letter-spacing: -0.01em;
-}
-
-.codechat-prose-chat ul li::marker,
-.codechat-prose-chat ol li::marker {
-  color: var(--codechat-text-tertiary);
-}
-
-.codechat-prose-chat code:not(pre > code) {
-  background: var(--codechat-surface-soft);
-  color: var(--codechat-text-primary);
-  border: 1px solid var(--codechat-border-soft);
-}
-
-.codechat-prose-chat table {
-  overflow: hidden;
-  border: 1px solid var(--codechat-border-soft);
-  border-radius: 1rem;
-}
-
-.codechat-prose-chat th {
-  background: var(--codechat-surface-soft);
-  border-color: var(--codechat-border-soft);
-}
-
-.codechat-prose-chat td {
-  border-color: var(--codechat-border-soft);
-}
-
-.codechat-diagram-preview-stage {
-  position: relative;
-  border: 1px solid var(--codechat-mermaid-stage-border);
-  background:
-    linear-gradient(180deg, var(--codechat-mermaid-stage-shine), transparent),
-    var(--codechat-mermaid-stage-bg);
-  box-shadow:
-    inset 0 1px 0 var(--codechat-mermaid-stage-inset),
-    0 8px 20px var(--codechat-mermaid-stage-shadow);
-}
-
-.codechat-diagram-preview-stage::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  border: 1px solid var(--codechat-mermaid-inner-border);
-  pointer-events: none;
-}
-
-.codechat-diagram-preview {
-  --codechat-mermaid-stage-bg: var(--ds-surface);
-  --codechat-mermaid-stage-border: var(--ds-border-subtle);
-  --codechat-mermaid-stage-shine: color-mix(in srgb, var(--ds-text) 2%, transparent);
-  --codechat-mermaid-stage-inset: color-mix(in srgb, var(--ds-text) 4%, transparent);
-  --codechat-mermaid-stage-shadow: color-mix(in srgb, var(--ds-canvas) 24%, transparent);
-  --codechat-mermaid-inner-border: color-mix(in srgb, var(--ds-text) 3%, transparent);
-  --codechat-mermaid-grid-line: color-mix(in srgb, var(--ds-text) 5%, transparent);
-  --codechat-mermaid-ui-strong: var(--ds-text);
-  --codechat-mermaid-ui-muted: var(--ds-text-muted);
-  --codechat-mermaid-ui-subtle: var(--ds-text-quiet);
-  --codechat-mermaid-svg-text: var(--ds-text);
-  --codechat-mermaid-control-bg: color-mix(in srgb, var(--ds-surface) 60%, transparent);
-  --codechat-mermaid-control-hover: var(--ds-workbench-surface-hover);
-  --codechat-mermaid-control-active: var(--ds-workbench-surface-active);
-  --codechat-mermaid-control-border: var(--ds-border);
-}
-
-.codechat-diagram-preview-canvas {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  will-change: transform;
-}
-
-.codechat-diagram-preview svg {
-  position: relative;
-  z-index: 1;
-  display: block;
-  width: auto;
-  max-width: none;
-  height: auto;
-  filter: none;
-}
-
-.codechat-diagram-preview svg .nodeLabel,
-.codechat-diagram-preview svg .nodeLabel *,
-.codechat-diagram-preview svg .edgeLabel,
-.codechat-diagram-preview svg .edgeLabel *,
-.codechat-diagram-preview svg .label,
-.codechat-diagram-preview svg .label *,
-.codechat-diagram-preview svg foreignObject p,
-.codechat-diagram-preview svg foreignObject span,
-.codechat-diagram-preview svg foreignObject div {
-  color: var(--codechat-mermaid-svg-text) !important;
-  fill: var(--codechat-mermaid-svg-text) !important;
-  opacity: 1 !important;
-}
-
-.codechat-diagram-preview svg .rough-fill {
-  display: none !important;
-}
-
-.codechat-diagram-toolbar-shell {
-  box-shadow: var(--ds-shadow-lift);
-}
-
-.codechat-diagram-preview-grid {
-  background-image:
-    linear-gradient(var(--codechat-mermaid-grid-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--codechat-mermaid-grid-line) 1px, transparent 1px);
-  background-position: center;
-  background-size: 44px 44px;
-  opacity: 0.16;
-}
-
-.codechat-diagram-preview[data-fullscreen="true"] .codechat-diagram-toolbar-shell {
-  border-radius: 0.65rem;
-  padding: 0.35rem;
-}
-
-.codechat-diagram-preview[data-fullscreen="true"] .codechat-diagram-toolbar-shell-compact {
-  gap: 0.3rem;
-}
+/* ── CodeChat markdown prose — theme-aware, works in light + dark ── */ /* handled by CodeBlock component */
 
 /* ── Accessibility: reduced motion ── */
 @media (prefers-reduced-motion: reduce) {

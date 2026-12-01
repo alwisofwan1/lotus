@@ -21,7 +21,7 @@ const FILES = [
 ];
 
 const SURFACES = [".rs-menu-content", ".ws-menu", ".tk-chip-menu", ".tk-prop-menu", ".glass-dropdown"];
-const ROWS = [".rs-menu-item", ".ws-menu-item", ".ws-menu-preset", ".tk-chip-option", ".tk-fr-option", ".codechat-menu-item", ".glass-dropdown-item"];
+const ROWS = [".rs-menu-item", ".ws-menu-item", ".ws-menu-preset", ".tk-chip-option", ".tk-fr-option", ".glass-dropdown-item"];
 
 type Rule = { file: string; selectors: string[]; body: string };
 
@@ -47,12 +47,6 @@ const ruleFor = (selector: string) => rules().filter((rule) => rule.selectors.in
 describe("menus share one look", () => {
   it.each(SURFACES)("%s uses the shared corner and entrance", (selector) => {
     const body = ruleFor(selector).map((rule) => rule.body).join("\n");
-    expect(body).toContain("border-radius: var(--ds-menu-radius)");
-    expect(body).toContain("animation: var(--ds-menu-in)");
-  });
-
-  it("gives the chat composer's menus the same corner and entrance", () => {
-    const body = ruleFor(".codechat-popover-surface:has(.codechat-menu-item)").map((rule) => rule.body).join("\n");
     expect(body).toContain("border-radius: var(--ds-menu-radius)");
     expect(body).toContain("animation: var(--ds-menu-in)");
   });

@@ -7,21 +7,13 @@ const read = (p: string) =>
 
 describe("thinking pill skin", () => {
   const ds = read("src/styles/design-system.css");
-  const globals = read("src/app/globals.css");
 
   it("keeps its colour defaults at zero specificity, so a surface class wins", () => {
     // design-system.css loads after globals.css (app/layout.tsx). At equal specificity the
-    // defaults overrode `.codechat-thinking` and light CodeChat lost its slate ink — seen in a
-    // browser. :where() makes the order irrelevant.
+    // defaults overrode a surface's own ink (seen in a browser). :where() makes the order irrelevant.
     expect(ds).toMatch(/:where\(\.ui-thinking\)\s*\{[^}]*--ui-thinking-dim:/);
     const plain = ds.match(/(?<!:where\()\.ui-thinking\s*\{([^}]*)\}/)?.[1] ?? "";
     expect(plain).not.toMatch(/--ui-thinking-(dim|bright)\s*:|background\s*:|border-color\s*:/);
-  });
-
-  it("maps CodeChat onto its own text tokens", () => {
-    const rule = globals.match(/\.codechat-thinking\s*\{([^}]*)\}/)?.[1] ?? "";
-    expect(rule).toMatch(/--ui-thinking-dim:\s*var\(--codechat-text-tertiary\)/);
-    expect(rule).toMatch(/--ui-thinking-bright:\s*var\(--codechat-text-primary\)/);
   });
 
   it("maps the canvas transcript onto canvas ink", () => {

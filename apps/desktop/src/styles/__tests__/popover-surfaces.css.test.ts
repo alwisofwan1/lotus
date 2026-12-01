@@ -21,7 +21,6 @@ const SURFACES: Record<string, string[]> = {
     ".codespace-context-menu",
     ".source-repo-branch-popover",
     ".glass-dropdown",
-    ".codechat-popover-surface",
   ],
   "src/styles/resource-kit.css": [".rs-menu-content"],
   "src/styles/workspace-shell.css": [".ws-menu"],
