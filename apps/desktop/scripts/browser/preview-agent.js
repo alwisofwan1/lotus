@@ -79,7 +79,7 @@
 
   // ── The cursor ───────────────────────────────────────────────────────────
   const CSS = `
-    .c { position: fixed; left: 0; top: 0; opacity: 0; will-change: transform;
+    .c { position: fixed; left: 0; top: 0; z-index: 2; opacity: 0; will-change: transform;
       transition: transform 360ms cubic-bezier(.45,.05,.25,1), opacity 220ms ease; }
     .c.on { opacity: 1; }
     .c svg { width: 18px; height: 18px; display: block; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.28)); }
@@ -90,10 +90,10 @@
       box-shadow: 0 2px 6px rgba(0,0,0,.18); }
     .name em { font-style: normal; font-weight: 500; opacity: .86; }
     .name em:empty { display: none; }
-    .ripple { position: fixed; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
+    .ripple { position: fixed; z-index: 1; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
       border: 2px solid var(--agent); animation: ripple 620ms ease-out forwards; }
-    .fill { position: fixed; border-radius: 5px; background: var(--agent); opacity: .16; animation: fade 1400ms ease-out forwards; }
-    .halo { position: fixed; border-radius: 6px; box-shadow: 0 0 0 2px var(--agent), 0 0 0 6px color-mix(in srgb, var(--agent) 22%, transparent); }
+    .fill { position: fixed; z-index: 1; border-radius: 5px; background: var(--agent); opacity: .16; animation: fade 1400ms ease-out forwards; }
+    .halo { position: fixed; z-index: 1; border-radius: 6px; box-shadow: 0 0 0 2px var(--agent), 0 0 0 6px color-mix(in srgb, var(--agent) 22%, transparent); }
     @keyframes ripple { from { opacity: .9; transform: scale(.4); } to { opacity: 0; transform: scale(1.6); } }
     @keyframes fade { from { opacity: .2; } to { opacity: 0; } }
     @media (prefers-reduced-motion: reduce) {

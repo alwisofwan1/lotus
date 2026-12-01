@@ -101,6 +101,9 @@ const IPC_ROUTE_TIMEOUTS_MS = {
   "/v1/ensure-fleet": 80_000,
   // Batched wait+read across N cells; Rust waits up to the per-cell idle ceiling. Generous slack.
   "/v1/gather-results": 80_000,
+  // The shared browser may ask the human first (Rust waits up to 120s), then runs two page calls.
+  "/v1/browser/read": 150_000,
+  "/v1/browser/act": 150_000,
 };
 const IPC_DEFAULT_TIMEOUT_MS = 8_000;
 const TASK_STATUSES = ["todo", "in-progress", "blocked", "in-review", "complete", "cancelled"];

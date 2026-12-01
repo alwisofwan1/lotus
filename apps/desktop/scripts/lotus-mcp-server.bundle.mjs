@@ -19986,7 +19986,9 @@ var IPC_ROUTE_TIMEOUTS_MS = {
   "/v1/tasks/get": 5000,
   "/v1/wait-cell-idle": 65000,
   "/v1/ensure-fleet": 80000,
-  "/v1/gather-results": 80000
+  "/v1/gather-results": 80000,
+  "/v1/browser/read": 150000,
+  "/v1/browser/act": 150000
 };
 var IPC_DEFAULT_TIMEOUT_MS = 8000;
 var TASK_STATUSES = ["todo", "in-progress", "blocked", "in-review", "complete", "cancelled"];
