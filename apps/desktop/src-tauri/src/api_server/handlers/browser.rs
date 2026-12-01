@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::time::Duration;
 
-use crate::api_auth::RequireAuth;
+use crate::api_auth::{AuthCaller, Caller};
 use crate::browser_page_rpc::PageCall;
 use crate::api_server::ApiState;
 use crate::canvas_browser::{
@@ -150,6 +150,7 @@ async fn await_write_approval(
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserOpenRequest {
+    #[serde(default)]
     pub terminal_id: String,
     pub url: String,
     #[serde(default)]
@@ -167,6 +168,7 @@ pub struct BrowserOpenResponse {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserNavigateRequest {
+    #[serde(default)]
     pub terminal_id: String,
     pub url: String,
 }
@@ -180,6 +182,7 @@ pub struct BrowserNavigateResponse {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserTerminalQuery {
+    #[serde(default)]
     pub terminal_id: String,
 }
 
@@ -193,6 +196,7 @@ pub struct BrowserAnnotationResponse {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserSnapshotRequest {
+    #[serde(default)]
     pub terminal_id: String,
     #[serde(default)]
     pub timeout_ms: Option<u64>,
@@ -225,6 +229,7 @@ pub struct ScreenshotMeta {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserSearchRequest {
+    #[serde(default)]
     pub terminal_id: String,
     pub query: String,
     pub max_results: Option<usize>,
@@ -243,6 +248,7 @@ pub struct BrowserSearchResponse {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserLogsRequest {
+    #[serde(default)]
     pub terminal_id: String,
     /// Optional filter: any of "console" | "network" | "error". Empty/absent = all kinds.
     #[serde(default)]
@@ -265,6 +271,7 @@ pub struct BrowserLogsResponse {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserActionRequest {
+    #[serde(default)]
     pub terminal_id: String,
     /// Action object: `{ "type": "click"|"type"|"fill_form"|"select_option"|"press_key", ... }`.
     pub action: Value,
@@ -284,19 +291,37 @@ pub struct BrowserActionResponse {
 /// executor (`scripts/browser/canvas-inspect.js`) and gated as write actions.
 const SUPPORTED_ACTIONS: &[&str] = &["click", "type", "fill_form", "select_option", "press_key"];
 
+/// The terminal a browser request acts for. A terminal token acts for its own terminal: the body
+/// may leave `terminalId` out, and naming another one is refused (audit G7). The app key must
+/// name one.
+fn own_terminal(caller: &Caller, asked: &str) -> Result<String, (StatusCode, String)> {
+    let asked = asked.trim();
+    match caller {
+        Caller::Terminal(own) if asked.is_empty() || asked == own => Ok(own.clone()),
+        Caller::Terminal(own) => Err((
+            StatusCode::FORBIDDEN,
+            format!(
+                "This token belongs to terminal {own}, so it cannot use the browser of terminal {asked}."
+            ),
+        )),
+        Caller::Lotus if asked.is_empty() => {
+            Err((StatusCode::BAD_REQUEST, "terminalId is required".into()))
+        }
+        Caller::Lotus => Ok(asked.to_string()),
+    }
+}
+
 // ─── POST /api/browser/open ───────────────────────────────────────────────────
 
 pub async fn open_browser(
-    RequireAuth: RequireAuth,
+    AuthCaller(caller): AuthCaller,
     State(state): State<ApiState>,
-    Json(req): Json<BrowserOpenRequest>,
+    Json(mut req): Json<BrowserOpenRequest>,
 ) -> Result<Json<BrowserOpenResponse>, (StatusCode, String)> {
     let url =
         validate_browser_url(&req.url).map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
 
-    if req.terminal_id.trim().is_empty() {
-        return Err((StatusCode::BAD_REQUEST, "terminalId is required".into()));
-    }
+    req.terminal_id = own_terminal(&caller, &req.terminal_id)?;
 
     enforce_origin_policy(&state, &req.terminal_id, &url)?;
     await_write_approval(&state, &req.terminal_id, "open", &url).await?;
@@ -326,16 +351,14 @@ pub async fn open_browser(
 // ─── POST /api/browser/navigate ──────────────────────────────────────────────
 
 pub async fn navigate_browser(
-    RequireAuth: RequireAuth,
+    AuthCaller(caller): AuthCaller,
     State(state): State<ApiState>,
-    Json(req): Json<BrowserNavigateRequest>,
+    Json(mut req): Json<BrowserNavigateRequest>,
 ) -> Result<Json<BrowserNavigateResponse>, (StatusCode, String)> {
     let url =
         validate_browser_url(&req.url).map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
 
-    if req.terminal_id.trim().is_empty() {
-        return Err((StatusCode::BAD_REQUEST, "terminalId is required".into()));
-    }
+    req.terminal_id = own_terminal(&caller, &req.terminal_id)?;
 
     enforce_origin_policy(&state, &req.terminal_id, &url)?;
     await_write_approval(&state, &req.terminal_id, "navigate", &url).await?;
@@ -429,13 +452,11 @@ async fn canvas_answer(
 // ─── POST /api/browser/snapshot ─────────────────────────────────────────────
 
 pub async fn snapshot_browser(
-    RequireAuth: RequireAuth,
+    AuthCaller(caller): AuthCaller,
     State(state): State<ApiState>,
-    Json(req): Json<BrowserSnapshotRequest>,
+    Json(mut req): Json<BrowserSnapshotRequest>,
 ) -> Result<Json<BrowserSnapshotResponse>, (StatusCode, String)> {
-    if req.terminal_id.trim().is_empty() {
-        return Err((StatusCode::BAD_REQUEST, "terminalId is required".into()));
-    }
+    req.terminal_id = own_terminal(&caller, &req.terminal_id)?;
     let Some(app) = state.app_handle.as_ref() else {
         return Err((
             StatusCode::SERVICE_UNAVAILABLE,
@@ -588,13 +609,11 @@ fn persist_screenshot_png(
 // ─── POST /api/browser/search ───────────────────────────────────────────────
 
 pub async fn search_browser(
-    RequireAuth: RequireAuth,
+    AuthCaller(caller): AuthCaller,
     State(state): State<ApiState>,
-    Json(req): Json<BrowserSearchRequest>,
+    Json(mut req): Json<BrowserSearchRequest>,
 ) -> Result<Json<BrowserSearchResponse>, (StatusCode, String)> {
-    if req.terminal_id.trim().is_empty() {
-        return Err((StatusCode::BAD_REQUEST, "terminalId is required".into()));
-    }
+    req.terminal_id = own_terminal(&caller, &req.terminal_id)?;
     let query = req.query.trim();
     if query.is_empty() {
         return Err((StatusCode::BAD_REQUEST, "query is required".into()));
@@ -634,13 +653,11 @@ pub async fn search_browser(
 // ─── POST /api/browser/logs (W3) ──────────────────────────────────────────────
 
 pub async fn logs_browser(
-    RequireAuth: RequireAuth,
+    AuthCaller(caller): AuthCaller,
     State(state): State<ApiState>,
-    Json(req): Json<BrowserLogsRequest>,
+    Json(mut req): Json<BrowserLogsRequest>,
 ) -> Result<Json<BrowserLogsResponse>, (StatusCode, String)> {
-    if req.terminal_id.trim().is_empty() {
-        return Err((StatusCode::BAD_REQUEST, "terminalId is required".into()));
-    }
+    req.terminal_id = own_terminal(&caller, &req.terminal_id)?;
     let Some(app) = state.app_handle.as_ref() else {
         return Err((
             StatusCode::SERVICE_UNAVAILABLE,
@@ -682,13 +699,11 @@ pub async fn logs_browser(
 // ─── GET /api/browser/annotation/latest ──────────────────────────────────────
 
 pub async fn get_latest_annotation(
-    RequireAuth: RequireAuth,
+    AuthCaller(caller): AuthCaller,
     State(state): State<ApiState>,
-    Query(q): Query<BrowserTerminalQuery>,
+    Query(mut q): Query<BrowserTerminalQuery>,
 ) -> Result<Json<BrowserAnnotationResponse>, (StatusCode, String)> {
-    if q.terminal_id.trim().is_empty() {
-        return Err((StatusCode::BAD_REQUEST, "terminalId is required".into()));
-    }
+    q.terminal_id = own_terminal(&caller, &q.terminal_id)?;
 
     let annotation = state.browser_annotations.get(&q.terminal_id);
     Ok(Json(BrowserAnnotationResponse {
@@ -700,13 +715,11 @@ pub async fn get_latest_annotation(
 // ─── POST /api/browser/action (slice I3) ─────────────────────────────────────
 
 pub async fn action_browser(
-    RequireAuth: RequireAuth,
+    AuthCaller(caller): AuthCaller,
     State(state): State<ApiState>,
-    Json(req): Json<BrowserActionRequest>,
+    Json(mut req): Json<BrowserActionRequest>,
 ) -> Result<Json<BrowserActionResponse>, (StatusCode, String)> {
-    if req.terminal_id.trim().is_empty() {
-        return Err((StatusCode::BAD_REQUEST, "terminalId is required".into()));
-    }
+    req.terminal_id = own_terminal(&caller, &req.terminal_id)?;
 
     // Validate the action shape before touching the webview.
     let action_type = req
@@ -963,6 +976,75 @@ mod tests {
         let status = resp.status();
         let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
         (status, String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    async fn send_as(app: axum::Router, token: &str, method: &str, uri: &str, body: &'static str) -> (StatusCode, String) {
+        let resp = app
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(uri)
+                    .header("Authorization", format!("Bearer {token}"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(body))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = resp.status();
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+        (status, String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    fn token_for(state: &crate::api_server::ApiState, terminal_id: &str) -> String {
+        crate::api_auth::terminal_token(&state.api_key, terminal_id)
+    }
+
+    #[tokio::test]
+    async fn a_terminal_token_cannot_drive_another_terminals_browser() {
+        let state = crate::api_server::tests_support::test_state();
+        let token = token_for(&state, "term-1");
+        let (status, body) = send_as(
+            crate::api_server::build_router(state),
+            &token,
+            "POST",
+            "/api/browser/open",
+            r#"{"terminalId":"term-2","url":"http://localhost:3000"}"#,
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(body.contains("terminal term-1") && body.contains("terminal term-2"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn a_terminal_token_acts_for_its_own_terminal_without_naming_it() {
+        let state = crate::api_server::tests_support::test_state();
+        state.browser_annotations.set(crate::canvas_browser::CanvasBrowserAnnotation {
+            terminal_id: "term-1".into(),
+            payload: "this one".into(),
+            url: "http://localhost:3000/".into(),
+            captured_at: 1,
+        });
+        let token = token_for(&state, "term-1");
+        let (status, body) =
+            send_as(crate::api_server::build_router(state), &token, "GET", "/api/browser/annotation/latest", "").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body.contains("this one"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn a_forged_terminal_token_is_refused() {
+        let state = crate::api_server::tests_support::test_state();
+        let other = crate::api_auth::terminal_token(&crate::api_auth::ApiKey("another-key".into()), "term-1");
+        let (status, _) = send_as(
+            crate::api_server::build_router(state),
+            &other,
+            "GET",
+            "/api/browser/annotation/latest?terminalId=term-1",
+            "",
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
     }
 
     #[tokio::test]

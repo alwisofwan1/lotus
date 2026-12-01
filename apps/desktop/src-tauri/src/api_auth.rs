@@ -79,19 +79,81 @@ fn read_nonempty_key(path: &std::path::Path) -> Option<String> {
 
 // ─── Bearer token validation ──────────────────────────────────────────────────
 
-/// Validates a `Authorization: Bearer <token>` header against the expected key.
-/// Uses constant-length comparison to mitigate trivial timing attacks.
+/// Who a request comes from, by its bearer token.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Caller {
+    /// The app-wide key: Lotus itself, a hook, the MCP sidecar.
+    Lotus,
+    /// A Canvas terminal's own token ([`terminal_token`]): it speaks for that terminal only.
+    Terminal(String),
+}
+
+const TERMINAL_TOKEN_PREFIX: &str = "lbt1.";
+const TERMINAL_TOKEN_CONTEXT: &[u8] = b"lotus-terminal-token/v1\0";
+
+/// HMAC-SHA256 (RFC 2104), written out so the crate needs no `hmac` dependency.
+fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let mut block = [0u8; 64];
+    if key.len() > 64 {
+        block[..32].copy_from_slice(&Sha256::digest(key));
+    } else {
+        block[..key.len()].copy_from_slice(key);
+    }
+    let pad = |byte: u8| block.map(|b| b ^ byte);
+    let inner = Sha256::new().chain_update(pad(0x36)).chain_update(message).finalize();
+    Sha256::new().chain_update(pad(0x5c)).chain_update(inner).finalize().into()
+}
+
+fn terminal_mac(key: &ApiKey, terminal_id: &str) -> [u8; 32] {
+    let mut message = TERMINAL_TOKEN_CONTEXT.to_vec();
+    message.extend_from_slice(terminal_id.as_bytes());
+    hmac_sha256(key.0.as_bytes(), &message)
+}
+
+/// The bearer token a Canvas terminal gets as `AGENT_CANVAS_API_KEY`:
+/// `lbt1.<hex terminal id>.<hex HMAC>`. Derived from the app key, so nothing is stored; a token
+/// names its terminal, and the browser routes act for that terminal only (audit G7).
+pub fn terminal_token(key: &ApiKey, terminal_id: &str) -> String {
+    format!(
+        "{TERMINAL_TOKEN_PREFIX}{}.{}",
+        hex::encode(terminal_id),
+        hex::encode(terminal_mac(key, terminal_id))
+    )
+}
+
+/// The terminal a [`terminal_token`] speaks for, or `None` when it is not a valid one.
+pub fn terminal_of_token(key: &ApiKey, token: &str) -> Option<String> {
+    let rest = token.strip_prefix(TERMINAL_TOKEN_PREFIX)?;
+    let (id_hex, mac_hex) = rest.split_once('.')?;
+    let terminal_id = String::from_utf8(hex::decode(id_hex).ok()?).ok()?;
+    let mac = hex::decode(mac_hex).ok()?;
+    if terminal_id.is_empty() || !constant_time_eq(&mac, &terminal_mac(key, &terminal_id)) {
+        return None;
+    }
+    Some(terminal_id)
+}
+
+/// The caller behind `Authorization: Bearer <token>`, or `None` when the token is missing or
+/// matches neither the app key nor a terminal token.
+pub fn caller_of(parts: &Parts, key: &ApiKey) -> Option<Caller> {
+    let token = parts
+        .headers
+        .get("Authorization")?
+        .to_str()
+        .ok()?
+        .strip_prefix("Bearer ")?;
+    if constant_time_eq(token.as_bytes(), key.0.as_bytes()) {
+        return Some(Caller::Lotus);
+    }
+    terminal_of_token(key, token).map(Caller::Terminal)
+}
+
+/// Validates a `Authorization: Bearer <token>` header: the app key, or a terminal token. A
+/// terminal token opens every route the app key does (a Canvas agent marks its task done with
+/// it); only the browser routes narrow it to its own terminal, through [`AuthCaller`].
 pub fn validate_bearer(parts: &Parts, key: &ApiKey) -> bool {
-    let Some(auth_header) = parts.headers.get("Authorization") else {
-        return false;
-    };
-    let Ok(auth_str) = auth_header.to_str() else {
-        return false;
-    };
-    let Some(token) = auth_str.strip_prefix("Bearer ") else {
-        return false;
-    };
-    constant_time_eq(token.as_bytes(), key.0.as_bytes())
+    caller_of(parts, key).is_some()
 }
 
 /// Byte-by-byte comparison that always reads all bytes of the longer input,
@@ -133,6 +195,24 @@ where
     }
 }
 
+/// Like [`RequireAuth`], and also says who is calling.
+pub struct AuthCaller(pub Caller);
+
+#[async_trait::async_trait]
+impl<S> FromRequestParts<S> for AuthCaller
+where
+    S: Send + Sync,
+{
+    type Rejection = StatusCode;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let axum::Extension(key) = axum::Extension::<ApiKey>::from_request_parts(parts, state)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        caller_of(parts, &key).map(AuthCaller).ok_or(StatusCode::UNAUTHORIZED)
+    }
+}
+
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
@@ -154,6 +234,47 @@ mod tests {
     fn make_parts_without_auth() -> Parts {
         let (parts, _) = Request::builder().body(()).unwrap().into_parts();
         parts
+    }
+
+    #[test]
+    fn hmac_matches_the_rfc_4231_vector() {
+        // RFC 4231 test case 2.
+        let mac = hmac_sha256(b"Jefe", b"what do ya want for nothing?");
+        assert_eq!(
+            hex::encode(mac),
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+        );
+    }
+
+    #[test]
+    fn a_terminal_token_names_its_terminal() {
+        let key = ApiKey("k".repeat(64));
+        let token = terminal_token(&key, "term-1");
+        assert_eq!(terminal_of_token(&key, &token).as_deref(), Some("term-1"));
+        let other = ApiKey("x".repeat(64));
+        assert_eq!(terminal_of_token(&other, &token), None, "made with another key");
+    }
+
+    #[test]
+    fn a_terminal_token_cannot_be_renamed_to_another_terminal() {
+        let key = ApiKey("k".repeat(64));
+        let token = terminal_token(&key, "term-1");
+        let mac = token.rsplit('.').next().unwrap();
+        let forged = format!("lbt1.{}.{mac}", hex::encode("term-2"));
+        assert_eq!(terminal_of_token(&key, &forged), None);
+        assert_eq!(terminal_of_token(&key, "lbt1.zz.zz"), None);
+        assert_eq!(terminal_of_token(&key, "lbt1."), None);
+    }
+
+    #[test]
+    fn caller_of_tells_the_app_key_from_a_terminal_token() {
+        let key = ApiKey("correct_key".to_string());
+        assert_eq!(caller_of(&make_parts_with_bearer("correct_key"), &key), Some(Caller::Lotus));
+        let token = terminal_token(&key, "term-1");
+        let parts = make_parts_with_bearer(&token);
+        assert_eq!(caller_of(&parts, &key), Some(Caller::Terminal("term-1".into())));
+        assert!(validate_bearer(&parts, &key), "a terminal token opens the other routes too");
+        assert_eq!(caller_of(&make_parts_with_bearer("lbt1.nope"), &key), None);
     }
 
     #[test]

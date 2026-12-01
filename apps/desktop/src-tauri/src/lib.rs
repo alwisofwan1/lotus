@@ -412,9 +412,11 @@ pub mod commands {
     ) -> Result<String, AppError> {
         let on_output = pane_output_sink(on_output, pane_id.as_deref(), &mcp);
         let canvas_env = canvas_terminal_id.map(|tid| pty::CanvasPtyEnv {
-            terminal_id: tid,
             api_url: api_endpoint.base_url.clone(),
-            api_key: api_key_state.inner().0.clone(),
+            // The terminal's own token, not the app key: the browser routes then act for this
+            // terminal only (audit G7).
+            api_key: crate::api_auth::terminal_token(api_key_state.inner(), &tid),
+            terminal_id: tid,
         });
         pty::create_session(
             cwd,
@@ -448,9 +450,11 @@ pub mod commands {
     ) -> Result<String, AppError> {
         let on_output = pane_output_sink(on_output, pane_id.as_deref(), &mcp);
         let canvas_env = canvas_terminal_id.map(|tid| pty::CanvasPtyEnv {
-            terminal_id: tid,
             api_url: api_endpoint.base_url.clone(),
-            api_key: api_key_state.inner().0.clone(),
+            // The terminal's own token, not the app key: the browser routes then act for this
+            // terminal only (audit G7).
+            api_key: crate::api_auth::terminal_token(api_key_state.inner(), &tid),
+            terminal_id: tid,
         });
         pty::create_command_session(
             cwd,
