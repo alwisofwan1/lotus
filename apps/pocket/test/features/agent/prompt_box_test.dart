@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lotus_pocket/app/theme/app_theme.dart';
 import 'package:lotus_pocket/data/output_buffer.dart';
+import 'package:lotus_pocket/data/sent_history.dart';
 import 'package:lotus_pocket/features/agent/widgets/key_bar.dart';
 import 'package:lotus_pocket/features/agent/widgets/prompt_box.dart';
 import 'package:lotus_pocket/features/agent/widgets/raw_terminal.dart';
@@ -25,6 +26,7 @@ void main() {
   var live = true;
   var rawKeys = false;
   var sendOk = true;
+  late List<SentLine> earlier;
 
   setUp(() {
     events = StreamController<HostEvent>.broadcast();
@@ -35,6 +37,7 @@ void main() {
     live = true;
     rawKeys = false;
     sendOk = true;
+    earlier = [];
   });
 
   tearDown(() async {
@@ -72,6 +75,8 @@ void main() {
                   sent.add(writes);
                   return sendOk;
                 },
+                earlier: () => earlier,
+                onSent: (text) => earlier = [(text: text, at: DateTime.now()), ...earlier],
               ),
             ),
           ),
@@ -289,6 +294,63 @@ void main() {
       await show(tester);
       await out(tester, '\x1b[H$rule\r\n❯ \x1b[2mTry "fix lint"\x1b[0m\r\n$rule\r\n');
       expect(find.byKey(const ValueKey('pane-note')), findsNothing);
+    });
+  });
+
+  group('#344: ↑ earlier', () {
+    Finder earlierButton() => find.bySemanticsLabel(RegExp('Earlier messages'));
+
+    testWidgets('no history, no button', (tester) async {
+      await show(tester);
+      expect(earlierButton(), findsNothing);
+    });
+
+    testWidgets('a send is recorded, and the list fills the box without sending', (tester) async {
+      await show(tester);
+      await tester.enterText(find.byType(TextField), 'fix the tests');
+      await tester.pump();
+      await tester.tap(button('Send'));
+      await tester.pump();
+      expect(earlier.map((l) => l.text), ['fix the tests']);
+
+      await tester.tap(earlierButton());
+      await tester.pump();
+      // The list grows in: let it land before a tap aims at a row.
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byKey(const ValueKey('earlier-list')), findsOne);
+
+      await tester.tap(find.byKey(const ValueKey('earlier-0')));
+      await tester.pump();
+      expect(draft.text, 'fix the tests');
+      expect(sent, hasLength(1), reason: 'a pick must never send');
+      expect(find.byKey(const ValueKey('earlier-list')), findsNothing);
+    });
+
+    testWidgets('the list grows in the box: newest next to the field, the count on the border', (tester) async {
+      final now = DateTime.now();
+      earlier = [
+        (text: 'newest', at: now),
+        (text: 'older', at: now.subtract(const Duration(hours: 1))),
+      ];
+      await show(tester);
+      await tester.tap(earlierButton());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final newest = tester.getTopLeft(find.byKey(const ValueKey('earlier-0'))).dy;
+      final older = tester.getTopLeft(find.byKey(const ValueKey('earlier-1'))).dy;
+      expect(newest, greaterThan(older), reason: 'oldest on top, newest next to the field');
+      expect(newest, lessThan(tester.getTopLeft(find.byType(TextField)).dy));
+      expect(find.text('2 earlier'), findsOne);
+    });
+
+    testWidgets('the button shows only while the box is empty', (tester) async {
+      earlier = [(text: 'old', at: DateTime.now())];
+      await show(tester);
+      expect(earlierButton(), findsOne);
+      await tester.enterText(find.byType(TextField), 'x');
+      await tester.pump();
+      expect(earlierButton(), findsNothing);
     });
   });
 }

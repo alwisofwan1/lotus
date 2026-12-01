@@ -31,11 +31,12 @@ extension _Legend on _PromptBoxState {
     );
   }
 
-  /// The right side of the border: what waits and how big the draft is.
+  /// The right side of the border: what waits, how big the draft is, how much history is open.
   Widget? _aside(AppTokens t) {
     final lines = '\n'.allMatches(widget.controller.text).length + 1;
     final parts = [
       if (widget.queued > 0) '${widget.queued} queued',
+      if (_earlier case final e? when !widget.closed && widget.controller.text.isEmpty) '${e.length} earlier',
       if (!widget.closed && lines > 1) '$lines lines',
     ];
     if (parts.isEmpty) return null;
@@ -47,6 +48,88 @@ extension _Legend on _PromptBoxState {
         child: Text(parts.join(' · '), style: t.mono.copyWith(fontSize: 12, height: 1.5, color: t.dim)),
       ),
     );
+  }
+}
+
+/// The history button (#344): only in an empty box, only when this phone sent here before.
+/// A hairline tick after it splits it from the tools that insert.
+extension _Earlier on _PromptBoxState {
+  List<Widget>? _earlierButton(AppTokens t) {
+    final load = widget.loadEarlier;
+    if (load == null || widget.controller.text.isNotEmpty || load().isEmpty) return null;
+    final open = _earlier != null;
+    return [
+      _button(
+        label: open ? 'Hide earlier messages' : 'Earlier messages',
+        onTap: () {
+          Tactile.toggled();
+          _setEarlier(open ? null : load());
+        },
+        child: _tile(t, on: open, child: ToolGlyph(ToolGlyphShape.history, color: open ? t.text : t.muted)),
+      ),
+      Container(width: 1, height: 16, margin: const EdgeInsets.symmetric(horizontal: 2), color: t.lineStrong),
+    ];
+  }
+
+  /// Open: a soft tile behind the mark and one green dot under it.
+  Widget _tile(AppTokens t, {required bool on, required Widget child}) => SizedBox(
+    width: 32,
+    height: 36,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: on ? t.raise2 : t.raise2.withValues(alpha: 0),
+            borderRadius: context.shape.radius(ShapeRole.key),
+            border: Border.all(color: on ? t.line : t.line.withValues(alpha: 0)),
+          ),
+        ),
+        child,
+        if (on)
+          Positioned(
+            bottom: 0,
+            child: Container(width: 3, height: 3, decoration: BoxDecoration(shape: BoxShape.circle, color: t.live)),
+          ),
+      ],
+    ),
+  );
+
+  /// Raw keys as a small outlined key cap, so it reads apart from the tools that insert.
+  Widget _keysButton(AppTokens t, {required bool word}) => _button(
+    label: 'Raw keys',
+    onTap: () {
+      Tactile.toggled();
+      widget.onRawKeys();
+    },
+    child: Container(
+      height: 32,
+      padding: EdgeInsets.symmetric(horizontal: word ? 9 : 8),
+      decoration: BoxDecoration(
+        borderRadius: context.shape.radius(ShapeRole.key),
+        border: Border.all(color: t.lineStrong),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ToolGlyph(ToolGlyphShape.keys, color: t.muted, size: 15, stroke: 1.5),
+          if (word) ...[
+            const SizedBox(width: 7),
+            Text('keys', style: t.ui.copyWith(fontSize: 12, fontWeight: FontWeight.w500, color: t.muted)),
+          ],
+        ],
+      ),
+    ),
+  );
+
+  void _pickEarlier(String text) {
+    Tactile.chose();
+    _setEarlier(null);
+    widget.controller.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+    widget.focusNode.requestFocus();
   }
 }
 

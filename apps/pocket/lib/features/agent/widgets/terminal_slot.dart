@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../data/agent_repository.dart';
+import '../../../data/sent_history.dart';
 import '../../../models/cell.dart';
 import '../../../models/permission.dart';
 import '../../../models/runner_family.dart';
@@ -29,6 +30,8 @@ class TerminalSlot extends StatelessWidget {
     required this.prompt,
     required this.onAnswer,
     this.draft,
+    this.earlier,
+    this.onSent,
     this.rawKeys = false,
     this.onRawKeys,
     this.onSessions,
@@ -61,6 +64,10 @@ class TerminalSlot extends StatelessWidget {
 
   /// The prompt box's draft. Null keeps the raw key bar whenever keys are on.
   final TextEditingController? draft;
+
+  /// What this phone sent here before, newest first, and where a new send is recorded.
+  final List<SentLine> Function()? earlier;
+  final ValueChanged<String>? onSent;
   final bool rawKeys;
   final VoidCallback? onRawKeys;
 
@@ -96,6 +103,8 @@ class TerminalSlot extends StatelessWidget {
             commands: () => repository.commands(cell.ref),
             mentions: ({String q = '', String dir = ''}) => repository.mentions(cell.ref, q: q, dir: dir),
             folder: cell.cwd,
+            earlier: earlier,
+            onSent: onSent,
           ),
         _ => null,
       };

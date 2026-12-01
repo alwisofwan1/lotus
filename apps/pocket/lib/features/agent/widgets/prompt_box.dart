@@ -11,9 +11,12 @@ import '../../../models/slash_command.dart';
 import '../at_filter.dart';
 import '../prompt_draft.dart';
 import '../slash_filter.dart';
+import '../../../data/sent_history.dart';
 import 'at_picker.dart';
+import 'earlier_list.dart';
 import 'shell_note.dart';
 import 'slash_picker.dart';
+import 'tool_glyphs.dart';
 
 part 'prompt_box_closed.dart';
 part 'prompt_box_notes.dart';
@@ -44,6 +47,8 @@ class PromptLink {
     this.commands,
     this.mentions,
     this.folder,
+    this.earlier,
+    this.onSent,
   });
 
   /// Owned by the page, so a draft outlives a switch to raw keys or to Chat.
@@ -70,6 +75,10 @@ class PromptLink {
 
   /// Where the agent runs, said above the box in shell mode.
   final String? folder;
+
+  /// `↑ earlier`: what this phone sent to the pane, newest first; [onSent] records one.
+  final List<SentLine> Function()? earlier;
+  final ValueChanged<String>? onSent;
 }
 
 /// A tool in the box's bottom row: text put into the field, or bytes sent to the pane.
@@ -138,6 +147,7 @@ class PromptBox extends StatefulWidget {
     this.paneText,
     this.onClearPane,
     this.onUsePane,
+    this.loadEarlier,
     super.key,
   });
 
@@ -193,6 +203,9 @@ class PromptBox extends StatefulWidget {
   final VoidCallback? onClearPane;
   final VoidCallback? onUsePane;
 
+  /// What this phone sent here before: `↑ earlier` shows in an empty box when there is any.
+  final List<SentLine> Function()? loadEarlier;
+
   /// The closed line's own height, and the whole closed box with its margins and border:
   /// the terminal stops this far up, so the closed box covers no rows.
   static const double closedRow = 56;
@@ -212,6 +225,11 @@ class _PromptBoxState extends State<PromptBox> {
 
   /// The command last picked, whose hint shows while the box holds just its name.
   SlashCommand? _picked;
+
+  /// The `↑ earlier` list while it is open; typing closes it.
+  List<SentLine>? _earlier;
+
+  void _setEarlier(List<SentLine>? lines) => setState(() => _earlier = lines);
 
   /// The host's last `@` answer, and the `@word` it answered.
   FileMentions? _mentions;
@@ -264,6 +282,7 @@ class _PromptBoxState extends State<PromptBox> {
   }
 
   void _changed() {
+    if (widget.controller.text.isNotEmpty) _earlier = null;
     final slash = widget.controller.text.startsWith('/');
     if (slash && !_askedCommands && widget.loadCommands != null) unawaited(_fetchCommands());
     // A list that never came is asked again on the next `/`, not on every keystroke.
@@ -473,7 +492,21 @@ class _PromptBoxState extends State<PromptBox> {
             ),
             child: widget.closed
                 ? _closedLine(t, tone)
-                : Column(mainAxisSize: MainAxisSize.min, children: [_line(t, tone), _toolRow(t)]),
+                : AnimatedSize(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutQuart,
+                    alignment: Alignment.bottomCenter,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // `↑ earlier` grows inside the box, above the field (#344).
+                        if (_earlier case final lines? when widget.controller.text.isEmpty)
+                          EarlierList(lines: lines, onPick: _pickEarlier),
+                        _line(t, tone),
+                        _toolRow(t),
+                      ],
+                    ),
+                  ),
           ),
           Positioned(left: 12, top: -9, child: _legend(t, tone)),
           if (_aside(t) case final aside?) Positioned(right: 12, top: -9, child: aside),
@@ -578,6 +611,9 @@ class _PromptBoxState extends State<PromptBox> {
   /// Under [_hintWidth] a row of three or more tools drops its words and keeps its marks.
   static const double _hintWidth = 420;
 
+  /// Narrower than this, the key cap drops its word and keeps its mark.
+  static const double _keysWordWidth = 360;
+
   /// In shell mode `/ @ !` step aside for `exit`; stop and retry stay.
   List<PromptTool> get _tools =>
       _shell ? [...widget.tools.where((x) => x.insert == null && !x.shell), _exitShell] : widget.tools;
@@ -585,28 +621,24 @@ class _PromptBoxState extends State<PromptBox> {
   Widget _toolRow(AppTokens t) => SizedBox(
     height: 48,
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+      // 20 in from the box, 29 from the screen: Android's back-swipe edge swallows the first
+      // tap nearer than that (measured on the phone: lost at 36dp from the edge, kept at 42).
+      padding: const EdgeInsets.fromLTRB(20, 0, 4, 4),
       child: LayoutBuilder(
         builder: (context, box) => Row(
           children: [
+            ...?_earlierButton(t),
             for (final tool in _tools)
               _tool(t, tool, hints: _tools.length <= 2 || box.maxWidth >= _hintWidth),
             const Spacer(),
-            _button(
-              label: 'Raw keys',
-              onTap: () {
-                Tactile.toggled();
-                widget.onRawKeys();
-              },
-              child: Text('keys', style: t.mono.copyWith(fontSize: 13, color: t.dim)),
-            ),
+            _keysButton(t, word: box.maxWidth >= _keysWordWidth),
             _button(
               label: 'Hide keyboard',
               onTap: () {
                 Tactile.chose();
                 widget.onHide();
               },
-              child: Chevron(color: t.dim, direction: ChevronDirection.down, size: 11, stroke: 1.8),
+              child: Chevron(color: t.muted, direction: ChevronDirection.down, size: 11, stroke: 1.6),
             ),
             const SizedBox(width: 2),
             _send(t),
@@ -636,8 +668,9 @@ class _PromptBoxState extends State<PromptBox> {
         Text(
           tool.label,
           style: t.mono.copyWith(
-            fontSize: 13,
-            color: tool.urgent ? t.error : (tool.shell && _shell ? context.terminalPalette[TermRole.magenta] : t.text),
+            fontSize: tool.label.length == 1 ? 15 : 13,
+            fontWeight: FontWeight.w500,
+            color: tool.urgent ? t.error : (tool.shell && _shell ? context.terminalPalette[TermRole.magenta] : t.muted),
           ),
         ),
         if (tool.hint case final hint? when hints) ...[
@@ -685,13 +718,18 @@ class _PromptBoxState extends State<PromptBox> {
           child: Center(
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 160),
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: on ? t.text : t.raise2),
+              width: 36,
+              height: 36,
+              // A thin ring while there is nothing to send; a solid disc once there is.
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: on ? t.text : t.text.withValues(alpha: 0),
+                border: Border.all(color: on ? t.text : t.lineStrong),
+              ),
               alignment: Alignment.center,
               child: widget.sending
                   ? SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 1.6, color: t.dim))
-                  : Chevron(color: on ? t.termBg : t.muted, direction: ChevronDirection.up, size: 12, stroke: 2.2),
+                  : ArrowGlyph(color: on ? t.termBg : t.faint, size: 16, stroke: 2),
             ),
           ),
         ),

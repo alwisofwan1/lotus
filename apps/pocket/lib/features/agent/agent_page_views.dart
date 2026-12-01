@@ -17,8 +17,12 @@ mixin _AgentViews on State<AgentPage> {
   /// Puts text in Chat's quote strip and asks for the keyboard (`_Speech`).
   void _hold(String text);
 
-  /// Terminal's prompt box draft. Lives as long as the page, apart from Chat's field.
-  final _promptDraft = PromptDraft();
+  /// Terminal's prompt box draft, apart from Chat's field; kept per pane on the phone (#344).
+  late final _promptDraft =
+      PromptDraft(text: widget.drafts.draftFor(widget.cell.ref, lane: DraftLane.terminal) ?? '');
+
+  void _keepPromptDraft() =>
+      unawaited(widget.drafts.keep(widget.cell.ref, _promptDraft.text, lane: DraftLane.terminal));
 
   /// The operator's pick between the prompt box and raw keys; null is the runner's default.
   bool? _rawKeysChoice;
@@ -186,6 +190,8 @@ mixin _AgentViews on State<AgentPage> {
             onFinding: (open) => setState(() => _finding = open),
             onToggleLive: _toggleLive,
             draft: _promptDraft,
+            earlier: () => widget.drafts.sent.to(widget.cell.ref),
+            onSent: (text) => unawaited(widget.drafts.sent.remember(widget.cell.ref, text)),
             rawKeys: _rawKeys,
             onRawKeys: _toggleRawKeys,
             onSessions: widget.onSessions,

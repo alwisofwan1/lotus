@@ -4,6 +4,18 @@ import 'package:flutter/foundation.dart';
 
 import '../core/secure_store.dart';
 import '../models/host_id.dart';
+import 'sent_history.dart';
+
+export 'sent_history.dart';
+
+/// Which field a draft belongs to: Chat's composer, or Terminal's prompt box (#344).
+enum DraftLane {
+  chat('draft:'),
+  terminal('tdraft:');
+
+  const DraftLane(this.prefix);
+  final String prefix;
+}
 
 /// Persist drafts per cell to avoid misdelivery; never persist pasted clipboard contents.
 class DraftKeeper extends ChangeNotifier {
@@ -11,7 +23,7 @@ class DraftKeeper extends ChangeNotifier {
     this.store, {
     this.settle = const Duration(milliseconds: 400),
     this.sleep = _wait,
-  });
+  }) : sent = SentHistory(store);
 
   static Future<void> _wait(Duration d) => Future<void>.delayed(d);
 
@@ -24,38 +36,41 @@ class DraftKeeper extends ChangeNotifier {
   /// Injected so a test can hold the moment between the keystroke and the write.
   final Future<void> Function(Duration) sleep;
 
-  final Map<CellRef, String> _drafts = {};
+  /// What this phone sent to each pane from the prompt box, for `↑ earlier`.
+  final SentHistory sent;
+
+  /// Keyed by the storage key, which names the lane and the pane.
+  final Map<String, String> _drafts = {};
 
   /// Drafts whose stored copy is behind what is in memory.
-  final Set<CellRef> _behind = {};
+  final Set<String> _behind = {};
 
   /// Bumped on every change, so only the last keystroke's own wait does the writing.
   int _tick = 0;
-
-  /// Namespaced like every other key this app owns, so `Credentials.load` — which reads
-  /// everything and reports what it cannot parse — skips it by prefix.
-  static const String _prefix = 'draft:';
 
   /// Reads every draft back. Called once at boot; the map is the truth afterwards.
   Future<void> load() async {
     final all = await store.readAll();
     for (final entry in all.entries) {
-      if (!entry.key.startsWith(_prefix)) continue;
-      final ref = _parse(entry.key.substring(_prefix.length));
-      if (ref != null) _drafts[ref] = entry.value;
+      // Namespaced like every other key this app owns, so `Credentials.load` skips it.
+      if (DraftLane.values.any((lane) => entry.key.startsWith(lane.prefix))) {
+        _drafts[entry.key] = entry.value;
+      }
     }
+    sent.loadFrom(all);
     notifyListeners();
   }
 
   /// What was left unsent for this agent, or null if nothing was.
-  String? draftFor(CellRef ref) => _drafts[ref];
+  String? draftFor(CellRef ref, {DraftLane lane = DraftLane.chat}) => _drafts[_key(ref, lane)];
 
   /// Clear blank drafts rather than retaining empty keys.
-  Future<void> keep(CellRef ref, String text) async {
-    if (text.trim().isEmpty) return clear(ref);
-    if (_drafts[ref] == text) return;
-    _drafts[ref] = text;
-    _behind.add(ref);
+  Future<void> keep(CellRef ref, String text, {DraftLane lane = DraftLane.chat}) async {
+    if (text.trim().isEmpty) return clear(ref, lane: lane);
+    final key = _key(ref, lane);
+    if (_drafts[key] == text) return;
+    _drafts[key] = text;
+    _behind.add(key);
     notifyListeners();
 
     final mine = ++_tick;
@@ -74,25 +89,20 @@ class DraftKeeper extends ChangeNotifier {
     if (_behind.isEmpty) return;
     final pending = _behind.toList();
     _behind.clear();
-    for (final ref in pending) {
-      final text = _drafts[ref];
-      if (text != null) await store.write(_key(ref), text);
+    for (final key in pending) {
+      final text = _drafts[key];
+      if (text != null) await store.write(key, text);
     }
   }
 
   /// Forgets it — the draft was sent, or emptied on purpose.
-  Future<void> clear(CellRef ref) async {
-    _behind.remove(ref);
-    if (_drafts.remove(ref) == null) return;
+  Future<void> clear(CellRef ref, {DraftLane lane = DraftLane.chat}) async {
+    final key = _key(ref, lane);
+    _behind.remove(key);
+    if (_drafts.remove(key) == null) return;
     notifyListeners();
-    await store.delete(_key(ref));
+    await store.delete(key);
   }
 
-  static String _key(CellRef ref) => '$_prefix${ref.host.value}/${ref.paneId}';
-
-  static CellRef? _parse(String raw) {
-    final slash = raw.indexOf('/');
-    if (slash <= 0 || slash == raw.length - 1) return null;
-    return CellRef(HostId(raw.substring(0, slash)), raw.substring(slash + 1));
-  }
+  static String _key(CellRef ref, DraftLane lane) => '${lane.prefix}${ref.host.value}/${ref.paneId}';
 }

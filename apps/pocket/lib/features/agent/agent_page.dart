@@ -167,6 +167,7 @@ class _AgentPageState extends State<AgentPage> with _AgentViews, _Speech {
   void initState() {
     super.initState();
     _composer.addListener(_keepDraft);
+    _promptDraft.addListener(_keepPromptDraft);
     widget.active?.addListener(_syncTail);
     _poll = QuestionPoll(
       live: widget.live,
@@ -196,6 +197,7 @@ class _AgentPageState extends State<AgentPage> with _AgentViews, _Speech {
     _poll.dispose();
     widget.active?.removeListener(_syncTail);
     _composer.removeListener(_keepDraft);
+    _promptDraft.removeListener(_keepPromptDraft);
     // Before the field goes: the last thing typed may still be inside the settle window,
     // and this page is the last object that could have written it.
     unawaited(widget.drafts.flush());

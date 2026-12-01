@@ -70,6 +70,7 @@ mixin _PromptHost on State<RawTerminal> {
     });
     if (!ok) return;
     link.draft.clear();
+    link.onSent?.call(text);
     setState(() {
       _pending.add((text: text, before: before));
     });
@@ -157,6 +158,7 @@ mixin _PromptHost on State<RawTerminal> {
         paneText: note,
         onClearPane: () => _outbox.add(_clearLine),
         onUsePane: note == null ? null : () => _usePane(link, note),
+        loadEarlier: link.earlier,
       );
   }
 }
