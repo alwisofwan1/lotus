@@ -639,7 +639,7 @@ const ORCHESTRATOR_BRIEF = [
 /** Brief handed to an agent by the `snapshot_browser` intent. The agent snapshots ITS OWN paired
  *  browser node (1:1 terminal↔browser), reads the returned screenshot image, and describes it. */
 const BROWSER_SNAPSHOT_BRIEF = [
-  "Take a snapshot of your canvas browser node now: call lotus_canvas_browser_snapshot.",
+  "Take a snapshot of your canvas browser node now: call lotus_browser_snapshot.",
   "The result includes a line \"📸 Screenshot saved to: <path>\" — read that image file and describe",
   "what is visible on the page (title, key text, buttons/links). Report back concisely.",
 ].join(" ");
@@ -876,7 +876,7 @@ export const INTENT_REGISTRY: readonly IntentDef[] = [
   {
     name: "snapshot_browser",
     description:
-      "Capture a visual snapshot of a canvas browser node: ask a live agent to run lotus_canvas_browser_snapshot, read the screenshot image, and describe the page. Use for 'snapshot the browser' / 'ambil snapshot halaman'. Dispatches to the named agent, or the only live agent if unspecified.",
+      "Capture a visual snapshot of a canvas browser node: ask a live agent to run lotus_browser_snapshot, read the screenshot image, and describe the page. Use for 'snapshot the browser' / 'ambil snapshot halaman'. Dispatches to the named agent, or the only live agent if unspecified.",
     destructive: false,
     speak: (i) => (i.action === "snapshot_browser" ? "Taking a browser snapshot" : ""),
     promptSchema: () => `{"action":"snapshot_browser","target":<optional live agent name to run it>}`,

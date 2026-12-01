@@ -12,7 +12,7 @@ Use this skill when you are running inside a Lotus Canvas Terminal and need to v
 - The user asks to test, QA, dogfood, inspect, or verify a local/deployed web page.
 - You need to open or navigate the visible Canvas Browser Node.
 - You need the latest browser annotation selected by the human.
-- Prefer the MCP tools `lotus_canvas_browser_open`, `lotus_canvas_browser_navigate`, `lotus_canvas_browser_snapshot`, `lotus_canvas_browser_search`, and `lotus_canvas_browser_annotation_latest` when they are available. Use the CLI commands below when MCP tools are not available.
+- Prefer the MCP tools `lotus_browser_open`, `lotus_browser_navigate`, `lotus_browser_snapshot`, `lotus_browser_search`, `lotus_browser_click` (and the other `lotus_browser_*` actions) and `lotus_browser_annotation` when they are available. They act on this terminal's own browser; `lotus_browser_targets` lists the ids a `target` argument takes. Use the CLI commands below when MCP tools are not available.
 - Do not satisfy "canvas browser" requests by opening Chrome, Playwright, or another external browser. Those are separate automation surfaces, not the Lotus Canvas Browser Node.
 
 ## Commands

@@ -39,7 +39,7 @@ describe("classifyBrainAction", () => {
   });
 
   it("asks before writes, sends, closes and unknown servers", () => {
-    for (const tool of ["Edit", "Write", "mcp__lotus__lotus_dispatch_to_cell", "mcp__lotus__lotus_close_cell", "mcp__lotus__lotus_automation_create", "mcp__lotus__lotus_canvas_browser_click", "mcp__slack__send_message", "mcp__other__lotus_list_fleet"]) {
+    for (const tool of ["Edit", "Write", "mcp__lotus__lotus_dispatch_to_cell", "mcp__lotus__lotus_close_cell", "mcp__lotus__lotus_automation_create", "mcp__lotus__lotus_canvas_browser_click", "mcp__lotus__lotus_browser_click", "mcp__slack__send_message", "mcp__other__lotus_list_fleet"]) {
       expect(classifyBrainAction(tool, {})).toBe("ask");
     }
     expect(classifyBrainAction("Bash", { command: "git push" })).toBe("ask");

@@ -978,24 +978,59 @@ describe("lotus-mcp-server handlers", () => {
     ]);
   });
 
-  it("canvas browser tools are registered as first-class visible Lotus browser controls", async () => {
+  it("browser tools are listed under lotus_browser_*, each able to name its target", async () => {
     const mod = await import("../lotus-mcp-server.mjs");
     const names = mod.__testables.TOOLS.map((tool) => tool.name);
-    expect(names).toContain("lotus_canvas_browser_open");
-    expect(names).toContain("lotus_canvas_browser_navigate");
-    expect(names).toContain("lotus_canvas_browser_snapshot");
-    expect(names).toContain("lotus_canvas_browser_search");
-    expect(names).toContain("lotus_canvas_browser_annotation_latest");
+    const browser = names.filter((name) => name.startsWith("lotus_browser_"));
+    expect(browser.sort()).toEqual(
+      [
+        "annotation", "click", "fill_form", "logs", "navigate", "open", "press_key", "search", "select_option",
+        "snapshot", "targets", "type",
+      ].map((name) => `lotus_browser_${name}`),
+    );
+    // The old names still answer, but are no longer listed.
+    expect(names.some((name) => name.startsWith("lotus_canvas_browser_"))).toBe(false);
+    expect(typeof mod.handlers.lotus_canvas_browser_open).toBe("function");
+    expect(typeof mod.handlers.lotus_canvas_browser_annotation_latest).toBe("function");
 
-    const open = mod.__testables.TOOLS.find((tool) => tool.name === "lotus_canvas_browser_open");
-    expect(open.description).toContain("visible Lotus Canvas Browser Node");
-    expect(open.description).toContain("name");
+    for (const tool of mod.__testables.TOOLS.filter((t) => browser.includes(t.name) && t.name !== "lotus_browser_targets")) {
+      expect(tool.inputSchema.properties.target?.type, tool.name).toBe("string");
+    }
+
+    const open = mod.__testables.TOOLS.find((tool) => tool.name === "lotus_browser_open");
+    expect(open.description).toContain("Canvas Browser Node");
     expect(open.description).not.toMatch(/Playwright|Chrome/i);
     expect(open.inputSchema.required).toEqual(["url"]);
     expect(open.inputSchema.properties.label).toEqual({
       type: "string",
       description: "Optional human-friendly name for this browser node, e.g. 'Ghibli Grove Bible'. Shown as the node title.",
     });
+  });
+
+  it("lotus_browser_* go to the v2 target routes: this terminal's browser, or the named target", async () => {
+    setCanvasBrowserEnv();
+    const calls = [];
+    globalThis.fetch = vi.fn(async (url, init) => {
+      calls.push({ url, method: init?.method, body: init?.body ? JSON.parse(init.body) : undefined });
+      return new Response(JSON.stringify({ ok: true, result: { ok: true } }), { status: 200 });
+    });
+    const mod = await import("../lotus-mcp-server.mjs");
+
+    await mod.handlers.lotus_browser_targets({});
+    await mod.handlers.lotus_browser_open({ url: "localhost:5173" });
+    await mod.handlers.lotus_browser_click({ ref: "e5", target: "canvas:term-9" });
+    await mod.handlers.lotus_browser_annotation({});
+
+    expect(calls.map((c) => [c.method, c.url])).toEqual([
+      ["GET", "http://127.0.0.1:9877/api/browser/targets"],
+      ["POST", "http://127.0.0.1:9877/api/browser/targets/canvas%3Aterm-1/open"],
+      ["POST", "http://127.0.0.1:9877/api/browser/targets/canvas%3Aterm-9/action"],
+      ["GET", "http://127.0.0.1:9877/api/browser/targets/canvas%3Aterm-1/annotation"],
+    ]);
+    expect(calls[1].body).toEqual({ url: "localhost:5173" });
+    expect(calls[2].body.action).toEqual({ type: "click", ref: "e5" });
+    expect(calls[2].body.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+    expect(calls[2].body.terminalId).toBeUndefined();
   });
 
   it("canvas browser open/navigate/snapshot/search call the Canvas Agent API with terminal identity", async () => {
@@ -1084,13 +1119,9 @@ describe("lotus-mcp-server handlers", () => {
     expect(unwrapUntrusted(result)).toEqual({ ok: true, annotation: null });
   });
 
-  it("interaction tools are registered and post actions to the canvas action API", async () => {
+  it("the old interaction names still post actions to the v1 action API", async () => {
     setCanvasBrowserEnv();
     const mod = await import("../lotus-mcp-server.mjs");
-    const names = mod.__testables.TOOLS.map((t) => t.name);
-    for (const t of ["click", "type", "fill_form", "select_option", "press_key"]) {
-      expect(names).toContain(`lotus_canvas_browser_${t}`);
-    }
 
     const calls = [];
     globalThis.fetch = vi.fn(async (url, init) => {
@@ -1613,6 +1644,7 @@ describe("tools/list is shaped by the caller's env", () => {
     expect(list).not.toContain("lotus_chat_stop");
     expect(list).not.toContain("lotus_chat_tell");
     expect(list.some((n) => n.startsWith("lotus_canvas_browser_"))).toBe(false);
+    expect(list.some((n) => n.startsWith("lotus_browser_"))).toBe(false);
     expect(list).toContain("lotus_chat_wait");
     expect(list).toContain("lotus_spawn_cell");
   });
@@ -1620,7 +1652,7 @@ describe("tools/list is shaped by the caller's env", () => {
   it("offers chat delegation inside a chat and the browser inside a canvas terminal", async () => {
     expect(await names({ LOTUS_CHAT_THREAD_ID: "c1" })).toContain("lotus_chat_delegate");
     const inCanvas = await names({ LOTUS_PANE_ID: "p1", ...canvas });
-    expect(inCanvas).toContain("lotus_canvas_browser_open");
+    expect(inCanvas).toContain("lotus_browser_open");
     expect(inCanvas).not.toContain("lotus_chat_delegate");
   });
 
