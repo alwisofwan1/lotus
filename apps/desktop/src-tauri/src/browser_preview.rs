@@ -2,6 +2,7 @@
 //! embedded webview per slot, the annotation overlay, and capture. Moved out of CodeChat (07i).
 //! Webview labels, the annotation event and its URL scheme keep their `codechat-*` strings, which
 //! capabilities and injected scripts match.
+use crate::browser_targets::BrowserTargetRegistry;
 use crate::AppError;
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Runtime, Url, Webview,
@@ -199,18 +200,7 @@ pub fn open_embedded_browser_preview<R: Runtime>(
         // `Started` is WebKit's commit: from then on the page has an address Reload can repeat.
         .on_page_load(|webview, payload| {
             let started = matches!(payload.event(), tauri::webview::PageLoadEvent::Started);
-            let picking = {
-                let mut placed = placed_previews();
-                let slot = placed.get_mut(webview.label());
-                match slot {
-                    Some(slot) if started => {
-                        slot.committed = true;
-                        false
-                    }
-                    Some(slot) => slot.picking,
-                    None => false,
-                }
-            };
+            let picking = targets(webview.app_handle()).page_load(webview.label(), started);
             // A new document dropped the pick overlay: put it back while picking.
             if picking {
                 let _ = webview.eval(embedded_browser_annotation_script());
@@ -227,7 +217,7 @@ pub fn open_embedded_browser_preview<R: Runtime>(
                 return false;
             }
             if let Some(payload) = parse_annotation_navigation_payload(url) {
-                if payload.len() > MAX_ANNOTATION_BYTES || !is_picking(&annotation_webview_label) {
+                if payload.len() > MAX_ANNOTATION_BYTES || !targets(&annotation_app).is_picking(&annotation_webview_label) {
                     eprintln!("[Preview] dropped a pick from {annotation_webview_label}: not picking");
                     return false;
                 }
@@ -248,7 +238,7 @@ pub fn open_embedded_browser_preview<R: Runtime>(
             LogicalSize::new(bounds.width, bounds.height),
         )
         .map_err(|err| AppError::Other(err.to_string()))?;
-    placed_previews().insert(label.clone(), Placed { bounds, parked: false, url: Some(url), committed: false, picking: false });
+    targets(app).opened(&label, bounds, url);
 
     Ok(BrowserPreview {
         label,
@@ -282,11 +272,7 @@ pub fn reload_embedded_browser_preview<R: Runtime>(
         return Ok(());
     };
     // A first load that failed left no page: WebKit's reload is then a no-op, so load it again.
-    let unloaded = placed_previews()
-        .get(webview.label())
-        .filter(|slot| !slot.committed)
-        .and_then(|slot| slot.url.clone());
-    match unloaded {
+    match targets(app).reload_address(webview.label()) {
         Some(url) => webview.navigate(url),
         None => webview.reload(),
     }
@@ -317,7 +303,7 @@ pub fn start_embedded_browser_annotation_mode<R: Runtime>(
     let Some(webview) = get_embedded_browser_preview(app, window, slot) else {
         return Ok(());
     };
-    set_picking(webview.label(), true);
+    targets(app).set_picking(webview.label(), true);
 
     webview
         .eval(embedded_browser_annotation_script())
@@ -341,7 +327,7 @@ pub fn emit_embedded_browser_annotation<R: Runtime>(
     if payload.len() > MAX_ANNOTATION_BYTES {
         return Err(AppError::Other("Browser annotation is too large.".to_string()));
     }
-    if !is_picking(label) {
+    if !targets(app).is_picking(label) {
         return Err(AppError::Other(
             "Browser annotations are only accepted while picking.".to_string(),
         ));
@@ -356,7 +342,7 @@ pub fn stop_embedded_browser_annotation_mode<R: Runtime>(
     window: &Window<R>,
     slot: Option<&str>,
 ) -> Result<(), AppError> {
-    set_picking(&embedded_browser_preview_slot_label(window.label(), slot), false);
+    targets(app).set_picking(&embedded_browser_preview_slot_label(window.label(), slot), false);
     eval_embedded_browser_preview(
         app,
         window,
@@ -420,7 +406,7 @@ pub fn close_embedded_browser_preview<R: Runtime>(
         store.remove(&embedded_browser_preview_slot_label(window.label(), slot));
     }
     set_pointer_lock(window, false);
-    placed_previews().remove(&embedded_browser_preview_slot_label(window.label(), slot));
+    targets(app).remove(&embedded_browser_preview_slot_label(window.label(), slot));
     let Some(webview) = get_embedded_browser_preview(app, window, slot) else {
         return Ok(());
     };
@@ -496,10 +482,7 @@ fn navigate_existing_embedded_browser_preview<R: Runtime>(
     url: Url,
     bounds: BrowserPreviewBounds,
 ) -> Result<(), AppError> {
-    if let Some(slot) = placed_previews().get_mut(webview.label()) {
-        slot.url = Some(url.clone());
-        slot.committed = false;
-    }
+    targets(webview).navigated(webview.label(), url.clone());
     webview
         .navigate(url)
         .map_err(|err| AppError::Other(err.to_string()))?;
@@ -510,14 +493,8 @@ fn set_embedded_browser_preview_bounds<R: Runtime>(
     webview: &Webview<R>,
     bounds: BrowserPreviewBounds,
 ) -> Result<(), AppError> {
-    let parked = {
-        let mut placed = placed_previews();
-        let slot = placed.entry(webview.label().to_string()).or_insert(Placed { bounds, parked: false, url: None, committed: true, picking: false });
-        slot.bounds = bounds;
-        slot.parked
-    };
     // A hidden browser keeps its place off-window; it takes these bounds when shown again.
-    if parked {
+    if !targets(webview).set_bounds(webview.label(), bounds) {
         return Ok(());
     }
     apply_embedded_browser_preview_bounds(webview, bounds)
@@ -533,21 +510,6 @@ fn apply_embedded_browser_preview_bounds<R: Runtime>(
             size: tauri::Size::Logical(LogicalSize::new(bounds.width, bounds.height)),
         })
         .map_err(|err| AppError::Other(err.to_string()))
-}
-
-/// Where each embedded browser belongs, and whether it is parked off-window while hidden.
-/// A hidden WKWebView (`setHidden`) still takes file drags on macOS: a chat's hidden Preview
-/// swallowed every image dragged over its old box (2026-11-03, `[DEBUG-drop]` trace), so hiding
-/// also moves it out of the window.
-#[derive(Debug, Clone)]
-struct Placed {
-    bounds: BrowserPreviewBounds,
-    parked: bool,
-    /// The address last asked for, and whether a page from it has committed yet.
-    url: Option<Url>,
-    committed: bool,
-    /// The pick overlay is on: it goes back on each new document.
-    picking: bool,
 }
 
 /// Whether a Preview may load `value` now. A dev server still starting fails a load for good
@@ -603,30 +565,16 @@ pub(crate) fn loopback_refuses(url: &Url) -> bool {
 
 const PARKED_AT: f64 = -100_000.0;
 
-/// Whether the human has the pick overlay on in this preview. A pick is sent to the agent as
-/// the human's own words, so one from a page that is not being picked in is a forgery.
-fn is_picking(label: &str) -> bool {
-    placed_previews().get(label).is_some_and(|slot| slot.picking)
-}
-
 /// Largest pick payload: a few images of at most 8 MB each, as data URLs.
 const MAX_ANNOTATION_BYTES: usize = 48 * 1024 * 1024;
 
-fn set_picking(label: &str, on: bool) {
-    if let Some(slot) = placed_previews().get_mut(label) {
-        slot.picking = on;
-    }
-}
-
-fn placed_previews() -> std::sync::MutexGuard<'static, std::collections::HashMap<String, Placed>> {
-    static PLACED: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, Placed>>> = std::sync::OnceLock::new();
-    PLACED.get_or_init(Default::default).lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+/// Where each embedded browser is, as Tauri state (`browser_targets`).
+fn targets<R: Runtime, M: Manager<R>>(manager: &M) -> tauri::State<'_, BrowserTargetRegistry> {
+    manager.state::<BrowserTargetRegistry>()
 }
 
 fn park_embedded_browser_preview<R: Runtime>(webview: &Webview<R>) -> Result<(), AppError> {
-    if let Some(slot) = placed_previews().get_mut(webview.label()) {
-        slot.parked = true;
-    }
+    targets(webview).park(webview.label());
     webview.hide().map_err(|err| AppError::Other(err.to_string()))?;
     webview
         .set_position(tauri::Position::Logical(LogicalPosition::new(PARKED_AT, PARKED_AT)))
@@ -634,12 +582,7 @@ fn park_embedded_browser_preview<R: Runtime>(webview: &Webview<R>) -> Result<(),
 }
 
 fn unpark_embedded_browser_preview<R: Runtime>(webview: &Webview<R>) -> Result<(), AppError> {
-    let back = placed_previews().get_mut(webview.label()).and_then(|slot| {
-        let was = slot.parked;
-        slot.parked = false;
-        was.then_some(slot.bounds)
-    });
-    if let Some(bounds) = back {
+    if let Some(bounds) = targets(webview).unpark(webview.label()) {
         apply_embedded_browser_preview_bounds(webview, bounds)?;
     }
     webview.show().map_err(|err| AppError::Other(err.to_string()))
@@ -1419,23 +1362,6 @@ mod tests {
     };
     use std::{fs, process::Command};
     use tauri::Url;
-
-    #[test]
-    fn a_pick_counts_only_while_the_overlay_is_on() {
-        let label = "test-window-preview--pick-gate";
-        let bounds = BrowserPreviewBounds { x: 0.0, y: 0.0, width: 400.0, height: 300.0 };
-        super::placed_previews().insert(
-            label.to_string(),
-            super::Placed { bounds, parked: false, url: None, committed: true, picking: false },
-        );
-        assert!(!super::is_picking(label), "a page cannot send a pick on its own");
-        super::set_picking(label, true);
-        assert!(super::is_picking(label));
-        super::set_picking(label, false);
-        assert!(!super::is_picking(label));
-        assert!(!super::is_picking("never-opened"));
-        super::placed_previews().remove(label);
-    }
 
     /// The page's IPC channel for a pick (the one that carries its pictures) is granted by URL
     /// pattern, and `http://*` matches only the default port: every dev server and every local

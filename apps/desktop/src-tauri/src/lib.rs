@@ -53,6 +53,7 @@ mod codecanvas_store_tests;
 mod chat_runtime;
 mod agent_cli;
 mod browser_preview;
+mod browser_targets;
 mod project_files;
 mod codespace_git;
 mod codespace_git_ssh;
@@ -6783,6 +6784,7 @@ pub fn run() {
             let browser_results = crate::canvas_browser::CanvasBrowserResultStore::default();
             app.manage(browser_results.clone());
             app.manage(crate::canvas_browser::CanvasBrowserPickGate::default());
+            app.manage(crate::browser_targets::BrowserTargetRegistry::default());
             let canvas_browser_policies =
                 crate::canvas_browser_policy::CanvasBrowserPolicyStore::default();
             app.manage(canvas_browser_policies.clone());
