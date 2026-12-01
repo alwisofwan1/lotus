@@ -5,13 +5,19 @@ import 'package:flutter/material.dart';
 import '../../../app/theme/theme.dart';
 import '../../shared/glyphs.dart';
 import '../../shared/tactile.dart';
+import '../../../models/file_mention.dart';
 import '../../../models/slash_command.dart';
+import '../at_filter.dart';
 import '../slash_filter.dart';
+import 'at_picker.dart';
 import 'slash_picker.dart';
 
 /// The box's clock for `working 0:14`; a test sets it, since fake time leaves `now` alone.
 @visibleForTesting
 DateTime Function() promptClock = DateTime.now;
+
+/// The `@` list's source: `q` searches the agent's folder, `dir` lists one folder.
+typedef LoadMentions = Future<FileMentions?> Function({String q, String dir});
 
 /// What the agent is doing, as the box's title says it.
 enum PromptState { unknown, idle, working, asking }
@@ -30,6 +36,7 @@ class PromptLink {
     this.agent,
     this.rows = 0,
     this.commands,
+    this.mentions,
   });
 
   /// Owned by the page, so a draft outlives a switch to raw keys or to Chat.
@@ -50,6 +57,9 @@ class PromptLink {
 
   /// The pane's slash commands, for the `/` list; null where the host lists none.
   final Future<List<SlashCommand>?> Function()? commands;
+
+  /// Files and subagents for the `@` list; null where the host lists none.
+  final LoadMentions? mentions;
 }
 
 /// A tool in the box's bottom row: text put into the field, or bytes sent to the pane.
@@ -100,6 +110,7 @@ class PromptBox extends StatefulWidget {
     this.agent,
     this.failed = false,
     this.loadCommands,
+    this.loadMentions,
     super.key,
   });
 
@@ -124,6 +135,9 @@ class PromptBox extends StatefulWidget {
   /// an answer of null, keeps `/` a plain character.
   final Future<List<SlashCommand>?> Function()? loadCommands;
 
+  /// Asked while the caret is in an `@word`. Null, or an answer of null, keeps `@` plain.
+  final LoadMentions? loadMentions;
+
   /// The height the box takes with one line of text, margins included. The terminal is
   /// laid out against this; a taller box (more lines) floats over the output instead.
   static const double restHeight = 108;
@@ -142,6 +156,13 @@ class _PromptBoxState extends State<PromptBox> {
 
   /// The command last picked, whose hint shows while the box holds just its name.
   SlashCommand? _picked;
+
+  /// The host's last `@` answer, and the `@word` it answered.
+  FileMentions? _mentions;
+  AtToken? _mentionsFor;
+  String? _atKey;
+  Timer? _atWait;
+  int _atAsk = 0;
 
   @override
   void initState() {
@@ -162,6 +183,7 @@ class _PromptBoxState extends State<PromptBox> {
   @override
   void dispose() {
     _clock?.cancel();
+    _atWait?.cancel();
     widget.controller.removeListener(_changed);
     super.dispose();
   }
@@ -190,7 +212,95 @@ class _PromptBoxState extends State<PromptBox> {
     if (slash && !_askedCommands && widget.loadCommands != null) unawaited(_fetchCommands());
     // A list that never came is asked again on the next `/`, not on every keystroke.
     if (!slash && _commands == null) _askedCommands = false;
+    _watchAt();
     setState(() {});
+  }
+
+  static String _keyOf(AtToken token) => token.isFolder ? 'dir:${token.query}' : 'q:${token.query}';
+
+  /// Asks the host again when the `@word` changes; a typed word waits for a pause first.
+  void _watchAt() {
+    final load = widget.loadMentions;
+    final token = load == null ? null : atToken(widget.controller.value);
+    final key = token == null ? null : _keyOf(token);
+    if (key == _atKey) return;
+    _atKey = key;
+    _atWait?.cancel();
+    if (token == null || load == null) return;
+    final ask = ++_atAsk;
+    Future<void> fetch() async {
+      final answer = await (token.isFolder ? load(dir: token.query) : load(q: token.query));
+      // A slow answer to an older word must not replace a newer one.
+      if (!mounted || ask != _atAsk) return;
+      setState(() {
+        _mentions = answer;
+        _mentionsFor = token;
+      });
+    }
+
+    if (token.isFolder) {
+      unawaited(fetch());
+    } else {
+      _atWait = Timer(const Duration(milliseconds: 150), () => unawaited(fetch()));
+    }
+  }
+
+  void _replaceAt(AtToken token, String text) {
+    final c = widget.controller;
+    c.value = TextEditingValue(
+      text: c.text.replaceRange(token.start, token.end, text),
+      selection: TextSelection.collapsed(offset: token.start + text.length),
+    );
+    widget.focusNode.requestFocus();
+  }
+
+  void _pickAt(AtToken token, AtRow row) {
+    Tactile.chose();
+    if (row.kind != AtKind.agent) AtRecent.note(widget.title, row.insert);
+    // A folder opens: no space, so the list stays and shows what is inside.
+    _replaceAt(token, row.kind == AtKind.folder ? '@${row.insert}' : '@${row.insert} ');
+  }
+
+  void _upAt(AtToken token) {
+    Tactile.chose();
+    final trimmed = token.query.substring(0, token.query.length - 1);
+    final slash = trimmed.lastIndexOf('/');
+    _replaceAt(token, '@${slash < 0 ? '' : trimmed.substring(0, slash + 1)}');
+  }
+
+  /// While the host answers a new `@word`, the last answer stays on screen, so the list
+  /// never blinks shut between keystrokes. A typed word narrows it at once.
+  Widget? _atPicker() {
+    final m = _mentions;
+    final answered = _mentionsFor;
+    final now = atToken(widget.controller.value);
+    if (m == null || answered == null || now == null || !widget.focusNode.hasFocus) return null;
+    final recent = AtRecent.of(widget.title);
+    var token = now;
+    var rows = atRows(m, now, recent: recent);
+    if (_keyOf(now) != _keyOf(answered)) {
+      final narrowed = now.isFolder
+          ? const <AtRow>[]
+          : [
+              for (final r in rows)
+                if (r.insert.toLowerCase().contains(now.query.toLowerCase())) r,
+            ];
+      if (narrowed.isNotEmpty) {
+        rows = narrowed;
+      } else {
+        // Still where the host last answered: its folder, at the caret's place.
+        token = AtToken(now.start, now.end, answered.query);
+        rows = atRows(m, token, recent: recent);
+      }
+    }
+    return AtPicker(
+      rows: rows,
+      token: token,
+      total: m.total,
+      runner: _runner,
+      onPick: (row) => _pickAt(token, row),
+      onUp: () => _upAt(token),
+    );
   }
 
   Future<void> _fetchCommands() async {
@@ -211,6 +321,7 @@ class _PromptBoxState extends State<PromptBox> {
   }
 
   Widget? _picker() {
+    if (_atPicker() case final at?) return at;
     final commands = _commands;
     if (commands == null || !widget.focusNode.hasFocus) return null;
     final query = slashQuery(widget.controller.text);
@@ -265,6 +376,9 @@ class _PromptBoxState extends State<PromptBox> {
     // on top and floats over the output too: the box is pinned to the bottom.
     final picker = _picker();
     final box = Padding(
+      // One key and one place in the tree, list or no list: a field built anew loses focus,
+      // and the phone closes its keyboard.
+      key: const ValueKey('prompt-box'),
       padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
       child: Stack(
         clipBehavior: Clip.none,
@@ -284,8 +398,19 @@ class _PromptBoxState extends State<PromptBox> {
         ],
       ),
     );
-    if (picker == null) return box;
-    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [picker, box]);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AnimatedSize(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutQuart,
+          alignment: Alignment.bottomCenter,
+          child: picker ?? const SizedBox(width: double.infinity),
+        ),
+        box,
+      ],
+    );
   }
 
   Widget _legend(AppTokens t, Color tone) {

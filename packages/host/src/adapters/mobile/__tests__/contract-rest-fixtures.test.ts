@@ -146,6 +146,7 @@ describe("contract fixtures — REST", () => {
       // tracked file with a numstat, one deleted, one untracked, and a binary.
       // `stderr` added at the boundary so each scripted answer stays one line.
       git: async (_cwd, args) => ({ stderr: "", ...answer(args) }),
+      agentsFor: () => [{ name: "reviewer", description: "Reviews a diff before it ships" }],
       commandsFor: () => [
         { name: "release", description: "Cut a release build", hint: "[version]", source: "project" },
         { name: "standup", description: "Write today's standup", source: "user" },
@@ -160,6 +161,8 @@ describe("contract fixtures — REST", () => {
         switch (args[0]) {
           case "rev-parse":
             return { code: 0, stdout: "true\n" };
+          case "ls-files":
+            return { code: 0, stdout: "README.md\0assets/logo.png\0src/legacy/notes.md\0src/legacy/shim.ts\0src/main.ts\0" };
           case "status":
             return { code: 0, stdout: " M src/legacy/shim.ts\0 D src/legacy/README.md\0?? src/legacy/notes.md\0 M assets/logo.png\0" };
           case "diff":
@@ -275,6 +278,36 @@ describe("contract fixtures — REST", () => {
     const res = await call(router, "GET", "/m/cell/p-1/commands", undefined, await pairedToken());
 
     assertFixture("rest-commands", res.json);
+  });
+
+  it("rest-files matches what GET /m/cell/:paneId/files returns", async () => {
+    const res = await call(router, "GET", "/m/cell/p-1/files", undefined, await pairedToken());
+
+    assertFixture("rest-files", res.json);
+  });
+
+  it("searches the whole folder for ?q=, with the agents whose name matches", async () => {
+    const res = await call(router, "GET", "/m/cell/p-1/files?q=shim", undefined, await pairedToken());
+    const body = res.json as { files: { path: string }[]; agents: unknown[]; changed: unknown[] };
+
+    expect(body.files.map((f) => f.path)).toEqual(["src/legacy/shim.ts"]);
+    expect(body.agents).toEqual([]);
+    expect(body.changed).toEqual([]);
+  });
+
+  it("lists one folder for ?dir=, and never climbs out of the cell's folder", async () => {
+    const token = await pairedToken();
+    const inside = await call(router, "GET", "/m/cell/p-1/files?dir=src", undefined, token);
+    const out = await call(router, "GET", "/m/cell/p-1/files?dir=../..", undefined, token);
+
+    expect((inside.json as { files: { path: string }[] }).files.map((f) => f.path)).toEqual(["src/legacy/", "src/main.ts"]);
+    expect((out.json as { files: { path: string }[] }).files.map((f) => f.path)).toEqual(["assets/", "src/", "README.md"]);
+  });
+
+  it("answers 404 for files of a pane the fleet does not know", async () => {
+    const res = await call(router, "GET", "/m/cell/p-9/files", undefined, await pairedToken());
+
+    expect(res.status).toBe(404);
   });
 
   it("answers 404 for commands of a pane the fleet does not know", async () => {
@@ -403,6 +436,7 @@ describe("contract fixtures — REST", () => {
       "GET /m/cell/:paneId/result": "rest-result",
       "GET /m/cell/:paneId/diff": "rest-diff",
       "GET /m/cell/:paneId/commands": "rest-commands",
+      "GET /m/cell/:paneId/files": "rest-files",
       "GET /m/projects/clone/:taskId": "rest-clone-job",
       "GET /m/fs": "rest-browse",
     };

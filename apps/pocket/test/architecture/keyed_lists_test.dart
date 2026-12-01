@@ -14,7 +14,7 @@ const Map<String, String> positionIsSafe = {
   'lib/features/home/projects_screen.dart': 'ProjectRow is stateless',
   'lib/features/home/widgets/setup_sheet.dart': 'stateless rows over a list fixed while the sheet is open',
   'lib/features/agent/plan_limit_actions.dart': 'plain ListTiles over a list fixed while the sheet is open',
-  'lib/features/agent/widgets/slash_picker.dart': 'stateless rows; a keystroke rebuilds the whole list',
+  'lib/features/agent/widgets/picker_sheet.dart': 'stateless rows for / and @; a keystroke rebuilds the whole list',
 };
 
 final RegExp findsByKey = RegExp(r'(?<![\w$])findChildIndexCallback\s*:');

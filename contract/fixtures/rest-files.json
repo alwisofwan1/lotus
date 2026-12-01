@@ -1,0 +1,43 @@
+{
+  "paneId": "p-1",
+  "hostSupports": true,
+  "total": 5,
+  "files": [
+    {
+      "path": "assets/",
+      "dir": true
+    },
+    {
+      "path": "src/",
+      "dir": true
+    },
+    {
+      "path": "README.md",
+      "dir": false
+    }
+  ],
+  "changed": [
+    {
+      "path": "src/legacy/shim.ts",
+      "mark": "M"
+    },
+    {
+      "path": "src/legacy/README.md",
+      "mark": "D"
+    },
+    {
+      "path": "src/legacy/notes.md",
+      "mark": "+"
+    },
+    {
+      "path": "assets/logo.png",
+      "mark": "M"
+    }
+  ],
+  "agents": [
+    {
+      "name": "reviewer",
+      "description": "Reviews a diff before it ships"
+    }
+  ]
+}

@@ -110,6 +110,7 @@ void main() {
       await tester.pump();
 
       expect(find.byKey(const ValueKey('slash-/release')), findsNothing);
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('slash-/review')));
       await tester.pump();
 

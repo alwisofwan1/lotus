@@ -88,6 +88,9 @@ class PairedHost {
   /// Whether this host lists a pane's slash commands (`/m/cell/:id/commands`).
   bool get canListCommands => caps.supports('commands');
 
+  /// The `@` picker's file list (`files`).
+  bool get canListFiles => caps.supports('files');
+
   /// Whether this host serves the conversation it derived itself.
   ///
   /// Preferred over `/transcript` wherever it is true, because the host's own turns are

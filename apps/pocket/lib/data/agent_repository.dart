@@ -9,6 +9,7 @@ import '../models/bootstrap.dart';
 import '../models/host_id.dart';
 import '../models/transcript.dart';
 import '../models/permission.dart';
+import '../models/file_mention.dart';
 import '../models/slash_command.dart';
 import '../models/voice.dart';
 import 'agent_view.dart';

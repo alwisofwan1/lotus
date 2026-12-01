@@ -124,6 +124,15 @@ extension AgentRepositoryReads on AgentRepository {
     final answer = (await _read(ref.host, () => api.commands(ref.paneId))).value;
     return answer == null || !answer.hostSupports || answer.commands.isEmpty ? null : answer.commands;
   }
+
+  /// Files and agents for the `@` picker, or `null` where the host has none: `@` stays a plain character.
+  Future<FileMentions?> mentions(CellRef ref, {String q = '', String dir = ''}) async {
+    final host = registry.statusOf(ref.host)?.host;
+    final api = registry.apiFor(ref.host);
+    if (host == null || api == null || !host.canListFiles) return null;
+    final answer = (await _read(ref.host, () => api.files(ref.paneId, q: q, dir: dir))).value;
+    return answer == null || !answer.hostSupports ? null : answer;
+  }
 }
 
 class _Read<T> {

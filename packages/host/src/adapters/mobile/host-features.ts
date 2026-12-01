@@ -36,6 +36,8 @@ const BASE_FEATURES = [
   "spawn-tuning",
   // `/m/cell/:id/commands`: the `/` picker. Read from the disk the host runs on, in both modes.
   "commands",
+  // `/m/cell/:id/files`: the `@` picker, same disk.
+  "files",
 ] as const;
 
 /** `/m/cell/:id/size` in both modes: the desktop's lease, or `server/pty/size-lease.ts`. Last, to keep the wire order. */

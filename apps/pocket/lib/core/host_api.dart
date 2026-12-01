@@ -9,6 +9,7 @@ import '../models/conversation.dart';
 import '../models/host_id.dart';
 import '../models/pairing.dart';
 import '../models/permission.dart';
+import '../models/file_mention.dart';
 import '../models/slash_command.dart';
 import '../models/transcript.dart';
 import '../models/voice.dart';

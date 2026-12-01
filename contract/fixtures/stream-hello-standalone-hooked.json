@@ -19,6 +19,7 @@
       "close",
       "spawn-tuning",
       "commands",
+      "files",
       "pty-size",
       "permission",
       "transcript",

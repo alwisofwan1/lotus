@@ -27,6 +27,14 @@ extension HostApiReads on HostApi {
   Future<SlashCommands> commands(String paneId) async =>
       SlashCommands.fromJson(await _authed('GET', _uri(['m', 'cell', paneId, 'commands'])));
 
+  /// Files for the `@` picker: a search when [q] is set, else one level of [dir].
+  Future<FileMentions> files(String paneId, {String q = '', String dir = ''}) async => FileMentions.fromJson(
+        await _authed('GET', _uri(['m', 'cell', paneId, 'files'], query: {
+          if (q.isNotEmpty) 'q': q,
+          if (dir.isNotEmpty) 'dir': dir,
+        })),
+      );
+
   /// One file's diff against HEAD. [file] is relative to the pane's directory; the host
   /// refuses anything that could climb out of it (400 → [HostRejected]).
   Future<CellDiff> diff(String paneId, String file) async => CellDiff.fromJson(

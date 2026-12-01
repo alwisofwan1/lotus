@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lotus_pocket/models/file_mention.dart';
 import 'package:lotus_pocket/models/slash_command.dart';
 import 'package:lotus_pocket/models/fleet_stamp.dart';
 import 'package:lotus_pocket/models/bootstrap.dart';
@@ -502,6 +503,16 @@ void main() {
       expect(answer.commands[1].hint, isNull);
     });
 
+    test('rest-files is what the `@` picker offers: folders, changed files, agents', () {
+      final answer = FileMentions.fromJson(read('rest-files'));
+
+      expect(answer.hostSupports, isTrue);
+      expect(answer.total, 5);
+      expect([for (final f in answer.files) (f.path, f.dir)], [('assets/', true), ('src/', true), ('README.md', false)]);
+      expect([for (final c in answer.changed) c.mark], ['M', 'D', '+', 'M']);
+      expect(answer.agents.single.name, 'reviewer');
+    });
+
     test('a pane with no known directory is "not knowable", never "nothing changed"', () {
       final result = CellResult.fromJson(read('rest-result-no-cwd'));
 
@@ -851,6 +862,7 @@ void main() {
       'rest-result',
       'rest-result-no-cwd',
       'rest-commands',
+      'rest-files',
       'rest-browse',
       'rest-clone-job',
       'rest-diff',

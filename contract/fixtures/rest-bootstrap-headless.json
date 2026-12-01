@@ -208,6 +208,7 @@
       "close",
       "spawn-tuning",
       "commands",
+      "files",
       "transcript",
       "permission",
       "stt",

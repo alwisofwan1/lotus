@@ -94,6 +94,7 @@ class TerminalSlot extends StatelessWidget {
             onRawKeys: onRawKeys ?? () {},
             send: (writes) => sendPrompt(context, repository: repository, cell: cell, writes: writes),
             commands: () => repository.commands(cell.ref),
+            mentions: ({String q = '', String dir = ''}) => repository.mentions(cell.ref, q: q, dir: dir),
           ),
         _ => null,
       };

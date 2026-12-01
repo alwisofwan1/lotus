@@ -18,6 +18,7 @@ import { type Git, realGit } from "../../core/git.js";
 import { addResultRoutes } from "./result-routes.js";
 import { addCommandRoutes } from "./command-routes.js";
 import type { SlashCommand } from "./slash-commands.js";
+import type { MentionAgent } from "./file-mentions.js";
 import type { Device, DeviceStore } from "./device-store.js";
 import { hostFeatures, MOBILE_PROTOCOL_VERSION, type HostCaps, type HostMode } from "./events.js";
 import { body_, bearerOf, query, send, str } from "./http-util.js";
@@ -82,6 +83,7 @@ export interface MobileRouterDeps {
   git?: Git;
   /** The slash commands for one cell; injected by tests, read from disk otherwise. */
   commandsFor?: (member: FleetMember) => SlashCommand[] | undefined;
+  agentsFor?: (member: FleetMember) => MentionAgent[] | undefined;
 }
 
 /** Builds the `/m/*` HTTP surface. Every route but `/m/pair` and `/m/devices/renew*` requires a bearer. */
@@ -246,6 +248,8 @@ export function buildMobileRouter(deps: MobileRouterDeps): Router {
   addCommandRoutes(router, {
     fleetSnapshot: deps.fleetSnapshot,
     guarded,
+    git: deps.git ?? realGit,
+    ...(deps.agentsFor === undefined ? {} : { agentsFor: deps.agentsFor }),
     ...(deps.commandsFor === undefined ? {} : { commandsFor: deps.commandsFor }),
   });
 
