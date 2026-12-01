@@ -31,9 +31,8 @@ export function useElementSize<T extends HTMLElement>(): [(node: T | null) => vo
   useEffect(() => {
     if (!node || typeof ResizeObserver === "undefined") return;
 
-    // No manual seeding: a ResizeObserver reports the current size on `observe`, so the first
-    // measurement arrives on its own — and setting state synchronously here would just cascade
-    // an extra render before it.
+    // A ResizeObserver normally reports the current size on `observe`; the frame-late seed below
+    // covers the one case where it does not.
     const observer = new ResizeObserver(([entry]) => {
       if (!entry) return;
       const { width, height } = entry.contentRect;
@@ -41,7 +40,17 @@ export function useElementSize<T extends HTMLElement>(): [(node: T | null) => vo
     });
 
     observer.observe(node);
-    return () => observer.disconnect();
+    // WebKit sends no first entry inside `content-visibility: hidden` (Code mode behind the Chat
+    // view), so a pane born there was never measured and its terminal never started (#359).
+    const seed = requestAnimationFrame(() => {
+      const { width, height } = node.getBoundingClientRect();
+      if (width <= 0 || height <= 0) return;
+      setSize((current) => (current.width > 0 || current.height > 0 ? current : { width, height }));
+    });
+    return () => {
+      cancelAnimationFrame(seed);
+      observer.disconnect();
+    };
   }, [node]);
 
   return [ref, size];
