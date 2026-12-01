@@ -1,6 +1,7 @@
 "use client";
 import { memo, useRef, useState, type CSSProperties } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Globe, Maximize2, Monitor, MousePointerClick, RotateCw, Smartphone, Tablet, WifiOff, X, ZoomIn, ZoomOut, type LucideIcon } from "lucide-react";
+import { ReloadIcon } from "@/components/icons/ReloadIcon";
 import { CanvasNodeFocusAction } from "./CanvasNodeFocusAction";
 import type { BrowserNodePatch, CanvasBrowserState, CanvasBrowserViewportMode } from "../../types/canvas";
 import type { CanvasBrowserAnnotationDeliveryState } from "../../services/canvas-browser-annotation-routing";
@@ -121,6 +122,7 @@ export const BrowserNodeCard = memo(function BrowserNodeCard({
   const titleInputRef = useRef<HTMLInputElement>(null);
   const cancelRenameRef = useRef(false);
   const [viewportOpen, setViewportOpen] = useState(false);
+  const [reloadTurns, setReloadTurns] = useState(0);
   const [renaming, setRenaming] = useState(false);
   const displayName = browserDisplayName({ browserNumber, label, pageTitle, url });
 
@@ -249,8 +251,18 @@ export const BrowserNodeCard = memo(function BrowserNodeCard({
         <button type="button" className="cbk-nav" aria-label="Forward" title="Forward" onClick={onForward} disabled={!onForward || !live}>
           <ChevronRight size={15} />
         </button>
-        <button type="button" className="cbk-nav" aria-label="Reload browser" title="Reload" onClick={onReload} disabled={browserState === "disconnected"}>
-          <RotateCw size={13} />
+        <button
+          type="button"
+          className="cbk-nav"
+          aria-label="Reload browser"
+          title="Reload"
+          onClick={() => {
+            setReloadTurns((n) => n + 1);
+            onReload();
+          }}
+          disabled={browserState === "disconnected"}
+        >
+          <ReloadIcon size={15} turn={reloadTurns} />
         </button>
         <input
           ref={inputRef}

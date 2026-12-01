@@ -322,3 +322,11 @@ button.ui-row:focus-visible { outline: none; box-shadow: inset var(--ui-ring); }
   .ui-chip, .ui-chips[data-shake], .ui-pop, .ui-saved { animation: none; }
 }
 }
+
+/* ReloadIcon (components/icons/ReloadIcon.tsx): one turn per click. A busy spinner rule on the
+   same svg is more specific and wins while a page loads. */
+.ui-reload[data-turn] { animation: ui-reload-turn 0.5s cubic-bezier(0.3, 0.7, 0.2, 1); }
+@keyframes ui-reload-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .ui-reload[data-turn] { animation: none; }
+}

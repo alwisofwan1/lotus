@@ -252,6 +252,16 @@ describe("ChatStage loading", () => {
     expect(screen.getByRole("button", { name: "Loading" })).toBeTruthy();
   });
 
+  it("shows Reload beside Back and Forward, outside the address field that hides its buttons until hover", async () => {
+    stage("t-bar");
+    await flush();
+    emit("t-bar", "started");
+    emit("t-bar", "finished");
+    const reload = screen.getByRole("button", { name: "Reload" });
+    expect(reload.closest(".chat-stage-addr")).toBeNull();
+    expect(reload.previousElementSibling?.getAttribute("aria-label")).toBe("Forward");
+  });
+
   it("says a load that never finishes is stalled, and Reload loads it again", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

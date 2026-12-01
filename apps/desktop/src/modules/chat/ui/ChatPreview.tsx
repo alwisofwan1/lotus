@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowUpRight, ChevronLeft, ChevronRight, Lock, MousePointerClick, RotateCw, X } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Lock, MousePointerClick, X } from "lucide-react";
+import { ReloadIcon } from "@/components/icons/ReloadIcon";
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
@@ -318,6 +319,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
 
   // A failed open is retried; a page loads again (Rust re-requests one that never arrived);
   // while waiting the poll already asks every second.
+  const [reloadTurns, setReloadTurns] = useState(0);
   const reload = () => {
     if (error) {
       setError(null);
@@ -358,7 +360,22 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
         <button type="button" className="chat-stage-nav" aria-label="Forward" disabled={!url} onClick={() => quietly(goForwardEmbeddedBrowserPreview(slot))}>
           <ChevronRight size={15} aria-hidden />
         </button>
-        {/* A field with a smooth border: the page's name, the full address on focus, Reload and progress inside it (mockups/chat-preview-address.html, C). */}
+        {/* Always shown, beside Back and Forward, as in Canvas (mockups/browser-unified-bar.html, B + C2). */}
+        <button
+          type="button"
+          className="chat-stage-nav"
+          aria-label={busy ? "Loading" : "Reload"}
+          title={stalled ? "The page did not finish loading. Load it again" : busy ? "Loading…" : "Reload"}
+          data-busy={busy || undefined}
+          disabled={!url || busy}
+          onClick={() => {
+            setReloadTurns((n) => n + 1);
+            reload();
+          }}
+        >
+          <ReloadIcon size={15} turn={reloadTurns} />
+        </button>
+        {/* A field with a smooth border: the page's name, the full address on focus, and progress inside it (mockups/chat-preview-address.html, C). */}
         <div className="chat-stage-addr" data-editing={editing || !url || undefined}>
           {!editing && /^https:/i.test(here ?? url ?? "") && <Lock className="chat-stage-lock" size={11} aria-hidden />}
           <input
@@ -378,17 +395,6 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
             onBlur={() => setEditing(false)}
             onChange={(event) => setTyped(event.target.value)}
           />
-          <button
-            type="button"
-            className="chat-stage-nav"
-            aria-label={busy ? "Loading" : "Reload"}
-            title={stalled ? "The page did not finish loading. Load it again" : busy ? "Loading…" : "Reload"}
-            data-busy={busy || undefined}
-            disabled={!url || busy}
-            onClick={reload}
-          >
-            <RotateCw size={13} aria-hidden />
-          </button>
           {/* The full browser: for what this one cannot do, like a game's mouse lock or devtools. */}
           {url && externalTarget(url) && (
             <button type="button" className="chat-stage-nav" aria-label="Open in browser" title="Open in your default browser" onClick={openOutside}>
