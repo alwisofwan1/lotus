@@ -55,6 +55,8 @@ mod agent_cli;
 mod browser_preview;
 mod browser_action_ledger;
 mod browser_page_rpc;
+mod browser_agent;
+mod browser_agent_policy;
 mod browser_read;
 mod browser_targets;
 mod project_files;
@@ -2948,6 +2950,56 @@ pub mod commands {
             Some(kind) => Some(crate::browser_read::grantee_from(kind, grantee_id.as_deref().unwrap_or(""))?),
         };
         crate::browser_read::set_read_grant(&app, &window, slot.as_deref(), grantee)
+    }
+
+    /// The agent(s) this browser sits beside (step 7b): a chat's agent, or a Code workspace's
+    /// agents. No `granteeKind` unbinds it.
+    #[tauri::command]
+    pub fn browser_preview_agent_bind(
+        app: tauri::AppHandle,
+        window: tauri::Window,
+        slot: Option<String>,
+        grantee_kind: Option<String>,
+        grantee_id: Option<String>,
+        name: Option<String>,
+    ) -> Result<(), AppError> {
+        let bound = match grantee_kind.as_deref() {
+            None => None,
+            Some(kind) => Some((
+                crate::browser_read::grantee_from(kind, grantee_id.as_deref().unwrap_or(""))?,
+                name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| "Agent".into()),
+            )),
+        };
+        crate::browser_agent::bind(&app, &window, slot.as_deref(), bound);
+        Ok(())
+    }
+
+    #[tauri::command]
+    pub fn browser_preview_agent_state(
+        app: tauri::AppHandle,
+        window: tauri::Window,
+        slot: Option<String>,
+    ) -> crate::browser_agent::AgentStateView {
+        crate::browser_agent::state(&app, &window, slot.as_deref())
+    }
+
+    #[tauri::command]
+    pub fn browser_preview_agent_pause(
+        app: tauri::AppHandle,
+        window: tauri::Window,
+        slot: Option<String>,
+        paused: bool,
+    ) -> Result<(), AppError> {
+        crate::browser_agent::pause(&app, &window, slot.as_deref(), paused)
+    }
+
+    #[tauri::command]
+    pub fn browser_preview_agent_answer(
+        app: tauri::AppHandle,
+        id: String,
+        answer: crate::browser_agent::Answer,
+    ) -> bool {
+        crate::browser_agent::answer(&app, &id, answer)
     }
 
     #[tauri::command]
@@ -6825,6 +6877,7 @@ pub fn run() {
             app.manage(page_rpc.clone());
             app.manage(crate::canvas_browser::CanvasBrowserPickGate::default());
             app.manage(crate::browser_targets::BrowserTargetRegistry::default());
+            app.manage(crate::browser_agent::BrowserAgents::default());
             let canvas_browser_policies =
                 crate::canvas_browser_policy::CanvasBrowserPolicyStore::default();
             app.manage(canvas_browser_policies.clone());
@@ -7330,6 +7383,10 @@ pub fn run() {
             commands::browser_preview_capture,
             commands::browser_preview_set_read_grant,
             commands::browser_preview_read_grant,
+            commands::browser_preview_agent_bind,
+            commands::browser_preview_agent_state,
+            commands::browser_preview_agent_pause,
+            commands::browser_preview_agent_answer,
             commands::browser_preview_reload,
             commands::browser_preview_go_back,
             commands::browser_preview_go_forward,

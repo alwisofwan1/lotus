@@ -4280,7 +4280,7 @@ button.chat-run-more:hover { color: var(--ds-text); }
 .chat-stage-url:focus { outline: none; text-align: left; }
 .chat-stage-pick[data-on],
 .chat-stage-pick[data-on]:hover:not(:disabled) { background: var(--ds-text); color: var(--ds-bg); }
-/* The agent may read this page (mockups/browser-agent-read.html): green while allowed, a dot while it reads. */
+/* The agent next to this browser (mockups/browser-agent-act.html): green while it may work here, a dot while it does, amber when paused. */
 .chat-stage-read { position: relative; }
 .chat-stage-read[data-asking] { background: color-mix(in oklab, var(--ds-text) 9%, transparent); color: var(--ds-text); }
 .chat-stage-read[data-on],
@@ -4328,18 +4328,59 @@ button.chat-run-more:hover { color: var(--ds-text); }
 }
 .chat-stage-read-btn[data-primary] { border-color: var(--ds-text); background: var(--ds-text); color: var(--ds-bg); }
 .chat-stage-read-btn:focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: 2px; }
-.chat-stage-read-notice {
+.chat-stage-read[data-paused],
+.chat-stage-read[data-paused]:hover:not(:disabled) { background: color-mix(in oklab, var(--ds-warning) 14%, transparent); color: var(--ds-warning); }
+/* The agent's question (mockups/browser-agent-act.html): one line above the page, never over it. */
+.chat-stage-ask {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 0 0 10px;
-  padding: 6px 10px;
-  border-radius: 8px;
+  gap: 10px;
+  margin: 0 0 8px;
+  padding: 7px 8px 7px 10px;
+  border-radius: 10px;
   background: color-mix(in oklab, var(--ds-text) 5%, transparent);
-  color: var(--ds-text-secondary);
+  box-shadow: inset 0 0 0 1px var(--ds-border);
   font-size: var(--ds-t-meta);
+  animation: chat-stage-ask-in 160ms ease-out;
 }
-.chat-stage-read-notice .chat-stage-read-btn { margin-left: auto; }
+.chat-stage-ask[data-sensitive] {
+  background: color-mix(in oklab, var(--ds-warning) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ds-warning) 30%, transparent);
+}
+.chat-stage-ask-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--ds-text) 8%, transparent);
+  color: var(--ds-text-secondary);
+}
+.chat-stage-ask[data-sensitive] .chat-stage-ask-icon { background: color-mix(in oklab, var(--ds-warning) 16%, transparent); color: var(--ds-warning); }
+.chat-stage-ask-what { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; color: var(--ds-text-secondary); }
+.chat-stage-ask-what > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-stage-ask-what b { color: var(--ds-text); font-weight: 500; }
+.chat-stage-ask-why, .chat-stage-ask-more { color: var(--ds-text-muted); }
+.chat-stage-ask-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 5px 10px;
+  border: 1px solid var(--ds-border);
+  border-radius: 8px;
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font: inherit;
+  cursor: pointer;
+}
+.chat-stage-ask-btn[data-link] { border-color: transparent; background: transparent; color: var(--ds-text-secondary); }
+.chat-stage-ask-btn[data-primary] { border-color: var(--ds-text); background: var(--ds-text); color: var(--ds-bg); }
+.chat-stage-ask-btn:focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: 2px; }
+.chat-stage-ask-btn kbd { font: inherit; font-size: 10.5px; opacity: 0.6; }
+@keyframes chat-stage-ask-in { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .chat-stage-ask { animation: none; } }
 .chat-stage-page {
   display: grid;
   flex: 1;

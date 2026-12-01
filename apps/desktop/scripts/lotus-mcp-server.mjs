@@ -575,8 +575,11 @@ const TOOLS = [
     description:
       "List the Lotus browsers you may use, each with its `id`, whether it is `open`, and its URL. " +
       "Every other lotus_browser_* tool takes that id as `target`; leave `target` out to use this terminal's own browser. " +
-      "In a Chat or a Code pane, this lists the browsers the human shared with you; you may only read them " +
-      "(snapshot, search, logs), and sharing ends when that browser goes to another site.",
+      "In a Chat or a Code pane, this lists the Lotus browser next to you, with `access`: yes, asks (the human answers " +
+      "a question in the browser bar first), read-only, paused or off. There you may read (snapshot, search, logs) and act " +
+      "(click, type, fill_form, select_option, press_key) on the page the human has open, signed in as them. " +
+      "Passwords, payments and files always ask the human. You cannot open or navigate it. " +
+      "For automated or repeatable tests, use Playwright instead.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
@@ -702,7 +705,8 @@ const TOOLS = [
   {
     name: "lotus_browser_click",
     description:
-      "Click an element in the visible Lotus Canvas Browser Node by its snapshot ref (e.g. e5). " +
+      "Click an element in a Lotus browser (your Canvas Browser Node, or the browser next to your Chat or Code pane) by its snapshot ref (e.g. e5). " +
+      "Not for automated tests: use Playwright for those. " +
       "Refs come from lotus_browser_snapshot and are valid only until the page changes — re-snapshot after navigating. " +
       "Returns a fresh snapshot of the resulting page, wrapped in UNTRUSTED WEB CONTENT markers.",
     inputSchema: {
@@ -715,7 +719,7 @@ const TOOLS = [
   {
     name: "lotus_browser_type",
     description:
-      "Type text into a field in the Lotus Canvas Browser Node by its snapshot ref. Set submit=true to press Enter after. " +
+      "Type text into a field in a Lotus browser by its snapshot ref. Password, code and card fields ask the human first. Set submit=true to press Enter after. " +
       "Returns a fresh snapshot wrapped in UNTRUSTED WEB CONTENT markers.",
     inputSchema: {
       type: "object",
@@ -731,7 +735,7 @@ const TOOLS = [
   {
     name: "lotus_browser_fill_form",
     description:
-      "Fill multiple fields in the Lotus Canvas Browser Node in one call (fewer round-trips than typing each). " +
+      "Fill multiple fields in a Lotus browser in one call (fewer round-trips than typing each). " +
       "Returns a fresh snapshot wrapped in UNTRUSTED WEB CONTENT markers.",
     inputSchema: {
       type: "object",
@@ -757,7 +761,7 @@ const TOOLS = [
   {
     name: "lotus_browser_select_option",
     description:
-      "Select option(s) in a <select> in the Lotus Canvas Browser Node by ref, matching option value/label/text. " +
+      "Select option(s) in a <select> in a Lotus browser by ref, matching option value/label/text. " +
       "Returns a fresh snapshot wrapped in UNTRUSTED WEB CONTENT markers.",
     inputSchema: {
       type: "object",
@@ -772,7 +776,7 @@ const TOOLS = [
   {
     name: "lotus_browser_press_key",
     description:
-      "Dispatch a key press in the Lotus Canvas Browser Node (e.g. Enter, Escape, ArrowDown). " +
+      "Dispatch a key press in a Lotus browser (e.g. Enter, Escape, ArrowDown). " +
       "Omit ref to target the document. Returns a fresh snapshot wrapped in UNTRUSTED WEB CONTENT markers.",
     inputSchema: {
       type: "object",
@@ -1791,7 +1795,7 @@ const BROWSER_TARGET_PROPERTY = {
   type: "string",
   description:
     "Optional browser id from lotus_browser_targets. Leave it out to use this terminal's own browser " +
-    "(in a Chat or a Code pane: the one browser shared with you).",
+    "(in a Chat or a Code pane: the one browser next to you).",
 };
 
 // Every lotus_browser_* command can name its browser (Agent API v2, `/api/browser/targets/:id/…`).
@@ -2157,7 +2161,7 @@ async function canvasBrowserAction(call, action) {
  * A snapshot answer for the agent. The screenshot path is app-made (trusted), so it is a plain
  * instruction to read the image; the page data after it is fenced as untrusted.
  */
-function snapshotResult(data, readOnly = false) {
+function snapshotResult(data) {
   let imageNotice;
   if (data && typeof data.imagePath === "string" && data.imagePath) {
     const dims =
@@ -2167,9 +2171,7 @@ function snapshotResult(data, readOnly = false) {
     imageNotice =
       `📸 Screenshot of the page saved to:\n${data.imagePath}${dims}\n` +
       "Read this image file to see the page exactly as rendered — it is the source of truth for layout and visible state. " +
-      (readOnly
-        ? "You may only read this browser: the human shared it to look at, not to drive."
-        : "The DOM accessibility tree below gives [ref=eN] anchors for click/type.");
+      "The DOM accessibility tree below gives [ref=eN] anchors for click/type.";
   } else {
     imageNotice =
       "⚠️ No screenshot captured this round (the browser node may be minimized or off-screen). " +
@@ -2202,8 +2204,11 @@ function hasCanvasBrowserEnv(env = process.env) {
   return CANVAS_BROWSER_ENV.every((k) => String(env[k] || "").trim());
 }
 
-/** The browser tools an agent in a Chat or a Code pane has: read only, on what the human shared. */
-const SHARED_BROWSER_TOOLS = new Set(["lotus_browser_targets", "lotus_browser_snapshot", "lotus_browser_search", "lotus_browser_logs"]);
+/** The browser tools an agent in a Chat or a Code pane has, on the browser next to it (steps 7, 7b). */
+const SHARED_BROWSER_TOOLS = new Set([
+  "lotus_browser_targets", "lotus_browser_snapshot", "lotus_browser_search", "lotus_browser_logs",
+  "lotus_browser_click", "lotus_browser_type", "lotus_browser_fill_form", "lotus_browser_select_option", "lotus_browser_press_key",
+]);
 
 /** Who asks, for Lotus to find the browsers shared with this chat or this pane's workspace. */
 function sharedBrowserCaller(env = process.env) {
@@ -2219,7 +2224,17 @@ function sharedBrowserRead(args, command, extra = {}) {
   return callLotus("/v1/browser/read", body);
 }
 
-/** Outside a Canvas terminal, the read tools go to the browsers shared with this chat or workspace. */
+/**
+ * One action in the browser next to this chat or pane. Never retried: a step the human was asked
+ * about must not run twice, and a timeout may mean the page already moved.
+ */
+async function sharedBrowserAct(args, action) {
+  const body = { ...sharedBrowserCaller(), action };
+  if (typeof args?.target === "string" && args.target.trim()) body.target = args.target.trim();
+  return untrustedWebContentResult(await callLotus("/v1/browser/act", body));
+}
+
+/** Outside a Canvas terminal, the browser tools go to the browser next to this chat or workspace. */
 const sharedBrowserHandlers = {
   async lotus_browser_targets() {
     return textResult(await callLotus("/v1/browser/targets", sharedBrowserCaller()));
@@ -2228,13 +2243,41 @@ const sharedBrowserHandlers = {
     const extra = {};
     const timeoutMs = optionalCaptureTimeout(args);
     if (timeoutMs !== undefined) extra.timeoutMs = timeoutMs;
-    return snapshotResult(await sharedBrowserRead(args, "snapshot", extra), true);
+    return snapshotResult(await sharedBrowserRead(args, "snapshot", extra));
   },
   async lotus_browser_search(args) {
     return untrustedWebContentResult(await sharedBrowserRead(args, "search", searchBody(args)));
   },
   async lotus_browser_logs(args) {
     return untrustedWebContentResult(await sharedBrowserRead(args, "logs", logsBody(args)));
+  },
+  async lotus_browser_click(args) {
+    return sharedBrowserAct(args, { type: "click", ref: requireString(args, "ref") });
+  },
+  async lotus_browser_type(args) {
+    const step = { type: "type", ref: requireString(args, "ref"), text: requireString(args, "text") };
+    if (typeof args?.submit === "boolean") step.submit = args.submit;
+    return sharedBrowserAct(args, step);
+  },
+  async lotus_browser_fill_form(args) {
+    if (!args || !Array.isArray(args.fields) || args.fields.length === 0) {
+      throw new Error("fields is required (a non-empty array of { ref, value })");
+    }
+    const fields = args.fields.map((f, i) => {
+      if (!f || typeof f.ref !== "string" || typeof f.value !== "string") throw new Error(`fields[${i}] must be { ref: string, value: string }`);
+      return { ref: f.ref, value: f.value };
+    });
+    return sharedBrowserAct(args, { type: "fill_form", fields });
+  },
+  async lotus_browser_select_option(args) {
+    const values = optionalStringArray(args, "values");
+    if (!values || values.length === 0) throw new Error("values is required (a non-empty array of strings)");
+    return sharedBrowserAct(args, { type: "select_option", ref: requireString(args, "ref"), values });
+  },
+  async lotus_browser_press_key(args) {
+    const step = { type: "press_key", key: requireString(args, "key") };
+    if (typeof args?.ref === "string" && args.ref) step.ref = args.ref;
+    return sharedBrowserAct(args, step);
   },
 };
 
@@ -2982,7 +3025,7 @@ function toolRequiresMissingEnv(name, env) {
   if (CHAT_ONLY_TOOLS.has(name)) return !env.LOTUS_CHAT_THREAD_ID;
   if (name.startsWith("lotus_browser_") || name.startsWith("lotus_canvas_browser_")) {
     if (hasCanvasBrowserEnv(env)) return false;
-    // In a Chat or a Code pane: only reading, and only what the human shared (step 7).
+    // In a Chat or a Code pane: the browser next to it, read and act, never open or navigate (step 7b).
     return !(SHARED_BROWSER_TOOLS.has(name) && (env.LOTUS_CHAT_THREAD_ID || env.LOTUS_PANE_ID));
   }
   return false;

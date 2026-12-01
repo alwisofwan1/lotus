@@ -73,20 +73,11 @@ pub struct ReadGrant {
     pub origin: String,
 }
 
-/// An agent asking to read: the chat it runs in, and the Code workspace its pane is in.
+/// An agent asking: the chat it runs in, and the Code workspace its pane is in.
 #[derive(Debug, Clone, Default)]
 pub struct Reader {
     pub chat: Option<String>,
     pub workspace: Option<String>,
-}
-
-impl Reader {
-    fn may_read(&self, grant: &ReadGrant) -> bool {
-        match &grant.grantee {
-            Grantee::Chat(id) => self.chat.as_deref() == Some(id.as_str()),
-            Grantee::Workspace(id) => self.workspace.as_deref() == Some(id.as_str()),
-        }
-    }
 }
 
 /// `scheme://host[:port]`, the unit a read grant covers. `None` for pages with no real origin.
@@ -271,18 +262,6 @@ impl BrowserTargetRegistry {
         }
         target.read_grant.take()
     }
-
-    /// The browsers `reader` may read now: label and grant, sorted by label.
-    pub fn readable_by(&self, reader: &Reader) -> Vec<(String, ReadGrant)> {
-        let mut found: Vec<(String, ReadGrant)> = self
-            .lock()
-            .iter()
-            .filter_map(|(label, t)| t.read_grant.clone().map(|g| (label.clone(), g)))
-            .filter(|(_, grant)| reader.may_read(grant))
-            .collect();
-        found.sort_by(|a, b| a.0.cmp(&b.0));
-        found
-    }
 }
 
 #[cfg(test)]
@@ -423,19 +402,6 @@ mod tests {
         assert_eq!(registry.committed_page(LABEL, &url("http://localhost:5173/")), Some(grant));
         assert_eq!(registry.read_grant(LABEL), None);
         assert_eq!(registry.committed_page(LABEL, &url("http://localhost:3000/")), None, "nothing left to end");
-    }
-
-    #[test]
-    fn only_the_grantee_reads() {
-        let registry = opened();
-        registry.grant_read(LABEL, Grantee::Workspace("ws-1".into()), &url("http://localhost:3000/"));
-        let in_ws = Reader { chat: None, workspace: Some("ws-1".into()) };
-        let elsewhere = Reader { chat: Some("ws-1".into()), workspace: Some("ws-2".into()) };
-        assert_eq!(registry.readable_by(&in_ws).len(), 1);
-        assert!(registry.readable_by(&elsewhere).is_empty(), "a chat id equal to the workspace id is not the workspace");
-        assert!(registry.readable_by(&Reader::default()).is_empty());
-        registry.revoke_read(LABEL);
-        assert!(registry.readable_by(&in_ws).is_empty());
     }
 
     #[test]

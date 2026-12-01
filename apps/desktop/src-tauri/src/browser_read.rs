@@ -1,11 +1,9 @@
-//! Agents read a Chat or Code browser the human shared with them (audit step 7, read only).
+//! Agents read the browser of their Chat or Code workspace (audit step 7).
 //!
-//! The human turns reading on per browser with the eye in its bar. The grant covers the site the
-//! page was on and ends by itself when the browser commits a page from another site (decided
-//! 2026-12-01, option A). An agent never acts here: no click, no typing, no navigation.
-//!
-//! Who asks is what the MCP sidecar says (`LOTUS_CHAT_THREAD_ID`, or `LOTUS_PANE_ID` → the pane's
-//! Code workspace), the same trust every `/v1` route of the sidecar server has today.
+//! Who may read what is decided in `browser_agent` (Settings, trusted sites, a question for any
+//! other site). This module keeps the per-site "Allow here" grant: it covers the site the page was
+//! on and ends by itself when the browser commits a page from another site (decided 2026-12-01,
+//! option A), and the read commands themselves.
 
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
@@ -15,16 +13,15 @@ use tokio::time::Duration;
 
 use crate::browser_page_rpc::PageRpc;
 use crate::browser_preview::{embedded_browser_preview_slot_label, targets};
+use crate::browser_agent::{admit, Refused, Working};
+use crate::browser_agent_policy::Need;
 use crate::browser_targets::{origin_of, Grantee, ReadGrant, Reader};
 use crate::error::AppError;
 
 /// To the browser's window: a grant began or ended. `{label, allowed, reason?, origin?}`.
 pub const READ_GRANT_EVENT: &str = "browser-preview-read-grant";
-/// To every window: an agent reads this browser now. `{label, active}`.
+/// To every window: an agent reads or acts in this browser now. `{label, active}`.
 pub const READING_EVENT: &str = "browser-preview-reading";
-
-pub const NOT_SHARED: &str = "The browser in this chat is not shared with you. Ask the human to \
-click the eye in the browser bar (\"Let the agent read this page\").";
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -59,7 +56,7 @@ pub fn grantee_from(kind: &str, id: &str) -> Result<Grantee, AppError> {
 
 // ─── The human's side (Tauri commands) ───────────────────────────────────────
 
-/// Turns reading on for `grantee` on the site the browser shows now, or off with `None`. The
+/// "Allow here": the agent may use this browser on the site it shows now, or not with `None`. The
 /// origin comes from the webview itself, never from the caller.
 pub fn set_read_grant<R: Runtime>(
     app: &AppHandle<R>,
@@ -79,6 +76,7 @@ pub fn set_read_grant<R: Runtime>(
     let grant = targets(app)
         .grant_read(&label, grantee, &page)
         .ok_or_else(|| AppError::Other("This page has no site to share.".into()))?;
+    let _ = app.emit_to(window.label(), READ_GRANT_EVENT, json!({ "label": label, "allowed": true, "origin": grant.origin }));
     Ok(Some(ReadGrantView::new(&label, &grant)))
 }
 
@@ -100,32 +98,6 @@ pub(crate) fn page_committed<R: Runtime>(webview: &Webview<R>, page: &Url) {
 }
 
 // ─── The agent's side (sidecar routes) ───────────────────────────────────────
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ReadableTarget {
-    /// What the agent passes back as `target`.
-    pub id: String,
-    pub surface: &'static str,
-    pub origin: String,
-    pub url: Option<String>,
-}
-
-pub fn readable_targets<R: Runtime>(app: &AppHandle<R>, reader: &Reader) -> Vec<ReadableTarget> {
-    targets(app)
-        .readable_by(reader)
-        .into_iter()
-        .map(|(label, grant)| ReadableTarget {
-            url: app.get_webview(&label).and_then(|w| w.url().ok()).map(|u| u.to_string()),
-            surface: match grant.grantee {
-                Grantee::Chat(_) => "chat",
-                Grantee::Workspace(_) => "code",
-            },
-            origin: grant.origin,
-            id: label,
-        })
-        .collect()
-}
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -153,67 +125,19 @@ pub struct ReadRequest {
     pub timeout_ms: Option<u64>,
 }
 
-type Refused = (StatusCode, String);
-
-/// Which shared browser a read goes to: the one named, or the only one there is.
-pub fn choose_target(readable: &[(String, ReadGrant)], asked: Option<&str>) -> Result<String, Refused> {
-    let asked = asked.map(str::trim).filter(|t| !t.is_empty());
-    match (asked, readable) {
-        (_, []) => Err((StatusCode::FORBIDDEN, NOT_SHARED.into())),
-        (Some(asked), _) => readable
-            .iter()
-            .find(|(label, _)| label == asked)
-            .map(|(label, _)| label.clone())
-            .ok_or_else(|| (StatusCode::FORBIDDEN, NOT_SHARED.into())),
-        (None, [(label, _)]) => Ok(label.clone()),
-        (None, many) => Err((
-            StatusCode::CONFLICT,
-            format!(
-                "More than one browser is shared with you. Name one as `target`: {}.",
-                many.iter().map(|(label, _)| label.as_str()).collect::<Vec<_>>().join(", ")
-            ),
-        )),
-    }
-}
-
-/// Lights the browser's reading dot for as long as a read runs, on every return path.
-struct Reading<'a, R: Runtime> {
-    app: &'a AppHandle<R>,
-    label: String,
-}
-
-impl<'a, R: Runtime> Reading<'a, R> {
-    fn start(app: &'a AppHandle<R>, label: &str) -> Self {
-        let _ = app.emit(READING_EVENT, json!({ "label": label, "active": true }));
-        Self { app, label: label.to_string() }
-    }
-}
-
-impl<R: Runtime> Drop for Reading<'_, R> {
-    fn drop(&mut self) {
-        let _ = self.app.emit(READING_EVENT, json!({ "label": self.label, "active": false }));
-    }
-}
-
-pub async fn read<R: Runtime>(app: &AppHandle<R>, reader: &Reader, req: ReadRequest) -> Result<Value, Refused> {
-    let readable = targets(app).readable_by(reader);
-    let label = choose_target(&readable, req.target.as_deref())?;
-    let Some(webview) = app.get_webview(&label) else {
-        targets(app).revoke_read(&label);
-        return Err((StatusCode::NOT_FOUND, "That browser is closed.".into()));
-    };
-    // The grant is for one site. Check the page the browser shows now, not the last commit seen.
-    let page = webview.url().map_err(|err| (StatusCode::SERVICE_UNAVAILABLE, err.to_string()))?;
-    let grant = readable.iter().find(|(l, _)| *l == label).map(|(_, g)| g.clone()).expect("chosen above");
-    if origin_of(&page).as_deref() != Some(grant.origin.as_str()) {
-        page_committed(&webview, &page);
-        return Err((StatusCode::FORBIDDEN, NOT_SHARED.into()));
-    }
+pub async fn read<R: Runtime>(
+    app: &AppHandle<R>,
+    reader: &Reader,
+    pane_name: Option<String>,
+    req: ReadRequest,
+) -> Result<Value, Refused> {
+    let admitted = admit(app, reader, pane_name, req.target.as_deref(), Need::Read).await?;
+    let (label, webview, page) = (admitted.label, admitted.webview, admitted.page);
     let rpc = app
         .try_state::<PageRpc>()
         .map(|rpc| rpc.inner().clone())
         .ok_or_else(|| (StatusCode::SERVICE_UNAVAILABLE, "Page replies are not set up.".into()))?;
-    let _reading = Reading::start(app, &label);
+    let _reading = Working::start(app, &label);
     let budget = crate::api_server::handlers::browser::resolve_capture_timeout(req.timeout_ms);
     let base = json!({ "ok": true, "target": label, "url": page.to_string() });
     match req.command {
@@ -316,34 +240,6 @@ async fn snapshot<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn grant(origin: &str) -> ReadGrant {
-        ReadGrant { grantee: Grantee::Chat("c".into()), origin: origin.into() }
-    }
-
-    #[test]
-    fn nothing_shared_is_refused_with_the_way_to_share() {
-        let (status, text) = choose_target(&[], None).unwrap_err();
-        assert_eq!(status, StatusCode::FORBIDDEN);
-        assert!(text.contains("click the eye"));
-    }
-
-    #[test]
-    fn the_only_shared_browser_is_the_default() {
-        let one = vec![("a".to_string(), grant("http://localhost:3000"))];
-        assert_eq!(choose_target(&one, None).unwrap(), "a");
-        assert_eq!(choose_target(&one, Some(" a ")).unwrap(), "a");
-        assert_eq!(choose_target(&one, Some("b")).unwrap_err().0, StatusCode::FORBIDDEN);
-    }
-
-    #[test]
-    fn two_shared_browsers_need_a_name() {
-        let two = vec![("a".to_string(), grant("http://x")), ("b".to_string(), grant("http://y"))];
-        let (status, text) = choose_target(&two, None).unwrap_err();
-        assert_eq!(status, StatusCode::CONFLICT);
-        assert!(text.contains("a, b"));
-        assert_eq!(choose_target(&two, Some("b")).unwrap(), "b");
-    }
 
     #[test]
     fn grantee_kinds() {

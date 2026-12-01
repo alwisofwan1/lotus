@@ -453,6 +453,8 @@
     // Exposed for unit testing; also usable by future action/console redaction.
     redactSecrets,
     performAction,
+    // For the Chat/Code browser's agent cursor (preview-agent.js): the same ref rules.
+    resolveRef,
     buildSnapshot(requestId) {
       return buildSnapshotPayload(requestId);
     },

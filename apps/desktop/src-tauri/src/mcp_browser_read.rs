@@ -1,5 +1,6 @@
-//! Sidecar routes for an agent in a Chat or a Code pane to read a browser the human shared with it
-//! (`/v1/browser/targets`, `/v1/browser/read`). The rules live in `browser_read`.
+//! Sidecar routes for an agent in a Chat or a Code pane to use the browser next to it
+//! (`/v1/browser/targets`, `/v1/browser/read`, `/v1/browser/act`). The rules live in
+//! `browser_agent` and `browser_agent_policy`.
 
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -7,7 +8,8 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
 
-use crate::browser_read::{readable_targets, ReadRequest};
+use crate::browser_agent::{shared_targets, ActRequest};
+use crate::browser_read::ReadRequest;
 use crate::browser_targets::Reader;
 use crate::mcp_ipc::{check_auth, SharedState};
 
@@ -29,6 +31,12 @@ fn reader_of(state: &SharedState, caller: &Caller) -> Reader {
     }
 }
 
+/// The caller pane's agent name, for the cursor it gets in the page.
+fn pane_name(state: &SharedState, caller: &Caller) -> Option<String> {
+    let pane = caller.caller_pane_id.as_deref()?.trim();
+    state.fleet_snapshot().into_iter().find(|m| m.pane_id == pane).map(|m| m.display_name)
+}
+
 pub async fn targets(State(state): State<SharedState>, headers: HeaderMap, Json(caller): Json<Caller>) -> Response {
     if let Err(resp) = check_auth(&headers, state.secret()) {
         return resp;
@@ -36,7 +44,7 @@ pub async fn targets(State(state): State<SharedState>, headers: HeaderMap, Json(
     let Some(app) = state.app_handle() else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Tauri app handle not registered yet").into_response();
     };
-    let targets = readable_targets(&app, &reader_of(&state, &caller));
+    let targets = shared_targets(&app, &reader_of(&state, &caller));
     Json(serde_json::json!({ "ok": true, "targets": targets })).into_response()
 }
 
@@ -56,7 +64,31 @@ pub async fn read(State(state): State<SharedState>, headers: HeaderMap, Json(bod
         return (StatusCode::SERVICE_UNAVAILABLE, "Tauri app handle not registered yet").into_response();
     };
     let reader = reader_of(&state, &body.caller);
-    match crate::browser_read::read(&app, &reader, body.request).await {
+    let name = pane_name(&state, &body.caller);
+    match crate::browser_read::read(&app, &reader, name, body.request).await {
+        Ok(value) => Json(value).into_response(),
+        Err(refused) => refused.into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ActBody {
+    #[serde(flatten)]
+    caller: Caller,
+    #[serde(flatten)]
+    request: ActRequest,
+}
+
+pub async fn act(State(state): State<SharedState>, headers: HeaderMap, Json(body): Json<ActBody>) -> Response {
+    if let Err(resp) = check_auth(&headers, state.secret()) {
+        return resp;
+    }
+    let Some(app) = state.app_handle() else {
+        return (StatusCode::SERVICE_UNAVAILABLE, "Tauri app handle not registered yet").into_response();
+    };
+    let reader = reader_of(&state, &body.caller);
+    let name = pane_name(&state, &body.caller);
+    match crate::browser_agent::act(&app, &reader, name, body.request).await {
         Ok(value) => Json(value).into_response(),
         Err(refused) => refused.into_response(),
     }

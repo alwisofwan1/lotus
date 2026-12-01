@@ -121,8 +121,15 @@ export interface ClaudeSettings {
   chat?: { titleModel?: string; conciseReplies?: boolean };
   /** Settings › Worktrees auto rule; off by default (`readWorktreeCleanupSettings`). */
   worktreeCleanup?: { auto?: boolean; days?: number };
-  /** Settings › Browser: where a clicked link opens (`lib/link-router.ts`). */
-  browser?: { openLinksIn?: "lotus" | "system"; localAlwaysLotus?: boolean };
+  /**
+   * Settings › Browser: where a clicked link opens (`lib/link-router.ts`), and what agents may do
+   * in the browser next to them (`lib/browser-agent-settings.ts`, read by Rust per request).
+   */
+  browser?: {
+    openLinksIn?: "lotus" | "system";
+    localAlwaysLotus?: boolean;
+    agents?: { can?: "off" | "read" | "act"; trustedSites?: string[] };
+  };
   experimental?: ExperimentalSettingsRaw;
 }
 

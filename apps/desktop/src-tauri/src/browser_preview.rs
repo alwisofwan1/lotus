@@ -201,6 +201,9 @@ pub fn open_embedded_browser_preview<R: Runtime>(
         .on_page_load(|webview, payload| {
             let started = matches!(payload.event(), tauri::webview::PageLoadEvent::Started);
             track_page_load(&webview, started);
+            if started {
+                crate::browser_agent::page_started(&webview);
+            }
             crate::browser_read::page_committed(&webview, payload.url());
             let _ = webview.emit_to(
                 webview.window().label(),
@@ -413,6 +416,7 @@ pub fn close_embedded_browser_preview<R: Runtime>(
     }
     set_pointer_lock(window, false);
     targets(app).remove(&embedded_browser_preview_slot_label(window.label(), slot));
+    crate::browser_agent::closed(app, &embedded_browser_preview_slot_label(window.label(), slot));
     let Some(webview) = get_embedded_browser_preview(app, window, slot) else {
         return Ok(());
     };

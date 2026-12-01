@@ -256,3 +256,73 @@ export async function listenBrowserReading(onChange: (reading: { label: string; 
   const { listen } = await import("@tauri-apps/api/event");
   return listen<{ label: string; active: boolean }>(BROWSER_READING_EVENT, (event) => onChange(event.payload));
 }
+
+// ─── The agent uses this browser (audit step 7b) ─────────────────────────────
+
+/** Tells Lotus which agent(s) this browser sits beside; `null` unbinds it. */
+export async function bindBrowserAgent(slot: string, reader: BrowserReader | null, name?: string): Promise<void> {
+  if (!isTauri()) return;
+  await tauriInvoke("browser_preview_agent_bind", {
+    slot,
+    granteeKind: reader?.kind ?? null,
+    granteeId: reader?.id ?? null,
+    name: name ?? null,
+  });
+}
+
+export type BrowserAgentMode = "off" | "read" | "act";
+export type BrowserAgentSensitive = "password" | "payment" | "file";
+
+/** One question the agent asks in the browser bar. */
+export interface BrowserAgentAsk {
+  id: string;
+  label: string;
+  kind: "site" | "sensitive";
+  sensitive?: BrowserAgentSensitive;
+  /** "read and act on github.com", "type in the “Password” field". */
+  what: string;
+  why: string;
+  site: string | null;
+  agent: string;
+}
+
+export interface BrowserAgentState {
+  mode: BrowserAgentMode;
+  trusted: boolean;
+  allowedHere: boolean;
+  paused: boolean;
+  /** `host[:port]` of the page now, as Settings lists sites. */
+  site: string | null;
+  asks: BrowserAgentAsk[];
+}
+
+export async function getBrowserAgentState(slot: string): Promise<BrowserAgentState | null> {
+  if (!isTauri()) return null;
+  return tauriInvoke<BrowserAgentState>("browser_preview_agent_state", { slot });
+}
+
+export async function pauseBrowserAgent(slot: string, paused: boolean): Promise<void> {
+  if (!isTauri()) return;
+  await tauriInvoke("browser_preview_agent_pause", { slot, paused });
+}
+
+/** `here` also answers "Trust site"; the site is added to Settings by the caller. */
+export async function answerBrowserAgent(id: string, answer: "deny" | "once" | "here"): Promise<boolean> {
+  if (!isTauri()) return false;
+  return tauriInvoke<boolean>("browser_preview_agent_answer", { id, answer });
+}
+
+export const BROWSER_AGENT_ASK_EVENT = "browser-preview-agent-ask";
+export const BROWSER_AGENT_ASK_DONE_EVENT = "browser-preview-agent-ask-done";
+
+export async function listenBrowserAgentAsk(onAsk: (ask: BrowserAgentAsk) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<BrowserAgentAsk>(BROWSER_AGENT_ASK_EVENT, (event) => onAsk(event.payload));
+}
+
+export async function listenBrowserAgentAskDone(onDone: (done: { id: string; label: string }) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<{ id: string; label: string }>(BROWSER_AGENT_ASK_DONE_EVENT, (event) => onDone(event.payload));
+}

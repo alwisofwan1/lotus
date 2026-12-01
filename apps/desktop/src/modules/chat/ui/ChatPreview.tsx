@@ -23,7 +23,7 @@ import {
   type BrowserAnnotationPayload,
   type BrowserReader,
 } from "@/lib/tauri/browser-preview";
-import { BrowserReadEye, BrowserReadNotice, useBrowserRead } from "./BrowserReadControl";
+import { BrowserAgentAskBar, BrowserAgentEye, useBrowserAgent } from "./BrowserAgentControl";
 
 import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 import { useSurfaceVisible } from "@/lib/surface-visible";
@@ -98,12 +98,14 @@ interface BrowserSurfaceProps {
   barExtra?: ReactNode;
   /** ⌘⇧C toggles picking here; false when another browser on screen owns the shortcut. */
   shortcut?: boolean;
-  /** Who the eye in the bar lets read this page (step 7); absent = no eye. */
+  /** The agent(s) next to this browser, who may use it as Settings › Browser allows (steps 7, 7b); absent = no eye. */
   reader?: BrowserReader;
+  /** The name the agent's cursor shows in the page when no pane names it ("Claude"). */
+  agentName?: string;
 }
 
 /** The Chat Preview's browser, reused by Code mode's Browser pane (plans/code-browser-redesign). */
-export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, active: asked = true, pinned = false, barSlot, barExtra, shortcut = true, reader }: BrowserSurfaceProps) {
+export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, active: asked = true, pinned = false, barSlot, barExtra, shortcut = true, reader, agentName = "Agent" }: BrowserSurfaceProps) {
   // A hidden mode or parked shell keeps this mounted at opacity 0; the native browser must park too.
   const surfaceVisible = useSurfaceVisible();
   const active = asked && surfaceVisible;
@@ -126,7 +128,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   const [loading, setLoading] = useState(false);
   const [stalled, setStalled] = useState(false);
   const covered = useCovered(page);
-  const read = useBrowserRead(slot, reader, Boolean(url));
+  const agent = useBrowserAgent(slot, reader, Boolean(url), agentName, here ?? url ?? null);
   // Parked (another folder, focus mode): a pick mode left on would catch the next page's clicks.
   if (!active && picking) setPicking(false);
   /** The Workbench header's slot: the bar draws there, on the tabs' row. Without a Workbench it stays above the page. */
@@ -426,7 +428,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
         >
           <MousePointerClick size={14} aria-hidden />
         </button>
-        {reader && read.enabled && <BrowserReadEye read={read} reader={reader} here={here ?? url} ready={!waiting && !error} />}
+        {reader && agent.enabled && <BrowserAgentEye agent={agent} reader={reader} ready={!waiting && !error} />}
         {barExtra}
       </form>
   );
@@ -434,7 +436,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   return (
     <section ref={findSlot} className="chat-stage" aria-label="Preview">
       {barTarget ? createPortal(bar, barTarget) : bar}
-      <BrowserReadNotice read={read} />
+      <BrowserAgentAskBar agent={agent} />
       <div ref={page} className="chat-stage-page" data-empty={!url || undefined}>
         {!url ? (
           <div className="chat-stage-empty">

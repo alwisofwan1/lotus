@@ -1059,6 +1059,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
               <ChatStage
                 key={`stage:${active.id}`}
                 threadId={active.id}
+                agentName={active.runner ? active.runner.charAt(0).toUpperCase() + active.runner.slice(1) : undefined}
                 url={urls[active.id] ?? null}
                 // The chat's own folder, not the session's: that follows the agent's `cd` into a subfolder.
                 root={active.cwd ?? cwd ?? undefined}

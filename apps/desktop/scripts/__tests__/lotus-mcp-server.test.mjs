@@ -1033,7 +1033,7 @@ describe("lotus-mcp-server handlers", () => {
     expect(calls[2].body.terminalId).toBeUndefined();
   });
 
-  it("in a Chat, the read tools ask Lotus for the browsers the human shared", async () => {
+  it("in a Chat, the browser tools ask Lotus for the browser next to the chat", async () => {
     for (const key of ["AGENT_CANVAS_API", "AGENT_CANVAS_API_KEY", "AGENT_CANVAS_TERMINAL_ID"]) delete process.env[key];
     const before = { chat: process.env.LOTUS_CHAT_THREAD_ID, pane: process.env.LOTUS_PANE_ID };
     process.env.LOTUS_CHAT_THREAD_ID = "chat-7";
@@ -1052,16 +1052,22 @@ describe("lotus-mcp-server handlers", () => {
       await mod.handlers.lotus_browser_targets({});
       const shot = await mod.handlers.lotus_browser_snapshot({ target: "b1" });
       await mod.handlers.lotus_browser_search({ query: "login", maxResults: 3 });
+      await mod.handlers.lotus_browser_click({ ref: "e5" });
+      await mod.handlers.lotus_browser_fill_form({ fields: [{ ref: "e2", value: "Acme" }], target: "b1" });
       expect(calls.map((c) => c.url)).toEqual([
         "http://127.0.0.1:51234/v1/browser/targets",
         "http://127.0.0.1:51234/v1/browser/read",
         "http://127.0.0.1:51234/v1/browser/read",
+        "http://127.0.0.1:51234/v1/browser/act",
+        "http://127.0.0.1:51234/v1/browser/act",
       ]);
+      expect(calls[3].body).toEqual({ callerChatId: "chat-7", action: { type: "click", ref: "e5" } });
+      expect(calls[4].body).toEqual({ callerChatId: "chat-7", target: "b1", action: { type: "fill_form", fields: [{ ref: "e2", value: "Acme" }] } });
       expect(calls[0].body).toEqual({ callerChatId: "chat-7" });
       expect(calls[1].body).toEqual({ callerChatId: "chat-7", command: "snapshot", target: "b1" });
       expect(calls[2].body).toEqual({ callerChatId: "chat-7", command: "search", query: "login", maxResults: 3 });
       expect(shot.content[0].text).toContain("/tmp/b1.png");
-      expect(shot.content[0].text).toContain("only read");
+      expect(shot.content[0].text).toContain("[ref=eN]");
       expect(unwrapUntrusted(shot)).toEqual({ title: "Acme" });
     } finally {
       if (before.chat === undefined) delete process.env.LOTUS_CHAT_THREAD_ID;
@@ -1677,18 +1683,22 @@ describe("tools/list is shaped by the caller's env", () => {
 
   it("hides chat-only and canvas-browser tools from a plain Code cell", async () => {
     const list = await names({ LOTUS_PANE_ID: "p1" });
+    // The browser next to the pane can be used, but never opened or moved by the agent.
     expect(list).not.toContain("lotus_chat_delegate");
     expect(list).not.toContain("lotus_chat_stop");
     expect(list).not.toContain("lotus_chat_tell");
     expect(list.some((n) => n.startsWith("lotus_canvas_browser_"))).toBe(false);
     expect(list).not.toContain("lotus_browser_open");
-    expect(list).not.toContain("lotus_browser_click");
+    expect(list).not.toContain("lotus_browser_navigate");
     expect(list).toContain("lotus_chat_wait");
     expect(list).toContain("lotus_spawn_cell");
   });
 
-  it("offers only the read tools for shared browsers in a Chat or a Code pane", async () => {
-    const read = ["lotus_browser_targets", "lotus_browser_snapshot", "lotus_browser_search", "lotus_browser_logs"];
+  it("offers read and act tools, never open or navigate, for the browser of a Chat or a Code pane", async () => {
+    const read = [
+      "lotus_browser_targets", "lotus_browser_snapshot", "lotus_browser_search", "lotus_browser_logs",
+      "lotus_browser_click", "lotus_browser_type", "lotus_browser_fill_form", "lotus_browser_select_option", "lotus_browser_press_key",
+    ];
     for (const env of [{ LOTUS_CHAT_THREAD_ID: "c1" }, { LOTUS_PANE_ID: "p1" }]) {
       const list = (await names(env)).filter((n) => n.startsWith("lotus_browser_") || n.startsWith("lotus_canvas_browser_"));
       expect(list.sort()).toEqual([...read].sort());

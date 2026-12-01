@@ -1,0 +1,665 @@
+//! The agent of a Chat or a Code workspace uses the browser next to it (audit step 7b).
+//!
+//! A Preview is bound to the agent(s) it sits beside when the frontend mounts it, so an agent never
+//! needs a click to start. What it may do there comes from Settings (`browser_agent_policy`):
+//! trusted sites go without a question, any other site asks once in the browser bar, and
+//! passwords, payments and files ask every time. The human can pause the agent with the eye.
+//!
+//! Who asks is what the MCP sidecar says (`LOTUS_CHAT_THREAD_ID`, or `LOTUS_PANE_ID` → the pane's
+//! Code workspace), the same trust every `/v1` route of the sidecar server has today.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use axum::http::StatusCode;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use tauri::{AppHandle, Emitter, Manager, Runtime, Url, Webview, Window};
+use tokio::sync::{oneshot, Notify};
+use tokio::time::Duration;
+
+use crate::browser_agent_policy::{self as policy, gate, Gate, Mode, Need, Sensitive};
+use crate::browser_page_rpc::PageRpc;
+use crate::browser_preview::{embedded_browser_preview_slot_label, targets};
+use crate::browser_targets::{origin_of, Grantee, Reader};
+use crate::error::AppError;
+
+/// To the browser's window: the agent wants an answer. See [`AskView`].
+pub const ASK_EVENT: &str = "browser-preview-agent-ask";
+/// To the browser's window: a question was answered or timed out. `{id, label}`.
+pub const ASK_DONE_EVENT: &str = "browser-preview-agent-ask-done";
+/// How long a question waits for the human.
+pub const ASK_TIMEOUT: Duration = Duration::from_secs(120);
+
+pub const NOT_SHARED: &str = "No Lotus browser is open next to you. Ask the human to open the browser \
+in this chat or Code workspace. For automated tests, use Playwright instead.";
+
+pub type Refused = (StatusCode, String);
+
+/// The agent(s) a Preview sits beside, as the frontend said when it mounted the Preview.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bound {
+    pub grantee: Grantee,
+    /// What the cursor says when no pane names the agent (a chat's agent).
+    pub name: String,
+    pub paused: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Answer {
+    Deny,
+    /// This action only (a password, payment or file step).
+    Once,
+    /// This site, until the browser leaves it. "Trust site" also answers this: the frontend adds
+    /// the site to Settings itself, through the same writer the Settings page uses.
+    Here,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AskKind {
+    Site,
+    Sensitive,
+}
+
+/// One question in the browser bar.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AskView {
+    pub id: String,
+    pub label: String,
+    pub kind: AskKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sensitive: Option<Sensitive>,
+    /// "read and act on github.com", "type in the Password field".
+    pub what: String,
+    pub why: String,
+    pub site: Option<String>,
+    pub agent: String,
+}
+
+struct PendingAsk {
+    view: AskView,
+    reply: oneshot::Sender<Answer>,
+}
+
+#[derive(Default)]
+struct Inner {
+    bound: HashMap<String, Bound>,
+    asks: HashMap<String, PendingAsk>,
+    /// Woken when a browser starts loading a page: an action that moved the page is done.
+    page_starts: HashMap<String, Arc<Notify>>,
+}
+
+/// Managed as Tauri state.
+#[derive(Default)]
+pub struct BrowserAgents(Mutex<Inner>);
+
+impl BrowserAgents {
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub fn bind(&self, label: &str, bound: Option<(Grantee, String)>) {
+        let mut inner = self.lock();
+        match bound {
+            None => {
+                inner.bound.remove(label);
+            }
+            Some((grantee, name)) => {
+                // Same agent again (a re-render): keep its pause.
+                let paused = inner.bound.get(label).filter(|b| b.grantee == grantee).is_some_and(|b| b.paused);
+                inner.bound.insert(label.to_string(), Bound { grantee, name, paused });
+            }
+        }
+    }
+
+    pub fn bound(&self, label: &str) -> Option<Bound> {
+        self.lock().bound.get(label).cloned()
+    }
+
+    pub fn set_paused(&self, label: &str, paused: bool) -> bool {
+        match self.lock().bound.get_mut(label) {
+            Some(bound) => {
+                bound.paused = paused;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Labels bound to `reader`, sorted.
+    pub fn shared_with(&self, reader: &Reader) -> Vec<String> {
+        let mut labels: Vec<String> = self
+            .lock()
+            .bound
+            .iter()
+            .filter(|(_, b)| match &b.grantee {
+                Grantee::Chat(id) => reader.chat.as_deref() == Some(id.as_str()),
+                Grantee::Workspace(id) => reader.workspace.as_deref() == Some(id.as_str()),
+            })
+            .map(|(label, _)| label.clone())
+            .collect();
+        labels.sort();
+        labels
+    }
+
+    fn open_ask(&self, view: AskView) -> oneshot::Receiver<Answer> {
+        let (reply, receiver) = oneshot::channel();
+        self.lock().asks.insert(view.id.clone(), PendingAsk { view, reply });
+        receiver
+    }
+
+    fn close_ask(&self, id: &str) -> Option<AskView> {
+        self.lock().asks.remove(id).map(|pending| pending.view)
+    }
+
+    /// The human answered. False when nobody waits for that question any more.
+    pub fn answer(&self, id: &str, answer: Answer) -> bool {
+        match self.lock().asks.remove(id) {
+            Some(pending) => pending.reply.send(answer).is_ok(),
+            None => false,
+        }
+    }
+
+    /// Questions still open for `label`, for a browser bar that mounts after they were asked.
+    pub fn open_asks(&self, label: &str) -> Vec<AskView> {
+        let mut views: Vec<AskView> = self.lock().asks.values().filter(|p| p.view.label == label).map(|p| p.view.clone()).collect();
+        views.sort_by(|a, b| a.id.cmp(&b.id));
+        views
+    }
+
+    fn page_start_signal(&self, label: &str) -> Arc<Notify> {
+        self.lock().page_starts.entry(label.to_string()).or_default().clone()
+    }
+
+    pub fn page_started(&self, label: &str) {
+        if let Some(signal) = self.lock().page_starts.get(label) {
+            signal.notify_waiters();
+        }
+    }
+
+    pub fn closed(&self, label: &str) {
+        let mut inner = self.lock();
+        inner.page_starts.remove(label);
+        // Every open question for it ends: the waiting agent hears "nobody answered".
+        inner.asks.retain(|_, p| p.view.label != label);
+    }
+}
+
+fn agents<R: Runtime, M: Manager<R>>(manager: &M) -> tauri::State<'_, BrowserAgents> {
+    manager.state::<BrowserAgents>()
+}
+
+// ─── The human's side (Tauri commands) ───────────────────────────────────────
+
+pub fn bind<R: Runtime>(app: &AppHandle<R>, window: &Window<R>, slot: Option<&str>, bound: Option<(Grantee, String)>) {
+    let label = embedded_browser_preview_slot_label(window.label(), slot);
+    agents(app).bind(&label, bound);
+}
+
+/// What the eye in the bar shows for the page this browser has now.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentStateView {
+    pub mode: Mode,
+    pub trusted: bool,
+    pub allowed_here: bool,
+    pub paused: bool,
+    pub site: Option<String>,
+    pub asks: Vec<AskView>,
+}
+
+pub fn state<R: Runtime>(app: &AppHandle<R>, window: &Window<R>, slot: Option<&str>) -> AgentStateView {
+    let label = embedded_browser_preview_slot_label(window.label(), slot);
+    let page = app.get_webview(&label).and_then(|w| w.url().ok());
+    let policy = policy::load();
+    let allowed_here = match (&page, targets(app).read_grant(&label)) {
+        (Some(page), Some(grant)) => origin_of(page).as_deref() == Some(grant.origin.as_str()),
+        _ => false,
+    };
+    AgentStateView {
+        mode: policy.mode,
+        trusted: page.as_ref().is_some_and(|p| policy::is_trusted(&policy, p)),
+        allowed_here,
+        paused: agents(app).bound(&label).is_some_and(|b| b.paused),
+        site: page.as_ref().and_then(policy::site_of),
+        asks: agents(app).open_asks(&label),
+    }
+}
+
+pub fn pause<R: Runtime>(app: &AppHandle<R>, window: &Window<R>, slot: Option<&str>, paused: bool) -> Result<(), AppError> {
+    let label = embedded_browser_preview_slot_label(window.label(), slot);
+    if !agents(app).set_paused(&label, paused) {
+        return Err(AppError::Other("No agent uses this browser.".into()));
+    }
+    Ok(())
+}
+
+pub fn answer<R: Runtime>(app: &AppHandle<R>, id: &str, answer: Answer) -> bool {
+    agents(app).answer(id, answer)
+}
+
+/// A Preview started loading a page (Started), and an agent's action may be waiting on it.
+pub(crate) fn page_started<R: Runtime>(webview: &Webview<R>) {
+    if let Some(agents) = webview.try_state::<BrowserAgents>() {
+        agents.page_started(webview.label());
+    }
+}
+
+/// A Preview closed.
+pub(crate) fn closed<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    if let Some(agents) = app.try_state::<BrowserAgents>() {
+        agents.closed(label);
+    }
+}
+
+// ─── The agent's side ────────────────────────────────────────────────────────
+
+/// Which browser a request goes to: the one named, or the only one there is.
+pub fn choose_target(shared: &[String], asked: Option<&str>) -> Result<String, Refused> {
+    let asked = asked.map(str::trim).filter(|t| !t.is_empty());
+    match (asked, shared) {
+        (_, []) => Err((StatusCode::FORBIDDEN, NOT_SHARED.into())),
+        (Some(asked), _) => shared
+            .iter()
+            .find(|label| *label == asked)
+            .cloned()
+            .ok_or_else(|| (StatusCode::FORBIDDEN, NOT_SHARED.into())),
+        (None, [label]) => Ok(label.clone()),
+        (None, many) => Err((
+            StatusCode::CONFLICT,
+            format!("More than one Lotus browser is open next to you. Name one as `target`: {}.", many.join(", ")),
+        )),
+    }
+}
+
+/// A browser the agent may use for this request, with the page it shows.
+pub struct Admitted<R: Runtime> {
+    pub label: String,
+    pub webview: Webview<R>,
+    pub page: Url,
+    pub agent: String,
+}
+
+/// The browsers an agent sees, for `lotus_browser_targets`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedTarget {
+    pub id: String,
+    pub surface: &'static str,
+    pub url: Option<String>,
+    /// "yes" (trusted or allowed), "asks" (a question first), "paused", "off", "read-only".
+    pub access: &'static str,
+}
+
+pub fn shared_targets<R: Runtime>(app: &AppHandle<R>, reader: &Reader) -> Vec<SharedTarget> {
+    let policy = policy::load();
+    agents(app)
+        .shared_with(reader)
+        .into_iter()
+        .filter_map(|label| {
+            let webview = app.get_webview(&label)?;
+            let bound = agents(app).bound(&label)?;
+            let page = webview.url().ok();
+            let trusted = page.as_ref().is_some_and(|p| policy::is_trusted(&policy, p));
+            let here = page.as_ref().is_some_and(|p| allowed_here(app, &label, p));
+            let access = match gate(policy.mode, Need::Read, trusted, here, bound.paused) {
+                Gate::Refuse(policy::OFF) => "off",
+                Gate::Refuse(_) => "paused",
+                Gate::AskSite => "asks",
+                Gate::Allow if policy.mode == Mode::Read => "read-only",
+                Gate::Allow => "yes",
+            };
+            Some(SharedTarget {
+                surface: match bound.grantee {
+                    Grantee::Chat(_) => "chat",
+                    Grantee::Workspace(_) => "code",
+                },
+                url: page.map(|u| u.to_string()),
+                access,
+                id: label,
+            })
+        })
+        .collect()
+}
+
+fn allowed_here<R: Runtime>(app: &AppHandle<R>, label: &str, page: &Url) -> bool {
+    targets(app)
+        .read_grant(label)
+        .is_some_and(|grant| origin_of(page).as_deref() == Some(grant.origin.as_str()))
+}
+
+/// The name the cursor shows: the pane's agent name, else what the Preview was bound with.
+pub fn agent_name(pane_name: Option<String>, bound: &Bound) -> String {
+    pane_name
+        .map(|n| n.trim().to_string())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| bound.name.clone())
+}
+
+/// Finds the browser, checks Settings, and asks the human about a site that is not trusted.
+pub async fn admit<R: Runtime>(
+    app: &AppHandle<R>,
+    reader: &Reader,
+    pane_name: Option<String>,
+    asked: Option<&str>,
+    need: Need,
+) -> Result<Admitted<R>, Refused> {
+    let shared: Vec<String> = agents(app)
+        .shared_with(reader)
+        .into_iter()
+        .filter(|label| app.get_webview(label).is_some())
+        .collect();
+    let label = choose_target(&shared, asked)?;
+    let webview = app.get_webview(&label).ok_or((StatusCode::NOT_FOUND, "That browser is closed.".to_string()))?;
+    let bound = agents(app).bound(&label).ok_or((StatusCode::FORBIDDEN, NOT_SHARED.to_string()))?;
+    let agent = agent_name(pane_name, &bound);
+    let page = current_page(&webview)?;
+    let policy = policy::load();
+    let trusted = policy::is_trusted(&policy, &page);
+    match gate(policy.mode, need, trusted, allowed_here(app, &label, &page), bound.paused) {
+        Gate::Allow => {}
+        Gate::Refuse(why) => return Err((StatusCode::FORBIDDEN, why.into())),
+        Gate::AskSite => {
+            let site = policy::site_of(&page).unwrap_or_else(|| page.to_string());
+            let what = match policy.mode {
+                Mode::Act => format!("read and act on {site}"),
+                _ => format!("read {site}"),
+            };
+            let view = AskView {
+                id: uuid::Uuid::new_v4().to_string(),
+                label: label.clone(),
+                kind: AskKind::Site,
+                sensitive: None,
+                what,
+                why: "Not a trusted site. You may be signed in here.".into(),
+                site: Some(site.clone()),
+                agent: agent.clone(),
+            };
+            match ask(app, &webview, view).await {
+                Some(Answer::Here | Answer::Once) => {
+                    targets(app).grant_read(&label, bound.grantee.clone(), &page);
+                }
+                Some(Answer::Deny) => {
+                    return Err((StatusCode::FORBIDDEN, format!("The human said no to {site}. Do not retry; ask in chat.")))
+                }
+                None => return Err(no_answer()),
+            }
+            same_page(&webview, &page)?;
+        }
+    }
+    Ok(Admitted { label, webview, page, agent })
+}
+
+fn current_page<R: Runtime>(webview: &Webview<R>) -> Result<Url, Refused> {
+    webview.url().map_err(|err| (StatusCode::SERVICE_UNAVAILABLE, err.to_string()))
+}
+
+/// After a wait for the human: the page must still be on the same site.
+fn same_page<R: Runtime>(webview: &Webview<R>, before: &Url) -> Result<(), Refused> {
+    let now = current_page(webview)?;
+    if origin_of(&now) != origin_of(before) {
+        return Err((StatusCode::CONFLICT, "The page moved to another site while you waited. Nothing was done.".into()));
+    }
+    Ok(())
+}
+
+fn no_answer() -> Refused {
+    (StatusCode::REQUEST_TIMEOUT, "Nobody answered in 2 minutes. Nothing was done. Ask in chat.".into())
+}
+
+/// Puts one question in the browser bar and waits. `None`: nobody answered, or the browser closed.
+async fn ask<R: Runtime>(app: &AppHandle<R>, webview: &Webview<R>, view: AskView) -> Option<Answer> {
+    let id = view.id.clone();
+    let label = view.label.clone();
+    let receiver = agents(app).open_ask(view.clone());
+    let window = webview.window().label().to_string();
+    let _ = app.emit_to(&window, ASK_EVENT, &view);
+    let answer = tokio::time::timeout(ASK_TIMEOUT, receiver).await.ok().and_then(Result::ok);
+    agents(app).close_ask(&id);
+    let _ = app.emit_to(&window, ASK_DONE_EVENT, json!({ "id": id, "label": label }));
+    answer
+}
+
+// ─── Acting ──────────────────────────────────────────────────────────────────
+
+const AGENT_JS: &str = include_str!("../../scripts/browser/preview-agent.js");
+const INSPECT_JS: &str = include_str!("../../scripts/browser/canvas-inspect.js");
+pub const ACTIONS: &[&str] = &["click", "type", "fill_form", "select_option", "press_key"];
+/// How long the cursor glides before the action runs, so the eye can follow it.
+const GLIDE: Duration = Duration::from_millis(380);
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActRequest {
+    #[serde(default)]
+    pub target: Option<String>,
+    pub action: Value,
+    #[serde(default)]
+    pub timeout_ms: Option<u64>,
+}
+
+/// The in-page call, with its reply sent from a hidden frame so it never cancels a navigation
+/// the action itself started (a click on a link).
+fn page_script(id: &str, call: &str) -> String {
+    let request = serde_json::to_string(id).unwrap_or_else(|_| "\"\"".into());
+    format!(
+        "{INSPECT_JS}\n{AGENT_JS}\n;(() => {{ const send = globalThis.__lotusAgent.send; \
+         Promise.resolve().then(() => {call}).then(send, (err) => send({{ action: \"action-result\", requestId: {request}, ok: false, \
+         error: String((err && err.message) || err) }})); }})();"
+    )
+}
+
+/// Agent name colour: one of a few calm hues, the same for the same name.
+pub fn agent_color(name: &str) -> &'static str {
+    const COLORS: [&str; 6] = ["#6d4fd8", "#0f8a6a", "#c2410c", "#2563eb", "#be185d", "#7c6f12"];
+    let hash = name.bytes().fold(5381u32, |h, b| h.wrapping_mul(33) ^ u32::from(b));
+    COLORS[(hash % COLORS.len() as u32) as usize]
+}
+
+pub async fn act<R: Runtime>(
+    app: &AppHandle<R>,
+    reader: &Reader,
+    pane_name: Option<String>,
+    req: ActRequest,
+) -> Result<Value, Refused> {
+    let kind = req.action.get("type").and_then(Value::as_str).unwrap_or_default().to_string();
+    if !ACTIONS.contains(&kind.as_str()) {
+        return Err((StatusCode::BAD_REQUEST, format!("action.type must be one of: {}", ACTIONS.join(", "))));
+    }
+    let Admitted { label, webview, page, agent } = admit(app, reader, pane_name, req.target.as_deref(), Need::Act).await?;
+    let rpc = app
+        .try_state::<PageRpc>()
+        .map(|rpc| rpc.inner().clone())
+        .ok_or_else(|| (StatusCode::SERVICE_UNAVAILABLE, "Page replies are not set up.".to_string()))?;
+    let budget = crate::api_server::handlers::browser::resolve_capture_timeout(req.timeout_ms);
+    let who = json!({ "name": agent, "color": agent_color(&agent) });
+    let _working = Working::start(app, &label);
+
+    // 1. The cursor glides to the element, and the page says whether it is a sensitive one.
+    let action_json = req.action.to_string();
+    let prepared = page_call(&webview, &rpc, budget, |id| {
+        let request = serde_json::to_string(id).unwrap_or_default();
+        page_script(id, &format!("globalThis.__lotusAgent.prepare({request}, {action_json}, {who})"))
+    })
+    .await?;
+    if let Some(error) = prepared.get("error").and_then(Value::as_str) {
+        return Ok(json!({ "ok": false, "error": error, "target": label, "url": page.to_string() }));
+    }
+
+    // 2. Passwords, payments and files: ask every time, on every site.
+    if let Some(sensitive) = prepared.get("sensitive").and_then(Value::as_str).and_then(Sensitive::parse) {
+        let what = prepared.get("what").and_then(Value::as_str).unwrap_or("use a sensitive field").to_string();
+        let view = AskView {
+            id: uuid::Uuid::new_v4().to_string(),
+            label: label.clone(),
+            kind: AskKind::Sensitive,
+            sensitive: Some(sensitive),
+            what: what.clone(),
+            why: sensitive.why().into(),
+            site: policy::site_of(&page),
+            agent: agent.clone(),
+        };
+        match ask(app, &webview, view).await {
+            Some(Answer::Once | Answer::Here) => same_page(&webview, &page)?,
+            Some(Answer::Deny) => {
+                let _ = webview.eval("globalThis.__lotusAgent && globalThis.__lotusAgent.rest()");
+                return Err((StatusCode::FORBIDDEN, format!("The human denied: {what}. Do not retry; ask in chat.")));
+            }
+            None => return Err(no_answer()),
+        }
+    } else {
+        tokio::time::sleep(GLIDE).await;
+    }
+
+    // 3. The action. A click that moves the page ends the wait as soon as the next page starts.
+    let started = agents(app).page_start_signal(&label);
+    let moved = started.notified();
+    tokio::pin!(moved);
+    moved.as_mut().enable();
+    let call = rpc.call(&label);
+    let id = call.id().to_string();
+    let request = serde_json::to_string(&id).unwrap_or_default();
+    webview
+        .eval(page_script(&id, &format!("globalThis.__lotusAgent.perform({request}, {action_json}, {who})")))
+        .map_err(|err| (StatusCode::SERVICE_UNAVAILABLE, err.to_string()))?;
+    let base = json!({ "target": label, "url": page.to_string() });
+    tokio::select! {
+        reply = call.reply(budget) => {
+            let result = reply
+                .and_then(|payload| crate::canvas_browser_snapshot::action_from_payload(&payload, &id))
+                .ok_or_else(|| (StatusCode::GATEWAY_TIMEOUT, format!("The page did not answer within {}ms.", budget.as_millis())))?;
+            let mut out = result;
+            out["target"] = base["target"].clone();
+            out["url"] = base["url"].clone();
+            Ok(out)
+        }
+        _ = &mut moved => Ok(json!({
+            "ok": true,
+            "target": label,
+            "url": page.to_string(),
+            "navigated": true,
+            "note": "The page started loading another address. Take a new snapshot before the next step.",
+        })),
+    }
+}
+
+/// Runs one in-page call and returns its parsed `action-result` payload.
+async fn page_call<R: Runtime>(
+    webview: &Webview<R>,
+    rpc: &PageRpc,
+    budget: Duration,
+    script: impl FnOnce(&str) -> String,
+) -> Result<Value, Refused> {
+    let call = rpc.call(webview.label());
+    let id = call.id().to_string();
+    webview.eval(script(&id)).map_err(|err| (StatusCode::SERVICE_UNAVAILABLE, err.to_string()))?;
+    call.reply(budget)
+        .await
+        .and_then(|payload| serde_json::from_str::<Value>(&payload).ok())
+        .filter(|value| value.get("requestId").and_then(Value::as_str) == Some(id.as_str()))
+        .ok_or_else(|| (StatusCode::GATEWAY_TIMEOUT, format!("The page did not answer within {}ms.", budget.as_millis())))
+}
+
+/// Lights the browser's eye dot while an agent works in it, on every return path.
+pub(crate) struct Working<'a, R: Runtime> {
+    app: &'a AppHandle<R>,
+    label: String,
+}
+
+impl<'a, R: Runtime> Working<'a, R> {
+    pub(crate) fn start(app: &'a AppHandle<R>, label: &str) -> Self {
+        let _ = app.emit(crate::browser_read::READING_EVENT, json!({ "label": label, "active": true }));
+        Self { app, label: label.to_string() }
+    }
+}
+
+impl<R: Runtime> Drop for Working<'_, R> {
+    fn drop(&mut self) {
+        let _ = self.app.emit(crate::browser_read::READING_EVENT, json!({ "label": self.label, "active": false }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chat(id: &str) -> Option<(Grantee, String)> {
+        Some((Grantee::Chat(id.into()), "Claude".into()))
+    }
+
+    #[test]
+    fn a_browser_is_shared_with_the_agent_it_was_bound_to() {
+        let agents = BrowserAgents::default();
+        agents.bind("a", chat("c1"));
+        agents.bind("b", Some((Grantee::Workspace("w1".into()), "Code".into())));
+        let in_chat = Reader { chat: Some("c1".into()), workspace: None };
+        let in_ws = Reader { chat: None, workspace: Some("w1".into()) };
+        assert_eq!(agents.shared_with(&in_chat), vec!["a"]);
+        assert_eq!(agents.shared_with(&in_ws), vec!["b"]);
+        assert!(agents.shared_with(&Reader { chat: Some("w1".into()), workspace: None }).is_empty());
+        agents.bind("a", None);
+        assert!(agents.shared_with(&in_chat).is_empty());
+    }
+
+    #[test]
+    fn a_pause_survives_a_rebind_by_the_same_agent_only() {
+        let agents = BrowserAgents::default();
+        agents.bind("a", chat("c1"));
+        assert!(agents.set_paused("a", true));
+        agents.bind("a", chat("c1"));
+        assert!(agents.bound("a").unwrap().paused);
+        agents.bind("a", chat("c2"));
+        assert!(!agents.bound("a").unwrap().paused);
+        assert!(!agents.set_paused("none", true));
+    }
+
+    #[test]
+    fn one_open_browser_is_the_default_and_two_need_a_name() {
+        assert_eq!(choose_target(&[], None).unwrap_err().0, StatusCode::FORBIDDEN);
+        let one = vec!["a".to_string()];
+        assert_eq!(choose_target(&one, None).unwrap(), "a");
+        assert_eq!(choose_target(&one, Some("b")).unwrap_err().0, StatusCode::FORBIDDEN);
+        let two = vec!["a".to_string(), "b".to_string()];
+        let (status, text) = choose_target(&two, None).unwrap_err();
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert!(text.contains("a, b"));
+        assert_eq!(choose_target(&two, Some(" b ")).unwrap(), "b");
+    }
+
+    #[tokio::test]
+    async fn an_answer_reaches_the_question_and_a_closed_browser_ends_it() {
+        let agents = BrowserAgents::default();
+        let view = |id: &str| AskView {
+            id: id.into(),
+            label: "a".into(),
+            kind: AskKind::Site,
+            sensitive: None,
+            what: "read x".into(),
+            why: String::new(),
+            site: None,
+            agent: "Claude".into(),
+        };
+        let first = agents.open_ask(view("1"));
+        assert_eq!(agents.open_asks("a").len(), 1);
+        assert!(agents.answer("1", Answer::Here));
+        assert_eq!(first.await.unwrap(), Answer::Here);
+        assert!(!agents.answer("1", Answer::Deny), "answered already");
+
+        let second = agents.open_ask(view("2"));
+        agents.closed("a");
+        assert!(second.await.is_err(), "the browser closed: no answer");
+        assert!(agents.open_asks("a").is_empty());
+    }
+
+    #[test]
+    fn names_and_colours() {
+        let bound = Bound { grantee: Grantee::Chat("c".into()), name: "Claude".into(), paused: false };
+        assert_eq!(agent_name(Some(" Nami ".into()), &bound), "Nami");
+        assert_eq!(agent_name(Some(" ".into()), &bound), "Claude");
+        assert_eq!(agent_color("Nami"), agent_color("Nami"));
+        assert!(agent_color("Nami").starts_with('#'));
+    }
+}
