@@ -14,6 +14,7 @@ use crate::canvas_browser_local_files::{
     is_file_url, resolve_browser_navigation, LocalFileServeStore, ResolvedBrowserNavigation,
     LOCAL_FILE_SERVE_PREFIX,
 };
+use crate::browser_targets::{BrowserTargetRegistry, Owner};
 use crate::canvas_browser_policy::CanvasBrowserPolicyStore;
 use crate::AppError;
 
@@ -326,6 +327,20 @@ fn normalize_canvas_browser_zoom_factor(zoom_factor: Option<f64>) -> f64 {
 
 // ─── WebView commands ────────────────────────────────────────────────────────
 
+/// The shared registry of embedded browsers (`browser_targets`). Optional so a test app
+/// without it still runs the rest.
+fn canvas_targets<R: Runtime>(app: &AppHandle<R>) -> Option<tauri::State<'_, BrowserTargetRegistry>> {
+    app.try_state::<BrowserTargetRegistry>()
+}
+
+fn canvas_owner(terminal_id: &str) -> Owner {
+    Owner::Canvas { terminal_id: terminal_id.to_string() }
+}
+
+fn registry_bounds(bounds: CanvasBrowserBounds) -> crate::browser_preview::BrowserPreviewBounds {
+    crate::browser_preview::BrowserPreviewBounds { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
+}
+
 pub(crate) fn get_canvas_webview<R: Runtime>(
     app: &AppHandle<R>,
     terminal_id: &str,
@@ -379,6 +394,9 @@ pub fn open_canvas_browser<R: Runtime>(
         // so recovery never reloads a live page out from under the user.
         let already_there = webview.url().map(|current| current == url).unwrap_or(false);
         if !already_there {
+            if let Some(targets) = canvas_targets(app) {
+                targets.navigated(&label, url.clone());
+            }
             webview
                 .navigate(url)
                 .map_err(|e| AppError::Other(e.to_string()))?;
@@ -408,7 +426,17 @@ pub fn open_canvas_browser<R: Runtime>(
         .map(|s| s.inner().clone());
     let policy_terminal_id = terminal_id.to_string();
     let title_webview_label = label.clone();
-    let builder = WebviewBuilder::new(&label, WebviewUrl::External(url))
+    let opened_url = url.clone();
+    let builder = crate::browser_preview::with_jar(
+        WebviewBuilder::new(&label, WebviewUrl::External(url)),
+        canvas_owner(terminal_id).jar(),
+    )
+        // Same page-load tracking as Preview: Reload after a failed first load, and the pick
+        // overlay back on each new document while picking.
+        .on_page_load(|webview, payload| {
+            let started = matches!(payload.event(), tauri::webview::PageLoadEvent::Started);
+            crate::browser_preview::track_page_load(&webview, started);
+        })
         // W3: install the console/network/error collector at document-start on every navigation,
         // so logs are captured from the page's first line (before any drain).
         .initialization_script(crate::canvas_browser_snapshot::collector_init_script())
@@ -463,6 +491,10 @@ pub fn open_canvas_browser<R: Runtime>(
                 }
                 if let Some(gate) = pick_gate.as_ref() {
                     gate.delivered(&annotation_terminal_id, &pick_id);
+                }
+                // One pick per start: the overlay stays off on later documents.
+                if let Some(targets) = annotation_app.try_state::<BrowserTargetRegistry>() {
+                    targets.set_picking(&browser_webview_label(&annotation_terminal_id), false);
                 }
                 let captured_at = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
@@ -534,6 +566,9 @@ pub fn open_canvas_browser<R: Runtime>(
         LogicalSize::new(bounds.width, bounds.height),
     );
     add_child_result.map_err(|e| AppError::Other(e.to_string()))?;
+    if let Some(targets) = canvas_targets(app) {
+        targets.opened(&label, canvas_owner(terminal_id), registry_bounds(bounds), opened_url);
+    }
     if let Some(webview) = app.get_webview(&label) {
         webview
             .set_zoom(normalize_canvas_browser_zoom_factor(bounds.zoom_factor))
@@ -558,6 +593,9 @@ pub fn close_canvas_browser<R: Runtime>(
     }
     if let Some(gate) = app.try_state::<CanvasBrowserPickGate>() {
         gate.stop(terminal_id);
+    }
+    if let Some(targets) = canvas_targets(app) {
+        targets.remove(&browser_webview_label(terminal_id));
     }
     if let Some(webview) = get_canvas_webview(app, terminal_id) {
         webview
@@ -603,6 +641,9 @@ pub fn navigate_canvas_browser<R: Runtime>(
     let Some(webview) = get_canvas_webview(app, terminal_id) else {
         return Err(browser_not_open_error());
     };
+    if let Some(targets) = canvas_targets(app) {
+        targets.navigated(webview.label(), url.clone());
+    }
     webview
         .navigate(url)
         .map_err(|e| AppError::Other(e.to_string()))
@@ -688,7 +729,12 @@ pub fn reload_canvas_browser<R: Runtime>(
     let Some(webview) = get_canvas_webview(app, terminal_id) else {
         return Err(browser_not_open_error());
     };
-    webview.reload().map_err(|e| AppError::Other(e.to_string()))
+    // A first load that failed left no page: WebKit's reload is then a no-op, so load it again.
+    match canvas_targets(app).and_then(|targets| targets.reload_address(webview.label())) {
+        Some(url) => webview.navigate(url),
+        None => webview.reload(),
+    }
+    .map_err(|e| AppError::Other(e.to_string()))
 }
 
 /// Move the paired browser through its session history. `delta` is a step count
@@ -721,18 +767,11 @@ pub fn start_canvas_browser_annotation_mode<R: Runtime>(
         if let Some(gate) = app.try_state::<CanvasBrowserPickGate>() {
             gate.start(terminal_id);
         }
-        let terminal_json = serde_json::to_string(terminal_id).unwrap_or_else(|_| "null".into());
-        let script = crate::browser_preview::embedded_browser_annotation_script()
-            .replace(
-                "browser_preview_emit_annotation",
-                "emit_canvas_browser_annotation",
-            )
-            .replace(
-                "payload: JSON.stringify(payload),",
-                &format!("terminalId: {terminal_json},\n      payload: JSON.stringify(payload),"),
-            );
+        if let Some(targets) = canvas_targets(app) {
+            targets.set_picking(webview.label(), true);
+        }
         webview
-            .eval(&script)
+            .eval(crate::browser_preview::annotation_script(&canvas_owner(terminal_id)))
             .map_err(|e| AppError::Other(e.to_string()))?;
     }
     Ok(())
@@ -744,6 +783,9 @@ pub fn stop_canvas_browser_annotation_mode<R: Runtime>(
 ) -> Result<(), AppError> {
     if let Some(gate) = app.try_state::<CanvasBrowserPickGate>() {
         gate.stop(terminal_id);
+    }
+    if let Some(targets) = canvas_targets(app) {
+        targets.set_picking(&browser_webview_label(terminal_id), false);
     }
     if let Some(webview) = get_canvas_webview(app, terminal_id) {
         webview
@@ -1182,6 +1224,10 @@ pub fn emit_canvas_browser_annotation<R: Runtime>(
     if let Some(gate) = gate.as_ref() {
         gate.delivered(terminal_id, &pick_id);
     }
+    // One pick per start: the overlay stays off on later documents.
+    if let Some(targets) = canvas_targets(app) {
+        targets.set_picking(&browser_webview_label(terminal_id), false);
+    }
     app.emit(
         CANVAS_BROWSER_ANNOTATION_EVENT,
         serde_json::json!({
@@ -1255,6 +1301,17 @@ mod tests {
         let err = emit_canvas_browser_tool_result(app.handle(), "canvas-browser-node-1", "node-1", payload)
             .expect_err("too large");
         assert!(err.to_string().contains("too large"));
+    }
+
+    #[test]
+    fn canvas_pick_script_sends_to_its_own_command_with_the_terminal() {
+        let script = crate::browser_preview::annotation_script(&canvas_owner("node-\"1"));
+        assert!(script.contains(r#"invoke("emit_canvas_browser_annotation", {"#));
+        assert!(script.contains(r#"terminalId: "node-\"1","#), "the terminal id is JSON-escaped");
+        assert!(!script.contains("browser_preview_emit_annotation"));
+        let preview = crate::browser_preview::embedded_browser_annotation_script();
+        assert!(preview.contains(r#"invoke("browser_preview_emit_annotation", {"#));
+        assert!(!preview.contains("terminalId"));
     }
 
     #[test]

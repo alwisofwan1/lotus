@@ -2,7 +2,7 @@
 //! embedded webview per slot, the annotation overlay, and capture. Moved out of CodeChat (07i).
 //! Webview labels, the annotation event and its URL scheme keep their `codechat-*` strings, which
 //! capabilities and injected scripts match.
-use crate::browser_targets::BrowserTargetRegistry;
+use crate::browser_targets::{BrowserTargetRegistry, Jar, Owner};
 use crate::AppError;
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Runtime, Url, Webview,
@@ -194,17 +194,11 @@ pub fn open_embedded_browser_preview<R: Runtime>(
     let annotation_window_label = window.label().to_string();
     let annotation_webview_label = label.clone();
     let lock_window = window.clone();
-    let builder = WebviewBuilder::new(&label, WebviewUrl::External(url.clone()))
-        .data_store_identifier(BROWSER_PREVIEW_DATA_STORE)
+    let builder = with_jar(WebviewBuilder::new(&label, WebviewUrl::External(url.clone())), Owner::Preview.jar())
         .initialization_script(POINTER_LOCK_SCRIPT)
-        // `Started` is WebKit's commit: from then on the page has an address Reload can repeat.
         .on_page_load(|webview, payload| {
             let started = matches!(payload.event(), tauri::webview::PageLoadEvent::Started);
-            let picking = targets(webview.app_handle()).page_load(webview.label(), started);
-            // A new document dropped the pick overlay: put it back while picking.
-            if picking {
-                let _ = webview.eval(embedded_browser_annotation_script());
-            }
+            track_page_load(&webview, started);
             let _ = webview.emit_to(
                 webview.window().label(),
                 BROWSER_PREVIEW_LOAD_EVENT,
@@ -238,7 +232,7 @@ pub fn open_embedded_browser_preview<R: Runtime>(
             LogicalSize::new(bounds.width, bounds.height),
         )
         .map_err(|err| AppError::Other(err.to_string()))?;
-    targets(app).opened(&label, bounds, url);
+    targets(app).opened(&label, Owner::Preview, bounds, url);
 
     Ok(BrowserPreview {
         label,
@@ -569,8 +563,29 @@ const PARKED_AT: f64 = -100_000.0;
 const MAX_ANNOTATION_BYTES: usize = 48 * 1024 * 1024;
 
 /// Where each embedded browser is, as Tauri state (`browser_targets`).
-fn targets<R: Runtime, M: Manager<R>>(manager: &M) -> tauri::State<'_, BrowserTargetRegistry> {
+pub(crate) fn targets<R: Runtime, M: Manager<R>>(manager: &M) -> tauri::State<'_, BrowserTargetRegistry> {
     manager.state::<BrowserTargetRegistry>()
+}
+
+/// Puts a new browser in its owner's cookie jar.
+pub(crate) fn with_jar<R: Runtime>(builder: WebviewBuilder<R>, jar: Jar) -> WebviewBuilder<R> {
+    match jar {
+        Jar::User => builder.data_store_identifier(BROWSER_PREVIEW_DATA_STORE),
+        Jar::Agent => builder,
+    }
+}
+
+/// A page load event in any embedded browser. `started` is WebKit's commit: from then on the
+/// page has an address Reload can repeat. A new document dropped the pick overlay, so it goes
+/// back on while the human is picking.
+pub(crate) fn track_page_load<R: Runtime>(webview: &Webview<R>, started: bool) {
+    let targets = targets(webview.app_handle());
+    if !targets.page_load(webview.label(), started) {
+        return;
+    }
+    if let Some(owner) = targets.owner(webview.label()) {
+        let _ = webview.eval(annotation_script(&owner));
+    }
 }
 
 fn park_embedded_browser_preview<R: Runtime>(webview: &Webview<R>) -> Result<(), AppError> {
@@ -625,7 +640,23 @@ pub(crate) fn parse_annotation_navigation_payload(url: &Url) -> Option<String> {
 // `format!`. Rewriting it to a plain string literal would mean unescaping
 // hundreds of CSS / JS braces — far riskier than tolerating this lint.
 #[allow(clippy::useless_format)]
+/// The pick overlay of a Preview.
 pub(crate) fn embedded_browser_annotation_script() -> String {
+    annotation_script(&Owner::Preview)
+}
+
+/// The pick overlay, sending its pick to the command that belongs to `owner`.
+pub(crate) fn annotation_script(owner: &Owner) -> String {
+    let (command, target_args) = match owner {
+        Owner::Preview => ("browser_preview_emit_annotation", String::new()),
+        Owner::Canvas { terminal_id } => (
+            "emit_canvas_browser_annotation",
+            format!(
+                "\n      terminalId: {},",
+                serde_json::to_string(terminal_id).unwrap_or_else(|_| "null".into())
+            ),
+        ),
+    };
     format!(
         r##"
 (() => {{
@@ -1135,7 +1166,7 @@ pub(crate) fn embedded_browser_annotation_script() -> String {
       console.warn("[CodeChat] Browser annotation bridge is unavailable.");
       return;
     }}
-    invoke("browser_preview_emit_annotation", {{
+    invoke("{command}", {{{target_args}
       payload: JSON.stringify(payload),
     }}).catch((error) => {{
       console.warn("[CodeChat] Failed to emit browser annotation.", error);
@@ -1308,6 +1339,8 @@ pub(crate) fn embedded_browser_annotation_script() -> String {
   window.__codechatBrowserAnnotationOverlay = {{ destroy }};
 }})();
 "##,
+        command = command,
+        target_args = target_args,
     )
 }
 

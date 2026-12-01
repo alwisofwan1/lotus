@@ -9,6 +9,35 @@ use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 use tauri::Url;
 
+/// Who a browser belongs to. This decides its cookie jar and where a pick from it goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Owner {
+    /// A Chat or Code Preview. Its picks go to `browser_preview_emit_annotation`.
+    Preview,
+    /// A Canvas Browser node paired with a terminal. Its picks go to
+    /// `emit_canvas_browser_annotation`, which needs the terminal id.
+    Canvas { terminal_id: String },
+}
+
+/// A cookie and storage jar. Decided 2026-12-01: the jars stay apart, so a login made in a
+/// Preview is never handed to an agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Jar {
+    /// The human's own browsing: Preview's private jar.
+    User,
+    /// What agents drive: the app's default jar.
+    Agent,
+}
+
+impl Owner {
+    pub fn jar(&self) -> Jar {
+        match self {
+            Owner::Preview => Jar::User,
+            Owner::Canvas { .. } => Jar::Agent,
+        }
+    }
+}
+
 /// One embedded browser.
 ///
 /// A hidden WKWebView (`setHidden`) still takes file drags on macOS: a chat's hidden Preview
@@ -16,6 +45,7 @@ use tauri::Url;
 /// also parks it out of the window, and `bounds` keeps where it goes back to.
 #[derive(Debug, Clone)]
 struct Target {
+    owner: Owner,
     bounds: BrowserPreviewBounds,
     parked: bool,
     /// The address last asked for, and whether a page from it has committed yet.
@@ -37,11 +67,15 @@ impl BrowserTargetRegistry {
     }
 
     /// A new browser was added at `bounds` and sent to `url`. Nothing has committed yet.
-    pub fn opened(&self, label: &str, bounds: BrowserPreviewBounds, url: Url) {
+    pub fn opened(&self, label: &str, owner: Owner, bounds: BrowserPreviewBounds, url: Url) {
         self.lock().insert(
             label.to_string(),
-            Target { bounds, parked: false, url: Some(url), committed: false, picking: false },
+            Target { owner, bounds, parked: false, url: Some(url), committed: false, picking: false },
         );
+    }
+
+    pub fn owner(&self, label: &str) -> Option<Owner> {
+        self.lock().get(label).map(|target| target.owner.clone())
     }
 
     /// An open browser was sent to a new address. Nothing from it has committed yet.
@@ -75,7 +109,9 @@ impl BrowserTargetRegistry {
     /// place off-window and takes them when shown again.
     pub fn set_bounds(&self, label: &str, bounds: BrowserPreviewBounds) -> bool {
         let mut targets = self.lock();
+        // Only a Preview is placed before it is known here (an older open, before this registry).
         let target = targets.entry(label.to_string()).or_insert(Target {
+            owner: Owner::Preview,
             bounds,
             parked: false,
             url: None,
@@ -134,7 +170,7 @@ mod tests {
 
     fn opened() -> BrowserTargetRegistry {
         let registry = BrowserTargetRegistry::default();
-        registry.opened(LABEL, bounds(0.0), url("http://localhost:3000/"));
+        registry.opened(LABEL, Owner::Preview, bounds(0.0), url("http://localhost:3000/"));
         registry
     }
 
@@ -207,6 +243,17 @@ mod tests {
         registry.set_picking(LABEL, true);
         assert!(!registry.page_load(LABEL, true), "the overlay waits for the document to finish");
         assert!(registry.page_load(LABEL, false));
+    }
+
+    #[test]
+    fn each_owner_keeps_its_own_jar() {
+        assert_eq!(Owner::Preview.jar(), Jar::User);
+        assert_eq!(Owner::Canvas { terminal_id: "node-1".into() }.jar(), Jar::Agent);
+        let registry = BrowserTargetRegistry::default();
+        let canvas = Owner::Canvas { terminal_id: "node-1".into() };
+        registry.opened("canvas-browser-node-1", canvas.clone(), bounds(0.0), url("https://example.com/"));
+        assert_eq!(registry.owner("canvas-browser-node-1"), Some(canvas));
+        assert_eq!(registry.owner("never-opened"), None);
     }
 
     #[test]
