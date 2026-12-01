@@ -4280,6 +4280,66 @@ button.chat-run-more:hover { color: var(--ds-text); }
 .chat-stage-url:focus { outline: none; text-align: left; }
 .chat-stage-pick[data-on],
 .chat-stage-pick[data-on]:hover:not(:disabled) { background: var(--ds-text); color: var(--ds-bg); }
+/* The agent may read this page (mockups/browser-agent-read.html): green while allowed, a dot while it reads. */
+.chat-stage-read { position: relative; }
+.chat-stage-read[data-asking] { background: color-mix(in oklab, var(--ds-text) 9%, transparent); color: var(--ds-text); }
+.chat-stage-read[data-on],
+.chat-stage-read[data-on]:hover:not(:disabled) { background: color-mix(in oklab, var(--ds-success) 12%, transparent); color: var(--ds-success); }
+.chat-stage-read[data-reading]::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ds-success);
+  animation: chat-stage-read-pulse 1.2s ease-in-out infinite;
+}
+@keyframes chat-stage-read-pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .chat-stage-read[data-reading]::after { animation: none; } }
+/* On <body>, placed under the eye by BrowserReadEye (top/left/width come inline). */
+.chat-stage-read-pop {
+  position: fixed;
+  z-index: 1000;
+  padding: 14px;
+  border: 1px solid var(--ds-border);
+  border-radius: 12px;
+  background: var(--ds-surface);
+  box-shadow: 0 10px 30px -12px color-mix(in srgb, var(--ds-shadow-ink) 45%, transparent);
+  font-size: var(--ds-t-meta);
+}
+.chat-stage-read-pop h3 { margin: 0 0 6px; color: var(--ds-text); font-size: 13px; }
+.chat-stage-read-pop p { margin: 0 0 8px; color: var(--ds-text-secondary); }
+.chat-stage-read-pop ul { margin: 0 0 10px; padding-left: 18px; color: var(--ds-text-secondary); }
+.chat-stage-read-warn { color: var(--ds-warning) !important; }
+.chat-stage-read-scope { padding-top: 8px; border-top: 1px solid var(--ds-border); color: var(--ds-text-muted) !important; margin-bottom: 12px !important; }
+.chat-stage-read-failed { color: var(--ds-danger, var(--ds-warning)) !important; }
+.chat-stage-read-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.chat-stage-read-btn {
+  padding: 5px 11px;
+  border: 1px solid var(--ds-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ds-text);
+  font: inherit;
+  font-size: var(--ds-t-meta);
+  cursor: pointer;
+}
+.chat-stage-read-btn[data-primary] { border-color: var(--ds-text); background: var(--ds-text); color: var(--ds-bg); }
+.chat-stage-read-btn:focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: 2px; }
+.chat-stage-read-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--ds-text) 5%, transparent);
+  color: var(--ds-text-secondary);
+  font-size: var(--ds-t-meta);
+}
+.chat-stage-read-notice .chat-stage-read-btn { margin-left: auto; }
 .chat-stage-page {
   display: grid;
   flex: 1;

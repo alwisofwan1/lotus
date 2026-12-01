@@ -201,3 +201,58 @@ export async function listenBrowserPreviewLoad(
   const { listen } = await import("@tauri-apps/api/event");
   return listen<{ label: string; phase: "started" | "finished"; url?: string }>(BROWSER_PREVIEW_LOAD_EVENT, (event) => onLoad(event.payload));
 }
+
+// ─── An agent reads this browser (audit step 7, read only) ───────────────────
+
+/** Who may read: the agent of one chat, or the agents of one Code workspace. */
+export interface BrowserReader {
+  kind: "chat" | "workspace";
+  id: string;
+}
+
+export interface BrowserReadGrant {
+  label: string;
+  granteeKind: "chat" | "workspace";
+  granteeId: string;
+  /** `scheme://host[:port]`: the grant ends when the browser goes to another one. */
+  origin: string;
+}
+
+/** Lets `reader` read this browser on the site it shows now; `null` turns reading off. */
+export async function setBrowserReadGrant(slot: string, reader: BrowserReader | null): Promise<BrowserReadGrant | null> {
+  if (!isTauri()) return null;
+  return tauriInvoke<BrowserReadGrant | null>("browser_preview_set_read_grant", {
+    slot,
+    granteeKind: reader?.kind ?? null,
+    granteeId: reader?.id ?? null,
+  });
+}
+
+export async function getBrowserReadGrant(slot: string): Promise<BrowserReadGrant | null> {
+  if (!isTauri()) return null;
+  return tauriInvoke<BrowserReadGrant | null>("browser_preview_read_grant", { slot });
+}
+
+export const BROWSER_READ_GRANT_EVENT = "browser-preview-read-grant";
+export const BROWSER_READING_EVENT = "browser-preview-reading";
+
+export interface BrowserReadGrantChange {
+  label: string;
+  allowed: boolean;
+  /** `other-site`: the browser went to another site, so reading turned off by itself. */
+  reason?: string;
+  origin?: string | null;
+}
+
+export async function listenBrowserReadGrant(onChange: (change: BrowserReadGrantChange) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<BrowserReadGrantChange>(BROWSER_READ_GRANT_EVENT, (event) => onChange(event.payload));
+}
+
+/** An agent reads a browser now (`active`), or stopped. */
+export async function listenBrowserReading(onChange: (reading: { label: string; active: boolean }) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<{ label: string; active: boolean }>(BROWSER_READING_EVENT, (event) => onChange(event.payload));
+}

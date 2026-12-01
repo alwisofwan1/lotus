@@ -22,7 +22,7 @@ const CAPTURE_TIMEOUT_MAX_MS: u64 = 10_000;
 /// Resolve a caller-supplied capture budget into a clamped, safe deadline. A
 /// slow page can legitimately need longer than the 1800 ms default, but an
 /// unbounded budget would let a hung page pin a request handler indefinitely.
-fn resolve_capture_timeout(requested: Option<u64>) -> Duration {
+pub(crate) fn resolve_capture_timeout(requested: Option<u64>) -> Duration {
     let ms = requested
         .unwrap_or(CAPTURE_TIMEOUT_DEFAULT_MS)
         .clamp(CAPTURE_TIMEOUT_MIN_MS, CAPTURE_TIMEOUT_MAX_MS);
@@ -587,15 +587,45 @@ fn png_dimensions(bytes: &[u8]) -> (u32, u32) {
     (width, height)
 }
 
+/// How long a screenshot is kept. The agent reads it right after the snapshot; past that it is only
+/// a copy of a signed-in page on disk.
+pub(crate) const SCREENSHOT_KEEP_FOR: Duration = Duration::from_secs(24 * 60 * 60);
+
+pub(crate) fn screenshot_dir() -> std::path::PathBuf {
+    crate::paths::lotus_state_dir().join("canvas-screenshots")
+}
+
+/// Deletes the screenshots older than `keep_for`. Run on every save and once at app start, so none
+/// stays long even when snapshots stop. Only `.png` files are touched; a failure is skipped.
+pub(crate) fn sweep_old_screenshots(dir: &std::path::Path, keep_for: Duration) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
+    let now = std::time::SystemTime::now();
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("png") {
+            continue;
+        }
+        let Ok(meta) = entry.metadata() else { continue };
+        let old = meta.is_file()
+            && meta.modified().ok().and_then(|at| now.duration_since(at).ok()).is_some_and(|age| age > keep_for);
+        if old && std::fs::remove_file(&path).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
 /// Write the PNG to the persistent per-terminal screenshot path (latest wins, so
 /// captures stay bounded) and return its absolute path plus dimensions. The path
 /// is under the Lotus state dir so it survives long enough for the agent to read.
-fn persist_screenshot_png(
+pub(crate) fn persist_screenshot_png(
     terminal_id: &str,
     png: &[u8],
 ) -> Result<(String, ScreenshotMeta), String> {
-    let dir = crate::paths::lotus_state_dir().join("canvas-screenshots");
+    let dir = screenshot_dir();
     std::fs::create_dir_all(&dir).map_err(|e| format!("create screenshot dir: {e}"))?;
+    sweep_old_screenshots(&dir, SCREENSHOT_KEEP_FOR);
     let path = dir.join(format!("{}.png", sanitize_terminal_for_file(terminal_id)));
     std::fs::write(&path, png).map_err(|e| format!("write screenshot: {e}"))?;
     let (width, height) = png_dimensions(png);
@@ -823,6 +853,39 @@ async fn run_action(
 }
 
 // ─── Tests ───────────────────────────────────────────────────────────────────
+
+#[cfg(test)]
+mod screenshot_sweep_tests {
+    use super::*;
+    use std::time::SystemTime;
+
+    fn aged(path: &std::path::Path, age: Duration) {
+        std::fs::write(path, b"x").unwrap();
+        let file = std::fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(SystemTime::now() - age).unwrap();
+    }
+
+    #[test]
+    fn only_old_screenshots_go() {
+        let dir = tempfile::tempdir().unwrap();
+        let day = Duration::from_secs(24 * 60 * 60);
+        aged(&dir.path().join("old.png"), day * 2);
+        aged(&dir.path().join("new.png"), Duration::from_secs(60));
+        aged(&dir.path().join("old.txt"), day * 2);
+        std::fs::create_dir(dir.path().join("dir.png")).unwrap();
+        assert_eq!(sweep_old_screenshots(dir.path(), day), 1);
+        assert!(!dir.path().join("old.png").exists());
+        assert!(dir.path().join("new.png").exists());
+        assert!(dir.path().join("old.txt").exists(), "not a screenshot");
+        assert!(dir.path().join("dir.png").exists());
+    }
+
+    #[test]
+    fn a_missing_folder_is_nothing_to_do() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(sweep_old_screenshots(&dir.path().join("none"), Duration::ZERO), 0);
+    }
+}
 
 #[cfg(test)]
 mod tests {

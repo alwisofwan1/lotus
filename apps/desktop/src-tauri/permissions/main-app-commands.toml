@@ -250,6 +250,8 @@ commands.allow = [
   "browser_preview_close",
   "browser_preview_set_visible",
   "browser_preview_capture",
+  "browser_preview_set_read_grant",
+  "browser_preview_read_grant",
   "browser_preview_reload",
   "browser_preview_go_back",
   "browser_preview_go_forward",

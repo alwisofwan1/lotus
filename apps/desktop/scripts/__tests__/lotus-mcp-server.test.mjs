@@ -1033,6 +1033,43 @@ describe("lotus-mcp-server handlers", () => {
     expect(calls[2].body.terminalId).toBeUndefined();
   });
 
+  it("in a Chat, the read tools ask Lotus for the browsers the human shared", async () => {
+    for (const key of ["AGENT_CANVAS_API", "AGENT_CANVAS_API_KEY", "AGENT_CANVAS_TERMINAL_ID"]) delete process.env[key];
+    const before = { chat: process.env.LOTUS_CHAT_THREAD_ID, pane: process.env.LOTUS_PANE_ID };
+    process.env.LOTUS_CHAT_THREAD_ID = "chat-7";
+    delete process.env.LOTUS_PANE_ID;
+    await writeFile(IPC_PATH, JSON.stringify({ version: 1, port: 51234, secret: "tok", pid: 1 }));
+    const calls = [];
+    globalThis.fetch = vi.fn(async (url, init) => {
+      calls.push({ url, body: JSON.parse(init.body) });
+      const body = url.endsWith("/targets")
+        ? { ok: true, targets: [] }
+        : { ok: true, target: "b1", snapshot: { title: "Acme" }, imagePath: "/tmp/b1.png", image: { width: 2, height: 1 } };
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+    try {
+      const mod = await import("../lotus-mcp-server.mjs");
+      await mod.handlers.lotus_browser_targets({});
+      const shot = await mod.handlers.lotus_browser_snapshot({ target: "b1" });
+      await mod.handlers.lotus_browser_search({ query: "login", maxResults: 3 });
+      expect(calls.map((c) => c.url)).toEqual([
+        "http://127.0.0.1:51234/v1/browser/targets",
+        "http://127.0.0.1:51234/v1/browser/read",
+        "http://127.0.0.1:51234/v1/browser/read",
+      ]);
+      expect(calls[0].body).toEqual({ callerChatId: "chat-7" });
+      expect(calls[1].body).toEqual({ callerChatId: "chat-7", command: "snapshot", target: "b1" });
+      expect(calls[2].body).toEqual({ callerChatId: "chat-7", command: "search", query: "login", maxResults: 3 });
+      expect(shot.content[0].text).toContain("/tmp/b1.png");
+      expect(shot.content[0].text).toContain("only read");
+      expect(unwrapUntrusted(shot)).toEqual({ title: "Acme" });
+    } finally {
+      if (before.chat === undefined) delete process.env.LOTUS_CHAT_THREAD_ID;
+      else process.env.LOTUS_CHAT_THREAD_ID = before.chat;
+      if (before.pane !== undefined) process.env.LOTUS_PANE_ID = before.pane;
+    }
+  });
+
   it("canvas browser open/navigate/snapshot/search call the Canvas Agent API with terminal identity", async () => {
     setCanvasBrowserEnv();
     const calls = [];
@@ -1644,9 +1681,19 @@ describe("tools/list is shaped by the caller's env", () => {
     expect(list).not.toContain("lotus_chat_stop");
     expect(list).not.toContain("lotus_chat_tell");
     expect(list.some((n) => n.startsWith("lotus_canvas_browser_"))).toBe(false);
-    expect(list.some((n) => n.startsWith("lotus_browser_"))).toBe(false);
+    expect(list).not.toContain("lotus_browser_open");
+    expect(list).not.toContain("lotus_browser_click");
     expect(list).toContain("lotus_chat_wait");
     expect(list).toContain("lotus_spawn_cell");
+  });
+
+  it("offers only the read tools for shared browsers in a Chat or a Code pane", async () => {
+    const read = ["lotus_browser_targets", "lotus_browser_snapshot", "lotus_browser_search", "lotus_browser_logs"];
+    for (const env of [{ LOTUS_CHAT_THREAD_ID: "c1" }, { LOTUS_PANE_ID: "p1" }]) {
+      const list = (await names(env)).filter((n) => n.startsWith("lotus_browser_") || n.startsWith("lotus_canvas_browser_"));
+      expect(list.sort()).toEqual([...read].sort());
+    }
+    expect((await names({})).some((n) => n.startsWith("lotus_browser_"))).toBe(false);
   });
 
   it("offers chat delegation inside a chat and the browser inside a canvas terminal", async () => {

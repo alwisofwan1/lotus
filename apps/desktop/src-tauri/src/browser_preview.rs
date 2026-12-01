@@ -196,9 +196,12 @@ pub fn open_embedded_browser_preview<R: Runtime>(
     let lock_window = window.clone();
     let builder = with_jar(WebviewBuilder::new(&label, WebviewUrl::External(url.clone())), Owner::Preview.jar())
         .initialization_script(POINTER_LOCK_SCRIPT)
+        // Console and network entries for an agent the human lets read this page (step 7).
+        .initialization_script(crate::canvas_browser_snapshot::collector_init_script())
         .on_page_load(|webview, payload| {
             let started = matches!(payload.event(), tauri::webview::PageLoadEvent::Started);
             track_page_load(&webview, started);
+            crate::browser_read::page_committed(&webview, payload.url());
             let _ = webview.emit_to(
                 webview.window().label(),
                 BROWSER_PREVIEW_LOAD_EVENT,
@@ -211,6 +214,15 @@ pub fn open_embedded_browser_preview<R: Runtime>(
                 return false;
             }
             if let Some(payload) = parse_annotation_navigation_payload(url) {
+                // A page's answer to an agent's read (step 7), for the request that waits for it.
+                if crate::canvas_browser::is_tool_result_payload(&payload) {
+                    if let Some(rpc) = annotation_app.try_state::<crate::browser_page_rpc::PageRpc>() {
+                        if let Err(why) = rpc.deliver(&annotation_webview_label, payload) {
+                            eprintln!("[Preview] read reply for {annotation_webview_label} not delivered: {why:?}");
+                        }
+                    }
+                    return false;
+                }
                 if payload.len() > MAX_ANNOTATION_BYTES || !targets(&annotation_app).is_picking(&annotation_webview_label) {
                     eprintln!("[Preview] dropped a pick from {annotation_webview_label}: not picking");
                     return false;

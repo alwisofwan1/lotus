@@ -20367,7 +20367,7 @@ var TOOLS = [
   },
   {
     name: "lotus_browser_targets",
-    description: "List the Lotus browsers you may use, each with its `id`, whether it is `open`, and its URL. " + "Every other lotus_browser_* tool takes that id as `target`; leave `target` out to use this terminal's own browser.",
+    description: "List the Lotus browsers you may use, each with its `id`, whether it is `open`, and its URL. " + "Every other lotus_browser_* tool takes that id as `target`; leave `target` out to use this terminal's own browser. " + "In a Chat or a Code pane, this lists the browsers the human shared with you; you may only read them " + "(snapshot, search, logs), and sharing ends when that browser goes to another site.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false }
   },
   {
@@ -21316,7 +21316,7 @@ var TOOLS = [
 ];
 var BROWSER_TARGET_PROPERTY = {
   type: "string",
-  description: "Optional browser id from lotus_browser_targets. Leave it out to use this terminal's own browser."
+  description: "Optional browser id from lotus_browser_targets. Leave it out to use this terminal's own browser " + "(in a Chat or a Code pane: the one browser shared with you)."
 };
 for (const tool of TOOLS) {
   if (!tool.name.startsWith("lotus_browser_") || tool.name === "lotus_browser_targets")
@@ -21591,6 +21591,82 @@ async function canvasBrowserAction(call, action) {
   }
   return untrustedWebContentResult(data);
 }
+function snapshotResult(data, readOnly = false) {
+  let imageNotice;
+  if (data && typeof data.imagePath === "string" && data.imagePath) {
+    const dims = data.image && Number.isFinite(data.image.width) ? ` (${data.image.width}\xD7${data.image.height}px)` : "";
+    imageNotice = `\uD83D\uDCF8 Screenshot of the page saved to:
+${data.imagePath}${dims}
+` + "Read this image file to see the page exactly as rendered \u2014 it is the source of truth for layout and visible state. " + (readOnly ? "You may only read this browser: the human shared it to look at, not to drive." : "The DOM accessibility tree below gives [ref=eN] anchors for click/type.");
+  } else {
+    imageNotice = "\u26A0\uFE0F No screenshot captured this round (the browser node may be minimized or off-screen). " + "Bring the node into view for an accurate visual, or rely on the DOM tree below.";
+  }
+  const untrusted = untrustedWebContentResult(data && data.snapshot ? data.snapshot : data);
+  return { content: [{ type: "text", text: imageNotice }, ...untrusted.content] };
+}
+function searchBody(args) {
+  const body = { query: requireString(args, "query") };
+  if (typeof args?.maxResults === "number" && Number.isFinite(args.maxResults))
+    body.maxResults = args.maxResults;
+  const timeoutMs = optionalCaptureTimeout(args);
+  if (timeoutMs !== undefined)
+    body.timeoutMs = timeoutMs;
+  return body;
+}
+function logsBody(args) {
+  const body = {};
+  if (Array.isArray(args?.kinds) && args.kinds.length)
+    body.kinds = args.kinds;
+  if (typeof args?.since === "number" && Number.isFinite(args.since))
+    body.since = args.since;
+  const timeoutMs = optionalCaptureTimeout(args);
+  if (timeoutMs !== undefined)
+    body.timeoutMs = timeoutMs;
+  return body;
+}
+var CANVAS_BROWSER_ENV = ["AGENT_CANVAS_API", "AGENT_CANVAS_API_KEY", "AGENT_CANVAS_TERMINAL_ID"];
+function hasCanvasBrowserEnv(env = process.env) {
+  return CANVAS_BROWSER_ENV.every((k) => String(env[k] || "").trim());
+}
+var SHARED_BROWSER_TOOLS = new Set(["lotus_browser_targets", "lotus_browser_snapshot", "lotus_browser_search", "lotus_browser_logs"]);
+function sharedBrowserCaller(env = process.env) {
+  const caller = {};
+  if (env.LOTUS_CHAT_THREAD_ID)
+    caller.callerChatId = env.LOTUS_CHAT_THREAD_ID;
+  if (env.LOTUS_PANE_ID)
+    caller.callerPaneId = env.LOTUS_PANE_ID;
+  return caller;
+}
+function sharedBrowserRead(args, command, extra = {}) {
+  const body = { ...sharedBrowserCaller(), command, ...extra };
+  if (typeof args?.target === "string" && args.target.trim())
+    body.target = args.target.trim();
+  return callLotus("/v1/browser/read", body);
+}
+var sharedBrowserHandlers = {
+  async lotus_browser_targets() {
+    return textResult(await callLotus("/v1/browser/targets", sharedBrowserCaller()));
+  },
+  async lotus_browser_snapshot(args) {
+    const extra = {};
+    const timeoutMs = optionalCaptureTimeout(args);
+    if (timeoutMs !== undefined)
+      extra.timeoutMs = timeoutMs;
+    return snapshotResult(await sharedBrowserRead(args, "snapshot", extra), true);
+  },
+  async lotus_browser_search(args) {
+    return untrustedWebContentResult(await sharedBrowserRead(args, "search", searchBody(args)));
+  },
+  async lotus_browser_logs(args) {
+    return untrustedWebContentResult(await sharedBrowserRead(args, "logs", logsBody(args)));
+  }
+};
+function sharedOrCanvas(entries) {
+  return Object.fromEntries(Object.entries(entries).map(([name, fn]) => [
+    name,
+    SHARED_BROWSER_TOOLS.has(name) ? (args) => hasCanvasBrowserEnv() ? fn(args) : sharedBrowserHandlers[name](args) : fn
+  ]));
+}
 function browserHandlers(v2) {
   const call = (args, command, v1Path) => browserCall(v2, args, command, v1Path);
   const action = (args) => call(args, "action", "/api/browser/action");
@@ -21612,41 +21688,15 @@ function browserHandlers(v2) {
       const timeoutMs = optionalCaptureTimeout(args);
       if (timeoutMs !== undefined)
         body.timeoutMs = timeoutMs;
-      const data = await callCanvasBrowserApi(path, { body });
-      let imageNotice;
-      if (data && typeof data.imagePath === "string" && data.imagePath) {
-        const dims = data.image && Number.isFinite(data.image.width) ? ` (${data.image.width}\xD7${data.image.height}px)` : "";
-        imageNotice = `\uD83D\uDCF8 Screenshot of the page saved to:
-${data.imagePath}${dims}
-` + "Read this image file to see the page exactly as rendered \u2014 it is the source of truth for layout and visible state. " + "The DOM accessibility tree below gives [ref=eN] anchors for click/type.";
-      } else {
-        imageNotice = "\u26A0\uFE0F No screenshot captured this round (the browser node may be minimized or off-screen). " + "Bring the node into view for an accurate visual, or rely on the DOM tree below.";
-      }
-      const untrusted = untrustedWebContentResult(data && data.snapshot ? data.snapshot : data);
-      return { content: [{ type: "text", text: imageNotice }, ...untrusted.content] };
+      return snapshotResult(await callCanvasBrowserApi(path, { body }));
     },
     async search(args) {
       const { path, base } = call(args, "search", "/api/browser/search");
-      const body = { ...base, query: requireString(args, "query") };
-      if (typeof args?.maxResults === "number" && Number.isFinite(args.maxResults)) {
-        body.maxResults = args.maxResults;
-      }
-      const timeoutMs = optionalCaptureTimeout(args);
-      if (timeoutMs !== undefined)
-        body.timeoutMs = timeoutMs;
-      return untrustedWebContentResult(await callCanvasBrowserApi(path, { body }));
+      return untrustedWebContentResult(await callCanvasBrowserApi(path, { body: { ...base, ...searchBody(args) } }));
     },
     async logs(args) {
       const { path, base } = call(args, "logs", "/api/browser/logs");
-      const body = { ...base };
-      if (Array.isArray(args?.kinds) && args.kinds.length)
-        body.kinds = args.kinds;
-      if (typeof args?.since === "number" && Number.isFinite(args.since))
-        body.since = args.since;
-      const timeoutMs = optionalCaptureTimeout(args);
-      if (timeoutMs !== undefined)
-        body.timeoutMs = timeoutMs;
-      return untrustedWebContentResult(await callCanvasBrowserApi(path, { body }));
+      return untrustedWebContentResult(await callCanvasBrowserApi(path, { body: { ...base, ...logsBody(args) } }));
     },
     async annotation(args) {
       const { path, base } = call(args, "annotation", "/api/browser/annotation/latest");
@@ -21839,10 +21889,12 @@ function assertTaskCompletionReady(task) {
   }
 }
 var handlers = {
-  async lotus_browser_targets() {
-    return textResult(await callCanvasBrowserApi("/api/browser/targets", { method: "GET" }));
-  },
-  ...prefixed("lotus_browser_", browserHandlers(true)),
+  ...sharedOrCanvas({
+    async lotus_browser_targets() {
+      return textResult(await callCanvasBrowserApi("/api/browser/targets", { method: "GET" }));
+    },
+    ...prefixed("lotus_browser_", browserHandlers(true))
+  }),
   ...prefixed("lotus_canvas_browser_", browserHandlers(false), { annotation: "annotation_latest" }),
   async lotus_canvas_list_participants(args) {
     const data = await callLotus("/v1/canvas-collaboration", collaborationBody("list-participants", args));
@@ -22374,7 +22426,9 @@ function toolRequiresMissingEnv(name, env) {
   if (CHAT_ONLY_TOOLS.has(name))
     return !env.LOTUS_CHAT_THREAD_ID;
   if (name.startsWith("lotus_browser_") || name.startsWith("lotus_canvas_browser_")) {
-    return ["AGENT_CANVAS_API", "AGENT_CANVAS_API_KEY", "AGENT_CANVAS_TERMINAL_ID"].some((k) => !String(env[k] || "").trim());
+    if (hasCanvasBrowserEnv(env))
+      return false;
+    return !(SHARED_BROWSER_TOOLS.has(name) && (env.LOTUS_CHAT_THREAD_ID || env.LOTUS_PANE_ID));
   }
   return false;
 }

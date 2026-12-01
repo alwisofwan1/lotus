@@ -162,6 +162,7 @@ export function PaneBody({
         barSlot={headerSlot}
         barExtra={browserLink ? <BrowserLinkChip {...browserLink} /> : null}
         shortcut={focused}
+        reader={{ kind: "workspace", id: workspace.id }}
       />
     );
   }

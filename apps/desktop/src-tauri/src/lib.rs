@@ -55,6 +55,7 @@ mod agent_cli;
 mod browser_preview;
 mod browser_action_ledger;
 mod browser_page_rpc;
+mod browser_read;
 mod browser_targets;
 mod project_files;
 mod codespace_git;
@@ -92,6 +93,7 @@ mod mcp_automation;
 mod mcp_canvas_memory;
 mod mcp_factory;
 mod mcp_notes;
+mod mcp_browser_read;
 mod notes;
 mod notes_write;
 mod mcp_config;
@@ -2929,6 +2931,32 @@ pub mod commands {
         crop: Option<crate::canvas_browser_screenshot::CanvasBrowserScreenshotCropRect>,
     ) -> Result<String, AppError> {
         browser_preview::capture_embedded_browser_preview(&app, &window, slot.as_deref(), crop).await
+    }
+
+    /// Lets the agent of a chat (`chat`) or a Code workspace (`workspace`) read this browser on
+    /// the site it shows now; no `granteeKind` turns reading off.
+    #[tauri::command]
+    pub fn browser_preview_set_read_grant(
+        app: tauri::AppHandle,
+        window: tauri::Window,
+        slot: Option<String>,
+        grantee_kind: Option<String>,
+        grantee_id: Option<String>,
+    ) -> Result<Option<crate::browser_read::ReadGrantView>, AppError> {
+        let grantee = match grantee_kind.as_deref() {
+            None => None,
+            Some(kind) => Some(crate::browser_read::grantee_from(kind, grantee_id.as_deref().unwrap_or(""))?),
+        };
+        crate::browser_read::set_read_grant(&app, &window, slot.as_deref(), grantee)
+    }
+
+    #[tauri::command]
+    pub fn browser_preview_read_grant(
+        app: tauri::AppHandle,
+        window: tauri::Window,
+        slot: Option<String>,
+    ) -> Option<crate::browser_read::ReadGrantView> {
+        crate::browser_read::read_grant(&app, &window, slot.as_deref())
     }
 
     #[tauri::command]
@@ -6259,6 +6287,12 @@ pub fn run() {
             let _ = migrations::migrate_claude_to_lotus_release();
             settings::fold_retired_settings();
 
+            // Old browser screenshots (signed-in pages) go at start too, not only on the next save.
+            std::thread::spawn(|| {
+                use crate::api_server::handlers::browser::{screenshot_dir, sweep_old_screenshots, SCREENSHOT_KEEP_FOR};
+                sweep_old_screenshots(&screenshot_dir(), SCREENSHOT_KEEP_FOR);
+            });
+
             // Session daemon (ADR-0067), default on macOS: connect (starting it) off the setup path so
             // the first terminal does not pay for it.
             #[cfg(unix)]
@@ -7294,6 +7328,8 @@ pub fn run() {
             commands::browser_preview_close,
             commands::browser_preview_set_visible,
             commands::browser_preview_capture,
+            commands::browser_preview_set_read_grant,
+            commands::browser_preview_read_grant,
             commands::browser_preview_reload,
             commands::browser_preview_go_back,
             commands::browser_preview_go_forward,

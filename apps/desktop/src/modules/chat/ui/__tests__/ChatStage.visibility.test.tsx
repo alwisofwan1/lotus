@@ -31,6 +31,10 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
   startEmbeddedBrowserAnnotationMode: vi.fn(async () => {}),
   stopEmbeddedBrowserAnnotationMode: vi.fn(async () => {}),
   listenBrowserAnnotationEvents: vi.fn(async () => () => {}),
+  getBrowserReadGrant: vi.fn(async () => null),
+  setBrowserReadGrant: vi.fn(async () => null),
+  listenBrowserReadGrant: vi.fn(async () => () => {}),
+  listenBrowserReading: vi.fn(async () => () => {}),
 }));
 vi.mock("@/lib/tauri-api", () => ({ openExternalLink: vi.fn(), openPathReference: vi.fn() }));
 

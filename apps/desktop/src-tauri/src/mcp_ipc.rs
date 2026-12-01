@@ -802,7 +802,7 @@ impl McpIpcState {
 
     /// `workspace_id` of the pane with this EXACT `pane_id`, if it is in the
     /// current snapshot. Used to scope a dispatch to the caller's own project.
-    fn workspace_of_pane(&self, pane_id: &str) -> Option<String> {
+    pub(crate) fn workspace_of_pane(&self, pane_id: &str) -> Option<String> {
         self.fleet_snapshot()
             .into_iter()
             .find(|m| m.pane_id == pane_id)
@@ -1337,6 +1337,8 @@ fn router(state: SharedState) -> Router {
             post(crate::mcp_canvas_memory::canvas_memory),
         )
         .route("/v1/notes", post(crate::mcp_notes::notes))
+        .route("/v1/browser/targets", post(crate::mcp_browser_read::targets))
+        .route("/v1/browser/read", post(crate::mcp_browser_read::read))
         .route("/v1/factory/save-spec", post(crate::mcp_factory::save_spec))
         .route("/v1/wait-cell-idle", post(wait_cell_idle))
         .route("/v1/ensure-fleet", post(ensure_fleet))

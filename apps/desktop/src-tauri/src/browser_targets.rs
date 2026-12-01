@@ -53,6 +53,46 @@ struct Target {
     committed: bool,
     /// The pick overlay is on: it goes back on each new document.
     picking: bool,
+    /// The human let an agent read this browser (Chat and Code only; step 7).
+    read_grant: Option<ReadGrant>,
+}
+
+/// Who the human let read a browser: the agent of one chat, or the agents of one Code workspace.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Grantee {
+    Chat(String),
+    Workspace(String),
+}
+
+/// A human's "let the agent read this page", for one site (decided 2026-12-01, option A): it ends
+/// when the browser commits a page from another origin.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadGrant {
+    pub grantee: Grantee,
+    /// `scheme://host[:port]` of the page it was given on.
+    pub origin: String,
+}
+
+/// An agent asking to read: the chat it runs in, and the Code workspace its pane is in.
+#[derive(Debug, Clone, Default)]
+pub struct Reader {
+    pub chat: Option<String>,
+    pub workspace: Option<String>,
+}
+
+impl Reader {
+    fn may_read(&self, grant: &ReadGrant) -> bool {
+        match &grant.grantee {
+            Grantee::Chat(id) => self.chat.as_deref() == Some(id.as_str()),
+            Grantee::Workspace(id) => self.workspace.as_deref() == Some(id.as_str()),
+        }
+    }
+}
+
+/// `scheme://host[:port]`, the unit a read grant covers. `None` for pages with no real origin.
+pub fn origin_of(url: &Url) -> Option<String> {
+    let origin = url.origin();
+    origin.is_tuple().then(|| origin.ascii_serialization())
 }
 
 /// Every embedded browser the app placed. Managed as Tauri state.
@@ -72,7 +112,15 @@ impl BrowserTargetRegistry {
     pub fn opened(&self, label: &str, owner: Owner, bounds: BrowserPreviewBounds, url: Url) {
         self.lock().insert(
             label.to_string(),
-            Target { owner, bounds, parked: false, url: Some(url), committed: false, picking: false },
+            Target {
+                owner,
+                bounds,
+                parked: false,
+                url: Some(url),
+                committed: false,
+                picking: false,
+                read_grant: None,
+            },
         );
         self.opened_signal.notify_waiters();
     }
@@ -151,6 +199,7 @@ impl BrowserTargetRegistry {
             url: None,
             committed: true,
             picking: false,
+            read_grant: None,
         });
         target.bounds = bounds;
         !target.parked
@@ -189,6 +238,50 @@ impl BrowserTargetRegistry {
 
     pub fn remove(&self, label: &str) {
         self.lock().remove(label);
+    }
+
+    /// Lets `grantee` read a Chat or Code browser on the site of `page`. Refused for a Canvas
+    /// browser (its agent drives it already), and for a page with no real origin.
+    pub fn grant_read(&self, label: &str, grantee: Grantee, page: &Url) -> Option<ReadGrant> {
+        let origin = origin_of(page)?;
+        let mut targets = self.lock();
+        let target = targets.get_mut(label).filter(|t| t.owner == Owner::Preview)?;
+        let grant = ReadGrant { grantee, origin };
+        target.read_grant = Some(grant.clone());
+        Some(grant)
+    }
+
+    pub fn revoke_read(&self, label: &str) {
+        if let Some(target) = self.lock().get_mut(label) {
+            target.read_grant = None;
+        }
+    }
+
+    pub fn read_grant(&self, label: &str) -> Option<ReadGrant> {
+        self.lock().get(label).and_then(|t| t.read_grant.clone())
+    }
+
+    /// A page from `page` committed. A grant for another site ends here; returns it when it did.
+    pub fn committed_page(&self, label: &str, page: &Url) -> Option<ReadGrant> {
+        let mut targets = self.lock();
+        let target = targets.get_mut(label)?;
+        let grant = target.read_grant.as_ref()?;
+        if origin_of(page).as_deref() == Some(grant.origin.as_str()) {
+            return None;
+        }
+        target.read_grant.take()
+    }
+
+    /// The browsers `reader` may read now: label and grant, sorted by label.
+    pub fn readable_by(&self, reader: &Reader) -> Vec<(String, ReadGrant)> {
+        let mut found: Vec<(String, ReadGrant)> = self
+            .lock()
+            .iter()
+            .filter_map(|(label, t)| t.read_grant.clone().map(|g| (label.clone(), g)))
+            .filter(|(_, grant)| reader.may_read(grant))
+            .collect();
+        found.sort_by(|a, b| a.0.cmp(&b.0));
+        found
     }
 }
 
@@ -315,6 +408,53 @@ mod tests {
             vec![("term.1".to_string(), Some(url("http://localhost:5173/")))],
             "the terminal id as given, not the label's cleaned form"
         );
+    }
+
+    #[test]
+    fn a_read_grant_covers_one_site_and_ends_on_another() {
+        let registry = opened();
+        let chat = Grantee::Chat("chat-1".into());
+        let grant = registry.grant_read(LABEL, chat.clone(), &url("http://localhost:3000/a")).unwrap();
+        assert_eq!(grant.origin, "http://localhost:3000");
+        // Same site, another page: still allowed.
+        assert_eq!(registry.committed_page(LABEL, &url("http://localhost:3000/b?x=1")), None);
+        assert!(registry.read_grant(LABEL).is_some());
+        // Another port is another site.
+        assert_eq!(registry.committed_page(LABEL, &url("http://localhost:5173/")), Some(grant));
+        assert_eq!(registry.read_grant(LABEL), None);
+        assert_eq!(registry.committed_page(LABEL, &url("http://localhost:3000/")), None, "nothing left to end");
+    }
+
+    #[test]
+    fn only_the_grantee_reads() {
+        let registry = opened();
+        registry.grant_read(LABEL, Grantee::Workspace("ws-1".into()), &url("http://localhost:3000/"));
+        let in_ws = Reader { chat: None, workspace: Some("ws-1".into()) };
+        let elsewhere = Reader { chat: Some("ws-1".into()), workspace: Some("ws-2".into()) };
+        assert_eq!(registry.readable_by(&in_ws).len(), 1);
+        assert!(registry.readable_by(&elsewhere).is_empty(), "a chat id equal to the workspace id is not the workspace");
+        assert!(registry.readable_by(&Reader::default()).is_empty());
+        registry.revoke_read(LABEL);
+        assert!(registry.readable_by(&in_ws).is_empty());
+    }
+
+    #[test]
+    fn a_canvas_browser_or_a_page_without_origin_takes_no_grant() {
+        let registry = opened();
+        let canvas = Owner::Canvas { terminal_id: "t".into() };
+        registry.opened("canvas-browser-t", canvas, bounds(0.0), url("http://localhost:3000/"));
+        let chat = Grantee::Chat("c".into());
+        assert_eq!(registry.grant_read("canvas-browser-t", chat.clone(), &url("http://localhost:3000/")), None);
+        assert_eq!(registry.grant_read(LABEL, chat.clone(), &url("about:blank")), None);
+        assert_eq!(registry.grant_read("never-opened", chat, &url("http://localhost:3000/")), None);
+    }
+
+    #[test]
+    fn reopening_a_browser_drops_its_grant() {
+        let registry = opened();
+        registry.grant_read(LABEL, Grantee::Chat("c".into()), &url("http://localhost:3000/"));
+        registry.opened(LABEL, Owner::Preview, bounds(0.0), url("http://localhost:3000/"));
+        assert_eq!(registry.read_grant(LABEL), None);
     }
 
     #[tokio::test]

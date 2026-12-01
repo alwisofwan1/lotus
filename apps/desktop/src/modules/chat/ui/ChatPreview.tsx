@@ -21,7 +21,9 @@ import {
   stopEmbeddedBrowserAnnotationMode,
   syncEmbeddedBrowserPreviewBounds,
   type BrowserAnnotationPayload,
+  type BrowserReader,
 } from "@/lib/tauri/browser-preview";
+import { BrowserReadEye, BrowserReadNotice, useBrowserRead } from "./BrowserReadControl";
 
 import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 import { useSurfaceVisible } from "@/lib/surface-visible";
@@ -96,10 +98,12 @@ interface BrowserSurfaceProps {
   barExtra?: ReactNode;
   /** ⌘⇧C toggles picking here; false when another browser on screen owns the shortcut. */
   shortcut?: boolean;
+  /** Who the eye in the bar lets read this page (step 7); absent = no eye. */
+  reader?: BrowserReader;
 }
 
 /** The Chat Preview's browser, reused by Code mode's Browser pane (plans/code-browser-redesign). */
-export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, active: asked = true, pinned = false, barSlot, barExtra, shortcut = true }: BrowserSurfaceProps) {
+export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, active: asked = true, pinned = false, barSlot, barExtra, shortcut = true, reader }: BrowserSurfaceProps) {
   // A hidden mode or parked shell keeps this mounted at opacity 0; the native browser must park too.
   const surfaceVisible = useSurfaceVisible();
   const active = asked && surfaceVisible;
@@ -122,6 +126,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   const [loading, setLoading] = useState(false);
   const [stalled, setStalled] = useState(false);
   const covered = useCovered(page);
+  const read = useBrowserRead(slot, reader, Boolean(url));
   // Parked (another folder, focus mode): a pick mode left on would catch the next page's clicks.
   if (!active && picking) setPicking(false);
   /** The Workbench header's slot: the bar draws there, on the tabs' row. Without a Workbench it stays above the page. */
@@ -421,6 +426,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
         >
           <MousePointerClick size={14} aria-hidden />
         </button>
+        {reader && read.enabled && <BrowserReadEye read={read} reader={reader} here={here ?? url} ready={!waiting && !error} />}
         {barExtra}
       </form>
   );
@@ -428,6 +434,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   return (
     <section ref={findSlot} className="chat-stage" aria-label="Preview">
       {barTarget ? createPortal(bar, barTarget) : bar}
+      <BrowserReadNotice read={read} />
       <div ref={page} className="chat-stage-page" data-empty={!url || undefined}>
         {!url ? (
           <div className="chat-stage-empty">
@@ -477,7 +484,7 @@ interface ChatStageProps extends Omit<BrowserSurfaceProps, "slot" | "pinned" | "
 
 /** Chat's Preview: one browser per chat, the last three kept loaded. */
 export function ChatStage({ threadId, ...rest }: ChatStageProps) {
-  return <BrowserSurface slot={threadId} {...rest} />;
+  return <BrowserSurface slot={threadId} reader={{ kind: "chat", id: threadId }} {...rest} />;
 }
 
 /** How often a covered Preview looks again for its popup having gone. */
