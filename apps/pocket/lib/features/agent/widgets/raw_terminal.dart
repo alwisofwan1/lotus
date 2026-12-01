@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:xterm/xterm.dart';
 
@@ -10,6 +12,7 @@ import '../terminal_geometry.dart';
 import '../input_latency_probe.dart';
 import '../key_outbox.dart';
 import '../mouse_wheel.dart';
+import '../pane_screen.dart';
 import '../prompt_send.dart';
 import '../prompt_tools.dart';
 import '../wheel_lane.dart';
@@ -216,6 +219,8 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift, _PromptH
     _probe.dispose();
     _focus.dispose();
     _boxFocus.dispose();
+    _pendingLimit?.cancel();
+    _recheck?.cancel();
     _sticky.dispose();
     _feed
       ..removeListener(_onFeed)

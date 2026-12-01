@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,7 @@ import 'package:lotus_pocket/features/agent/widgets/prompt_box.dart';
 import 'package:lotus_pocket/features/agent/widgets/raw_terminal.dart';
 import 'package:lotus_pocket/models/host_event.dart';
 import 'package:lotus_pocket/models/host_id.dart';
+import 'package:lotus_pocket/models/server_event.dart';
 import 'package:xterm/xterm.dart';
 
 const HostId mac = HostId('mac');
@@ -198,5 +200,95 @@ void main() {
     await tester.tap(find.byType(TextField));
     await tester.pump();
     expect(find.text('1 Yes'), findsNothing);
+  });
+
+  group('#343: what the pane does with a send', () {
+    var offset = 0;
+    setUp(() => offset = 0);
+    final rule = '─' * 30;
+
+    Future<void> out(WidgetTester tester, String chunk) async {
+      events.add((mac, CellOutputEvent(paneId: 'p-1', chunk: chunk, byteOffset: offset)));
+      offset += utf8.encode(chunk).length;
+      // The cursor blink keeps fake time busy: step out of it for the delivery.
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets('a send shows dim until the pane draws it, then goes', (tester) async {
+      await show(tester);
+      await out(tester, '$rule\r\n❯ \r\n$rule\r\n');
+      await tester.enterText(find.byType(TextField), 'fix the tests');
+      await tester.pump();
+      await tester.tap(button('Send'));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('pending-echo')), findsOne);
+
+      await out(tester, '\x1b[2J\x1b[H> fix the tests\r\n$rule\r\n❯ \r\n$rule\r\n');
+      expect(find.byKey(const ValueKey('pending-echo')), findsNothing);
+    });
+
+    testWidgets('a line-mode pane is looked at again while an echo waits', (tester) async {
+      await show(tester, provider: 'bash');
+      await tester.enterText(find.byType(TextField), 'ls -la');
+      await tester.pump();
+      await tester.tap(button('Send'));
+      await tester.pump();
+      await out(tester, r'$ ls -la' '\r\n');
+      expect(find.byKey(const ValueKey('pending-echo')), findsOne);
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.byKey(const ValueKey('pending-echo')), findsNothing);
+    });
+
+    testWidgets('an echo that never shows goes after a while', (tester) async {
+      await show(tester);
+      await tester.enterText(find.byType(TextField), 'fix the tests');
+      await tester.pump();
+      await tester.tap(button('Send'));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('pending-echo')), findsOne);
+      await tester.pump(const Duration(seconds: 13));
+      expect(find.byKey(const ValueKey('pending-echo')), findsNothing);
+    });
+
+    testWidgets('the messages Claude holds are counted off the screen', (tester) async {
+      var now = DateTime(2026, 12, 1, 9);
+      queueClock = () => now;
+      addTearDown(() => queueClock = DateTime.now);
+      await show(tester, state: PromptState.working);
+      const held = '\x1b[48;5;237m❯ q one\x1b[0m\r\n\r\n\x1b[48;5;237m❯ q two\x1b[0m\r\n';
+      await out(tester, '\x1b[Hstory\r\n\r\n$held  ⎿  Queued · ctrl+x ctrl+s to send now\r\n');
+      expect(find.text('2 queued'), findsOne);
+
+      // A repaint can drop the rows for a frame: the count holds a moment, then goes.
+      await out(tester, '\x1b[2J\x1b[H✻ Working…\r\n');
+      expect(find.text('2 queued'), findsOne);
+      now = now.add(const Duration(milliseconds: 1100));
+      await out(tester, '\x1b[H✻ Working…\r\n');
+      expect(find.textContaining('queued'), findsNothing);
+    });
+
+    testWidgets('text typed in the pane is offered: Clear sends ^U, Use takes it', (tester) async {
+      await show(tester);
+      await out(tester, '\x1b[H$rule\r\n❯ git sta\r\n$rule\r\n');
+      expect(find.byKey(const ValueKey('pane-note')), findsOne);
+      expect(find.text('git sta'), findsOne);
+
+      await tester.tap(find.byKey(const ValueKey('pane-note-clear')));
+      await tester.pump();
+      expect(keys.last, '\x15');
+
+      await tester.tap(find.byKey(const ValueKey('pane-note-use')));
+      await tester.pump();
+      expect(draft.text, 'git sta');
+      expect(keys.last, '\x15');
+    });
+
+    testWidgets('a faint placeholder in the pane is not offered', (tester) async {
+      await show(tester);
+      await out(tester, '\x1b[H$rule\r\n❯ \x1b[2mTry "fix lint"\x1b[0m\r\n$rule\r\n');
+      expect(find.byKey(const ValueKey('pane-note')), findsNothing);
+    });
   });
 }

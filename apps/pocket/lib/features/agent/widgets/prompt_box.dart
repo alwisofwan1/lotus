@@ -16,6 +16,7 @@ import 'shell_note.dart';
 import 'slash_picker.dart';
 
 part 'prompt_box_closed.dart';
+part 'prompt_box_notes.dart';
 
 /// The box's clock for `working 0:14`; a test sets it, since fake time leaves `now` alone.
 @visibleForTesting
@@ -132,6 +133,11 @@ class PromptBox extends StatefulWidget {
     this.onLook,
     this.lookOn = false,
     this.above,
+    this.pending = const [],
+    this.queued = 0,
+    this.paneText,
+    this.onClearPane,
+    this.onUsePane,
     super.key,
   });
 
@@ -175,6 +181,17 @@ class PromptBox extends StatefulWidget {
   final VoidCallback? onLook;
   final bool lookOn;
   final Widget? above;
+
+  /// Sent, not yet drawn by the pane: dim, with a spinner, until the echo shows (#343).
+  final List<String> pending;
+
+  /// Messages the agent holds for its next turn.
+  final int queued;
+
+  /// Text typed in the pane itself and not sent; [onUsePane] moves it into the box.
+  final String? paneText;
+  final VoidCallback? onClearPane;
+  final VoidCallback? onUsePane;
 
   /// The closed line's own height, and the whole closed box with its margins and border:
   /// the terminal stops this far up, so the closed box covers no rows.
@@ -459,6 +476,7 @@ class _PromptBoxState extends State<PromptBox> {
                 : Column(mainAxisSize: MainAxisSize.min, children: [_line(t, tone), _toolRow(t)]),
           ),
           Positioned(left: 12, top: -9, child: _legend(t, tone)),
+          if (_aside(t) case final aside?) Positioned(right: 12, top: -9, child: aside),
         ],
       ),
     );
@@ -472,37 +490,11 @@ class _PromptBoxState extends State<PromptBox> {
           alignment: Alignment.bottomCenter,
           child: picker ?? const SizedBox(width: double.infinity),
         ),
+        for (final text in widget.pending) PendingEcho(text: text),
+        if (widget.paneText case final text? when !widget.closed)
+          PaneNote(text: text, onClear: widget.onClearPane, onUse: widget.onUsePane),
         box,
       ],
-    );
-  }
-
-  Widget _legend(AppTokens t, Color tone) {
-    final status = _status;
-    final style = t.mono.copyWith(fontSize: 12, height: 1.5, color: t.dim);
-    return ColoredBox(
-      color: t.termBg,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 6,
-              height: 6,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: widget.state == PromptState.unknown && !widget.failed ? t.faint : tone,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Text(widget.title, style: style.copyWith(color: t.text)),
-            if (widget.agent != null) Text(' · ${widget.agent}', style: style),
-            if (status.isNotEmpty) Text(' · $status', style: style.copyWith(color: widget.failed ? t.error : t.dim)),
-            if (_shell) Text(' · shell', style: style.copyWith(color: context.terminalPalette[TermRole.magenta])),
-          ],
-        ),
-      ),
     );
   }
 
