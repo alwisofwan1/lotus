@@ -1,6 +1,7 @@
 pub mod agents;
 pub mod bridge;
 pub mod browser;
+pub mod browser_targets;
 pub mod fleet;
 pub mod hooks;
 pub mod local_files;

@@ -158,6 +158,36 @@ pub fn build_router(state: ApiState) -> Router {
             "/api/browser/annotation/latest",
             get(handlers::browser::get_latest_annotation),
         )
+        // Agent API v2: the same commands, addressed to a target (`handlers/browser_targets.rs`).
+        .route("/api/browser/targets", get(handlers::browser_targets::list_targets))
+        .route(
+            "/api/browser/targets/:id/open",
+            post(handlers::browser_targets::open_target),
+        )
+        .route(
+            "/api/browser/targets/:id/navigate",
+            post(handlers::browser_targets::navigate_target),
+        )
+        .route(
+            "/api/browser/targets/:id/snapshot",
+            post(handlers::browser_targets::snapshot_target),
+        )
+        .route(
+            "/api/browser/targets/:id/search",
+            post(handlers::browser_targets::search_target),
+        )
+        .route(
+            "/api/browser/targets/:id/logs",
+            post(handlers::browser_targets::logs_target),
+        )
+        .route(
+            "/api/browser/targets/:id/action",
+            post(handlers::browser_targets::action_target),
+        )
+        .route(
+            "/api/browser/targets/:id/annotation",
+            get(handlers::browser_targets::annotation_target),
+        )
         // Music player wrapper — public localhost HTML so YouTube receives an HTTP Referer.
         .route(
             "/api/music/youtube-player",

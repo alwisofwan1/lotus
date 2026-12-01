@@ -94,6 +94,20 @@ impl BrowserTargetRegistry {
         }
     }
 
+    /// Every open Canvas browser: its terminal and the address it was last sent to.
+    pub fn canvas_browsers(&self) -> Vec<(String, Option<Url>)> {
+        let mut found: Vec<(String, Option<Url>)> = self
+            .lock()
+            .values()
+            .filter_map(|target| match &target.owner {
+                Owner::Canvas { terminal_id } => Some((terminal_id.clone(), target.url.clone())),
+                Owner::Preview => None,
+            })
+            .collect();
+        found.sort_by(|a, b| a.0.cmp(&b.0));
+        found
+    }
+
     pub fn owner(&self, label: &str) -> Option<Owner> {
         self.lock().get(label).map(|target| target.owner.clone())
     }
@@ -289,6 +303,18 @@ mod tests {
         registry.opened("canvas-browser-node-1", canvas.clone(), bounds(0.0), url("https://example.com/"));
         assert_eq!(registry.owner("canvas-browser-node-1"), Some(canvas));
         assert_eq!(registry.owner("never-opened"), None);
+    }
+
+    #[test]
+    fn canvas_browsers_lists_only_canvas_ones() {
+        let registry = opened();
+        let canvas = Owner::Canvas { terminal_id: "term.1".into() };
+        registry.opened("canvas-browser-term_1", canvas, bounds(0.0), url("http://localhost:5173/"));
+        assert_eq!(
+            registry.canvas_browsers(),
+            vec![("term.1".to_string(), Some(url("http://localhost:5173/")))],
+            "the terminal id as given, not the label's cleaned form"
+        );
     }
 
     #[tokio::test]
