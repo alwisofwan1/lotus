@@ -6,6 +6,7 @@ import 'package:lotus_pocket/app/theme/app_tokens.dart';
 import 'package:lotus_pocket/features/agent/chat_transcript.dart';
 import 'package:lotus_pocket/features/agent/pending_dispatch.dart';
 import 'package:lotus_pocket/features/agent/widgets/chat_lines.dart';
+import 'package:lotus_pocket/features/agent/widgets/jump_to_latest.dart';
 import 'package:lotus_pocket/features/agent/widgets/chat_marks.dart';
 import 'package:lotus_pocket/features/agent/widgets/chat_view.dart';
 
@@ -70,7 +71,7 @@ void main() {
   ///
   /// Found by its glyph rather than by semantics label: `find.bySemanticsLabel` needs a
   /// semantics handle this test has no other reason to open.
-  final jumpToLatest = find.text('⌄');
+  final jumpToLatest = find.byType(JumpToLatest);
 
   /// Every string the widget tree actually renders.
   String rendered(WidgetTester tester) => tester
@@ -264,14 +265,14 @@ void main() {
       await tester.drag(find.byType(ListView), const Offset(0, 600));
       await tester.pumpAndSettle();
       // Nothing has arrived yet, so the control says only "there is more below".
-      expect(find.textContaining('new'), findsNothing);
+      expect(find.descendant(of: find.byType(JumpToLatest), matching: find.byType(Text)), findsNothing);
 
       await show(tester, manySteps(90));
       await tester.pumpAndSettle();
 
       // The count is the difference between "there is more" and "there is a lot more",
       // which is what decides whether to skim back or jump.
-      expect(find.text('10 new'), findsOne);
+      expect(find.text('10'), findsOne);
     });
   });
 
@@ -525,7 +526,7 @@ void main() {
       await show(tester, [...lines('OLDER', 40), ...recent]);
       await tester.pumpAndSettle();
 
-      expect(tester.widget<JumpToLatest>(find.byType(JumpToLatest)).unread, 0);
+      expect(tester.widget<JumpToLatest>(find.byType(JumpToLatest)).count, 0);
     });
     /// The mechanism that stops a scroll-up chain-loading the whole conversation. Older
     /// history is asked for within 48px of the top; before the offset was compensated it

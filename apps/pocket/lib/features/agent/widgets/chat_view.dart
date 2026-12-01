@@ -14,6 +14,7 @@ import '../../../data/agent_outcome.dart';
 import '../../../models/cell_result.dart';
 import 'chat_row_view.dart';
 import 'chat_marks.dart';
+import 'jump_to_latest.dart';
 
 /// Chat: what you asked, what it did, what it said.
 ///
@@ -283,10 +284,10 @@ class _ChatViewState extends State<ChatView> {
         // that says "there is more below", which a scrollbar on a phone does not.
         if (!_scroll.stuck)
           Positioned(
-            right: 14,
-            bottom: 10,
+            right: JumpToLatest.inset,
+            bottom: JumpToLatest.inset,
             child: JumpToLatest(
-              unread: _unread,
+              count: _unread,
               onTap: () {
                 setState(() => _readTo = widget.transcript.items.length);
                 _scroll.stick();

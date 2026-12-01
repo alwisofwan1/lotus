@@ -105,65 +105,6 @@ class LiveLine extends StatelessWidget {
   }
 }
 
-/// The one affordance for "there is newer output than what you are reading".
-///
-/// The count separates "there is more" from "there is a lot more". It exists only while the
-/// operator has scrolled away, when nothing is being asked of them.
-class JumpToLatest extends StatelessWidget {
-  const JumpToLatest({required this.onTap, required this.unread, super.key});
-
-  final VoidCallback onTap;
-  final int unread;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final counted = unread > 0;
-
-    return Semantics(
-      button: true,
-      label: counted ? 'Jump to latest, $unread new' : 'Jump to latest',
-      child: Material(
-        color: Color.alphaBlend(t.raise, t.bg),
-        shape: counted
-            ? RoundedRectangleBorder(borderRadius: context.shape.radius(ShapeRole.pill))
-            : const CircleBorder(),
-        child: InkWell(
-          onTap: onTap,
-          customBorder: counted
-              ? RoundedRectangleBorder(borderRadius: context.shape.radius(ShapeRole.pill))
-              : const CircleBorder(),
-          child: Container(
-            height: 34,
-            width: counted ? null : 34,
-            padding: counted ? const EdgeInsets.symmetric(horizontal: 12) : EdgeInsets.zero,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: counted ? BoxShape.rectangle : BoxShape.circle,
-              borderRadius: counted ? context.shape.radius(ShapeRole.pill) : null,
-              border: Border.all(color: t.lineStrong),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('⌄', style: t.ui.copyWith(fontSize: 15, height: 1, color: t.dim)),
-                if (counted) ...[
-                  const SizedBox(width: 7),
-                  Text(
-                    '$unread new',
-                    style: t.mono.copyWith(fontSize: 11.5, color: t.dim),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-
 /// The space between two turns, and nothing else.
 ///
 /// No rule, no label: [DayMark] already spends a hairline on the larger boundary. Sized

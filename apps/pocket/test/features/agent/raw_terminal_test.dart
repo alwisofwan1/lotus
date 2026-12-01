@@ -11,11 +11,11 @@ import 'package:lotus_pocket/app/theme/theme.dart';
 import 'package:lotus_pocket/app/theme/theme_variant.dart';
 import 'package:lotus_pocket/data/output_buffer.dart';
 import 'package:lotus_pocket/features/agent/widgets/raw_terminal.dart';
+import 'package:lotus_pocket/features/agent/widgets/jump_to_latest.dart';
 import 'package:lotus_pocket/features/agent/widgets/key_bar.dart';
 import 'package:lotus_pocket/features/agent/widgets/arrow_pad.dart';
 import 'package:lotus_pocket/features/agent/sticky_keys.dart';
 import 'package:lotus_pocket/features/agent/widgets/selection_menu.dart';
-import 'package:lotus_pocket/features/agent/widgets/flow_surface.dart';
 import 'package:lotus_pocket/features/agent/widgets/terminal_dock.dart';
 import 'package:lotus_pocket/features/agent/widgets/terminal_metrics.dart';
 import 'package:lotus_pocket/features/agent/widgets/terminal_surface.dart';
@@ -1390,12 +1390,12 @@ void main() {
       emit(long);
       await settle(tester);
       await scrollUp(tester);
-      expect(find.byType(NewLinesPill), findsNothing, reason: 'nothing new yet');
+      expect(find.byType(JumpToLatest), findsNothing, reason: 'nothing new yet');
 
       emit(twelve, offset: long.length);
       await settle(tester);
 
-      expect(find.descendant(of: find.byType(NewLinesPill), matching: find.text('12')), findsOne);
+      expect(find.descendant(of: find.byType(JumpToLatest), matching: find.text('12')), findsOne);
     });
 
     testWidgets('tapping it goes to the bottom, and the pill goes', (tester) async {
@@ -1406,14 +1406,14 @@ void main() {
       emit(twelve, offset: long.length);
       await settle(tester);
 
-      await tester.tap(find.byType(NewLinesPill));
+      await tester.tap(find.byType(JumpToLatest));
       await settle(tester);
 
-      expect(find.byType(NewLinesPill), findsNothing);
+      expect(find.byType(JumpToLatest), findsNothing);
       // Following again: the next line lands in view without a pill.
       emit('\r\nlast', offset: long.length + twelve.length);
       await settle(tester);
-      expect(find.byType(NewLinesPill), findsNothing);
+      expect(find.byType(JumpToLatest), findsNothing);
     });
 
     /// Review, 2026-10-04: a busy pane sits at the buffer's cap, where the line count
@@ -1429,7 +1429,7 @@ void main() {
       emit(twelve, offset: full.length);
       await settle(tester);
 
-      expect(find.descendant(of: find.byType(NewLinesPill), matching: find.text('12')), findsOne);
+      expect(find.descendant(of: find.byType(JumpToLatest), matching: find.text('12')), findsOne);
     });
 
     testWidgets('at the bottom, new output raises nothing', (tester) async {
@@ -1440,7 +1440,7 @@ void main() {
       emit(twelve, offset: long.length);
       await settle(tester);
 
-      expect(find.byType(NewLinesPill), findsNothing);
+      expect(find.byType(JumpToLatest), findsNothing);
     });
   });
 

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:xterm/xterm.dart';
 
-import '../../../app/theme/theme.dart';
+import 'jump_to_latest.dart';
 import 'terminal_metrics.dart';
 
 /// The emulator drawn at the phone's own width, scrolled like any other text.
@@ -159,7 +159,11 @@ class _FlowSurfaceState extends State<FlowSurface> {
           // No permanent button: the operator read `↓` in the dock as *download*. This
           // exists only while there is something below to go back to.
           if (_unread > 0)
-            Positioned(right: 14, bottom: 14, child: NewLinesPill(count: _unread, onTap: _latest)),
+            Positioned(
+              right: JumpToLatest.inset,
+              bottom: JumpToLatest.inset,
+              child: JumpToLatest(count: _unread, onTap: _latest),
+            ),
         ],
       );
 
@@ -184,90 +188,4 @@ class _FlowSurfaceState extends State<FlowSurface> {
         textStyle: widget.textStyle,
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
       );
-}
-
-/// `↓ 12` in the bottom-right corner — what arrived below while the operator read further up.
-/// Small and wordless, so the text in the middle stays clear; it rises in once.
-class NewLinesPill extends StatelessWidget {
-  const NewLinesPill({required this.count, required this.onTap, super.key});
-
-  final int count;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final shape = StadiumBorder(side: BorderSide(color: t.lineStrong));
-
-    return Semantics(
-      button: true,
-      label: 'Jump to latest, $count new',
-      excludeSemantics: true,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutQuint,
-        builder: (context, v, child) => Opacity(
-          opacity: v,
-          child: Transform.translate(offset: Offset(0, 6 * (1 - v)), child: child),
-        ),
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            shape: shape,
-            shadows: [BoxShadow(color: t.shadow.withValues(alpha: 0.6), blurRadius: 18, offset: const Offset(0, 8), spreadRadius: -8)],
-          ),
-          child: Material(
-            color: t.raise,
-            shape: shape,
-            child: InkWell(
-              onTap: onTap,
-              customBorder: shape,
-              child: Container(
-                height: 34,
-                constraints: const BoxConstraints(minWidth: 34),
-                padding: const EdgeInsets.fromLTRB(10, 0, 12, 0),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CustomPaint(size: const Size.square(12), painter: _DownArrow(t.text)),
-                    const SizedBox(width: 6),
-                    Text('$count', style: t.mono.copyWith(fontSize: 12, fontWeight: FontWeight.w500, color: t.text)),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DownArrow extends CustomPainter {
-  const _DownArrow(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.width / 12;
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    canvas
-      ..drawLine(Offset(6 * s, 2 * s), Offset(6 * s, 10 * s), paint)
-      ..drawPath(
-        Path()
-          ..moveTo(2.5 * s, 6.5 * s)
-          ..lineTo(6 * s, 10 * s)
-          ..lineTo(9.5 * s, 6.5 * s),
-        paint,
-      );
-  }
-
-  @override
-  bool shouldRepaint(_DownArrow old) => old.color != color;
 }
