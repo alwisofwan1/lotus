@@ -330,3 +330,24 @@ button.ui-row:focus-visible { outline: none; box-shadow: inset var(--ui-ring); }
 @media (prefers-reduced-motion: reduce) {
   .ui-reload[data-turn] { animation: none; }
 }
+
+/* ── Link hover card (lib/link-hover-tip.ts) ─────────────────────────────────
+   A hovered terminal link: its address, and where a click and a ⌘-click open it. */
+.ui-link-tip {
+  position: fixed; z-index: 10000; pointer-events: none;
+  display: flex; flex-direction: column; gap: 3px; max-width: min(520px, calc(100vw - 16px));
+  padding: 7px 10px; border-radius: var(--ui-r-md);
+  background: var(--ui-card); color: var(--ui-ink); border: 1px solid var(--ui-line-strong);
+  box-shadow: 0 8px 24px color-mix(in oklab, var(--ui-shade) 22%, transparent);
+  font-size: var(--ds-t-meta); line-height: 1.35; white-space: nowrap;
+  opacity: 0; transform: translateY(-2px);
+  transition: opacity 120ms var(--ui-ease), transform 120ms var(--ui-ease);
+}
+.ui-link-tip[data-show] { opacity: 1; transform: none; }
+.ui-link-tip-url {
+  overflow: hidden; text-overflow: ellipsis;
+  color: var(--ui-ink-3); font-family: var(--font-mono, ui-monospace, monospace);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-link-tip { transition: none; }
+}

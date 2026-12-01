@@ -1,5 +1,6 @@
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import type { ILinkHandler } from "@xterm/xterm";
+import { hideLinkTip, showLinkTip } from "./link-hover-tip";
 import { linkClickHint, openLink, type LinkClick } from "./link-router";
 
 /**
@@ -46,20 +47,26 @@ function linkHost(event: MouseEvent): HTMLElement | null {
  * xterm's `linkHandler` for OSC 8 hyperlinks (what Claude Code prints, given FORCE_HYPERLINK).
  * The URI lives in the escape, not the text, so a link Ink wrapped over two rows opens whole.
  * xterm's default asks via confirm() then window.open(): both dead in the WKWebView. Hover shows
- * the full target as a tooltip, since a link's label can differ from where it goes.
+ * the full target, since a link's label can differ from where it goes: in the link card for a web
+ * address, as a plain tooltip for any other.
  */
 export function createTerminalOscLinkHandler(open: TerminalLinkOpener = routeLink): ILinkHandler {
   return {
     activate: (event, uri) => {
       event.preventDefault();
+      hideLinkTip();
       activateTerminalWebLink(uri, open, event);
     },
     hover: (event, uri) => {
+      if (linkClickHint(uri)) {
+        showLinkTip(uri, event);
+        return;
+      }
       const host = linkHost(event);
-      const hint = linkClickHint(uri);
-      if (host) host.title = hint ? `${uri}\n${hint}` : uri;
+      if (host) host.title = uri;
     },
     leave: (event) => {
+      hideLinkTip();
       linkHost(event)?.removeAttribute("title");
     },
   };
@@ -74,6 +81,10 @@ export const terminalOscLinkHandler = createTerminalOscLinkHandler();
 export function createTerminalWebLinksAddon(): WebLinksAddon {
   return new WebLinksAddon((event, uri) => {
     event.preventDefault();
+    hideLinkTip();
     activateTerminalWebLink(uri, routeLink, event);
+  }, {
+    hover: (event, uri) => showLinkTip(uri.trim(), event),
+    leave: hideLinkTip,
   });
 }

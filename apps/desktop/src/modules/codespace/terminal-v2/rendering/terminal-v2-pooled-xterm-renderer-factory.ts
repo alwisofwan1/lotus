@@ -1,3 +1,4 @@
+import { hideLinkTip, showLinkTip } from "@/lib/link-hover-tip";
 import { terminalOscLinkHandler } from "@/lib/terminal-web-links";
 import type { TerminalTheme } from "@/lib/design-system";
 import { detectMonoFontFamily } from "@/lib/fonts";
@@ -161,6 +162,7 @@ function installPooledTerminalLinks(
         activate: (event: MouseEvent) => {
           if (!clickGuard.allows(event)) return;
           event.preventDefault();
+          hideLinkTip();
           // Left-click opens the link directly (consumer routes by trigger); right-click shows the menu.
           dispatchPooledLinkContextMenu(slotElement, {
             clientX: event.clientX,
@@ -170,11 +172,13 @@ function installPooledTerminalLinks(
             click: { target: slotElement, metaKey: event.metaKey, ctrlKey: event.ctrlKey },
           });
         },
-        hover: () => {
+        hover: (event: MouseEvent) => {
           hoveredLink = link;
+          if (link.kind === "external") showLinkTip(link.url, event);
         },
         leave: () => {
           if (hoveredLink === link) hoveredLink = null;
+          hideLinkTip();
         },
       }));
       callback(links.length > 0 ? links : undefined);
@@ -183,6 +187,7 @@ function installPooledTerminalLinks(
 
   const onContextMenu = (event: Event) => {
     if (!hoveredLink) return;
+    hideLinkTip();
     const mouseEvent = event as MouseEvent;
     mouseEvent.preventDefault();
     dispatchPooledLinkContextMenu(slotElement, {
@@ -197,6 +202,7 @@ function installPooledTerminalLinks(
 
   return () => {
     slotElement.removeEventListener("contextmenu", onContextMenu);
+    hideLinkTip();
     clickGuard.dispose();
     linkProvider?.dispose();
   };

@@ -28,7 +28,8 @@ describe("terminal web links", () => {
     expect(open).toHaveBeenCalledWith("https://example.com", undefined); // trimmed
   });
 
-  it("OSC 8 handler opens the full URI via the opener and shows it as a tooltip on hover", () => {
+  it("OSC 8 handler opens the full URI via the opener and shows it on hover", () => {
+    vi.useFakeTimers();
     const open = vi.fn();
     const handler = createTerminalOscLinkHandler(open);
     const host = document.createElement("div");
@@ -41,16 +42,25 @@ describe("terminal web links", () => {
     const uri = "https://github.com/o/r/issues/149#issuecomment-1";
 
     handler.hover?.(event, uri, range);
-    expect(host.title.split("\n")[0]).toBe(uri);
+    vi.advanceTimersByTime(300);
+    const card = document.querySelector<HTMLElement>(".ui-link-tip");
+    expect(card?.dataset.show).toBe("true");
+    expect(card?.textContent).toContain(uri);
+    expect(card?.textContent).toContain("Click: Lotus Browser");
     handler.activate(event, uri, range);
+    expect(card?.dataset.show).toBeUndefined();
     // The click goes along: it finds the terminal's own browser, and carries ⌘.
     expect(open).toHaveBeenCalledWith(uri, event);
     expect(event.defaultPrevented).toBe(true);
-    handler.leave?.(event, uri, range);
+    // Not a web address: the plain tooltip, which leave takes away.
+    handler.hover?.(event, "mailto:dev@example.com", range);
+    expect(host.title).toBe("mailto:dev@example.com");
+    handler.leave?.(event, "mailto:dev@example.com", range);
     expect(host.hasAttribute("title")).toBe(false);
 
     handler.activate(event, "javascript:alert(1)", range);
     expect(open).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 
   it("does not open an unsupported link", () => {

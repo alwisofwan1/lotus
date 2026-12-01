@@ -6,6 +6,7 @@ import type { Unicode11Addon } from "@xterm/addon-unicode11";
 import type { SearchAddon } from "@xterm/addon-search";
 import type { ClipboardAddon } from "@xterm/addon-clipboard";
 import { createTerminalClipboardProvider } from "@/modules/codespace/services/terminal-clipboard-provider";
+import { hideLinkTip, showLinkTip } from "@/lib/link-hover-tip";
 import { openLink, type LinkClick } from "@/lib/link-router";
 import { openPathInEditor } from "@/lib/tauri-api";
 import {
@@ -96,6 +97,7 @@ export async function loadTerminalAddons(
   const webLinksAddon = new WebLinksAddon(async (event, uri) => {
     if (!clickGuard.allows(event)) return;
     event.preventDefault();
+    hideLinkTip();
     const normalized = normalizeTerminalLink(uri);
     if (!normalized) return;
     try {
@@ -105,15 +107,17 @@ export async function loadTerminalAddons(
     }
   }, {
     urlRegex: TERMINAL_LINK_REGEX,
-    hover: (_event, text) => {
+    hover: (event, text) => {
       const normalized = normalizeTerminalLink(text);
       hoveredLink = normalized
         ? { kind: "external", text, url: normalized, start: 0, end: text.length }
         : null;
+      if (normalized) showLinkTip(normalized, event);
       setTerminalLinkCursor(term, true);
     },
     leave: () => {
       hoveredLink = null;
+      hideLinkTip();
       setTerminalLinkCursor(term, false);
     },
   });
@@ -135,18 +139,21 @@ export async function loadTerminalAddons(
           activate: async (event: MouseEvent) => {
             if (!clickGuard.allows(event)) return;
             event.preventDefault();
+            hideLinkTip();
             try {
               await activateDetectedLink(link, options.cwd, event);
             } catch (error) {
               console.warn("[terminal] Failed to open terminal link:", link.text, error);
             }
           },
-          hover: () => {
+          hover: (event: MouseEvent) => {
             hoveredLink = link;
+            if (link.kind === "external") showLinkTip(link.url, event);
             setTerminalLinkCursor(term, true);
           },
           leave: () => {
             hoveredLink = null;
+            hideLinkTip();
             setTerminalLinkCursor(term, false);
           },
         }));
