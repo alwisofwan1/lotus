@@ -21479,7 +21479,7 @@ async function callCanvasBrowserApi(path, { method = "POST", body, query } = {})
     });
     const text = await res.text();
     if (!res.ok) {
-      throw new Error(`Lotus Canvas Browser API ${res.status} ${res.statusText}: ${text.slice(0, 200)}`);
+      throw Object.assign(new Error(`Lotus Canvas Browser API ${res.status} ${res.statusText}: ${text.slice(0, 200)}`), { status: res.status });
     }
     if (!text)
       return { ok: true };
@@ -21556,9 +21556,17 @@ function optionalCaptureTimeout(args) {
   return Math.min(Math.max(Math.floor(raw), CAPTURE_TIMEOUT_MIN_MS), CAPTURE_TIMEOUT_MAX_MS);
 }
 async function canvasBrowserAction(action) {
-  const data = await callCanvasBrowserApi("/api/browser/action", {
-    body: { terminalId: readCanvasBrowserEnv().terminalId, action }
-  });
+  const options = {
+    body: { terminalId: readCanvasBrowserEnv().terminalId, action, idempotencyKey: randomUUID() }
+  };
+  let data;
+  try {
+    data = await callCanvasBrowserApi("/api/browser/action", options);
+  } catch (error2) {
+    if (error2?.status)
+      throw error2;
+    data = await callCanvasBrowserApi("/api/browser/action", options);
+  }
   return untrustedWebContentResult(data);
 }
 function copyOptionalMemoryFields(target, args) {

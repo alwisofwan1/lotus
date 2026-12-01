@@ -53,6 +53,7 @@ mod codecanvas_store_tests;
 mod chat_runtime;
 mod agent_cli;
 mod browser_preview;
+mod browser_action_ledger;
 mod browser_page_rpc;
 mod browser_targets;
 mod project_files;
@@ -6811,6 +6812,7 @@ pub fn run() {
                 notification_tx,
                 browser_annotations,
                 page_rpc,
+                browser_actions: Default::default(),
                 canvas_browser_policies,
                 canvas_browser_approval_modes,
                 canvas_browser_approval_gate,

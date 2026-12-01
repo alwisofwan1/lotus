@@ -27,6 +27,7 @@ pub fn test_state() -> ApiState {
         notification_tx,
         browser_annotations: CanvasBrowserAnnotationStore::default(),
         page_rpc: PageRpc::default(),
+        browser_actions: Default::default(),
         canvas_browser_policies: CanvasBrowserPolicyStore::default(),
         canvas_browser_approval_modes: CanvasBrowserApprovalModeStore::default(),
         canvas_browser_approval_gate: CanvasBrowserApprovalGate::default(),

@@ -277,9 +277,12 @@ pub struct BrowserActionRequest {
     pub action: Value,
     #[serde(default)]
     pub timeout_ms: Option<u64>,
+    /// The same key on a retry gets the first attempt's outcome instead of a second run (G4).
+    #[serde(default)]
+    pub idempotency_key: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserActionResponse {
     pub ok: bool,
@@ -719,8 +722,35 @@ pub async fn action_browser(
     State(state): State<ApiState>,
     Json(mut req): Json<BrowserActionRequest>,
 ) -> Result<Json<BrowserActionResponse>, (StatusCode, String)> {
+    use crate::browser_action_ledger::{outcome_of, Claim, MAX_KEY_LEN};
     req.terminal_id = own_terminal(&caller, &req.terminal_id)?;
+    let key = req.idempotency_key.as_deref().map(str::trim).filter(|k| !k.is_empty());
+    let Some(key) = key else {
+        return run_action(&state, &req, None).await.map(Json);
+    };
+    if key.len() > MAX_KEY_LEN {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            format!("idempotencyKey is longer than {MAX_KEY_LEN} characters"),
+        ));
+    }
+    match state.browser_actions.claim(&req.terminal_id, key) {
+        Claim::Seen(first) => outcome_of(first, resolve_capture_timeout(req.timeout_ms))
+            .await
+            .map(Json),
+        Claim::First(mut ticket) => {
+            let outcome = run_action(&state, &req, Some(&mut ticket)).await;
+            ticket.finish(&outcome);
+            outcome.map(Json)
+        }
+    }
+}
 
+async fn run_action(
+    state: &ApiState,
+    req: &BrowserActionRequest,
+    mut ticket: Option<&mut crate::browser_action_ledger::Ticket<BrowserActionResponse>>,
+) -> Result<BrowserActionResponse, (StatusCode, String)> {
     // Validate the action shape before touching the webview.
     let action_type = req
         .action
@@ -746,7 +776,7 @@ pub async fn action_browser(
         .or_else(|| req.action.get("key").and_then(Value::as_str))
         .unwrap_or(action_type)
         .to_string();
-    await_write_approval(&state, &req.terminal_id, action_type, &detail).await?;
+    await_write_approval(state, &req.terminal_id, action_type, &detail).await?;
 
     let Some(app) = state.app_handle.as_ref() else {
         return Err((
@@ -758,7 +788,7 @@ pub async fn action_browser(
     let call = state.page_rpc.call(&req.terminal_id);
     let request_id = call.id().to_string();
     // Guard starts AFTER approval so the badge reflects active driving, not a pending human prompt.
-    let _activity = BrowserActivityGuard::start(&state, &req.terminal_id);
+    let _activity = BrowserActivityGuard::start(state, &req.terminal_id);
     crate::canvas_browser::capture_canvas_browser_action(
         app,
         &req.terminal_id,
@@ -766,6 +796,9 @@ pub async fn action_browser(
         &req.action,
     )
     .map_err(|e| (StatusCode::NOT_FOUND, e.to_string()))?;
+    if let Some(ticket) = ticket.as_mut() {
+        ticket.dispatched();
+    }
 
     let budget = resolve_capture_timeout(req.timeout_ms);
     if let Some(result) = call
@@ -773,11 +806,11 @@ pub async fn action_browser(
         .await
         .and_then(|payload| crate::canvas_browser_snapshot::action_from_payload(&payload, &request_id))
     {
-        return Ok(Json(BrowserActionResponse {
+        return Ok(BrowserActionResponse {
             ok: result.get("ok").and_then(Value::as_bool).unwrap_or(false),
             request_id,
             result,
-        }));
+        });
     }
 
     Err((
@@ -1030,6 +1063,28 @@ mod tests {
             send_as(crate::api_server::build_router(state), &token, "GET", "/api/browser/annotation/latest", "").await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert!(body.contains("this one"), "{body}");
+    }
+
+    #[tokio::test]
+    async fn an_action_retried_with_its_key_returns_the_first_result_without_running() {
+        let state = crate::api_server::tests_support::test_state();
+        let crate::browser_action_ledger::Claim::First(mut first) = state.browser_actions.claim("term-1", "click-1") else {
+            panic!("fresh key");
+        };
+        first.dispatched();
+        first.finish(&Ok(super::BrowserActionResponse { ok: true, request_id: "r-1".into(), result: serde_json::json!({ "ok": true }) }));
+        let token = token_for(&state, "term-1");
+        // No window at all: a second run would fail with 503, so a 200 proves it did not run.
+        let (status, body) = send_as(
+            crate::api_server::build_router(state),
+            &token,
+            "POST",
+            "/api/browser/action",
+            r#"{"action":{"type":"click","ref":"e1"},"idempotencyKey":"click-1"}"#,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body.contains("\"requestId\":\"r-1\""), "{body}");
     }
 
     #[tokio::test]

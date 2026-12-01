@@ -228,6 +228,7 @@ mod tests {
             notification_tx,
             browser_annotations: crate::canvas_browser::CanvasBrowserAnnotationStore::default(),
             page_rpc: crate::browser_page_rpc::PageRpc::default(),
+            browser_actions: Default::default(),
             canvas_browser_policies:
                 crate::canvas_browser_policy::CanvasBrowserPolicyStore::default(),
             canvas_browser_approval_modes:

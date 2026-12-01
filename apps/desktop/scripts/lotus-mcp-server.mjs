@@ -1996,7 +1996,10 @@ async function callCanvasBrowserApi(path, { method = "POST", body, query } = {})
     });
     const text = await res.text();
     if (!res.ok) {
-      throw new Error(`Lotus Canvas Browser API ${res.status} ${res.statusText}: ${text.slice(0, 200)}`);
+      throw Object.assign(
+        new Error(`Lotus Canvas Browser API ${res.status} ${res.statusText}: ${text.slice(0, 200)}`),
+        { status: res.status },
+      );
     }
     if (!text) return { ok: true };
     try {
@@ -2097,10 +2100,21 @@ function optionalCaptureTimeout(args) {
  * carries a fresh page snapshot) wrapped in untrusted-content markers. Shared by
  * the click/type/fill_form/select_option/press_key tools.
  */
+/**
+ * Sent with an idempotency key; when no answer came back (timeout, dropped connection) it is asked
+ * once more with the same key, and Lotus returns the first attempt's outcome instead of acting twice.
+ */
 async function canvasBrowserAction(action) {
-  const data = await callCanvasBrowserApi("/api/browser/action", {
-    body: { terminalId: readCanvasBrowserEnv().terminalId, action },
-  });
+  const options = {
+    body: { terminalId: readCanvasBrowserEnv().terminalId, action, idempotencyKey: randomUUID() },
+  };
+  let data;
+  try {
+    data = await callCanvasBrowserApi("/api/browser/action", options);
+  } catch (error) {
+    if (error?.status) throw error;
+    data = await callCanvasBrowserApi("/api/browser/action", options);
+  }
   return untrustedWebContentResult(data);
 }
 

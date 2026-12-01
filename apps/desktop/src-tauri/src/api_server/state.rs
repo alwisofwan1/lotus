@@ -45,6 +45,10 @@ pub struct ApiState {
     pub browser_annotations: CanvasBrowserAnnotationStore,
     /// Snapshot/search/logs/action requests waiting for their page's reply.
     pub page_rpc: PageRpc,
+    /// Browser actions sent with an idempotency key, so a retry never runs one twice (G4).
+    pub browser_actions: crate::browser_action_ledger::ActionLedger<
+        crate::api_server::handlers::browser::BrowserActionResponse,
+    >,
     /// Per-terminal origin allowlist for the Canvas Browser Node (default Open).
     pub canvas_browser_policies: CanvasBrowserPolicyStore,
     /// Per-terminal write-action approval mode (default Auto).

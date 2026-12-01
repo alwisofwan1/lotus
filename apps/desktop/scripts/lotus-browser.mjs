@@ -142,7 +142,9 @@ async function request(ctx, path, { method = "GET", body, timeoutMs } = {}) {
     });
     const text = await response.text();
     if (!response.ok) {
-      throw new Error(`Lotus Browser API ${response.status}: ${text || response.statusText}`);
+      throw Object.assign(new Error(`Lotus Browser API ${response.status}: ${text || response.statusText}`), {
+        status: response.status,
+      });
     }
     if (!text) return { ok: true };
     try {
@@ -157,6 +159,21 @@ async function request(ctx, path, { method = "GET", body, timeoutMs } = {}) {
     throw error;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * A browser action, sent with an idempotency key. When no answer came back (timeout, dropped
+ * connection) it is asked once more with the same key: Lotus then returns the first attempt's
+ * outcome instead of clicking twice.
+ */
+async function requestAction(ctx, body) {
+  const options = { method: "POST", body: { ...body, idempotencyKey: randomUUID() } };
+  try {
+    return await request(ctx, "/api/browser/action", options);
+  } catch (error) {
+    if (error?.status) throw error;
+    return request(ctx, "/api/browser/action", options);
   }
 }
 
@@ -230,10 +247,7 @@ async function handle(argv, env) {
 
   // ── Interaction actions (slice I3) ──
   const runAction = async (action) => {
-    const data = await request(ctx, "/api/browser/action", {
-      method: "POST",
-      body: { terminalId: ctx.terminalId, action },
-    });
+    const data = await requestAction(ctx, { terminalId: ctx.terminalId, action });
     return wrapUntrustedWebContent(JSON.stringify(data, null, 2));
   };
 

@@ -204,6 +204,28 @@ describe("lotus-browser helper", () => {
     expect(bad.stderr).toMatch(/valid JSON/);
   });
 
+  it("asks an unanswered action once more with the same key, and an answered error never", async () => {
+    const bodies = [];
+    let calls = 0;
+    globalThis.fetch = vi.fn(async (_url, init) => {
+      bodies.push(JSON.parse(init.body));
+      calls += 1;
+      if (calls === 1) throw new TypeError("fetch failed");
+      return new Response(JSON.stringify({ ok: true, result: { ok: true } }), { status: 200 });
+    });
+    const mod = await import("../lotus-browser.mjs");
+    const ok = await mod.runLotusBrowser(["click", "e1"], { env: baseEnv(stateDir) });
+    expect(ok.code).toBe(0);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0].idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+    expect(bodies[1].idempotencyKey).toBe(bodies[0].idempotencyKey);
+
+    globalThis.fetch = vi.fn(async () => new Response("result unknown", { status: 409 }));
+    const refused = await mod.runLotusBrowser(["click", "e1"], { env: baseEnv(stateDir) });
+    expect(refused.code).toBe(1);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("aborts with a timeout message when the API hangs past the budget", async () => {
     globalThis.fetch = vi.fn((url, init) =>
       new Promise((_resolve, reject) => {
