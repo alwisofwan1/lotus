@@ -6,16 +6,22 @@ import 'package:xterm/xterm.dart';
 import '../../../app/theme/theme.dart';
 import '../../shared/tactile.dart';
 import '../sticky_keys.dart';
-import 'arrow_pad.dart';
 import 'bar_key.dart';
+import 'key_strip.dart';
 
-/// Keys a phone keyboard does not have, for a terminal that now takes them.
+/// Keys a phone keyboard does not have (#342): `● keys · esc · ctrl · ← drag → · ⏎`,
+/// then a row that follows the runner, or the control keys while ctrl is held.
 ///
-/// Presses go through `Terminal.keyInput`/`charInput`, so the emulator produces the bytes;
-/// only `S-enter` ([BarKey.bytes]) is written here. ctrl and alt are shared with the
-/// phone's keyboard via [StickyKeys]; row 2 follows the runner.
+/// The emulator encodes every press; only `new line` ([BarKey.bytes]) is raw bytes.
 class KeyBar extends StatefulWidget {
-  const KeyBar({required this.terminal, required this.provider, required this.sticky, super.key});
+  const KeyBar({
+    required this.terminal,
+    required this.provider,
+    required this.sticky,
+    required this.onKeys,
+    this.keysLabel = 'Keys off',
+    super.key,
+  });
 
   final Terminal terminal;
 
@@ -28,6 +34,12 @@ class KeyBar extends StatefulWidget {
   /// phone's keyboard reads them too, and spent there when a byte leaves.
   final StickyKeys sticky;
 
+  /// `● keys`: leaves raw keys — back to the prompt box where the pane has one, else keys off.
+  final VoidCallback onKeys;
+
+  /// What [onKeys] does, for a screen reader.
+  final String keysLabel;
+
   /// The visible cap; its hit box adds 2px above and below to reach 44.
   static const double capHeight = 40;
 
@@ -36,47 +48,38 @@ class KeyBar extends StatefulWidget {
 }
 
 class _KeyBarState extends State<KeyBar> {
-  static const List<BarKey> _lead = [
-    BarKey('esc', key: TerminalKey.escape),
-    BarKey('tab', key: TerminalKey.tab),
-  ];
+  static const _stop = BarKey('stop', hint: '^C', char: 'c', ctrl: true, semantics: 'Stop, Control C');
+  static const _pasteKey = BarKey('paste', semantics: 'Paste');
 
-  /// The one key this runner's operator reaches for first: cycling permission mode is
-  /// what a Claude pane asks about, and `^C` is what a shell asks about.
-  /// Words rather than `⇧⇥` and `␛␛`: those drew as two specks on a phone (LOT2-104).
-  static const _claudeLead = BarKey('S-tab', key: TerminalKey.tab, semantics: 'Shift Tab', shift: true);
-  static const _shellLead = BarKey('^C', char: 'c', semantics: 'Control C');
-
-  /// What a Claude TUI reads that the phone's keyboard cannot type: interrupt twice to
-  /// rewind, todos, verbose, and a new line that does not send. Four, to fit the row;
-  /// `@` `#` `!` were dropped from the old scrolling row because the phone types them.
+  /// What a Claude TUI reads that the phone's keyboard cannot type. `mode` cycles the
+  /// permission mode, the key a Claude pane asks about most.
   static const List<BarKey> _claude = [
-    BarKey('esc²', key: TerminalKey.escape, semantics: 'Escape twice', twice: true),
-    BarKey('^T', char: 't', semantics: 'Control T'),
-    BarKey('^R', char: 'r', semantics: 'Control R'),
+    _stop,
+    BarKey('mode', hint: '⇧ tab', key: TerminalKey.tab, shift: true, semantics: 'Mode, Shift Tab'),
+    BarKey('rewind', hint: 'esc esc', key: TerminalKey.escape, twice: true, semantics: 'Rewind, Escape twice'),
     // **Not `keyInput(enter, shift: true)`.** The keytab makes that `ESC O M`, and the
     // real `claude` CLI read it as Enter and sent a half-written prompt (measured in a
-    // PTY, 2026-10-05). `ESC CR` — Option+Enter — broke the line and sent nothing; `^J`
-    // did too but runs the line in a shell. It replaced `/`, which the phone types.
-    BarKey('S-enter', bytes: '\x1b\r', semantics: 'Shift Enter, new line'),
+    // PTY, 2026-10-05). `ESC CR` — Option+Enter — breaks the line and sends nothing.
+    BarKey('new line', hint: '⇧ ⏎', bytes: '\x1b\r', semantics: 'New line, Shift Enter'),
+    _pasteKey,
   ];
 
-  /// What a shell reads, once `^C` has already been given a place up front. `-` and `/`
-  /// left with the scroll: the phone types them.
+  /// What a shell reads. `|` and `~` are gone: the phone keyboard types them.
   static const List<BarKey> _shell = [
-    BarKey('^D', char: 'd', semantics: 'Control D'),
-    BarKey('^Z', char: 'z', semantics: 'Control Z'),
-    BarKey('|', char: '|'),
-    BarKey('~', char: '~'),
+    _stop,
+    BarKey('tab', hint: '⇥', key: TerminalKey.tab, semantics: 'Tab'),
+    BarKey('search', hint: '^R', char: 'r', ctrl: true, semantics: 'Search, Control R'),
+    BarKey('exit', hint: '^D', char: 'd', ctrl: true, semantics: 'Exit, Control D'),
+    _pasteKey,
   ];
 
-  /// Row 2 while ctrl is held: the controls a thumb actually sends.
+  /// Row 2 while ctrl is held: the controls by name. stop is in every runner row already;
+  /// alt closes the row (#342, option 1).
   static const List<BarKey> _control = [
-    BarKey('^C', char: 'c', semantics: 'Control C'),
-    BarKey('^D', char: 'd', semantics: 'Control D'),
-    BarKey('^R', char: 'r', semantics: 'Control R'),
-    BarKey('^L', char: 'l', semantics: 'Control L'),
-    BarKey('^Z', char: 'z', semantics: 'Control Z'),
+    BarKey('search', hint: '^R', char: 'r', ctrl: true, semantics: 'Search, Control R'),
+    BarKey('todos', hint: '^T', char: 't', ctrl: true, semantics: 'Todos, Control T'),
+    BarKey('clear', hint: '^L', char: 'l', ctrl: true, semantics: 'Clear, Control L'),
+    BarKey('suspend', hint: '^Z', char: 'z', ctrl: true, semantics: 'Suspend, Control Z'),
   ];
 
   bool get _isClaudeFamily => RunnerFamily.of(widget.provider).isClaudeFamily;
@@ -85,11 +88,10 @@ class _KeyBarState extends State<KeyBar> {
     Tactile.chose();
     final terminal = widget.terminal;
     final sticky = widget.sticky;
-    // The glyph carries its own modifier where it names one — `^T` is Ctrl+T whether or
-    // not the sticky Ctrl is lit, because a key labelled with a modifier that then
+    // The cap carries its own modifier where it names one — `^T` is Ctrl+T whether or
+    // not the sticky ctrl is lit, because a key labelled with a modifier that then
     // needed the modifier would be a riddle.
-    final named = k.semantics?.startsWith('Control ') ?? false;
-    final ctrl = sticky.ctrlHeld || named;
+    final ctrl = sticky.ctrlHeld || k.ctrl;
     final alt = sticky.altHeld;
     final shift = k.shift;
 
@@ -98,9 +100,8 @@ class _KeyBarState extends State<KeyBar> {
     } else if (k.char case final char?) {
       // `charInput` only speaks modifiers: it encodes Ctrl-letter and Alt-letter and
       // **returns false without emitting anything** for a plain character (measured
-      // against the package, `terminal.dart:265`). A `/` sent that way vanished. Plain
-      // text is `textInput`'s job, and it is also the fallback for a combination the
-      // keytab has no encoding for, such as Ctrl-`/`.
+      // against the package, `terminal.dart:265`). Plain text is `textInput`'s job, and
+      // it is also the fallback for a combination the keytab has no encoding for.
       final handled = (ctrl || alt) && terminal.charInput(char.codeUnitAt(0), ctrl: ctrl, alt: alt);
       if (!handled) terminal.textInput(char);
     } else if (k.key case final key?) {
@@ -126,6 +127,11 @@ class _KeyBarState extends State<KeyBar> {
     widget.sticky.spend();
   }
 
+  void _arrow(TerminalKey key) {
+    widget.terminal.keyInput(key);
+    widget.sticky.spend();
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
@@ -135,12 +141,15 @@ class _KeyBarState extends State<KeyBar> {
       builder: (context, _) {
         final sticky = widget.sticky;
         final held = sticky.ctrlHeld;
+        // With only alt held, the modifier cap says so — row 2 has gone back to the runner's
+        // keys, and alt would otherwise be invisible while it waits for a key.
+        final altOnly = sticky.altHeld && !held;
         return Container(
           decoration: BoxDecoration(
             color: t.termBg,
             border: Border(top: BorderSide(color: t.line)),
           ),
-          padding: const EdgeInsets.fromLTRB(5, 4, 8, 4),
+          padding: const EdgeInsets.fromLTRB(5, 4, 5, 4),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -155,30 +164,25 @@ class _KeyBarState extends State<KeyBar> {
                 ),
               Row(
                 children: [
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _row([
-                          for (final k in _lead) _cap(t, k),
-                          _modifier(t, 'ctrl', sticky.ctrl, () => sticky.tap(Modifier.ctrl)),
-                          _modifier(t, 'alt', sticky.alt, () => sticky.tap(Modifier.alt)),
-                          _cap(t, _isClaudeFamily ? _claudeLead : _shellLead),
-                        ]),
-                        const SizedBox(height: 2),
-                        _row(held
-                            ? [for (final k in _control) _cap(t, k, hi: true)]
-                            : [
-                                for (final k in _isClaudeFamily ? _claude : _shell) _cap(t, k),
-                                _cap(t, const BarKey('paste', semantics: 'Paste'), onTap: _paste),
-                              ]),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  ArrowPad(onArrow: (key) => widget.terminal.keyInput(key)),
+                  _keysCap(t),
+                  _cap(t, const BarKey('esc', key: TerminalKey.escape, semantics: 'Escape'), fixed: true),
+                  altOnly
+                      ? _modifier(t, 'alt', sticky.alt, () => sticky.tap(Modifier.alt))
+                      : _modifier(t, 'ctrl', sticky.ctrl, () => sticky.tap(Modifier.ctrl)),
+                  Expanded(child: KeyStrip(onArrow: _arrow, height: KeyBar.capHeight)),
+                  _cap(t, const BarKey('⏎', key: TerminalKey.enter, semantics: 'Enter'), fixed: true),
                 ],
               ),
+              const SizedBox(height: 2),
+              _row(held
+                  ? [
+                      for (final k in _control) _cap(t, k, hi: true),
+                      _modifier(t, 'alt', sticky.alt, () => sticky.tap(Modifier.alt), fixed: false),
+                    ]
+                  : [
+                      for (final k in _isClaudeFamily ? _claude : _shell)
+                        _cap(t, k, onTap: identical(k, _pasteKey) ? _paste : null),
+                    ]),
             ],
           ),
         );
@@ -186,8 +190,7 @@ class _KeyBarState extends State<KeyBar> {
     );
   }
 
-  /// Equal shares of the row: with nothing to scroll there is a width to divide, and a
-  /// thumb finds `esc` by where it is, not by how wide its word is.
+  /// Equal shares of the row: a thumb finds `stop` by where it is, not by how wide its word is.
   Widget _row(List<Widget> caps) => Row(children: [for (final c in caps) Expanded(child: c)]);
 
   /// A 40px cap inside a 44px hit box; the 3px sides make the 6px gap between caps.
@@ -197,6 +200,7 @@ class _KeyBarState extends State<KeyBar> {
     required Color fill,
     required Widget child,
     bool? toggled,
+    double? width,
   }) =>
       Semantics(
         button: true,
@@ -210,8 +214,10 @@ class _KeyBarState extends State<KeyBar> {
             padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
             child: Container(
               key: const ValueKey('cap'),
+              width: width,
               constraints: const BoxConstraints(minHeight: KeyBar.capHeight),
               alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
               decoration: BoxDecoration(color: fill, borderRadius: context.shape.radius(ShapeRole.key)),
               child: child,
             ),
@@ -219,24 +225,74 @@ class _KeyBarState extends State<KeyBar> {
         ),
       );
 
-  Widget _cap(AppTokens t, BarKey k, {VoidCallback? onTap, bool hi = false}) => _hit(
+  /// Row 1's fixed caps are this wide, so the strip gets the rest.
+  static const double _fixedWidth = 46;
+
+  Widget _cap(AppTokens t, BarKey k, {VoidCallback? onTap, bool hi = false, bool fixed = false}) => _hit(
         label: k.semantics ?? k.label,
         onTap: onTap ?? () => _press(k),
         fill: hi ? t.keyHi : t.key,
-        // Shrinks rather than wraps: `S-enter` is a little wider than a cap at 360dp.
+        width: fixed ? _fixedWidth : null,
+        // Shrinks rather than wraps: `new line` is a little wide for a cap at 360dp.
         child: FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text(k.label, style: t.mono.copyWith(fontSize: 12, color: hi ? t.text : t.dim)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                k.label,
+                style: fixed
+                    ? t.mono.copyWith(fontSize: 13, color: t.text)
+                    : t.ui.copyWith(fontSize: 12.5, fontWeight: FontWeight.w500, color: t.text),
+              ),
+              if (k.hint case final hint?)
+                Text(hint, style: t.mono.copyWith(fontSize: 10, height: 1.2, color: t.muted)),
+            ],
+          ),
+        ),
+      );
+
+  /// `● keys`: the mode you are in, and the way out of it.
+  Widget _keysCap(AppTokens t) => Semantics(
+        button: true,
+        label: widget.keysLabel,
+        excludeSemantics: true,
+        child: InkWell(
+          key: const ValueKey('keys-mode'),
+          onTap: () {
+            Tactile.toggled();
+            widget.onKeys();
+          },
+          borderRadius: context.shape.radius(ShapeRole.key),
+          child: SizedBox(
+            height: KeyBar.capHeight + 4,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: t.live),
+                  ),
+                  const SizedBox(width: 6),
+                  Text('keys', style: t.ui.copyWith(fontSize: 13, fontWeight: FontWeight.w600, color: t.live)),
+                ],
+              ),
+            ),
+          ),
         ),
       );
 
   /// Held for one key reads raised; locked reads pressed in — the app spends its two
   /// colours on *you are needed* and *it failed*, and a modifier is neither.
-  Widget _modifier(AppTokens t, String label, StickyState state, VoidCallback onTap) {
+  Widget _modifier(AppTokens t, String label, StickyState state, VoidCallback onTap, {bool fixed = true}) {
     final locked = state == StickyState.locked;
     return _hit(
       label: label,
       toggled: state != StickyState.off,
+      width: fixed ? _fixedWidth : null,
       onTap: () {
         Tactile.chose();
         onTap();
@@ -249,7 +305,7 @@ class _KeyBarState extends State<KeyBar> {
       child: Text(
         label,
         style: t.mono.copyWith(
-          fontSize: 12,
+          fontSize: 13,
           color: locked ? t.bg : (state == StickyState.once ? t.text : t.dim),
         ),
       ),

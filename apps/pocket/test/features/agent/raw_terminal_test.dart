@@ -13,7 +13,7 @@ import 'package:lotus_pocket/data/output_buffer.dart';
 import 'package:lotus_pocket/features/agent/widgets/raw_terminal.dart';
 import 'package:lotus_pocket/features/agent/widgets/jump_to_latest.dart';
 import 'package:lotus_pocket/features/agent/widgets/key_bar.dart';
-import 'package:lotus_pocket/features/agent/widgets/arrow_pad.dart';
+import 'package:lotus_pocket/features/agent/widgets/key_strip.dart';
 import 'package:lotus_pocket/features/agent/sticky_keys.dart';
 import 'package:lotus_pocket/features/agent/widgets/selection_menu.dart';
 import 'package:lotus_pocket/features/agent/widgets/terminal_dock.dart';
@@ -117,6 +117,20 @@ void main() {
   /// keys **on**: once they are, the dock gives its row to the key bar, and the way off is
   /// the page's mini bar — [keysOff] here.
   Finder keysToggle() => find.byType(KeyboardGlyph);
+
+  /// alt alone: it lives in the ctrl row (#342), so ctrl, alt, then ctrl again to let ctrl go.
+  Future<void> altAlone(WidgetTester tester) async {
+    await tester.tap(find.widgetWithText(InkWell, 'ctrl'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(InkWell, 'alt'));
+    await tester.pump();
+    // Two quick taps: held → locked → off. StickyKeys reads the wall clock, so a test
+    // cannot wait out the lock window the way a thumb does with one slow tap.
+    await tester.tap(find.widgetWithText(InkWell, 'ctrl'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(InkWell, 'ctrl'));
+    await tester.pump();
+  }
 
   Future<void> keysOff(WidgetTester tester) async {
     rebuild(() => live = false);
@@ -612,13 +626,15 @@ void main() {
 
       expect(find.text('⇧⇥'), findsNothing);
       expect(find.text('␛␛'), findsNothing);
+      // #342: the word on the cap, the key it sends small under it.
+      expect(find.widgetWithText(InkWell, '⇧ tab'), findsOne);
 
-      await tester.tap(find.widgetWithText(InkWell, 'S-tab'));
+      await tester.tap(find.widgetWithText(InkWell, 'mode'));
       await settle(tester);
       expect(sent.join(), '\x1b[Z');
 
       sent.clear();
-      await tester.tap(find.widgetWithText(InkWell, 'esc²'));
+      await tester.tap(find.widgetWithText(InkWell, 'rewind'));
       await settle(tester);
       expect(sent.join(), '\x1b\x1b');
     });
@@ -627,7 +643,7 @@ void main() {
     // Shift+Return is `ESC O M`, and Claude read it as Enter — it **sent** the half-written
     // prompt. `ESC CR` (Option+Enter) and `^J` both broke the line and sent nothing; `^J`
     // runs the line in a shell, `ESC CR` does not, so the cap sends `ESC CR`.
-    testWidgets('S-enter breaks the line in a Claude prompt, and sends nothing',
+    testWidgets('new line breaks the line in a Claude prompt, and sends nothing',
         (tester) async {
       final sent = <String>[];
       await show(tester, onInput: (data) async => sent.add(data), provider: 'claude');
@@ -636,13 +652,13 @@ void main() {
       await tester.tap(keysToggle());
       await settle(tester);
 
-      await tester.tap(find.widgetWithText(InkWell, 'S-enter'));
+      await tester.tap(find.widgetWithText(InkWell, 'new line'));
       await settle(tester);
       expect(sent.join(), '\x1b\r');
       expect(sent.join(), isNot(contains('\x1bOM')));
     });
 
-    testWidgets('a held alt does not turn S-enter into something else', (tester) async {
+    testWidgets('a held alt does not turn new line into something else', (tester) async {
       final sent = <String>[];
       await show(tester, onInput: (data) async => sent.add(data), provider: 'claude');
       emit(wordy);
@@ -652,14 +668,13 @@ void main() {
 
       // alt is meta, and meta is an `ESC` in front: `ESC ESC CR` is not a new line. The
       // cap already carries its modifier, the way `^T` does.
-      await tester.tap(find.widgetWithText(InkWell, 'alt'));
-      await settle(tester);
-      await tester.tap(find.widgetWithText(InkWell, 'S-enter'));
+      await altAlone(tester);
+      await tester.tap(find.widgetWithText(InkWell, 'new line'));
       await settle(tester);
       expect(sent.join(), '\x1b\r');
     });
 
-    testWidgets('a shell gets no S-enter: a new line there is the shell\'s business',
+    testWidgets('a shell gets no new line cap: a new line there is the shell\'s business',
         (tester) async {
       await show(tester, onInput: (_) async {}, provider: 'shell');
       emit(wordy);
@@ -667,7 +682,7 @@ void main() {
       await tester.tap(keysToggle());
       await settle(tester);
 
-      expect(find.widgetWithText(InkWell, 'S-enter'), findsNothing);
+      expect(find.widgetWithText(InkWell, 'new line'), findsNothing);
     });
 
     testWidgets('turning keys on puts the caret in the pane, without a second tap',
@@ -706,7 +721,7 @@ void main() {
       expect(node.hasFocus, isFalse);
     });
 
-    testWidgets('two rows of 40px keys and an arrow pad, nothing to scroll (v4 tiket 05)',
+    testWidgets('two rows of 40px keys and a drag strip, nothing to scroll (#342)',
         (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 3;
@@ -720,22 +735,50 @@ void main() {
 
       final bar = find.byType(KeyBar);
       expect(find.descendant(of: bar, matching: find.byType(Scrollable)), findsNothing);
-      expect(find.byType(ArrowPad), findsOne);
+      expect(find.byType(KeyStrip), findsOne);
 
       // Row 1 and row 2, every cap on screen at 360dp.
-      for (final label in ['esc', 'tab', 'ctrl', 'alt', 'S-tab', 'esc²', '^T', '^R', 'S-enter', 'paste']) {
+      for (final label in ['keys', 'esc', 'ctrl', '⏎', 'stop', 'mode', 'rewind', 'new line', 'paste']) {
         final cap = find.descendant(of: bar, matching: find.text(label));
         expect(cap, findsOne, reason: label);
         final box = tester.getRect(find.ancestor(of: cap, matching: find.byType(InkWell)).first);
         expect(box.height, greaterThanOrEqualTo(44), reason: '$label hit area');
         expect(box.right, lessThanOrEqualTo(360), reason: '$label on screen');
       }
+      expect(tester.getRect(find.byType(KeyStrip)).height, greaterThanOrEqualTo(44));
       for (final cap in tester.widgetList<Container>(find.descendant(
         of: bar,
         matching: find.byKey(const ValueKey('cap')),
       ))) {
         expect(cap.constraints?.minHeight, 40);
       }
+    });
+
+    testWidgets('⏎ is Enter, for a menu, without the phone keyboard', (tester) async {
+      final sent = <String>[];
+      await show(tester, onInput: (data) async => sent.add(data), provider: 'claude');
+      emit(wordy);
+      await settle(tester);
+      await tester.tap(keysToggle());
+      await settle(tester);
+
+      await tester.tap(find.widgetWithText(InkWell, '⏎'));
+      await settle(tester);
+      expect(sent.join(), '\r');
+    });
+
+    testWidgets('● keys on a pane with no prompt box turns keys off', (tester) async {
+      await show(tester, onInput: (_) async {});
+      emit(wordy);
+      await settle(tester);
+      await tester.tap(keysToggle());
+      await settle(tester);
+
+      await tester.tap(find.byKey(const ValueKey('keys-mode')));
+      await settle(tester);
+
+      expect(live, isFalse);
+      expect(find.byType(KeyBar), findsNothing);
     });
 
     testWidgets('backspace exists at all', (tester) async {
@@ -806,7 +849,7 @@ void main() {
       await tester.tap(keysToggle());
       await settle(tester);
 
-      await tester.tap(find.widgetWithText(InkWell, '^C'));
+      await tester.tap(find.widgetWithText(InkWell, 'stop'));
       await settle(tester);
 
       // The interrupt byte, encoded by the emulator. `^C` means Ctrl-C whether or not
@@ -885,17 +928,18 @@ void main() {
         expect(sent.join(), '\x03\x04l');
       });
 
-      testWidgets('while ctrl is held, row 2 is the control keys', (tester) async {
+      testWidgets('while ctrl is held, row 2 is the control keys by name, and alt', (tester) async {
         await keyed(tester, provider: 'claude');
-        expect(find.widgetWithText(InkWell, '^L'), findsNothing);
-        expect(find.widgetWithText(InkWell, '^T'), findsOne);
+        expect(find.widgetWithText(InkWell, 'clear'), findsNothing);
+        expect(find.widgetWithText(InkWell, 'alt'), findsNothing, reason: 'alt lives in the ctrl row (#342)');
+        expect(find.widgetWithText(InkWell, 'mode'), findsOne);
 
         await ctrl(tester);
 
-        for (final label in ['^C', '^D', '^R', '^L', '^Z']) {
+        for (final label in ['search', 'todos', 'clear', 'suspend', 'alt']) {
           expect(find.widgetWithText(InkWell, label), findsOne, reason: label);
         }
-        expect(find.widgetWithText(InkWell, '^T'), findsNothing);
+        expect(find.widgetWithText(InkWell, 'mode'), findsNothing);
       });
 
       testWidgets('a control key carries its own ctrl and lets the held one go',
@@ -903,7 +947,7 @@ void main() {
         final sent = await keyed(tester, provider: 'claude');
 
         await ctrl(tester);
-        await tester.tap(find.widgetWithText(InkWell, '^L'));
+        await tester.tap(find.widgetWithText(InkWell, 'clear'));
         await settle(tester);
         await phoneTypes(tester, 'l');
 
@@ -929,8 +973,8 @@ void main() {
       testWidgets('alt, then b on the phone keyboard, is meta-b — lowercase', (tester) async {
         final sent = await keyed(tester);
 
-        await tester.tap(find.widgetWithText(InkWell, 'alt'));
-        await tester.pump();
+        await altAlone(tester);
+        expect(find.widgetWithText(InkWell, 'alt'), findsOne, reason: 'the modifier cap names what is held');
         await phoneTypes(tester, 'b');
 
         // xterm's own alt handler upper-cases the letter (`\x1bB`, meta-shift-b).
@@ -965,38 +1009,73 @@ void main() {
       });
     });
 
-    group('the arrow pad (v4 tiket 05)', () {
-      testWidgets('a tap is one arrow, toward where it landed', (tester) async {
+    group('the drag strip (#342)', () {
+      Future<List<String>> keyed(WidgetTester tester) async {
         final sent = <String>[];
         await show(tester, onInput: (data) async => sent.add(data));
         emit(wordy);
         await settle(tester);
         await tester.tap(keysToggle());
         await settle(tester);
+        return sent;
+      }
 
-        final pad = tester.getRect(find.byType(ArrowPad));
-        await tester.tapAt(pad.center + Offset(pad.width / 3, 0));
+      testWidgets('a tap on an end is one arrow; the middle sends nothing', (tester) async {
+        final sent = await keyed(tester);
+
+        final strip = tester.getRect(find.byType(KeyStrip));
+        await tester.tapAt(strip.centerRight - const Offset(12, 0));
         await settle(tester);
-        await tester.tapAt(pad.center - Offset(0, pad.height / 3));
+        await tester.tapAt(strip.centerLeft + const Offset(12, 0));
+        await settle(tester);
+        await tester.tapAt(strip.center);
         await settle(tester);
 
-        expect(sent.join(), '\x1b[C\x1b[A');
+        expect(sent.join(), '\x1b[C\x1b[D');
       });
 
-      testWidgets('a drag repeats the arrow, and letting go stops it', (tester) async {
-        final sent = <String>[];
-        await show(tester, onInput: (data) async => sent.add(data));
-        emit(wordy);
-        await settle(tester);
-        await tester.tap(keysToggle());
+      testWidgets('a slide sideways is one arrow per step, both ways', (tester) async {
+        final sent = await keyed(tester);
+
+        final thumb = await tester.startGesture(tester.getCenter(find.byType(KeyStrip)));
+        for (var i = 0; i < 3; i++) {
+          await thumb.moveBy(const Offset(KeyStrip.step, 0));
+          await tester.pump();
+        }
+        await thumb.moveBy(const Offset(-KeyStrip.step, 0));
+        await tester.pump();
+        await thumb.up();
         await settle(tester);
 
-        final pad = tester.getCenter(find.byType(ArrowPad));
-        final thumb = await tester.startGesture(pad);
-        await thumb.moveBy(const Offset(20, 0));
+        // The first move also pays the slop, so travel decides, not event count.
+        expect('\x1b[C'.allMatches(sent.join()).length, 3);
+        expect('\x1b[D'.allMatches(sent.join()).length, 1);
+        expect(sent.join().contains('\x1b[A') || sent.join().contains('\x1b[B'), isFalse);
+      });
+
+      testWidgets('a slide down is ↓, and never a stray sideways arrow', (tester) async {
+        final sent = await keyed(tester);
+
+        final thumb = await tester.startGesture(tester.getCenter(find.byType(KeyStrip)));
+        await thumb.moveBy(const Offset(3, KeyStrip.step));
         await tester.pump();
-        await thumb.moveBy(const Offset(20, 0));
-        for (var i = 0; i < 4; i++) {
+        await thumb.moveBy(const Offset(4, KeyStrip.step));
+        await tester.pump();
+        await thumb.up();
+        await settle(tester);
+
+        expect(sent.join(), '\x1b[B\x1b[B');
+      });
+
+      testWidgets('held at an end it repeats, never past 20 a second, and stops on release',
+          (tester) async {
+        final sent = await keyed(tester);
+        final strip = tester.getRect(find.byType(KeyStrip));
+
+        final thumb = await tester.startGesture(strip.center);
+        await thumb.moveTo(strip.centerRight - const Offset(4, 0));
+        await tester.pump();
+        for (var i = 0; i < 5; i++) {
           await tester.pump(const Duration(milliseconds: 60));
         }
         await thumb.up();
@@ -1004,10 +1083,10 @@ void main() {
 
         int rights() => '\x1b[C'.allMatches(sent.join()).length;
         final held = rights();
-        expect(held, greaterThanOrEqualTo(3));
-        // Never past 20 a second: 240ms of holding is at most five, plus the first.
-        expect(held, lessThanOrEqualTo(6));
-        expect(sent.join().replaceAll('\x1b[C', ''), isEmpty);
+        // The slide itself pays one per step; the hold adds at most 20 a second on top.
+        final slid = ((strip.width / 2 - 4) / KeyStrip.step).floor();
+        expect(held, greaterThan(slid));
+        expect(held, lessThanOrEqualTo(slid + 7));
 
         await tester.pump(const Duration(milliseconds: 500));
         await settle(tester);
@@ -1022,11 +1101,11 @@ void main() {
       await tester.tap(keysToggle());
       await settle(tester);
 
-      // A Claude pane gets the keys its TUI reads; a shell would get ^C ^D ^Z instead,
-      // and a single fixed row would spend half its width on keys that do nothing here.
-      // A Claude pane leads with the mode cycle rather than with an interrupt.
-      expect(find.widgetWithText(InkWell, 'S-tab'), findsOne);
-      expect(find.widgetWithText(InkWell, '^C'), findsNothing);
+      // A Claude pane gets the keys its TUI reads; a shell gets tab, search and exit.
+      // stop and paste are in both.
+      expect(find.widgetWithText(InkWell, 'mode'), findsOne);
+      expect(find.widgetWithText(InkWell, 'stop'), findsOne);
+      expect(find.widgetWithText(InkWell, 'tab'), findsNothing);
     });
 
     testWidgets('a shell pane gets a shell row', (tester) async {
@@ -1036,9 +1115,10 @@ void main() {
       await tester.tap(keysToggle());
       await settle(tester);
 
-      expect(find.widgetWithText(InkWell, '^C'), findsOne);
-      expect(find.widgetWithText(InkWell, '^T'), findsNothing);
-      expect(find.widgetWithText(InkWell, 'S-tab'), findsNothing);
+      expect(find.widgetWithText(InkWell, 'stop'), findsOne);
+      expect(find.widgetWithText(InkWell, 'tab'), findsOne);
+      expect(find.widgetWithText(InkWell, 'exit'), findsOne);
+      expect(find.widgetWithText(InkWell, 'mode'), findsNothing);
     });
 
     testWidgets('turning keys off closes the pane to them again', (tester) async {

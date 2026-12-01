@@ -308,7 +308,7 @@ class _AgentPageState extends State<AgentPage> with _AgentViews, _Speech {
               onBack: widget.onBack,
               onShow: _show,
               onKeysOff: _toggleLive,
-              onCompose: _toggleRawKeys,
+              // No ❯ here: `● keys` in the key bar is the way back to the box (#342).
             ))
           // Find open in Terminal: its bar is the header for as long as it lasts (B4).
           else if (!_mode.immersive && !(_finding && _mode.onTerminal))

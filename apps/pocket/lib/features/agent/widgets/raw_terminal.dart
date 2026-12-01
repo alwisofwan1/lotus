@@ -351,7 +351,14 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift, _PromptH
         if (composing || closed)
           const SizedBox.shrink()
         else if (widget.live)
-          KeyBar(terminal: _feed.terminal, provider: widget.provider, sticky: _sticky)
+          KeyBar(
+            terminal: _feed.terminal,
+            provider: widget.provider,
+            sticky: _sticky,
+            // `● keys` goes back to the prompt box where the pane has one; else keys off.
+            onKeys: widget.prompt?.onRawKeys ?? () => widget.onToggleLive?.call(),
+            keysLabel: widget.prompt == null ? 'Keys off' : 'Prompt box',
+          )
         else if (widget.immersive == null)
           TerminalDock(
             fit: _feed.fit,

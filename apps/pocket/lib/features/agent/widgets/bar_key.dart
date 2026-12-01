@@ -10,11 +10,20 @@ class BarKey {
     this.char,
     this.bytes,
     this.semantics,
+    this.hint,
+    this.ctrl = false,
     this.shift = false,
     this.twice = false,
   });
 
+  /// The word on the cap: `stop`, `mode`, `new line` (#342 — words, not `^C` `S-tab`).
   final String label;
+
+  /// The key it sends, small under the word: `^C`, `⇧ tab`. Null draws the word alone.
+  final String? hint;
+
+  /// Sent with ctrl whether or not ctrl is held: a cap that says `^C` is Ctrl+C.
+  final bool ctrl;
 
   /// A named key — the emulator's keytab decides the bytes, which is the only place
   /// that knows whether this pane wants `ESC [ A` or `ESC O A` for an arrow.
