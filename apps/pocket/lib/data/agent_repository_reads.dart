@@ -114,6 +114,16 @@ extension AgentRepositoryReads on AgentRepository {
   /// Whether an expired token differs from a revoked one is decided in exactly one
   /// place — `HostRegistry`, using the clock and the stored expiry — so reading its
   /// verdict back is cheaper than repeating the rule and safer than guessing it.
+
+  /// The pane's slash commands, or `null` where the host has none to give: an older host,
+  /// a runner it has no reader for, or a read that failed. `null` keeps `/` a plain slash.
+  Future<List<SlashCommand>?> commands(CellRef ref) async {
+    final host = registry.statusOf(ref.host)?.host;
+    final api = registry.apiFor(ref.host);
+    if (host == null || api == null || !host.canListCommands) return null;
+    final answer = (await _read(ref.host, () => api.commands(ref.paneId))).value;
+    return answer == null || !answer.hostSupports || answer.commands.isEmpty ? null : answer.commands;
+  }
 }
 
 class _Read<T> {

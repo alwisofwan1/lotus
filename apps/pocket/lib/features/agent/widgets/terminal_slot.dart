@@ -93,6 +93,7 @@ class TerminalSlot extends StatelessWidget {
             rawKeys: rawKeys,
             onRawKeys: onRawKeys ?? () {},
             send: (writes) => sendPrompt(context, repository: repository, cell: cell, writes: writes),
+            commands: () => repository.commands(cell.ref),
           ),
         _ => null,
       };

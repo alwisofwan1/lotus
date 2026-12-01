@@ -146,6 +146,12 @@ describe("contract fixtures — REST", () => {
       // tracked file with a numstat, one deleted, one untracked, and a binary.
       // `stderr` added at the boundary so each scripted answer stays one line.
       git: async (_cwd, args) => ({ stderr: "", ...answer(args) }),
+      commandsFor: () => [
+        { name: "release", description: "Cut a release build", hint: "[version]", source: "project" },
+        { name: "standup", description: "Write today's standup", source: "user" },
+        { name: "tdd", description: "Red, green, refactor", source: "skill" },
+        { name: "compact", description: "Shrink the conversation, keep a summary", hint: "[instructions]", source: "built-in" },
+      ],
     });
   });
 
@@ -263,6 +269,18 @@ describe("contract fixtures — REST", () => {
     const res = await call(router, "GET", "/m/cell/p-9/result", undefined, await pairedToken());
 
     assertFixture("rest-result-no-cwd", res.json);
+  });
+
+  it("rest-commands matches what GET /m/cell/:paneId/commands returns", async () => {
+    const res = await call(router, "GET", "/m/cell/p-1/commands", undefined, await pairedToken());
+
+    assertFixture("rest-commands", res.json);
+  });
+
+  it("answers 404 for commands of a pane the fleet does not know", async () => {
+    const res = await call(router, "GET", "/m/cell/p-9/commands", undefined, await pairedToken());
+
+    expect(res.status).toBe(404);
   });
 
   it("rest-browse matches what GET /m/fs returns", async () => {
@@ -384,6 +402,7 @@ describe("contract fixtures — REST", () => {
       "POST /m/stt": "rest-stt",
       "GET /m/cell/:paneId/result": "rest-result",
       "GET /m/cell/:paneId/diff": "rest-diff",
+      "GET /m/cell/:paneId/commands": "rest-commands",
       "GET /m/projects/clone/:taskId": "rest-clone-job",
       "GET /m/fs": "rest-browse",
     };

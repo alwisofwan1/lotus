@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import '../../../app/theme/theme.dart';
 import '../../shared/glyphs.dart';
 import '../../shared/tactile.dart';
+import '../../../models/slash_command.dart';
+import '../slash_filter.dart';
+import 'slash_picker.dart';
 
 /// The box's clock for `working 0:14`; a test sets it, since fake time leaves `now` alone.
 @visibleForTesting
@@ -26,6 +29,7 @@ class PromptLink {
     required this.onRawKeys,
     this.agent,
     this.rows = 0,
+    this.commands,
   });
 
   /// Owned by the page, so a draft outlives a switch to raw keys or to Chat.
@@ -43,6 +47,9 @@ class PromptLink {
 
   /// The pane's bottom rows the box may cover (`promptRows`).
   final int rows;
+
+  /// The pane's slash commands, for the `/` list; null where the host lists none.
+  final Future<List<SlashCommand>?> Function()? commands;
 }
 
 /// A tool in the box's bottom row: text put into the field, or bytes sent to the pane.
@@ -92,6 +99,7 @@ class PromptBox extends StatefulWidget {
     required this.onHide,
     this.agent,
     this.failed = false,
+    this.loadCommands,
     super.key,
   });
 
@@ -112,6 +120,10 @@ class PromptBox extends StatefulWidget {
   final VoidCallback onRawKeys;
   final VoidCallback onHide;
 
+  /// The pane's slash commands, asked for the first time the box starts with `/`. Null, or
+  /// an answer of null, keeps `/` a plain character.
+  final Future<List<SlashCommand>?> Function()? loadCommands;
+
   /// The height the box takes with one line of text, margins included. The terminal is
   /// laid out against this; a taller box (more lines) floats over the output instead.
   static const double restHeight = 108;
@@ -124,6 +136,12 @@ class _PromptBoxState extends State<PromptBox> {
   /// When this box first saw the agent working; the phone's clock, not the host's.
   DateTime? _since;
   Timer? _clock;
+
+  List<SlashCommand>? _commands;
+  bool _askedCommands = false;
+
+  /// The command last picked, whose hint shows while the box holds just its name.
+  SlashCommand? _picked;
 
   @override
   void initState() {
@@ -167,7 +185,44 @@ class _PromptBoxState extends State<PromptBox> {
     return ' ${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
   }
 
-  void _changed() => setState(() {});
+  void _changed() {
+    final slash = widget.controller.text.startsWith('/');
+    if (slash && !_askedCommands && widget.loadCommands != null) unawaited(_fetchCommands());
+    // A list that never came is asked again on the next `/`, not on every keystroke.
+    if (!slash && _commands == null) _askedCommands = false;
+    setState(() {});
+  }
+
+  Future<void> _fetchCommands() async {
+    _askedCommands = true;
+    final list = await widget.loadCommands!();
+    if (mounted && list != null) setState(() => _commands = list);
+  }
+
+  String get _runner => widget.agent ?? 'agent';
+
+  void _pick(SlashCommand command) {
+    Tactile.chose();
+    SlashRecent.note(_runner, command.name);
+    final text = '/${command.name} ';
+    _picked = command;
+    widget.controller.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+    widget.focusNode.requestFocus();
+  }
+
+  Widget? _picker() {
+    final commands = _commands;
+    if (commands == null || !widget.focusNode.hasFocus) return null;
+    final query = slashQuery(widget.controller.text);
+    if (query == null) return null;
+    return SlashPicker(
+      rows: slashRows(commands, query, recent: SlashRecent.of(_runner)),
+      query: query,
+      total: commands.length,
+      runner: _runner,
+      onPick: _pick,
+    );
+  }
 
   bool get _canSend => !widget.sending && widget.controller.text.trim().isNotEmpty;
 
@@ -206,8 +261,10 @@ class _PromptBoxState extends State<PromptBox> {
         : (widget.focusNode.hasFocus ? t.text.withValues(alpha: 0.26) : t.lineStrong);
 
     // No solid band behind the box: the glow below fades the output into it, as a TUI's
-    // own frame would, and a taller draft covers lines without a hard cut.
-    return Padding(
+    // own frame would, and a taller draft covers lines without a hard cut. The `/` list sits
+    // on top and floats over the output too: the box is pinned to the bottom.
+    final picker = _picker();
+    final box = Padding(
       padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
       child: Stack(
         clipBehavior: Clip.none,
@@ -227,6 +284,8 @@ class _PromptBoxState extends State<PromptBox> {
         ],
       ),
     );
+    if (picker == null) return box;
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [picker, box]);
   }
 
   Widget _legend(AppTokens t, Color tone) {
@@ -268,7 +327,7 @@ class _PromptBoxState extends State<PromptBox> {
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: TextField(
+          child: _withHint(t, TextField(
             controller: widget.controller,
             focusNode: widget.focusNode,
             minLines: 1,
@@ -276,7 +335,7 @@ class _PromptBoxState extends State<PromptBox> {
             keyboardType: TextInputType.multiline,
             textCapitalization: TextCapitalization.sentences,
             cursorColor: t.live,
-            style: t.ui.copyWith(fontSize: 15, height: 22 / 15, color: t.text),
+            style: _fieldStyle(t),
             decoration: InputDecoration.collapsed(
               hintText: switch (widget.state) {
                 PromptState.working => 'Add to the queue',
@@ -285,11 +344,42 @@ class _PromptBoxState extends State<PromptBox> {
               },
               hintStyle: t.ui.copyWith(fontSize: 15, height: 22 / 15, color: t.muted),
             ),
-          ),
+          )),
         ),
       ],
     ),
   );
+
+  TextStyle _fieldStyle(AppTokens t) => t.ui.copyWith(fontSize: 15, height: 22 / 15, color: t.text);
+
+  /// A picked command's `[PR number]`, grey after the caret. Not text: typing replaces it,
+  /// and ↑ with nothing typed sends only the command.
+  Widget _withHint(AppTokens t, Widget field) {
+    final picked = _picked;
+    final hint = picked?.hint;
+    final text = widget.controller.text;
+    if (picked == null || hint == null || text != '/${picked.name} ') return field;
+    final width = (TextPainter(text: TextSpan(text: text, style: _fieldStyle(t)), textDirection: TextDirection.ltr)
+          ..layout())
+        .width;
+    return Stack(children: [
+      field,
+      Positioned(
+        left: width + 2,
+        top: 0,
+        right: 0,
+        child: IgnorePointer(
+          child: Text(
+            hint,
+            key: const ValueKey('slash-hint'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: t.mono.copyWith(fontSize: 14, height: 22 / 14, color: t.muted),
+          ),
+        ),
+      ),
+    ]);
+  }
 
   /// Under [_hintWidth] a row of three or more tools drops its words and keeps its marks.
   static const double _hintWidth = 420;

@@ -85,6 +85,9 @@ class PairedHost {
   /// would 404 into a sentence about the wrong thing.
   bool get canReport => caps.supports('result');
 
+  /// Whether this host lists a pane's slash commands (`/m/cell/:id/commands`).
+  bool get canListCommands => caps.supports('commands');
+
   /// Whether this host serves the conversation it derived itself.
   ///
   /// Preferred over `/transcript` wherever it is true, because the host's own turns are

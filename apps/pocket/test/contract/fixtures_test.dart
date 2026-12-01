@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lotus_pocket/models/slash_command.dart';
 import 'package:lotus_pocket/models/fleet_stamp.dart';
 import 'package:lotus_pocket/models/bootstrap.dart';
 import 'package:lotus_pocket/models/cell_result.dart';
@@ -491,6 +492,16 @@ void main() {
       expect(changes.removed, 22);
     });
 
+    test('rest-commands lists what the `/` picker offers, with source and hint', () {
+      final answer = SlashCommands.fromJson(read('rest-commands'));
+
+      expect(answer.hostSupports, isTrue);
+      expect([for (final c in answer.commands) c.source],
+          [SlashSource.project, SlashSource.user, SlashSource.skill, SlashSource.builtIn]);
+      expect(answer.commands.first.hint, '[version]');
+      expect(answer.commands[1].hint, isNull);
+    });
+
     test('a pane with no known directory is "not knowable", never "nothing changed"', () {
       final result = CellResult.fromJson(read('rest-result-no-cwd'));
 
@@ -839,6 +850,7 @@ void main() {
       'rest-conversation-native',
       'rest-result',
       'rest-result-no-cwd',
+      'rest-commands',
       'rest-browse',
       'rest-clone-job',
       'rest-diff',

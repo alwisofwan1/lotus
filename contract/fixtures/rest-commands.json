@@ -1,0 +1,29 @@
+{
+  "paneId": "p-1",
+  "runner": "claude",
+  "commands": [
+    {
+      "name": "release",
+      "description": "Cut a release build",
+      "hint": "[version]",
+      "source": "project"
+    },
+    {
+      "name": "standup",
+      "description": "Write today's standup",
+      "source": "user"
+    },
+    {
+      "name": "tdd",
+      "description": "Red, green, refactor",
+      "source": "skill"
+    },
+    {
+      "name": "compact",
+      "description": "Shrink the conversation, keep a summary",
+      "hint": "[instructions]",
+      "source": "built-in"
+    }
+  ],
+  "hostSupports": true
+}

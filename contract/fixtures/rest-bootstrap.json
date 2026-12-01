@@ -273,6 +273,7 @@
       "spawn",
       "close",
       "spawn-tuning",
+      "commands",
       "transcript",
       "permission",
       "stt",

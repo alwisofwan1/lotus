@@ -65,5 +65,6 @@ mixin _PromptHost on State<RawTerminal> {
         onKey: (bytes) => _outbox.add(bytes),
         onRawKeys: link.onRawKeys,
         onHide: () => widget.onToggleLive?.call(),
+        loadCommands: link.commands,
       );
 }

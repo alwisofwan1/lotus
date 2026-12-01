@@ -34,6 +34,8 @@ const BASE_FEATURES = [
    * before the spawn route honours it would be silently ignored, as with `spawn` below.
    */
   "spawn-tuning",
+  // `/m/cell/:id/commands`: the `/` picker. Read from the disk the host runs on, in both modes.
+  "commands",
 ] as const;
 
 /** `/m/cell/:id/size` in both modes: the desktop's lease, or `server/pty/size-lease.ts`. Last, to keep the wire order. */

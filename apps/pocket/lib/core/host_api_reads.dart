@@ -23,6 +23,10 @@ extension HostApiReads on HostApi {
   Future<CellResult> result(String paneId) async =>
       CellResult.fromJson(await _authed('GET', _uri(['m', 'cell', paneId, 'result'])));
 
+  /// The slash commands the pane's agent can run, for the `/` picker.
+  Future<SlashCommands> commands(String paneId) async =>
+      SlashCommands.fromJson(await _authed('GET', _uri(['m', 'cell', paneId, 'commands'])));
+
   /// One file's diff against HEAD. [file] is relative to the pane's directory; the host
   /// refuses anything that could climb out of it (400 → [HostRejected]).
   Future<CellDiff> diff(String paneId, String file) async => CellDiff.fromJson(
