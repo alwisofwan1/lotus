@@ -5,6 +5,7 @@ import '../../../models/cell_result.dart';
 import '../chat_layout.dart';
 import '../chat_transcript.dart';
 import '../question_digits.dart';
+import '../shell_run.dart';
 import '../pending_dispatch.dart';
 import 'chat_lines.dart';
 import 'chat_steps.dart';
@@ -12,6 +13,7 @@ import 'chat_marks.dart';
 import 'chat_progress.dart';
 import 'chat_result.dart';
 import 'question_card.dart';
+import 'shell_run_lines.dart';
 
 /// One row of Chat, as the widget it is.
 ///
@@ -84,7 +86,12 @@ class ChatRowView extends StatelessWidget {
       };
 
   Widget _line(ChatItem item, {bool answer = true}) => switch (item.kind) {
-        ChatLine.prompt => MineBubble(text: item.text, at: item.timestamp),
+        // A `!` run arrives as two tagged prompts; each half is drawn as what it is.
+        ChatLine.prompt => switch (ShellPiece.of(item.text)) {
+            final ShellCommand command => ShellCommandBubble(command: command, at: item.timestamp),
+            final ShellOutput output => ShellOutputWell(output: output),
+            null => MineBubble(text: item.text, at: item.timestamp),
+          },
         ChatLine.question => QuestionCard(
             questions: item.questions ?? const [],
             onAnswer: onAnswerQuestion,

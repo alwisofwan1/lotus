@@ -42,8 +42,12 @@ class CellActions extends StatelessWidget {
     this.indent = 0,
     this.offerClose = true,
     this.closeLabel = 'Close',
+    this.onSessions,
     super.key,
   });
+
+  /// The pager's Sessions sheet, on the agent page only (#341: it left the terminal's foot).
+  final VoidCallback? onSessions;
 
   /// False hides Close, for a page whose header already closes the agent (Done).
   final bool offerClose;
@@ -93,6 +97,10 @@ class CellActions extends StatelessWidget {
             const SizedBox(width: 8),
           ],
           _Pill(label: 'Stop turn', onTap: _canStop ? () => handlers.onStop(cell) : null),
+          if (onSessions case final sessions?) ...[
+            const SizedBox(width: 8),
+            _Pill(label: 'Sessions', onTap: sessions),
+          ],
           const Spacer(),
           // Last, and quieter than the two beside it: weight here comes from position
           // and from the question it raises, never from colour. `MVP.md` gives the one

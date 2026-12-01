@@ -835,14 +835,15 @@ void main() {
         ..enqueue('{"paneId":"p-1","awaiting":false,"prompt":null}');
       await show(tester, cell(host: vps, turn: 'running'));
       await showTerminal(tester);
-      await tester.tap(find.ancestor(of: find.byType(KeyboardGlyph), matching: find.byType(InkWell)).first);
+      await tester.tap(find.byKey(const ValueKey('prompt-line')));
       await tester.pumpAndSettle();
-      expect(find.byType(PromptBox), findsOne);
+      expect(find.byType(TextField), findsOne);
 
-      // 1. keys off
+      // 1. keys off: the box closes to one line
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.byType(PromptBox), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.byKey(const ValueKey('prompt-line')), findsOne);
       expect(find.byType(AgentTopBar), findsOne);
       expect(find.byType(RawTerminal), findsOne);
 
@@ -979,10 +980,7 @@ void main() {
         await showTerminal(tester);
         expect(find.byType(AnswerChips), findsOne);
 
-        await tester.tap(find.descendant(
-          of: find.bySemanticsLabel('Type to session'),
-          matching: find.byType(InkWell),
-        ));
+        await tester.tap(find.byKey(const ValueKey('prompt-line')));
         await tester.pumpAndSettle();
 
         expect(find.byType(PromptBox), findsOne);
@@ -1063,10 +1061,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Finder typeToSession() => find.descendant(
-          of: find.bySemanticsLabel('Type to session'),
-          matching: find.byType(InkWell),
-        );
+    /// The closed box's line (#341), where the dock's `Type to session` was.
+    Finder typeToSession() => find.byKey(const ValueKey('prompt-line'));
 
     /// Keys on, then the prompt box's `keys`: the raw key bar and its mini bar.
     Future<void> rawKeys(WidgetTester tester) async {
@@ -1111,7 +1107,7 @@ void main() {
       expect(asks(before).map((r) => r.json.containsKey('token')), [false]);
     });
 
-    testWidgets('the dock offers it, and keys stay off until it is tapped', (tester) async {
+    testWidgets('the closed box offers it, and keys stay off until it is tapped', (tester) async {
       await showKeyedTerminal(tester);
 
       expect(typeToSession(), findsOne);

@@ -29,8 +29,12 @@ class AgentTopBar extends StatefulWidget {
     this.action = HeaderAction.none,
     this.onAction,
     this.offerClose = true,
+    this.onSessions,
     super.key,
   });
+
+  /// Opens the Sessions sheet from the drawer; null lists no Sessions.
+  final VoidCallback? onSessions;
 
   /// The one text slot (Stop / Done). Drawn on Chat only.
   final HeaderAction action;
@@ -166,6 +170,12 @@ class _AgentTopBarState extends State<AgentTopBar> {
               onAskClose: () => setState(() => _confirming = true),
               onCancelClose: () => setState(() => _confirming = false),
               indent: _indent,
+              onSessions: widget.onSessions == null
+                  ? null
+                  : () {
+                      _toggle();
+                      widget.onSessions!();
+                    },
             ),
           ],
         ),

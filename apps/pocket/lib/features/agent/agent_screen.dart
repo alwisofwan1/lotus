@@ -138,6 +138,8 @@ class _AgentScreenState extends State<AgentScreen> {
         // The page paints the status bar itself, so Terminal's ground can reach the top of
         // the glass (v4 tiket 03) — see `AgentPage.build`.
         top: false,
+        // The page paints the gesture bar's strip too, so Terminal stays dark to the edge.
+        bottom: false,
         // Listens so a cell's own fields — its turn, its preview — stay current while the
         // page is open, without the set of pages changing underneath the gesture.
         child: ListenableBuilder(
@@ -225,7 +227,7 @@ class _AgentScreenState extends State<AgentScreen> {
   Widget _gone(BuildContext context, CellRef? ref, {required bool countdown}) {
     final last = ref == null ? null : _lastSeen[ref];
     final host = ref?.host ?? widget.project.host;
-    return GonePage(
+    final page = GonePage(
       key: ValueKey(('gone', ref)),
       agent: last?.title,
       agentType: last?.agentType,
@@ -238,5 +240,6 @@ class _AgentScreenState extends State<AgentScreen> {
         if (ModalRoute.of(context)?.isCurrent ?? true) Navigator.of(context).maybePop();
       },
     );
+    return SafeArea(top: false, child: page);
   }
 }

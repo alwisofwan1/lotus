@@ -333,6 +333,7 @@ class _AgentPageState extends State<AgentPage> with _AgentViews, _Speech {
               onBack: widget.onBack,
               // No *Send here*: the composer below is already this agent's.
               actions: _mutations.handlers(context),
+              onSessions: widget.onSessions,
               // Drawn only when git has files, so it never opens an empty sheet.
               changedFiles: view?.result?.changes?.files.length,
               onOpenChanges: () => showChangesSheet(
@@ -409,6 +410,12 @@ class _AgentPageState extends State<AgentPage> with _AgentViews, _Speech {
               // animated theme here lit its dock mid-fade and rebuilt the emulator per frame.
               terminal: Theme(data: onTermGround, child: ColoredBox(color: context.tokens.termBg, child: _terminal(view))),
             ),
+          ),
+          // The gesture bar's strip, in the shown view's ground (`AgentScreen` leaves it to us).
+          AnimatedContainer(
+            duration: AgentViews.fade,
+            height: MediaQuery.paddingOf(context).bottom,
+            color: ground,
           ),
         ],
       ),

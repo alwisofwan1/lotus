@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/theme.dart';
+import '../../shared/field_glyphs.dart';
 import '../../shared/glyphs.dart';
 import '../../shared/tactile.dart';
 import '../../../models/file_mention.dart';
@@ -13,6 +14,8 @@ import '../slash_filter.dart';
 import 'at_picker.dart';
 import 'shell_note.dart';
 import 'slash_picker.dart';
+
+part 'prompt_box_closed.dart';
 
 /// The box's clock for `working 0:14`; a test sets it, since fake time leaves `now` alone.
 @visibleForTesting
@@ -123,6 +126,12 @@ class PromptBox extends StatefulWidget {
     this.loadMentions,
     this.shellMode = false,
     this.folder,
+    this.closed = false,
+    this.onOpen,
+    this.onFind,
+    this.onLook,
+    this.lookOn = false,
+    this.above,
     super.key,
   });
 
@@ -157,6 +166,20 @@ class PromptBox extends StatefulWidget {
   /// The height the box takes with one line of text, margins included. The terminal is
   /// laid out against this; a taller box (more lines) floats over the output instead.
   static const double restHeight = 108;
+
+  /// Keyboard down: one line, no field (#341). [onOpen] turns keys on; [above] is drawn
+  /// where the `/` list goes, for the `Aa` panel.
+  final bool closed;
+  final VoidCallback? onOpen;
+  final VoidCallback? onFind;
+  final VoidCallback? onLook;
+  final bool lookOn;
+  final Widget? above;
+
+  /// The closed line's own height, and the whole closed box with its margins and border:
+  /// the terminal stops this far up, so the closed box covers no rows.
+  static const double closedRow = 56;
+  static const double closedHeight = closedRow + 12 + 8 + 2;
 
   @override
   State<PromptBox> createState() => _PromptBoxState();
@@ -411,7 +434,9 @@ class _PromptBoxState extends State<PromptBox> {
     // No solid band behind the box: the glow below fades the output into it, as a TUI's
     // own frame would, and a taller draft covers lines without a hard cut. The `/` list sits
     // on top and floats over the output too: the box is pinned to the bottom.
-    final picker = _picker() ?? (shell && widget.focusNode.hasFocus ? ShellNote(folder: widget.folder) : null);
+    final picker = widget.closed
+        ? widget.above
+        : _picker() ?? (shell && widget.focusNode.hasFocus ? ShellNote(folder: widget.folder) : null);
     final box = Padding(
       // One key and one place in the tree, list or no list: a field built anew loses focus,
       // and the phone closes its keyboard.
@@ -429,7 +454,9 @@ class _PromptBoxState extends State<PromptBox> {
               border: Border.all(color: border),
               boxShadow: [BoxShadow(color: t.termBg, offset: const Offset(0, -14), blurRadius: 24, spreadRadius: 6)],
             ),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [_line(t, tone), _toolRow(t)]),
+            child: widget.closed
+                ? _closedLine(t, tone)
+                : Column(mainAxisSize: MainAxisSize.min, children: [_line(t, tone), _toolRow(t)]),
           ),
           Positioned(left: 12, top: -9, child: _legend(t, tone)),
         ],
@@ -506,11 +533,7 @@ class _PromptBoxState extends State<PromptBox> {
             cursorColor: _shell ? context.terminalPalette[TermRole.magenta] : t.live,
             style: _fieldStyle(t),
             decoration: InputDecoration.collapsed(
-              hintText: switch (widget.state) {
-                PromptState.working => 'Add to the queue',
-                PromptState.asking => 'Or tell ${widget.title} what to do',
-                _ => 'Message ${widget.title}',
-              },
+              hintText: _placeholder,
               hintStyle: t.ui.copyWith(fontSize: 15, height: 22 / 15, color: t.muted),
             ),
           )),
@@ -518,6 +541,12 @@ class _PromptBoxState extends State<PromptBox> {
       ],
     ),
   );
+
+  String get _placeholder => switch (widget.state) {
+    PromptState.working => 'Add to the queue',
+    PromptState.asking => 'Or tell ${widget.title} what to do',
+    _ => 'Message ${widget.title}',
+  };
 
   TextStyle _fieldStyle(AppTokens t) => t.ui.copyWith(fontSize: 15, height: 22 / 15, color: t.text);
 

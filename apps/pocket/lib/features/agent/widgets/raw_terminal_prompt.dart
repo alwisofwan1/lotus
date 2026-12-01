@@ -15,6 +15,15 @@ mixin _PromptHost on State<RawTerminal> {
 
   bool get _composing => _composingFor(widget);
 
+  /// Keys off on an agent pane: the box stays, closed to one line, where the dock was (#341).
+  /// A plain shell (no runner name) keeps the dock.
+  bool _closedFor(RawTerminal w) => !w.live && w.immersive == null && w.prompt?.agent != null;
+
+  bool get _closed => _closedFor(widget);
+
+  /// Whether the `Aa` panel is open above the closed box.
+  bool _look = false;
+
   /// The box keeps the answers under it only while the keyboard is down.
   @override
   void initState() {
@@ -52,13 +61,15 @@ mixin _PromptHost on State<RawTerminal> {
     return (PromptBox.restHeight - rows * terminalLineHeight(fontSize) - 12).clamp(0, PromptBox.restHeight);
   }
 
-  Widget _promptBox(PromptLink link) => PromptBox(
+  Widget _promptBox(PromptLink link, {required bool closed, required VoidCallback onFind, Widget? look}) => PromptBox(
         controller: link.draft,
         focusNode: _boxFocus,
         title: link.title,
         agent: link.agent,
         state: link.state,
-        tools: promptTools(widget.provider, link.state, failed: _failed),
+        tools: closed
+            ? closedTools(link.state, failed: _failed)
+            : promptTools(widget.provider, link.state, failed: _failed),
         sending: _sending,
         failed: _failed,
         onSend: _send,
@@ -69,5 +80,11 @@ mixin _PromptHost on State<RawTerminal> {
         loadMentions: link.mentions,
         shellMode: RunnerFamily.of(widget.provider).isClaudeFamily,
         folder: link.folder,
+        closed: closed,
+        onOpen: widget.onToggleLive,
+        onFind: onFind,
+        onLook: () => setState(() => _look = !_look),
+        lookOn: _look,
+        above: _look ? look : null,
       );
 }

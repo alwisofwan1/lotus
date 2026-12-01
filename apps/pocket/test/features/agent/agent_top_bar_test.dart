@@ -44,6 +44,7 @@ void main() {
     int? changed,
     HeaderAction action = HeaderAction.none,
     bool offerClose = false,
+    VoidCallback? onSessions,
   }) async {
     await tester.pumpWidget(MaterialApp(
       theme: buildAppTheme(),
@@ -67,6 +68,7 @@ void main() {
           offerClose: offerClose,
           changedFiles: changed,
           onOpenChanges: () => changesOpened++,
+          onSessions: onSessions,
         ),
       ),
     ));
@@ -150,6 +152,26 @@ void main() {
       await bar(tester, surface: AgentSurface.terminal, action: HeaderAction.stop);
       expect(find.text('Stop'), findsNothing);
     });
+  });
+
+  testWidgets('⋯ lists Sessions (#341: it left the terminal foot); a tap opens it and closes the drawer',
+      (tester) async {
+    var opened = 0;
+    await bar(tester, onSessions: () => opened++);
+    await tester.tap(find.byTooltip('More actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sessions'));
+    await tester.pumpAndSettle();
+
+    expect(opened, 1);
+    expect(find.text('Sessions'), findsNothing);
+  });
+
+  testWidgets('no Sessions in ⋯ when nothing handed it a sheet', (tester) async {
+    await bar(tester);
+    await tester.tap(find.byTooltip('More actions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sessions'), findsNothing);
   });
 
   testWidgets('⋯ offers Close agent only when the header is not showing Done', (tester) async {

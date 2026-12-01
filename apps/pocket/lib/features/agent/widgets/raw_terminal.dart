@@ -20,6 +20,7 @@ import 'immersive_controls.dart';
 import 'key_bar.dart';
 import 'selection_menu.dart';
 import 'terminal_dock.dart';
+import 'terminal_look.dart';
 import 'terminal_metrics.dart';
 import 'pinch_to_size.dart';
 import 'prompt_box.dart';
@@ -271,6 +272,7 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift, _PromptH
   Widget build(BuildContext context) {
     final t = context.tokens;
     final composing = _composing;
+    final closed = _closed;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -292,7 +294,7 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift, _PromptH
                 left: 0,
                 top: 0,
                 right: 0,
-                bottom: composing ? _terminalLift(_fontSize) : 0,
+                bottom: closed ? PromptBox.closedHeight : (composing ? _terminalLift(_fontSize) : 0),
                 child: Listener(
                   onPointerUp: _noteLift,
                   child: PinchToSize(
@@ -321,14 +323,32 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift, _PromptH
                   onAsk: widget.onAsk,
                 ),
               ),
-              if (composing) Positioned(left: 0, right: 0, bottom: 0, child: _promptBox(widget.prompt!)),
+              // One place for the box, open or closed, so its clock and draft carry over.
+              if (composing || closed)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: _promptBox(
+                    widget.prompt!,
+                    closed: closed,
+                    onFind: _toggleFind,
+                    look: TerminalLook(
+                      fit: _feed.fit,
+                      zoom: _zoom,
+                      fontSize: _fontSize,
+                      onZoom: (zoom) => setState(() => _zoom = zoom),
+                      onFontSize: (size) => setState(() => _fontSize = size),
+                    ),
+                  ),
+                ),
             ],
           )),
         ),
         // Keys live: the key bar. Keys off: the dock, whose `Type to session` is the one
         // door to typing (v4 tiket 04). Never both — they answer the same question.
         if (widget.answers case final answers? when !widget.live || (composing && !_boxFocus.hasFocus)) answers,
-        if (composing)
+        if (composing || closed)
           const SizedBox.shrink()
         else if (widget.live)
           KeyBar(terminal: _feed.terminal, provider: widget.provider, sticky: _sticky)

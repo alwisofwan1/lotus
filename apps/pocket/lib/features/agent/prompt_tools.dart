@@ -14,6 +14,14 @@ List<PromptTool> promptTools(String? provider, PromptState state, {required bool
   };
 }
 
+/// The closed box's tools (#341): only what acts on the pane now. Idle shows none.
+List<PromptTool> closedTools(PromptState state, {required bool failed}) => switch (state) {
+  _ when failed => const [_retry],
+  PromptState.working => const [_stop],
+  PromptState.asking => const [_escape],
+  _ => const [],
+};
+
 const _retry = PromptTool('↻', hint: 'retry', resend: true, semantics: 'Retry');
 const _stop = PromptTool('esc', hint: 'stop', bytes: '\x1b', urgent: true, semantics: 'Stop');
 const _escape = PromptTool('esc', bytes: '\x1b', semantics: 'Escape');

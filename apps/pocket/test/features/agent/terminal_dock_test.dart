@@ -85,13 +85,13 @@ void main() {
 
   testWidgets('Aa holds the look, and only the look', (tester) async {
     await tester.pumpWidget(dock());
-    expect(find.text('A+'), findsNothing);
+    expect(find.bySemanticsLabel('Larger text'), findsNothing);
 
     await tester.tap(byLabel('Text size and zoom'));
     await tester.pumpAndSettle();
 
-    for (final label in ['FIT', '1:1', 'A−', 'A+']) {
-      final control = find.widgetWithText(InkWell, label);
+    for (final label in ['Fit to screen', 'Actual size', 'Smaller text', 'Larger text']) {
+      final control = find.bySemanticsLabel(label);
       expect(control, findsOne, reason: label);
       expect(tester.getSize(control).height, greaterThanOrEqualTo(kMinHitTarget), reason: label);
     }

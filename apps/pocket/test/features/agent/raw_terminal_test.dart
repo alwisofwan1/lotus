@@ -98,7 +98,13 @@ void main() {
 
   /// A control in the work bar, sized by the box that actually receives the tap — which
   /// is the number that matters, not the glyph's.
-  Finder control(String label) => find.widgetWithText(InkWell, label);
+  /// The look card's controls go by their spoken names: the card draws `A`, `A` and `Fit`.
+  const look = {'A+': 'Larger text', 'A−': 'Smaller text', 'FIT': 'Fit to screen', '1:1': 'Actual size'};
+
+  Finder control(String label) => switch (look[label]) {
+        final spoken? => find.bySemanticsLabel(spoken),
+        null => find.widgetWithText(InkWell, label),
+      };
 
   /// Sakelar tombol-tombol, dipegang lewat bentuknya alih-alih lewat sebuah codepoint.
   ///
@@ -318,7 +324,7 @@ void main() {
       // The mode toggle that used to sit here let the operator reflow a screen-painter,
       // which `issues/03` proved destroys it. A control that can only break the render
       // is not a control.
-      expect(find.text('FIT'), findsNothing);
+      expect(control('FIT'), findsNothing);
       expect(find.text('WRAP'), findsNothing);
       expect(find.text('HOST'), findsNothing);
     });
@@ -329,10 +335,10 @@ void main() {
       await settle(tester);
 
       await openLook(tester);
-      expect(find.text('FIT'), findsOne);
-      expect(find.text('1:1'), findsOne);
+      expect(control('FIT'), findsOne);
+      expect(control('1:1'), findsOne);
 
-      await tester.tap(find.text('1:1'));
+      await tester.tap(control('1:1'));
       await settle(tester);
 
       // Still the same emulator and the same bytes — only the viewport moved.
