@@ -253,7 +253,6 @@ mod tests {
             mcp_tools_available: None,
             reports_steps: None,
             gating: None,
-            transcript_path: None,
             runner_label: None,
         }
     }
