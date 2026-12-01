@@ -240,7 +240,7 @@ describe("ChatStage loading", () => {
     expect(shown("t-typo")).toBe("hidden");
   });
 
-  const emit = (slot: string, phase: Load["phase"]) => act(() => loadListeners.forEach((l) => l({ label: `codechat-browser-preview-embed-main--${slot}`, phase })));
+  const emit = (slot: string, phase: Load["phase"]) => act(() => loadListeners.forEach((l) => l({ label: `lotus-browser-embed-main--${slot}`, phase })));
   const reloads = (slot: string) => calls.filter((c) => c === `reload ${slot}`).length;
 
   it("holds Reload while a page is on its way, so a second press cannot cancel it", async () => {

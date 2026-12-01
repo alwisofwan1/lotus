@@ -1,8 +1,8 @@
 import { isTauri, tauriInvoke } from "@/lib/tauri/runtime";
 import { toWindowRect } from "@/lib/ui-zoom";
 
-// The browser behind the new chat's Preview, CodeChat's inspector and Canvas annotation (07i).
-// Webview labels and the annotation event keep their codechat-* strings: capabilities match them.
+// The Lotus browser engine behind Preview, the Chat and Code browsers and Canvas annotation.
+// Labels start `lotus-browser-embed-`: the capability glob matches them (browser_preview.rs).
 
 export interface BrowserPreview {
   label: string;
@@ -42,7 +42,7 @@ export interface BrowserAnnotationPayload {
   };
 }
 
-export const BROWSER_ANNOTATION_EVENT = "codechat-browser-annotation";
+export const BROWSER_ANNOTATION_EVENT = "lotus-browser-annotation";
 
 export async function openBrowserPreviewWindow(url: string): Promise<BrowserPreview> {
   if (!isTauri()) {

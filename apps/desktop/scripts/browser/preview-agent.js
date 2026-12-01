@@ -14,7 +14,7 @@
   const VERSION = 1;
   if (globalThis.__lotusAgent && globalThis.__lotusAgent.version === VERSION) return;
 
-  const SCHEME = "codechat-browser-annotation://selected?payload=";
+  const SCHEME = "lotus-browser-annotation://selected?payload=";
   const SENSITIVE_TONE = "#b45309";
   const REST_MS = 2200;
 
@@ -25,7 +25,7 @@
       frame.setAttribute("aria-hidden", "true");
       frame.style.cssText = "display:none!important";
       const onViolation = (event) => {
-        if (String(event.blockedURI || "").startsWith("codechat-browser-annotation")) location.href = url;
+        if (String(event.blockedURI || "").startsWith("lotus-browser-annotation")) location.href = url;
       };
       document.addEventListener("securitypolicyviolation", onViolation, { once: true });
       frame.src = url;

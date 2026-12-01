@@ -15,7 +15,7 @@ pub fn collector_init_script() -> &'static str {
     COLLECTOR_JS
 }
 
-/// Result exfiltration is still the `codechat-browser-annotation://` navigation
+/// Result exfiltration is still the `lotus-browser-annotation://` navigation
 /// intercept (parsed + cancelled by `on_navigation`), so remote pages need no
 /// Tauri IPC bridge. Swapping this for a proper invoke channel is plan slice I1.
 fn exfiltrate_call(build_expr: &str, request: &str, terminal: &str) -> String {
@@ -28,7 +28,7 @@ fn exfiltrate_call(build_expr: &str, request: &str, terminal: &str) -> String {
         r#"try {{
     const payload = {build_expr};
     const json = JSON.stringify(payload);
-    const fallback = () => {{ location.href = `codechat-browser-annotation://selected?payload=${{encodeURIComponent(json)}}`; }};
+    const fallback = () => {{ location.href = `lotus-browser-annotation://selected?payload=${{encodeURIComponent(json)}}`; }};
     const invoke = window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke;
     if (typeof invoke === "function") {{
       // The invoke rejects when the capability denies it (e.g. a localhost page
@@ -40,7 +40,7 @@ fn exfiltrate_call(build_expr: &str, request: &str, terminal: &str) -> String {
       fallback();
     }}
   }} catch (err) {{
-    location.href = `codechat-browser-annotation://selected?payload=${{encodeURIComponent(JSON.stringify({{ action: "error", requestId: {request}, message: String(err && err.message || err) }}))}}`;
+    location.href = `lotus-browser-annotation://selected?payload=${{encodeURIComponent(JSON.stringify({{ action: "error", requestId: {request}, message: String(err && err.message || err) }}))}}`;
   }}"#
     )
 }
@@ -204,7 +204,7 @@ mod tests {
         assert!(script.contains("terminalId: \"node-7\""));
         assert!(script.contains("requestId: \"req-1\""));
         // Fallback path: the legacy navigation scheme.
-        assert!(script.contains("codechat-browser-annotation://selected"));
+        assert!(script.contains("lotus-browser-annotation://selected"));
     }
 
     #[test]
@@ -248,7 +248,7 @@ mod tests {
         assert!(script.contains("globalThis.__lotusInspect"));
         assert!(script.contains("buildSearch(\"req-1\", \"Sign in\", 8)"));
         assert!(script.contains("emit_canvas_browser_tool_result"));
-        assert!(script.contains("codechat-browser-annotation://selected"));
+        assert!(script.contains("lotus-browser-annotation://selected"));
     }
 
     #[test]
@@ -261,7 +261,7 @@ mod tests {
         assert!(script.contains("\"type\":\"click\""));
         assert!(script.contains("\"ref\":\"e3\""));
         assert!(script.contains("emit_canvas_browser_tool_result"));
-        assert!(script.contains("codechat-browser-annotation://selected"));
+        assert!(script.contains("lotus-browser-annotation://selected"));
     }
 
     #[test]
@@ -312,6 +312,6 @@ mod tests {
         assert!(script.contains("\"since\":3"));
         // Both exfiltration paths, same as snapshot/search/action.
         assert!(script.contains("emit_canvas_browser_tool_result"));
-        assert!(script.contains("codechat-browser-annotation://selected"));
+        assert!(script.contains("lotus-browser-annotation://selected"));
     }
 }

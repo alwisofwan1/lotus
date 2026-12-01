@@ -1,7 +1,7 @@
-//! The browser behind the new chat's Preview, CodeChat's inspector and Canvas annotation: an
-//! embedded webview per slot, the annotation overlay, and capture. Moved out of CodeChat (07i).
-//! Webview labels, the annotation event and its URL scheme keep their `codechat-*` strings, which
-//! capabilities and injected scripts match.
+//! The Lotus browser engine behind Preview, the Chat and Code browsers and Canvas annotation: an
+//! embedded webview per slot, the annotation overlay, and capture. Labels start
+//! `lotus-browser-embed-`; the capability glob, the injected scripts and the reply scheme
+//! `lotus-browser-annotation://` must change together with them.
 use crate::browser_targets::{BrowserTargetRegistry, Jar, Owner};
 use crate::AppError;
 use tauri::{
@@ -9,8 +9,8 @@ use tauri::{
     WebviewBuilder, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window,
 };
 
-pub const BROWSER_PREVIEW_WINDOW_LABEL: &str = "codechat-browser-preview";
-pub const BROWSER_PREVIEW_EMBED_LABEL_PREFIX: &str = "codechat-browser-preview-embed";
+pub const BROWSER_PREVIEW_WINDOW_LABEL: &str = "lotus-browser-window";
+pub const BROWSER_PREVIEW_EMBED_LABEL_PREFIX: &str = "lotus-browser-embed";
 
 /// Preview's own cookie and storage jar, apart from the app's default one that the agent-driven
 /// Canvas Browser uses: a login made in Preview is not handed to an agent. One jar for every
@@ -19,11 +19,11 @@ pub const BROWSER_PREVIEW_EMBED_LABEL_PREFIX: &str = "codechat-browser-preview-e
 pub const BROWSER_PREVIEW_DATA_STORE: [u8; 16] = [
     0xB3, 0x9D, 0xAE, 0x22, 0xA7, 0x34, 0x42, 0x3B, 0xA1, 0xEC, 0x86, 0x78, 0x0F, 0x51, 0x7D, 0xE8,
 ];
-pub const BROWSER_ANNOTATION_EVENT: &str = "codechat-browser-annotation";
+pub const BROWSER_ANNOTATION_EVENT: &str = "lotus-browser-annotation";
 /// A Preview page started or finished loading: `{ label, phase: "started" | "finished" }`.
 /// WebKit's failures never reach wry, so the frontend reads a load that never finishes as stalled.
 pub const BROWSER_PREVIEW_LOAD_EVENT: &str = "browser-preview-load";
-pub(crate) const BROWSER_ANNOTATION_SCHEME: &str = "codechat-browser-annotation";
+pub(crate) const BROWSER_ANNOTATION_SCHEME: &str = "lotus-browser-annotation";
 
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -356,7 +356,7 @@ pub fn stop_embedded_browser_annotation_mode<R: Runtime>(
         app,
         window,
         slot,
-        "window.__codechatBrowserAnnotationOverlay?.destroy?.();",
+        "window.__lotusBrowserAnnotationOverlay?.destroy?.();",
     )
 }
 
@@ -683,13 +683,13 @@ pub(crate) fn annotation_script(owner: &Owner) -> String {
     format!(
         r##"
 (() => {{
-  const previous = window.__codechatBrowserAnnotationOverlay;
+  const previous = window.__lotusBrowserAnnotationOverlay;
   if (previous && typeof previous.destroy === "function") previous.destroy();
 
   const style = document.createElement("style");
-  style.dataset.codechatAnnotation = "style";
+  style.dataset.lotusAnnotation = "style";
   style.textContent = `
-    [data-codechat-annotation-root] {{
+    [data-lotus-annotation-root] {{
       position: fixed;
       inset: 0;
       z-index: 2147483647;
@@ -697,7 +697,7 @@ pub(crate) fn annotation_script(owner: &Owner) -> String {
       pointer-events: auto;
       font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }}
-    [data-codechat-annotation-toolbar] {{
+    [data-lotus-annotation-toolbar] {{
       position: fixed;
       left: 12px;
       top: 12px;
@@ -714,8 +714,8 @@ pub(crate) fn annotation_script(owner: &Owner) -> String {
       box-shadow: 0 12px 40px rgba(0, 0, 0, 0.38);
       backdrop-filter: blur(14px);
     }}
-    [data-codechat-annotation-hover],
-    [data-codechat-annotation-draft] {{
+    [data-lotus-annotation-hover],
+    [data-lotus-annotation-draft] {{
       position: fixed;
       border: 1px solid rgba(96, 165, 250, 0.95);
       background: rgba(59, 130, 246, 0.08);
@@ -723,12 +723,12 @@ pub(crate) fn annotation_script(owner: &Owner) -> String {
       border-radius: 4px;
       pointer-events: none;
     }}
-    [data-codechat-annotation-draft] {{
+    [data-lotus-annotation-draft] {{
       border-color: rgba(250, 204, 21, 0.95);
       background: rgba(250, 204, 21, 0.12);
       box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.5), 0 0 24px rgba(250, 204, 21, 0.18);
     }}
-    [data-codechat-annotation-selected] {{
+    [data-lotus-annotation-selected] {{
       position: fixed;
       border: 1px solid rgba(250, 204, 21, 0.95);
       background: rgba(250, 204, 21, 0.08);
@@ -736,7 +736,7 @@ pub(crate) fn annotation_script(owner: &Owner) -> String {
       border-radius: 4px;
       pointer-events: none;
     }}
-    [data-codechat-annotation-label] {{
+    [data-lotus-annotation-label] {{
       position: fixed;
       transform: translateY(-100%);
       border: 1px solid rgba(96, 165, 250, 0.75);
@@ -753,7 +753,7 @@ pub(crate) fn annotation_script(owner: &Owner) -> String {
       text-overflow: ellipsis;
       white-space: nowrap;
     }}
-    [data-codechat-annotation-composer] {{
+    [data-lotus-annotation-composer] {{
       position: fixed;
       z-index: 2147483647;
       width: min(420px, calc(100vw - 32px));
@@ -766,10 +766,10 @@ pub(crate) fn annotation_script(owner: &Owner) -> String {
       backdrop-filter: blur(16px);
       cursor: default;
     }}
-    [data-codechat-annotation-composer][hidden] {{
+    [data-lotus-annotation-composer][hidden] {{
       display: none;
     }}
-    [data-codechat-annotation-tag] {{
+    [data-lotus-annotation-tag] {{
       display: inline-flex;
       align-items: center;
       gap: 6px;
@@ -782,13 +782,13 @@ pub(crate) fn annotation_script(owner: &Owner) -> String {
       line-height: 1;
       max-width: 100%;
     }}
-    [data-codechat-annotation-input-row] {{
+    [data-lotus-annotation-input-row] {{
       display: flex;
       align-items: center;
       gap: 8px;
       margin-top: 8px;
     }}
-    [data-codechat-annotation-input] {{
+    [data-lotus-annotation-input] {{
       min-width: 0;
       flex: 1;
       border: 0;
@@ -798,10 +798,10 @@ pub(crate) fn annotation_script(owner: &Owner) -> String {
       font-size: 13px;
       line-height: 20px;
     }}
-    [data-codechat-annotation-input]::placeholder {{
+    [data-lotus-annotation-input]::placeholder {{
       color: rgba(255, 255, 255, 0.35);
     }}
-    [data-codechat-annotation-submit] {{
+    [data-lotus-annotation-submit] {{
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -819,32 +819,32 @@ pub(crate) fn annotation_script(owner: &Owner) -> String {
   document.documentElement.appendChild(style);
 
   const root = document.createElement("div");
-  root.dataset.codechatAnnotationRoot = "true";
+  root.dataset.lotusAnnotationRoot = "true";
   const toolbar = document.createElement("div");
-  toolbar.dataset.codechatAnnotationToolbar = "true";
+  toolbar.dataset.lotusAnnotationToolbar = "true";
   toolbar.textContent = "Click an element or drag a region. Toggle Annotate to stop.";
   const hoverBox = document.createElement("div");
-  hoverBox.dataset.codechatAnnotationHover = "true";
+  hoverBox.dataset.lotusAnnotationHover = "true";
   const label = document.createElement("div");
-  label.dataset.codechatAnnotationLabel = "true";
+  label.dataset.lotusAnnotationLabel = "true";
   const draft = document.createElement("div");
-  draft.dataset.codechatAnnotationDraft = "true";
+  draft.dataset.lotusAnnotationDraft = "true";
   draft.hidden = true;
   const selectedLayer = document.createElement("div");
-  selectedLayer.dataset.codechatAnnotationSelectedLayer = "true";
+  selectedLayer.dataset.lotusAnnotationSelectedLayer = "true";
   const composer = document.createElement("div");
-  composer.dataset.codechatAnnotationComposer = "true";
+  composer.dataset.lotusAnnotationComposer = "true";
   composer.hidden = true;
   const composerTag = document.createElement("div");
-  composerTag.dataset.codechatAnnotationTag = "true";
+  composerTag.dataset.lotusAnnotationTag = "true";
   const composerRow = document.createElement("div");
-  composerRow.dataset.codechatAnnotationInputRow = "true";
+  composerRow.dataset.lotusAnnotationInputRow = "true";
   const composerInput = document.createElement("input");
-  composerInput.dataset.codechatAnnotationInput = "true";
+  composerInput.dataset.lotusAnnotationInput = "true";
   composerInput.placeholder = "Describe the change or press Enter to add to chat";
   const composerSubmit = document.createElement("button");
   composerSubmit.type = "button";
-  composerSubmit.dataset.codechatAnnotationSubmit = "true";
+  composerSubmit.dataset.lotusAnnotationSubmit = "true";
   composerSubmit.textContent = "↑";
   composerSubmit.setAttribute("aria-label", "Add browser annotation to chat");
   composerRow.append(composerInput, composerSubmit);
@@ -866,12 +866,12 @@ pub(crate) fn annotation_script(owner: &Owner) -> String {
     root.removeEventListener("mouseleave", onMouseLeave, true);
     root.remove();
     style.remove();
-    if (window.__codechatBrowserAnnotationOverlay?.destroy === destroy) {{
-      delete window.__codechatBrowserAnnotationOverlay;
+    if (window.__lotusBrowserAnnotationOverlay?.destroy === destroy) {{
+      delete window.__lotusBrowserAnnotationOverlay;
     }}
   }};
 
-  const isComposerTarget = (target) => target instanceof Element && Boolean(target.closest("[data-codechat-annotation-composer]"));
+  const isComposerTarget = (target) => target instanceof Element && Boolean(target.closest("[data-lotus-annotation-composer]"));
   const isAnnotationSubmitKey = (event) => (event.key === "Enter" || event.key === "NumpadEnter") && !event.shiftKey && !event.isComposing;
 
   const attrSelector = (name, value) => `[${{name}}=${{JSON.stringify(String(value))}}]`;
@@ -1130,7 +1130,7 @@ pub(crate) fn annotation_script(owner: &Owner) -> String {
   const persistSelection = (payload) => {{
     selectedLayer.replaceChildren();
     const box = document.createElement("div");
-    box.dataset.codechatAnnotationSelected = "true";
+    box.dataset.lotusAnnotationSelected = "true";
     const viewportRect = {{
       x: payload.boundingBox.x - window.scrollX,
       y: payload.boundingBox.y - window.scrollY,
@@ -1139,7 +1139,7 @@ pub(crate) fn annotation_script(owner: &Owner) -> String {
     }};
     setBox(box, viewportRect);
     const selectionLabel = document.createElement("div");
-    selectionLabel.dataset.codechatAnnotationLabel = "true";
+    selectionLabel.dataset.lotusAnnotationLabel = "true";
     selectionLabel.textContent = payload.label || "Browser selection";
     selectionLabel.style.left = `${{Math.max(0, viewportRect.x)}}px`;
     selectionLabel.style.top = `${{Math.max(18, viewportRect.y)}}px`;
@@ -1175,7 +1175,7 @@ pub(crate) fn annotation_script(owner: &Owner) -> String {
   const send = (payload) => {{
     const emitViaNavigation = (payload) => {{
       const encodedPayload = encodeURIComponent(JSON.stringify(payload));
-      window.location.href = `codechat-browser-annotation://selected?payload=${{encodedPayload}}`;
+      window.location.href = `lotus-browser-annotation://selected?payload=${{encodedPayload}}`;
     }};
     const navigationPayload = payload.visualAttachments?.length
       ? {{ ...payload, visualAttachments: payload.visualAttachments.map((attachment) => ({{
@@ -1359,7 +1359,7 @@ pub(crate) fn annotation_script(owner: &Owner) -> String {
   root.addEventListener("mousedown", onMouseDown, true);
   root.addEventListener("mouseup", onMouseUp, true);
   root.addEventListener("mouseleave", onMouseLeave, true);
-  window.__codechatBrowserAnnotationOverlay = {{ destroy }};
+  window.__lotusBrowserAnnotationOverlay = {{ destroy }};
 }})();
 "##,
         command = command,
@@ -1438,7 +1438,7 @@ mod tests {
             let url = Url::parse(page).unwrap();
             assert!(patterns.iter().any(|p| p.test(&url)), "{page} is not admitted");
         }
-        assert_eq!(capability["webviews"], serde_json::json!(["codechat-browser-preview-embed-*"]));
+        assert_eq!(capability["webviews"], serde_json::json!(["lotus-browser-embed-*"]));
     }
 
     #[test]
@@ -1488,7 +1488,7 @@ mod tests {
     fn embedded_browser_preview_slot_label_is_scoped_to_window_and_slot() {
         assert_eq!(
             super::embedded_browser_preview_slot_label("main", Some("thread/1")),
-            "codechat-browser-preview-embed-main--thread-1"
+            "lotus-browser-embed-main--thread-1"
         );
         assert_eq!(
             super::embedded_browser_preview_slot_label("main", None),
@@ -1500,7 +1500,7 @@ mod tests {
     fn embedded_browser_preview_label_is_scoped_to_window() {
         assert_eq!(
             embedded_browser_preview_label("window-a/b"),
-            "codechat-browser-preview-embed-window-a-b"
+            "lotus-browser-embed-window-a-b"
         );
     }
 
@@ -1519,7 +1519,7 @@ mod tests {
 
     #[test]
     fn parses_annotation_navigation_payload() {
-        let url = Url::parse("codechat-browser-annotation://selected?payload=%7B%22url%22%3A%22https%3A%2F%2Fexample.com%22%7D").unwrap();
+        let url = Url::parse("lotus-browser-annotation://selected?payload=%7B%22url%22%3A%22https%3A%2F%2Fexample.com%22%7D").unwrap();
 
         assert_eq!(
             parse_annotation_navigation_payload(&url).as_deref(),
@@ -1533,8 +1533,8 @@ mod tests {
 
         assert!(script.contains("browser_preview_emit_annotation"));
         assert!(script.contains("window.__TAURI_INTERNALS__?.invoke"));
-        assert!(script.contains("data-codechat-annotation-selected"));
-        assert!(script.contains("data-codechat-annotation-composer"));
+        assert!(script.contains("data-lotus-annotation-selected"));
+        assert!(script.contains("data-lotus-annotation-composer"));
         assert!(script.contains("selectedLayer.replaceChildren()"));
         assert!(script.contains("message: composerInput.value.trim()"));
         assert!(script.contains("createdAt: new Date().toISOString()"));
@@ -1546,7 +1546,7 @@ mod tests {
         assert!(script.contains("isAnnotationSubmitKey(event)"));
         assert!(script.contains("!composer.hidden"));
         assert!(script.contains("emitViaNavigation(navigationPayload);"));
-        assert!(script.contains("codechat-browser-annotation://selected?payload="));
+        assert!(script.contains("lotus-browser-annotation://selected?payload="));
         assert!(script.contains(
             "id: `browser-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`"
         ));
@@ -1565,7 +1565,7 @@ mod tests {
         assert!(!script.contains("window.open"));
         assert!(script.contains("Toggle Annotate to stop"));
         assert!(!script.contains("://cancel"));
-        assert!(script.contains("data-codechat-annotation-root"));
+        assert!(script.contains("data-lotus-annotation-root"));
         assert!(script.contains("document.elementFromPoint"));
     }
 
@@ -1631,7 +1631,7 @@ mod tests {
     #[test]
     fn annotation_script_is_valid_javascript() {
         let script = embedded_browser_annotation_script();
-        let path = std::env::temp_dir().join("codechat-browser-annotation-script-check.js");
+        let path = std::env::temp_dir().join("lotus-browser-annotation-script-check.js");
         fs::write(&path, script).unwrap();
 
         let output = Command::new("node")

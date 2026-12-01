@@ -88,7 +88,7 @@ enum PickState {
 /// Which nodes the human is picking an element in. An annotation is written to the
 /// paired agent's terminal as if the human chose it, so it is only accepted while the
 /// human has the pick overlay on: before this gate, any page could forge one at any time
-/// (`location.href = "codechat-browser-annotation://selected?payload=…"`) and so put
+/// (`location.href = "lotus-browser-annotation://selected?payload=…"`) and so put
 /// text into the agent's prompt. One pick is accepted per start, plus its second copy.
 #[derive(Debug, Default, Clone)]
 pub struct CanvasBrowserPickGate(Arc<Mutex<HashMap<String, PickState>>>);
@@ -190,7 +190,7 @@ fn canvas_browser_title_script() -> &'static str {
       action: "canvas-browser-title",
       title,
     }));
-    window.location.href = `codechat-browser-annotation://selected?payload=${payload}`;
+    window.location.href = `lotus-browser-annotation://selected?payload=${payload}`;
   };
   const observeTitle = () => {
     emitTitle();
@@ -830,7 +830,7 @@ pub fn stop_canvas_browser_annotation_mode<R: Runtime>(
     }
     if let Some(webview) = get_canvas_webview(app, terminal_id) {
         webview
-            .eval("window.__codechatBrowserAnnotationOverlay?.destroy?.();")
+            .eval("window.__lotusBrowserAnnotationOverlay?.destroy?.();")
             .map_err(|e| AppError::Other(e.to_string()))?;
     }
     Ok(())
@@ -1427,7 +1427,7 @@ mod tests {
     #[test]
     fn browser_title_script_posts_on_load_and_title_changes() {
         let script = canvas_browser_title_script();
-        assert!(script.contains("codechat-browser-annotation://selected?payload="));
+        assert!(script.contains("lotus-browser-annotation://selected?payload="));
         assert!(script.contains("canvas-browser-title"));
         assert!(script.contains("document.title"));
         assert!(script.contains("DOMContentLoaded"));

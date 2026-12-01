@@ -6,6 +6,6 @@
   "remote": {
     "urls": ["http://*", "https://*", "http://*:*", "https://*:*"]
   },
-  "webviews": ["codechat-browser-preview-embed-*"],
+  "webviews": ["lotus-browser-embed-*"],
   "permissions": ["allow-browser-preview-emit-annotation"]
 }
