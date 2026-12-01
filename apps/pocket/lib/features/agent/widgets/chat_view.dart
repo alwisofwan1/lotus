@@ -122,14 +122,48 @@ class _ChatViewState extends State<ChatView> {
   /// The highest phase each turn has shown, so a phase never goes backwards on screen.
   final Map<String, Phase> _floors = {};
 
-  Map<String, TurnProgress> _progress() => {
-        for (final turn in widget.turns)
-          turn.turnId: () {
-            final p = TurnProgress.of(turn, floor: _floors[turn.turnId] ?? Phase.reading);
-            if (turn.isOpen) _floors[turn.turnId] = p.phase;
-            return p;
-          }(),
-      };
+  /// Each turn's progress, kept while its [Turn] is the same object and its floor is unchanged.
+  final Map<String, (Turn, Phase, TurnProgress)> _progressOf = {};
+
+  /// The rows, worked out when the widget changes rather than on every frame: a scroll
+  /// that leaves the end, or a summary opened, rebuilds this and must not lay it out again.
+  late ChatLayout _layout;
+
+  void _relayout() {
+    final progress = <String, TurnProgress>{};
+    for (final turn in widget.turns) {
+      final floor = _floors[turn.turnId] ?? Phase.reading;
+      final held = _progressOf[turn.turnId];
+      final p = held != null && identical(held.$1, turn) && held.$2 == floor
+          ? held.$3
+          : TurnProgress.of(turn, floor: floor);
+      _progressOf[turn.turnId] = (turn, floor, p);
+      if (turn.isOpen) _floors[turn.turnId] = p.phase;
+      progress[turn.turnId] = p;
+    }
+    _layout = ChatLayout.of(
+      widget.transcript,
+      historyEdgeAt: widget.historyEdgeAt,
+      pending: widget.pending,
+      live: widget.live,
+      progress: progress,
+      working: widget.working,
+      ending: widget.ending,
+    );
+  }
+
+  static bool _same<T>(List<T> a, List<T> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!identical(a[i], b[i])) return false;
+    }
+    return true;
+  }
+
+  void _toggle(String id) => setState(() {
+        if (!_expanded.remove(id)) _expanded.add(id);
+      });
 
   /// How long the transcript was when the operator scrolled away from the end.
   int _readTo = 0;
@@ -142,6 +176,7 @@ class _ChatViewState extends State<ChatView> {
   @override
   void initState() {
     super.initState();
+    _relayout();
     _scroll = ChatScroll(
       onStickChanged: (stuck) => setState(() {
         // Everything present at the moment of leaving counts as read; what arrives after is
@@ -179,6 +214,15 @@ class _ChatViewState extends State<ChatView> {
         old.working != widget.working ||
         old.ending != widget.ending;
     if (grew) _scroll.stickToBottom();
+    if (!identical(old.transcript, widget.transcript) ||
+        !_same(old.turns, widget.turns) ||
+        !_same(old.pending, widget.pending) ||
+        old.historyEdgeAt != widget.historyEdgeAt ||
+        old.live != widget.live ||
+        old.working != widget.working ||
+        old.ending != widget.ending) {
+      _relayout();
+    }
   }
 
   @override
@@ -189,15 +233,7 @@ class _ChatViewState extends State<ChatView> {
 
   @override
   Widget build(BuildContext context) {
-    final layout = ChatLayout.of(
-      widget.transcript,
-      historyEdgeAt: widget.historyEdgeAt,
-      pending: widget.pending,
-      live: widget.live,
-      progress: _progress(),
-      working: widget.working,
-      ending: widget.ending,
-    );
+    final layout = _layout;
 
     // Nothing to draw yet — a state of its own, and its own widget. See [ChatEmpty].
     // Guarded on the footer too: a permission card with no transcript behind it is not
@@ -221,14 +257,16 @@ class _ChatViewState extends State<ChatView> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.only(left: 18, right: 18, top: 16, bottom: 8),
           itemCount: layout.rows.length + (widget.footer == null ? 0 : 1),
+          // Keyed, and found by key: paging older history in shifts every index, and a row
+          // must keep its own state (an open reply, a table scrolled sideways) when it moves.
+          findChildIndexCallback: (key) => key is ValueKey<String> ? layout.indexOf(key.value) : null,
           itemBuilder: (context, i) {
             if (i >= layout.rows.length) return widget.footer;
             return ChatRowView(
+              key: ValueKey(layout.keys[i]),
               row: layout.rows[i],
               expanded: _expanded,
-              onToggleRun: (id) => setState(() {
-                if (!_expanded.remove(id)) _expanded.add(id);
-              }),
+              onToggleRun: _toggle,
               onRetry: widget.onRetry,
               outcome: widget.outcome,
               result: widget.result,

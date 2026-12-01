@@ -287,4 +287,19 @@ void _simpleChat() {
       expect(only<LiveRow>(l), isEmpty);
     });
   });
+
+  group('row keys', () {
+    test('are unique, and a row keeps its key when older history arrives above it', () {
+      final at = noon.add(const Duration(minutes: 5));
+      final newer = [prompt('t-2'), inTurn(prose(at), 't-2')];
+      final before = layout(newer);
+      final after = layout([prompt('t-1'), inTurn(prose(), 't-1'), ...newer]);
+
+      expect(after.keys.toSet(), hasLength(after.keys.length));
+      final reply = before.keys[before.rows.indexWhere((r) => r is LineRow && r.item.kind == ChatLine.prose)];
+      final moved = after.indexOf(reply)!;
+      expect(moved, greaterThan(before.indexOf(reply)!));
+      expect((after.rows[moved] as LineRow).item.turnId, 't-2');
+    });
+  });
 }

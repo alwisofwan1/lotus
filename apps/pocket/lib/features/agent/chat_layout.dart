@@ -85,9 +85,22 @@ class ResultRow extends ChatRow {
 }
 
 class ChatLayout {
-  const ChatLayout(this.rows);
+  ChatLayout(this.rows) : keys = _keysOf(rows) {
+    for (var i = 0; i < keys.length; i++) {
+      _index[keys[i]] = i;
+    }
+  }
 
   final List<ChatRow> rows;
+
+  /// One stable id per row, parallel to [rows]. A row keeps its id when older history is
+  /// paged in above it, so its state (an open reply, a table scrolled sideways) stays with it.
+  final List<String> keys;
+
+  final Map<String, int> _index = {};
+
+  /// Where the row with this id sits now; null once it is gone.
+  int? indexOf(String key) => _index[key];
 
   factory ChatLayout.of(
     ChatTranscript transcript, {
@@ -149,25 +162,56 @@ class ChatLayout {
   }
 
   /// A reply is its turn's answer when no later reply of the same turn follows it before
-  /// the next prompt or turn.
+  /// the next prompt or turn. One pass from the end: [seen] is the turn whose later reply
+  /// has already been met, and anything that ends a turn clears it.
   static void _markAnswers(List<ChatRow> rows) {
-    for (var i = 0; i < rows.length; i++) {
+    String? seen;
+    var met = false;
+    for (var i = rows.length - 1; i >= 0; i--) {
       final row = rows[i];
-      if (row is! LineRow || row.item.kind != ChatLine.prose) continue;
-      var answer = true;
-      for (var j = i + 1; j < rows.length; j++) {
-        final next = rows[j];
-        if (next is TurnBreakRow || next is DayBreakRow) break;
-        if (next is! LineRow) continue;
-        if (next.item.kind == ChatLine.prompt) break;
-        if (next.item.turnId != row.item.turnId) break;
-        if (next.item.kind == ChatLine.prose) {
-          answer = false;
-          break;
-        }
+      if (row is TurnBreakRow || row is DayBreakRow) {
+        met = false;
+        continue;
       }
-      if (answer) rows[i] = LineRow(row.item, answer: true);
+      if (row is! LineRow) continue;
+      final item = row.item;
+      if (item.kind == ChatLine.prompt) {
+        met = false;
+        continue;
+      }
+      if (met && item.turnId != seen) met = false;
+      if (item.kind != ChatLine.prose) continue;
+      if (!met) rows[i] = LineRow(item, answer: true);
+      met = true;
+      seen = item.turnId;
     }
+  }
+
+  static List<String> _keysOf(List<ChatRow> rows) {
+    final out = List<String>.filled(rows.length, '');
+    final used = <String, int>{};
+    String unique(String k) {
+      final n = used[k] = (used[k] ?? 0) + 1;
+      return n == 1 ? k : '$k#$n';
+    }
+
+    // From the end, so a break can borrow the id of the row it stands before.
+    for (var i = rows.length - 1; i >= 0; i--) {
+      final next = i + 1 < rows.length ? out[i + 1] : 'end';
+      out[i] = unique(switch (rows[i]) {
+        HistoryEdgeRow() => 'edge',
+        TurnBreakRow() => 'gap>$next',
+        DayBreakRow() => 'day>$next',
+        LineRow(:final item) =>
+          'line:${item.turnId}:${item.timestamp.microsecondsSinceEpoch}:${item.kind.name}',
+        PendingRow(:final pending) => 'pending:${pending.text.hashCode}',
+        LiveRow() => 'live',
+        ProgressRow(:final turnId) => 'progress:$turnId',
+        SummaryRow(:final turnId) => 'summary:$turnId',
+        ResultRow() => 'result',
+      });
+    }
+    return out;
   }
 
   /// Chat is what was said; how the agent got there stays in Terminal.

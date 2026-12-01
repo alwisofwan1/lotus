@@ -136,8 +136,10 @@ class ChatBody extends StatelessWidget {
         final turns = live.turnsFor(cell.ref);
         final prompts = live.promptsFor(cell.ref);
         final interaction = _footer(current, turns);
+        final choices = choicesFor(turns, current.permission);
+        final outcome = cell.isIdle ? AgentOutcome.ofTurns(turns) : null;
         return ChatView(
-          transcript: ChatTranscript.ofTurns(turns),
+          transcript: _transcriptOf(turns),
           onOpenTerminal: onOpenTerminal,
           onRefresh: onReload,
           onQuote: onQuote,
@@ -169,24 +171,44 @@ class ChatBody extends StatelessWidget {
               live.settleQuestion(cell.ref, option.label);
               onAnswer(option);
             },
-            choices: choicesFor(turns, current.permission),
+            choices: choices,
             onHandover: onTypeNext,
           ),
-          questionChoices: choicesFor(turns, current.permission),
+          questionChoices: choices,
           // The ring's account is about a *turn*, so it needs the fleet to say the turn
           // is over. Git's account is about the *disk*, which is true whatever the turn
           // is doing.
-          outcome: cell.isIdle ? AgentOutcome.ofTurns(turns) : null,
+          outcome: outcome,
           result: current.result,
           onOpenChanges: () => showChangesSheet(
             context,
-            outcome: cell.isIdle ? AgentOutcome.ofTurns(turns) : null,
+            outcome: outcome,
             result: current.result,
             onShowDiff: (current.result?.knowsChanges ?? false) ? onShowDiff : null,
           ),
         );
       },
     );
+  }
+
+  /// The last transcript built, and the turns it was built from.
+  ///
+  /// The live store notifies for every cell it holds, so most rebuilds here bring the same
+  /// [Turn] objects back; they get the same transcript, and Chat skips laying it out again.
+  static (List<Turn>, ChatTranscript)? _lastTranscript;
+
+  static ChatTranscript _transcriptOf(List<Turn> turns) {
+    final last = _lastTranscript;
+    if (last != null && last.$1.length == turns.length) {
+      var same = true;
+      for (var i = 0; i < turns.length && same; i++) {
+        same = identical(last.$1[i], turns[i]);
+      }
+      if (same) return last.$2;
+    }
+    final made = ChatTranscript.ofTurns(turns);
+    _lastTranscript = (turns, made);
+    return made;
   }
 
   /// Whether the foot of Chat may describe what was left behind.
