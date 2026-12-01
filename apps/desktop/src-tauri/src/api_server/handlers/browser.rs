@@ -3,9 +3,10 @@ use axum::http::StatusCode;
 use axum::Json;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio::time::{sleep, Duration, Instant};
+use tokio::time::Duration;
 
 use crate::api_auth::RequireAuth;
+use crate::browser_page_rpc::PageCall;
 use crate::api_server::ApiState;
 use crate::canvas_browser::{
     browser_webview_label, capture_canvas_browser_search, capture_canvas_browser_snapshot,
@@ -363,7 +364,8 @@ pub async fn snapshot_browser(
         ));
     };
 
-    let request_id = uuid::Uuid::new_v4().to_string();
+    let call = state.page_rpc.call(&req.terminal_id);
+    let request_id = call.id().to_string();
     let _activity = BrowserActivityGuard::start(&state, &req.terminal_id);
 
     // ── 1) Native image capture (reliable core) ──────────────────────────────
@@ -396,11 +398,11 @@ pub async fn snapshot_browser(
         };
 
     // ── 2) Best-effort DOM / accessibility snapshot (in-page channel) ─────────
-    // This is the fragile path (eval → exfiltrate → poll). We still attempt it so
+    // This is the fragile path (eval → page replies by IPC). We still attempt it so
     // the agent gets `[ref=eN]` anchors for click/type, but a timeout no longer
     // fails the whole request when an image was captured.
     let ax_snapshot =
-        capture_ax_snapshot(&state, app, &req.terminal_id, &request_id, req.timeout_ms).await;
+        capture_ax_snapshot(app, &req.terminal_id, call, req.timeout_ms).await;
 
     match (ax_snapshot, image_path) {
         // Nothing came back at all — surface the failure so the agent can retry.
@@ -423,31 +425,27 @@ pub async fn snapshot_browser(
     }
 }
 
-/// Fire the in-page snapshot script and poll the result store for its payload.
+/// Fire the in-page snapshot script and wait for the page's reply to `call`.
 /// Returns `None` on inject failure or timeout — the caller decides whether that
 /// is fatal (it isn't when a native screenshot was captured).
 async fn capture_ax_snapshot<R: tauri::Runtime>(
-    state: &ApiState,
     app: &tauri::AppHandle<R>,
     terminal_id: &str,
-    request_id: &str,
+    call: PageCall,
     timeout_ms: Option<u64>,
 ) -> Option<Value> {
-    if let Err(e) = capture_canvas_browser_snapshot(app, terminal_id, request_id) {
+    let request_id = call.id().to_string();
+    if let Err(e) = capture_canvas_browser_snapshot(app, terminal_id, &request_id) {
         eprintln!("[canvas-browser] ax-snapshot inject failed: {e}");
         return None;
     }
     let budget = resolve_capture_timeout(timeout_ms);
-    let deadline = Instant::now() + budget;
-    while Instant::now() < deadline {
-        if let Some(payload) = state.browser_results.get(terminal_id) {
-            if let Some(snapshot) =
-                crate::canvas_browser_snapshot::snapshot_from_payload(&payload, request_id)
-            {
-                return Some(snapshot);
-            }
-        }
-        sleep(Duration::from_millis(50)).await;
+    if let Some(snapshot) = call
+        .reply(budget)
+        .await
+        .and_then(|payload| crate::canvas_browser_snapshot::snapshot_from_payload(&payload, &request_id))
+    {
+        return Some(snapshot);
     }
     eprintln!(
         "[canvas-browser] ax-snapshot timed out after {}ms for terminal {terminal_id} (request {request_id}) — in-page exfiltration did not deliver",
@@ -529,27 +527,20 @@ pub async fn search_browser(
         ));
     };
 
-    let request_id = uuid::Uuid::new_v4().to_string();
+    let call = state.page_rpc.call(&req.terminal_id);
+    let request_id = call.id().to_string();
     let _activity = BrowserActivityGuard::start(&state, &req.terminal_id);
     let max_results = req.max_results.unwrap_or(12).clamp(1, 50);
     capture_canvas_browser_search(app, &req.terminal_id, &request_id, query, max_results)
         .map_err(|e| (StatusCode::NOT_FOUND, e.to_string()))?;
 
     let budget = resolve_capture_timeout(req.timeout_ms);
-    let deadline = Instant::now() + budget;
-    while Instant::now() < deadline {
-        if let Some(payload) = state.browser_results.get(&req.terminal_id) {
-            if let Some(search) =
-                crate::canvas_browser_snapshot::search_from_payload(&payload, &request_id)
-            {
-                return Ok(Json(BrowserSearchResponse {
-                    ok: true,
-                    request_id,
-                    search,
-                }));
-            }
-        }
-        sleep(Duration::from_millis(50)).await;
+    if let Some(search) = call
+        .reply(budget)
+        .await
+        .and_then(|payload| crate::canvas_browser_snapshot::search_from_payload(&payload, &request_id))
+    {
+        return Ok(Json(BrowserSearchResponse { ok: true, request_id, search }));
     }
 
     Err((
@@ -578,7 +569,8 @@ pub async fn logs_browser(
         ));
     };
 
-    let request_id = uuid::Uuid::new_v4().to_string();
+    let call = state.page_rpc.call(&req.terminal_id);
+    let request_id = call.id().to_string();
     let _activity = BrowserActivityGuard::start(&state, &req.terminal_id);
     let kinds = req.kinds.unwrap_or_default();
     crate::canvas_browser::capture_canvas_browser_logs(
@@ -591,20 +583,12 @@ pub async fn logs_browser(
     .map_err(|e| (StatusCode::NOT_FOUND, e.to_string()))?;
 
     let budget = resolve_capture_timeout(req.timeout_ms);
-    let deadline = Instant::now() + budget;
-    while Instant::now() < deadline {
-        if let Some(payload) = state.browser_results.get(&req.terminal_id) {
-            if let Some(logs) =
-                crate::canvas_browser_snapshot::logs_from_payload(&payload, &request_id)
-            {
-                return Ok(Json(BrowserLogsResponse {
-                    ok: true,
-                    request_id,
-                    logs,
-                }));
-            }
-        }
-        sleep(Duration::from_millis(50)).await;
+    if let Some(logs) = call
+        .reply(budget)
+        .await
+        .and_then(|payload| crate::canvas_browser_snapshot::logs_from_payload(&payload, &request_id))
+    {
+        return Ok(Json(BrowserLogsResponse { ok: true, request_id, logs }));
     }
 
     Err((
@@ -679,7 +663,8 @@ pub async fn action_browser(
         ));
     };
 
-    let request_id = uuid::Uuid::new_v4().to_string();
+    let call = state.page_rpc.call(&req.terminal_id);
+    let request_id = call.id().to_string();
     // Guard starts AFTER approval so the badge reflects active driving, not a pending human prompt.
     let _activity = BrowserActivityGuard::start(&state, &req.terminal_id);
     crate::canvas_browser::capture_canvas_browser_action(
@@ -691,20 +676,16 @@ pub async fn action_browser(
     .map_err(|e| (StatusCode::NOT_FOUND, e.to_string()))?;
 
     let budget = resolve_capture_timeout(req.timeout_ms);
-    let deadline = Instant::now() + budget;
-    while Instant::now() < deadline {
-        if let Some(payload) = state.browser_results.get(&req.terminal_id) {
-            if let Some(result) =
-                crate::canvas_browser_snapshot::action_from_payload(&payload, &request_id)
-            {
-                return Ok(Json(BrowserActionResponse {
-                    ok: result.get("ok").and_then(Value::as_bool).unwrap_or(false),
-                    request_id,
-                    result,
-                }));
-            }
-        }
-        sleep(Duration::from_millis(50)).await;
+    if let Some(result) = call
+        .reply(budget)
+        .await
+        .and_then(|payload| crate::canvas_browser_snapshot::action_from_payload(&payload, &request_id))
+    {
+        return Ok(Json(BrowserActionResponse {
+            ok: result.get("ok").and_then(Value::as_bool).unwrap_or(false),
+            request_id,
+            result,
+        }));
     }
 
     Err((

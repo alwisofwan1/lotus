@@ -53,6 +53,7 @@ mod codecanvas_store_tests;
 mod chat_runtime;
 mod agent_cli;
 mod browser_preview;
+mod browser_page_rpc;
 mod browser_targets;
 mod project_files;
 mod codespace_git;
@@ -6781,8 +6782,8 @@ pub fn run() {
             // closure via app.state().
             let browser_annotations = crate::canvas_browser::CanvasBrowserAnnotationStore::default();
             app.manage(browser_annotations.clone());
-            let browser_results = crate::canvas_browser::CanvasBrowserResultStore::default();
-            app.manage(browser_results.clone());
+            let page_rpc = crate::browser_page_rpc::PageRpc::default();
+            app.manage(page_rpc.clone());
             app.manage(crate::canvas_browser::CanvasBrowserPickGate::default());
             app.manage(crate::browser_targets::BrowserTargetRegistry::default());
             let canvas_browser_policies =
@@ -6805,7 +6806,7 @@ pub fn run() {
                 mcp_state: mcp_state_for_api,
                 notification_tx,
                 browser_annotations,
-                browser_results,
+                page_rpc,
                 canvas_browser_policies,
                 canvas_browser_approval_modes,
                 canvas_browser_approval_gate,

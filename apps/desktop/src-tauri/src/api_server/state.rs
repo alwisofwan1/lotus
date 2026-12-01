@@ -4,7 +4,8 @@ use tauri::AppHandle;
 use tokio::sync::broadcast;
 
 use crate::api_auth::ApiKey;
-use crate::canvas_browser::{CanvasBrowserAnnotationStore, CanvasBrowserResultStore};
+use crate::browser_page_rpc::PageRpc;
+use crate::canvas_browser::CanvasBrowserAnnotationStore;
 use crate::canvas_browser_approval::{CanvasBrowserApprovalGate, CanvasBrowserApprovalModeStore};
 use crate::canvas_browser_local_files::LocalFileServeStore;
 use crate::canvas_browser_policy::CanvasBrowserPolicyStore;
@@ -42,8 +43,8 @@ pub struct ApiState {
     pub hook_sink: Option<Arc<dyn crate::agent_hooks::HookEventSink>>,
     pub notification_tx: broadcast::Sender<NotificationEvent>,
     pub browser_annotations: CanvasBrowserAnnotationStore,
-    /// Per-terminal snapshot/search/action tool-result payloads (slice I1).
-    pub browser_results: CanvasBrowserResultStore,
+    /// Snapshot/search/logs/action requests waiting for their page's reply.
+    pub page_rpc: PageRpc,
     /// Per-terminal origin allowlist for the Canvas Browser Node (default Open).
     pub canvas_browser_policies: CanvasBrowserPolicyStore,
     /// Per-terminal write-action approval mode (default Auto).

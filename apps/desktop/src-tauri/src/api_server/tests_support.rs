@@ -5,7 +5,8 @@ use tempfile::TempDir;
 
 use crate::api_auth::ApiKey;
 use crate::api_server::{build_router, state, ApiState};
-use crate::canvas_browser::{CanvasBrowserAnnotationStore, CanvasBrowserResultStore};
+use crate::browser_page_rpc::PageRpc;
+use crate::canvas_browser::CanvasBrowserAnnotationStore;
 use crate::canvas_browser_approval::{CanvasBrowserApprovalGate, CanvasBrowserApprovalModeStore};
 use crate::canvas_browser_policy::CanvasBrowserPolicyStore;
 use crate::mcp_ipc::McpIpcState;
@@ -25,7 +26,7 @@ pub fn test_state() -> ApiState {
         mcp_state,
         notification_tx,
         browser_annotations: CanvasBrowserAnnotationStore::default(),
-        browser_results: CanvasBrowserResultStore::default(),
+        page_rpc: PageRpc::default(),
         canvas_browser_policies: CanvasBrowserPolicyStore::default(),
         canvas_browser_approval_modes: CanvasBrowserApprovalModeStore::default(),
         canvas_browser_approval_gate: CanvasBrowserApprovalGate::default(),

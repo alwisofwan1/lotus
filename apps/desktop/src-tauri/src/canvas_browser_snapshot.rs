@@ -33,7 +33,7 @@ fn exfiltrate_call(build_expr: &str, request: &str, terminal: &str) -> String {
     if (typeof invoke === "function") {{
       // The invoke rejects when the capability denies it (e.g. a localhost page
       // the annotation capability doesn't grant). Route the rejection to the
-      // navigation-scheme fallback so the result still reaches the poller,
+      // navigation-scheme fallback so the result still reaches the waiting request,
       // instead of a silently-dropped promise the agent only sees as a timeout.
       Promise.resolve(invoke("emit_canvas_browser_tool_result", {{ terminalId: {terminal}, requestId: {request}, payload: json }})).catch(fallback);
     }} else {{

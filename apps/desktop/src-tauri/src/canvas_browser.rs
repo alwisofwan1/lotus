@@ -72,38 +72,6 @@ impl CanvasBrowserAnnotationStore {
     }
 }
 
-// ─── Tool-result store (slice I1) ─────────────────────────────────────────────
-
-/// In-memory store for snapshot/search/action *tool results* — kept separate
-/// from human annotations so each has one clean concern. Latest-wins per
-/// terminal; the polling handler matches on the `requestId` inside the payload.
-#[derive(Debug, Default, Clone)]
-pub struct CanvasBrowserResultStore(Arc<Mutex<HashMap<String, String>>>);
-
-impl CanvasBrowserResultStore {
-    pub fn set(&self, terminal_id: &str, payload: String) {
-        self.0
-            .lock()
-            .expect("result store lock")
-            .insert(terminal_id.to_string(), payload);
-    }
-
-    pub fn get(&self, terminal_id: &str) -> Option<String> {
-        self.0
-            .lock()
-            .expect("result store lock")
-            .get(terminal_id)
-            .cloned()
-    }
-
-    pub fn remove(&self, terminal_id: &str) {
-        self.0
-            .lock()
-            .expect("result store lock")
-            .remove(terminal_id);
-    }
-}
-
 // ─── Pick gate ───────────────────────────────────────────────────────────────
 
 /// How long the second copy of one pick may trail the first. The overlay sends every
@@ -426,8 +394,8 @@ pub fn open_canvas_browser<R: Runtime>(
 
     let annotation_app = app.clone();
     let annotation_store = app.state::<CanvasBrowserAnnotationStore>().inner().clone();
-    let result_store = app
-        .try_state::<CanvasBrowserResultStore>()
+    let page_rpc = app
+        .try_state::<crate::browser_page_rpc::PageRpc>()
         .map(|s| s.inner().clone());
     let annotation_terminal_id = terminal_id.to_string();
     let pick_gate = app
@@ -460,8 +428,8 @@ pub fn open_canvas_browser<R: Runtime>(
                     );
                     return false;
                 }
-                // Tool results (snapshot/search/action) go to the result store the
-                // handlers poll; human annotations keep their store + PTY prompt.
+                // Tool results (snapshot/search/action) go to the request waiting for
+                // them; human annotations keep their store + PTY prompt.
                 // This is the nav-scheme FALLBACK — the primary path is the
                 // `emit_canvas_browser_tool_result` IPC command (slice I1).
                 if is_tool_result_payload(&payload) {
@@ -469,8 +437,10 @@ pub fn open_canvas_browser<R: Runtime>(
                         "[canvas-browser] tool-result NAV-SCHEME fallback used for {annotation_terminal_id} (primary IPC path did not deliver; len={})",
                         payload.len()
                     );
-                    if let Some(store) = result_store.as_ref() {
-                        store.set(&annotation_terminal_id, payload.clone());
+                    if let Some(rpc) = page_rpc.as_ref() {
+                        if let Err(why) = rpc.deliver(&annotation_terminal_id, payload.clone()) {
+                            eprintln!("[canvas-browser] tool-result for {annotation_terminal_id} not delivered: {why:?}");
+                        }
                     }
                     return false;
                 }
@@ -597,8 +567,9 @@ pub fn close_canvas_browser<R: Runtime>(
     if let Some(store) = app.try_state::<CanvasBrowserAnnotationStore>() {
         store.remove(terminal_id);
     }
-    if let Some(store) = app.try_state::<CanvasBrowserResultStore>() {
-        store.remove(terminal_id);
+    // Requests still waiting on this browser end now instead of at their deadline.
+    if let Some(rpc) = app.try_state::<crate::browser_page_rpc::PageRpc>() {
+        rpc.forget_target(terminal_id);
     }
     // Drop per-terminal guardrail state so a long session of open/close cycles
     // doesn't accumulate entries. The frontend re-applies a node's persisted
@@ -842,7 +813,7 @@ pub fn capture_canvas_browser_logs<R: Runtime>(
 
 /// Inject an interaction action (click/type/fill_form/…) built from a validated
 /// JSON action object. The result (ok/error + a fresh snapshot) is exfiltrated
-/// on the same channel as snapshot/search and picked up by the polling handler.
+/// on the same channel as snapshot/search and handed to the waiting request (PageRpc).
 pub fn capture_canvas_browser_action<R: Runtime>(
     app: &AppHandle<R>,
     terminal_id: &str,
@@ -1113,16 +1084,15 @@ pub fn emit_canvas_browser_tool_result<R: Runtime>(
         );
         return Ok(());
     }
-    if let Some(store) = app.try_state::<CanvasBrowserResultStore>() {
-        eprintln!(
-            "[canvas-browser] tool-result IPC (primary) delivered for {terminal_id} (len={})",
-            payload.len()
-        );
-        store.set(terminal_id, payload);
-    } else {
-        eprintln!(
-            "[canvas-browser] tool-result IPC (primary): result store MISSING for {terminal_id}"
-        );
+    let Some(rpc) = app.try_state::<crate::browser_page_rpc::PageRpc>() else {
+        eprintln!("[canvas-browser] tool-result IPC (primary): PageRpc MISSING for {terminal_id}");
+        return Ok(());
+    };
+    let len = payload.len();
+    match rpc.deliver(terminal_id, payload) {
+        Ok(()) => eprintln!("[canvas-browser] tool-result IPC (primary) delivered for {terminal_id} (len={len})"),
+        // Late (the request timed out) or a second copy: nothing waits for it any more.
+        Err(why) => eprintln!("[canvas-browser] tool-result IPC for {terminal_id} not delivered: {why:?} (len={len})"),
     }
     Ok(())
 }
@@ -1258,35 +1228,33 @@ mod tests {
         assert!(ensure_caller_is_node("main", "node-1").is_err());
     }
 
-    #[test]
-    fn tool_result_from_another_nodes_browser_is_rejected() {
+    #[tokio::test]
+    async fn tool_result_from_another_nodes_browser_is_rejected() {
         let app = tauri::test::mock_app();
-        let store = CanvasBrowserResultStore::default();
-        app.manage(store.clone());
-        let payload = r#"{"action":"snapshot","requestId":"r1"}"#.to_string();
+        let rpc = crate::browser_page_rpc::PageRpc::default();
+        app.manage(rpc.clone());
+        let call = rpc.call("node-1");
+        let payload = serde_json::json!({ "action": "snapshot", "requestId": call.id() }).to_string();
 
         let err = emit_canvas_browser_tool_result(app.handle(), "canvas-browser-evil", "node-1", payload.clone())
             .expect_err("a page in another node cannot write this node's result");
         assert!(err.to_string().contains("own browser"));
-        assert!(store.get("node-1").is_none());
 
-        emit_canvas_browser_tool_result(app.handle(), "canvas-browser-node-1", "node-1", payload)
+        emit_canvas_browser_tool_result(app.handle(), "canvas-browser-node-1", "node-1", payload.clone())
             .expect("the node's own browser delivers");
-        assert!(store.get("node-1").is_some());
+        assert_eq!(call.reply(std::time::Duration::from_secs(1)).await, Some(payload));
     }
 
     #[test]
     fn oversized_tool_result_is_rejected() {
         let app = tauri::test::mock_app();
-        let store = CanvasBrowserResultStore::default();
-        app.manage(store.clone());
+        app.manage(crate::browser_page_rpc::PageRpc::default());
         let filler = "x".repeat(MAX_TOOL_RESULT_BYTES);
         let payload = format!(r#"{{"action":"snapshot","requestId":"r1","tree":"{filler}"}}"#);
 
         let err = emit_canvas_browser_tool_result(app.handle(), "canvas-browser-node-1", "node-1", payload)
             .expect_err("too large");
         assert!(err.to_string().contains("too large"));
-        assert!(store.get("node-1").is_none());
     }
 
     #[test]
@@ -1309,16 +1277,6 @@ mod tests {
         let err = emit_canvas_browser_annotation(app.handle(), "canvas-browser-node-1", "node-1", payload)
             .expect_err("no webview in a mock app");
         assert!(err.to_string().contains("not open"));
-    }
-
-    #[test]
-    fn result_store_set_get_remove() {
-        let store = CanvasBrowserResultStore::default();
-        assert!(store.get("t").is_none());
-        store.set("t", r#"{"action":"snapshot","requestId":"r1"}"#.into());
-        assert!(store.get("t").unwrap().contains("snapshot"));
-        store.remove("t");
-        assert!(store.get("t").is_none());
     }
 
     #[test]

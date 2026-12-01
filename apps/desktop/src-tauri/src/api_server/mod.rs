@@ -208,7 +208,7 @@ mod tests {
             mcp_state: Arc::new(McpIpcState::new("test-secret".to_string())),
             notification_tx,
             browser_annotations: crate::canvas_browser::CanvasBrowserAnnotationStore::default(),
-            browser_results: crate::canvas_browser::CanvasBrowserResultStore::default(),
+            page_rpc: crate::browser_page_rpc::PageRpc::default(),
             canvas_browser_policies:
                 crate::canvas_browser_policy::CanvasBrowserPolicyStore::default(),
             canvas_browser_approval_modes:
