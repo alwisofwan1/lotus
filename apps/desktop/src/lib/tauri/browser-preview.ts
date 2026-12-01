@@ -277,7 +277,8 @@ export type BrowserAgentSensitive = "password" | "payment" | "file";
 export interface BrowserAgentAsk {
   id: string;
   label: string;
-  kind: "site" | "sensitive";
+  /** `open`: the agent wants to open a site that is not trusted (`lotus_browser_navigate`). */
+  kind: "site" | "sensitive" | "open";
   sensitive?: BrowserAgentSensitive;
   /** "read and act on github.com", "type in the “Password” field". */
   what: string;
@@ -325,4 +326,45 @@ export async function listenBrowserAgentAskDone(onDone: (done: { id: string; lab
   if (!isTauri()) return () => {};
   const { listen } = await import("@tauri-apps/api/event");
   return listen<{ id: string; label: string }>(BROWSER_AGENT_ASK_DONE_EVENT, (event) => onDone(event.payload));
+}
+
+// ─── The agent moves the browser (mockups/browser-agent-navigate.html) ───────
+
+export const BROWSER_AGENT_OPEN_EVENT = "browser-preview-agent-open";
+export const BROWSER_AGENT_NAVIGATE_EVENT = "browser-preview-agent-navigate";
+export const BROWSER_AGENT_STATUS_EVENT = "browser-preview-agent-status";
+
+/** An agent wants a browser and none is on screen: the Chat or the Code workspace opens one. */
+export interface BrowserAgentOpenRequest {
+  chat: string | null;
+  workspace: string | null;
+  /** The agent's own pane, in Code: its linked Browser pane is the one to use. */
+  paneId: string | null;
+}
+
+/** What the agent does in a browser now ("opening", "back", "waiting for …"); `active: false` ends it. */
+export interface BrowserAgentStatus {
+  label: string;
+  active: boolean;
+  agent?: string;
+  color?: string;
+  verb?: string;
+}
+
+export async function listenBrowserAgentOpen(onOpen: (request: BrowserAgentOpenRequest) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<BrowserAgentOpenRequest>(BROWSER_AGENT_OPEN_EVENT, (event) => onOpen(event.payload));
+}
+
+export async function listenBrowserAgentNavigate(onNavigate: (go: { label: string; url: string }) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<{ label: string; url: string }>(BROWSER_AGENT_NAVIGATE_EVENT, (event) => onNavigate(event.payload));
+}
+
+export async function listenBrowserAgentStatus(onStatus: (status: BrowserAgentStatus) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<BrowserAgentStatus>(BROWSER_AGENT_STATUS_EVENT, (event) => onStatus(event.payload));
 }

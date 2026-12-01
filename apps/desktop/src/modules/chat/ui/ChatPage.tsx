@@ -5,7 +5,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from "react-dom";
 
 import { useLotusSettings } from "@/modules/lotus-settings/lotus-settings-context";
-import type { BrowserAnnotationPayload } from "@/lib/tauri/browser-preview";
+import { listenBrowserAgentOpen, type BrowserAnnotationPayload } from "@/lib/tauri/browser-preview";
+import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 
 import { changesRefreshKey, fileEdits } from "../domain/changes";
 import { absPath, changedInFolder, resolveFile } from "../domain/files";
@@ -370,10 +371,30 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
   const toggleRef = useRef(toggleStage);
   const workbenchRef = useRef({ toggle: toggleWorkbench, wb: workbench, open: wbOpen, wide });
   const doneRef = useRef(() => {});
+  // The chat's agent wants its browser and none is on screen (mockups/browser-agent-navigate.html):
+  // Preview opens, empty; Lotus then tells its bar where to go.
+  const openForAgent = (chat: string | null) => {
+    if (!chat || !active || active.id !== chat || inPane || api || cwd === null) return;
+    workbench.show("preview");
+  };
+  const openForAgentRef = useRef(openForAgent);
   useEffect(() => {
     toggleRef.current = toggleStage;
     workbenchRef.current = { toggle: toggleWorkbench, wb: workbench, open: wbOpen, wide };
+    openForAgentRef.current = openForAgent;
   });
+  useEffect(() => {
+    let live = true;
+    let off: (() => void) | undefined;
+    void listenBrowserAgentOpen(({ chat }) => openForAgentRef.current(chat)).then((un) => {
+      if (live) off = un;
+      else safeTauriUnlisten(un);
+    });
+    return () => {
+      live = false;
+      safeTauriUnlisten(off);
+    };
+  }, []);
   const capture = usePickCapture({
     onPick: ({ saveTo: threadId }, picked) => setPicks((all) => ({ ...all, [threadId]: addPick(all[threadId] ?? [], picked) })),
     onNote: ({ saveTo: threadId }, note) => setFill((f) => ({ threadId, text: note, n: (f?.n ?? 0) + 1, append: true })),

@@ -2,9 +2,11 @@ import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { BrowserAgentAsk, BrowserAgentState } from "@/lib/tauri/browser-preview";
+import type { BrowserAgentAsk, BrowserAgentState, BrowserAgentStatus } from "@/lib/tauri/browser-preview";
 
 const askListeners: ((ask: BrowserAgentAsk) => void)[] = [];
+const navigateListeners: ((go: { label: string; url: string }) => void)[] = [];
+const statusListeners: ((status: BrowserAgentStatus) => void)[] = [];
 const doneListeners: ((done: { id: string; label: string }) => void)[] = [];
 let state: BrowserAgentState;
 const bind = vi.fn(async () => {});
@@ -33,10 +35,18 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
   }),
   listenBrowserReadGrant: vi.fn(async () => () => {}),
   listenBrowserReading: vi.fn(async () => () => {}),
+  listenBrowserAgentNavigate: vi.fn(async (fn: (go: { label: string; url: string }) => void) => {
+    navigateListeners.push(fn);
+    return () => {};
+  }),
+  listenBrowserAgentStatus: vi.fn(async (fn: (status: BrowserAgentStatus) => void) => {
+    statusListeners.push(fn);
+    return () => {};
+  }),
 }));
 vi.mock("@/lib/browser-agent-settings", () => ({ trustBrowserSite: (site: string) => trust(site) }));
 
-import { BrowserAgentAskBar, BrowserAgentEye, useBrowserAgent } from "../BrowserAgentControl";
+import { BrowserAgentAskBar, BrowserAgentChip, BrowserAgentEye, useBrowserAgent } from "../BrowserAgentControl";
 
 const reader = { kind: "chat" as const, id: "chat-1" };
 function Bar() {
@@ -44,6 +54,18 @@ function Bar() {
   return (
     <>
       <BrowserAgentEye agent={agent} reader={reader} ready />
+      <BrowserAgentAskBar agent={agent} />
+    </>
+  );
+}
+
+const go = vi.fn();
+/** A browser with nothing open yet: no eye, but the agent may already open a page in it. */
+function Empty() {
+  const agent = useBrowserAgent("chat-1", reader, false, "Claude", null, go);
+  return (
+    <>
+      <BrowserAgentChip doing={agent.doing} />
       <BrowserAgentAskBar agent={agent} />
     </>
   );
@@ -68,6 +90,9 @@ const ask = (over: Partial<BrowserAgentAsk>): BrowserAgentAsk => ({
 beforeEach(() => {
   askListeners.length = 0;
   doneListeners.length = 0;
+  navigateListeners.length = 0;
+  statusListeners.length = 0;
+  go.mockClear();
   state = { ...base };
   for (const fn of [bind, pause, answer, allowHere, trust]) fn.mockClear();
 });
@@ -153,5 +178,38 @@ describe("the agent in the browser bar", () => {
     await flush();
     act(() => askListeners.forEach((l) => l(ask({ label: "main--chat-2" }))));
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("binds a browser with nothing open yet, so the agent can open a page in it", async () => {
+    render(<Empty />);
+    await flush();
+    expect(bind).toHaveBeenCalledWith("chat-1", reader, "Claude");
+    expect(screen.queryByRole("button", { name: /agent/i })).toBeNull();
+    act(() => navigateListeners.forEach((l) => l({ label: "main--chat-2", url: "http://localhost:3000/" })));
+    expect(go).not.toHaveBeenCalled();
+    act(() => navigateListeners.forEach((l) => l({ label: "main--chat-1", url: "http://localhost:3000/" })));
+    expect(go).toHaveBeenCalledWith("http://localhost:3000/");
+  });
+
+  it("an open question offers Deny, Trust site and Allow once", async () => {
+    render(<Empty />);
+    await flush();
+    act(() => askListeners.forEach((l) => l(ask({ id: "q3", kind: "open", what: "open youtube.com", site: "youtube.com" }))));
+    expect(screen.getByRole("alertdialog").textContent).toContain("Claude wants to open youtube.com");
+    expect(screen.getByRole("button", { name: "Trust site" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Allow once/ }));
+    await flush();
+    expect(answer).toHaveBeenCalledWith("q3", "here");
+  });
+
+  it("shows the agent's chip while it opens, steps or waits, then takes it away", async () => {
+    render(<Empty />);
+    await flush();
+    act(() => statusListeners.forEach((l) => l({ label: "main--chat-1", active: true, agent: "Nami", color: "#6d4fd8", verb: "opening" })));
+    expect(screen.getByRole("status").textContent).toBe("Nami · opening");
+    act(() => statusListeners.forEach((l) => l({ label: "main--chat-2", active: false })));
+    expect(screen.getByRole("status")).toBeTruthy();
+    act(() => statusListeners.forEach((l) => l({ label: "main--chat-1", active: false })));
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

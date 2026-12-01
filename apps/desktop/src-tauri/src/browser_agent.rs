@@ -61,6 +61,8 @@ pub enum Answer {
 pub enum AskKind {
     Site,
     Sensitive,
+    /// The agent wants to open a site that is not trusted (`lotus_browser_navigate`).
+    Open,
 }
 
 /// One question in the browser bar.
@@ -145,13 +147,13 @@ impl BrowserAgents {
         labels
     }
 
-    fn open_ask(&self, view: AskView) -> oneshot::Receiver<Answer> {
+    pub(crate) fn open_ask(&self, view: AskView) -> oneshot::Receiver<Answer> {
         let (reply, receiver) = oneshot::channel();
         self.lock().asks.insert(view.id.clone(), PendingAsk { view, reply });
         receiver
     }
 
-    fn close_ask(&self, id: &str) -> Option<AskView> {
+    pub(crate) fn close_ask(&self, id: &str) -> Option<AskView> {
         self.lock().asks.remove(id).map(|pending| pending.view)
     }
 
@@ -170,7 +172,7 @@ impl BrowserAgents {
         views
     }
 
-    fn page_start_signal(&self, label: &str) -> Arc<Notify> {
+    pub(crate) fn page_start_signal(&self, label: &str) -> Arc<Notify> {
         self.lock().page_starts.entry(label.to_string()).or_default().clone()
     }
 
@@ -188,7 +190,7 @@ impl BrowserAgents {
     }
 }
 
-fn agents<R: Runtime, M: Manager<R>>(manager: &M) -> tauri::State<'_, BrowserAgents> {
+pub(crate) fn agents<R: Runtime, M: Manager<R>>(manager: &M) -> tauri::State<'_, BrowserAgents> {
     manager.state::<BrowserAgents>()
 }
 
@@ -325,7 +327,7 @@ pub fn shared_targets<R: Runtime>(app: &AppHandle<R>, reader: &Reader) -> Vec<Sh
         .collect()
 }
 
-fn allowed_here<R: Runtime>(app: &AppHandle<R>, label: &str, page: &Url) -> bool {
+pub(crate) fn allowed_here<R: Runtime>(app: &AppHandle<R>, label: &str, page: &Url) -> bool {
     targets(app)
         .read_grant(label)
         .is_some_and(|grant| origin_of(page).as_deref() == Some(grant.origin.as_str()))
@@ -378,7 +380,7 @@ pub async fn admit<R: Runtime>(
                 site: Some(site.clone()),
                 agent: agent.clone(),
             };
-            match ask(app, &webview, view).await {
+            match ask(app, Some(&webview), view).await {
                 Some(Answer::Here | Answer::Once) => {
                     targets(app).grant_read(&label, bound.grantee.clone(), &page);
                 }
@@ -393,7 +395,7 @@ pub async fn admit<R: Runtime>(
     Ok(Admitted { label, webview, page, agent })
 }
 
-fn current_page<R: Runtime>(webview: &Webview<R>) -> Result<Url, Refused> {
+pub(crate) fn current_page<R: Runtime>(webview: &Webview<R>) -> Result<Url, Refused> {
     webview.url().map_err(|err| (StatusCode::SERVICE_UNAVAILABLE, err.to_string()))
 }
 
@@ -406,20 +408,25 @@ fn same_page<R: Runtime>(webview: &Webview<R>, before: &Url) -> Result<(), Refus
     Ok(())
 }
 
-fn no_answer() -> Refused {
+pub(crate) fn no_answer() -> Refused {
     (StatusCode::REQUEST_TIMEOUT, "Nobody answered in 2 minutes. Nothing was done. Ask in chat.".into())
 }
 
 /// Puts one question in the browser bar and waits. `None`: nobody answered, or the browser closed.
-async fn ask<R: Runtime>(app: &AppHandle<R>, webview: &Webview<R>, view: AskView) -> Option<Answer> {
+/// With no page yet (`webview` absent) every window hears it; each bar keeps only its own label.
+pub(crate) async fn ask<R: Runtime>(app: &AppHandle<R>, webview: Option<&Webview<R>>, view: AskView) -> Option<Answer> {
     let id = view.id.clone();
     let label = view.label.clone();
     let receiver = agents(app).open_ask(view.clone());
-    let window = webview.window().label().to_string();
-    let _ = app.emit_to(&window, ASK_EVENT, &view);
+    let window = webview.map(|w| w.window().label().to_string());
+    let say = |event: &str, payload: Value| match &window {
+        Some(window) => app.emit_to(window, event, payload),
+        None => app.emit(event, payload),
+    };
+    let _ = say(ASK_EVENT, serde_json::to_value(&view).unwrap_or(Value::Null));
     let answer = tokio::time::timeout(ASK_TIMEOUT, receiver).await.ok().and_then(Result::ok);
     agents(app).close_ask(&id);
-    let _ = app.emit_to(&window, ASK_DONE_EVENT, json!({ "id": id, "label": label }));
+    let _ = say(ASK_DONE_EVENT, json!({ "id": id, "label": label }));
     answer
 }
 
@@ -427,7 +434,7 @@ async fn ask<R: Runtime>(app: &AppHandle<R>, webview: &Webview<R>, view: AskView
 
 const AGENT_JS: &str = include_str!("../../scripts/browser/preview-agent.js");
 const INSPECT_JS: &str = include_str!("../../scripts/browser/canvas-inspect.js");
-pub const ACTIONS: &[&str] = &["click", "type", "fill_form", "select_option", "press_key"];
+pub const ACTIONS: &[&str] = &["click", "type", "fill_form", "select_option", "press_key", "scroll", "hover"];
 /// How long the cursor glides before the action runs, so the eye can follow it.
 const GLIDE: Duration = Duration::from_millis(380);
 
@@ -443,7 +450,7 @@ pub struct ActRequest {
 
 /// The in-page call, with its reply sent from a hidden frame so it never cancels a navigation
 /// the action itself started (a click on a link).
-fn page_script(id: &str, call: &str) -> String {
+pub(crate) fn page_script(id: &str, call: &str) -> String {
     let request = serde_json::to_string(id).unwrap_or_else(|_| "\"\"".into());
     format!(
         "{INSPECT_JS}\n{AGENT_JS}\n;(() => {{ const send = globalThis.__lotusAgent.send; \
@@ -502,7 +509,7 @@ pub async fn act<R: Runtime>(
             site: policy::site_of(&page),
             agent: agent.clone(),
         };
-        match ask(app, &webview, view).await {
+        match ask(app, Some(&webview), view).await {
             Some(Answer::Once | Answer::Here) => same_page(&webview, &page)?,
             Some(Answer::Deny) => {
                 let _ = webview.eval("globalThis.__lotusAgent && globalThis.__lotusAgent.rest()");
@@ -547,7 +554,7 @@ pub async fn act<R: Runtime>(
 }
 
 /// Runs one in-page call and returns its parsed `action-result` payload.
-async fn page_call<R: Runtime>(
+pub(crate) async fn page_call<R: Runtime>(
     webview: &Webview<R>,
     rpc: &PageRpc,
     budget: Duration,

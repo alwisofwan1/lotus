@@ -26,7 +26,8 @@ import { usePickCapture } from "@/modules/chat/ui/usePickCapture";
 import { addPick, addressOf, type Pick } from "@/modules/chat/domain/preview";
 import { codeBrowserSlot } from "@/modules/codespace/services/webview-registry";
 import { browserOwner, browserPaneForLink, shortAddress, withBrowserPicks, type LinkAgent } from "@/modules/workspace-shell/services/browser-link";
-import type { BrowserAnnotationPayload } from "@/lib/tauri/browser-preview";
+import { listenBrowserAgentOpen, type BrowserAnnotationPayload } from "@/lib/tauri/browser-preview";
+import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 import { RailEmptyState } from "@/modules/workspace-shell/components/RailEmptyState";
 import { beginPaneDrag } from "@/modules/workspace-shell/services/pane-drag";
 import { RailPaneMenu, regroupOptions, type RailPaneAction, type RegroupAction } from "@/modules/workspace-shell/components/RailPaneMenu";
@@ -1330,6 +1331,33 @@ export function CodeMode({
     if (isWorkspaceZoomed(workspace)) moveFocusToPane(browserId);
     return true;
   });
+  /*
+    An agent in this workspace wants its browser and none is on screen
+    (mockups/browser-agent-navigate.html): its linked Browser pane, else the first, else a new one
+    beside the agent, as a clicked link does. Lotus then tells that browser where to go.
+  */
+  const openBrowserForAgent = (workspaceId: string | null, paneId: string | null) => {
+    const workspace = workspacesRef.current.find((candidate) => candidate.id === workspaceId);
+    if (!workspace) return;
+    const browserId = browserPaneForLink(workspace.cells, paneId) ?? addCellPane(workspace.id, "browser", paneId ?? undefined);
+    if (isWorkspaceZoomed(workspace)) moveFocusToPane(browserId);
+  };
+  const openBrowserForAgentRef = useRef(openBrowserForAgent);
+  useEffect(() => {
+    openBrowserForAgentRef.current = openBrowserForAgent;
+  });
+  useEffect(() => {
+    let live = true;
+    let off: (() => void) | undefined;
+    void listenBrowserAgentOpen(({ workspace, paneId }) => openBrowserForAgentRef.current(workspace, paneId)).then((un) => {
+      if (live) off = un;
+      else safeTauriUnlisten(un);
+    });
+    return () => {
+      live = false;
+      safeTauriUnlisten(off);
+    };
+  }, []);
   const workspaceStackRef = useCallback((node: HTMLDivElement | null) => {
     gridRef(node);
     linkSurfaceRef(node);

@@ -984,8 +984,8 @@ describe("lotus-mcp-server handlers", () => {
     const browser = names.filter((name) => name.startsWith("lotus_browser_"));
     expect(browser.sort()).toEqual(
       [
-        "annotation", "click", "fill_form", "logs", "navigate", "open", "press_key", "search", "select_option",
-        "snapshot", "targets", "type",
+        "annotation", "back", "click", "fill_form", "forward", "hover", "logs", "navigate", "open", "press_key", "reload",
+        "scroll", "search", "select_option", "snapshot", "targets", "type", "wait_for",
       ].map((name) => `lotus_browser_${name}`),
     );
     // The old names still answer, but are no longer listed.
@@ -1054,13 +1054,28 @@ describe("lotus-mcp-server handlers", () => {
       await mod.handlers.lotus_browser_search({ query: "login", maxResults: 3 });
       await mod.handlers.lotus_browser_click({ ref: "e5" });
       await mod.handlers.lotus_browser_fill_form({ fields: [{ ref: "e2", value: "Acme" }], target: "b1" });
+      await mod.handlers.lotus_browser_navigate({ url: "localhost:3000" });
+      await mod.handlers.lotus_browser_back({});
+      await mod.handlers.lotus_browser_wait_for({ text: "Saved", timeout: 90 });
+      await mod.handlers.lotus_browser_scroll({ direction: "down" });
+      await mod.handlers.lotus_browser_hover({ ref: "e7" });
       expect(calls.map((c) => c.url)).toEqual([
         "http://127.0.0.1:51234/v1/browser/targets",
         "http://127.0.0.1:51234/v1/browser/read",
         "http://127.0.0.1:51234/v1/browser/read",
         "http://127.0.0.1:51234/v1/browser/act",
         "http://127.0.0.1:51234/v1/browser/act",
+        "http://127.0.0.1:51234/v1/browser/navigate",
+        "http://127.0.0.1:51234/v1/browser/navigate",
+        "http://127.0.0.1:51234/v1/browser/wait",
+        "http://127.0.0.1:51234/v1/browser/act",
+        "http://127.0.0.1:51234/v1/browser/act",
       ]);
+      expect(calls[5].body).toEqual({ callerChatId: "chat-7", url: "localhost:3000" });
+      expect(calls[6].body).toEqual({ callerChatId: "chat-7", history: "back" });
+      expect(calls[7].body).toEqual({ callerChatId: "chat-7", text: "Saved", waitMs: 30_000 });
+      expect(calls[8].body).toEqual({ callerChatId: "chat-7", action: { type: "scroll", direction: "down" } });
+      expect(calls[9].body).toEqual({ callerChatId: "chat-7", action: { type: "hover", ref: "e7" } });
       expect(calls[3].body).toEqual({ callerChatId: "chat-7", action: { type: "click", ref: "e5" } });
       expect(calls[4].body).toEqual({ callerChatId: "chat-7", target: "b1", action: { type: "fill_form", fields: [{ ref: "e2", value: "Acme" }] } });
       expect(calls[0].body).toEqual({ callerChatId: "chat-7" });
@@ -1683,21 +1698,23 @@ describe("tools/list is shaped by the caller's env", () => {
 
   it("hides chat-only and canvas-browser tools from a plain Code cell", async () => {
     const list = await names({ LOTUS_PANE_ID: "p1" });
-    // The browser next to the pane can be used, but never opened or moved by the agent.
+    // The browser next to the pane can be moved by the agent, but a Canvas Browser Node is never opened.
     expect(list).not.toContain("lotus_chat_delegate");
     expect(list).not.toContain("lotus_chat_stop");
     expect(list).not.toContain("lotus_chat_tell");
     expect(list.some((n) => n.startsWith("lotus_canvas_browser_"))).toBe(false);
     expect(list).not.toContain("lotus_browser_open");
-    expect(list).not.toContain("lotus_browser_navigate");
+    expect(list).toContain("lotus_browser_navigate");
     expect(list).toContain("lotus_chat_wait");
     expect(list).toContain("lotus_spawn_cell");
   });
 
-  it("offers read and act tools, never open or navigate, for the browser of a Chat or a Code pane", async () => {
+  it("offers read, act and move tools, never open, for the browser of a Chat or a Code pane", async () => {
     const read = [
       "lotus_browser_targets", "lotus_browser_snapshot", "lotus_browser_search", "lotus_browser_logs",
       "lotus_browser_click", "lotus_browser_type", "lotus_browser_fill_form", "lotus_browser_select_option", "lotus_browser_press_key",
+      "lotus_browser_navigate", "lotus_browser_back", "lotus_browser_forward", "lotus_browser_reload",
+      "lotus_browser_wait_for", "lotus_browser_scroll", "lotus_browser_hover",
     ];
     for (const env of [{ LOTUS_CHAT_THREAD_ID: "c1" }, { LOTUS_PANE_ID: "p1" }]) {
       const list = (await names(env)).filter((n) => n.startsWith("lotus_browser_") || n.startsWith("lotus_canvas_browser_"));
@@ -1710,6 +1727,10 @@ describe("tools/list is shaped by the caller's env", () => {
     expect(await names({ LOTUS_CHAT_THREAD_ID: "c1" })).toContain("lotus_chat_delegate");
     const inCanvas = await names({ LOTUS_PANE_ID: "p1", ...canvas });
     expect(inCanvas).toContain("lotus_browser_open");
+    // Chat/Code-only browser tools: the Canvas Browser Node has no route for them.
+    for (const name of ["lotus_browser_back", "lotus_browser_wait_for", "lotus_browser_scroll", "lotus_browser_hover"]) {
+      expect(inCanvas).not.toContain(name);
+    }
     expect(inCanvas).not.toContain("lotus_chat_delegate");
   });
 

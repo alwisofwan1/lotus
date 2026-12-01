@@ -4,6 +4,8 @@
 //   prepare(requestId, action, who): finds the element, glides a named cursor to it, and says
 //     whether it is a password, payment or file step (those always ask the human first).
 //   perform(requestId, action, who): runs the action, leaves a short trace, rests the cursor.
+//   check(requestId, cond): the page's readyState, and whether a text shows (`text`) or has gone
+//     (`textGone`); a found text is marked for a moment. For `lotus_browser_wait_for`.
 //   send(payload): the reply, through a hidden frame, so it never cancels a navigation the action
 //     itself started (a click on a link). A page whose CSP refuses the frame falls back to a
 //     top-level navigation, which the app cancels too.
@@ -11,7 +13,7 @@
 // The cursor is drawn in a closed shadow root on <html>, outside <body>, so the agent's own page
 // snapshot never sees it, and it never takes a click (pointer-events: none).
 (() => {
-  const VERSION = 1;
+  const VERSION = 2;
   if (globalThis.__lotusAgent && globalThis.__lotusAgent.version === VERSION) return;
 
   const SCHEME = "lotus-browser-annotation://selected?payload=";
@@ -93,6 +95,8 @@
     .ripple { position: fixed; z-index: 1; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
       border: 2px solid var(--agent); animation: ripple 620ms ease-out forwards; }
     .fill { position: fixed; z-index: 1; border-radius: 5px; background: var(--agent); opacity: .16; animation: fade 1400ms ease-out forwards; }
+    .found { position: fixed; z-index: 1; border-radius: 4px; background: rgba(43,116,64,.16);
+      box-shadow: 0 0 0 2px rgba(43,116,64,.6); animation: fade 1600ms ease-out 400ms forwards; }
     .halo { position: fixed; z-index: 1; border-radius: 6px; box-shadow: 0 0 0 2px var(--agent), 0 0 0 6px color-mix(in srgb, var(--agent) 22%, transparent); }
     @keyframes ripple { from { opacity: .9; transform: scale(.4); } to { opacity: 0; transform: scale(1.6); } }
     @keyframes fade { from { opacity: .2; } to { opacity: 0; } }
@@ -174,7 +178,7 @@
     u.timer = setTimeout(() => u.cursor.classList.remove("on"), delay);
   };
 
-  const verbFor = (kind, el) => {
+  const verbFor = (kind, el, action) => {
     const name = el ? elementName(el) : "";
     switch (kind) {
       case "click": return name ? `clicking ${name}` : "clicking";
@@ -182,9 +186,13 @@
       case "fill_form": return "filling the form";
       case "select_option": return "choosing";
       case "press_key": return "pressing a key";
+      case "hover": return "hovering";
+      case "scroll": return `scrolling ${ARROWS[action && action.direction] || "↓"}`;
       default: return "";
     }
   };
+
+  const ARROWS = { up: "↑", down: "↓", left: "←", right: "→" };
 
   const refsOf = (action) =>
     action.type === "fill_form" ? (Array.isArray(action.fields) ? action.fields.map((f) => f && f.ref) : []) : action.ref ? [action.ref] : [];
@@ -218,10 +226,15 @@
         break;
       }
     }
+    if (kind === "scroll") {
+      glide(middle(), who || {}, verbFor(kind, null, action), null);
+      return { ...base, ok: true, sensitive: null, what: "" };
+    }
     const el = els[0] || (kind === "press_key" ? document.activeElement : null);
     if (el && el !== document.body && el !== document.documentElement) {
-      if (typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "center", inline: "nearest" });
-      glide(pointOn(el, kind), who || {}, sensitive ? "waiting for you" : verbFor(kind, el), sensitive ? SENSITIVE_TONE : null);
+      // A scroll to an element shows the scroll itself, so it does not jump there first.
+      if (kind !== "scroll" && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "center", inline: "nearest" });
+      glide(pointOn(el, kind), who || {}, sensitive ? "waiting for you" : verbFor(kind, el, action), sensitive ? SENSITIVE_TONE : null);
       if (sensitive) {
         const u = ui();
         clearHalo();
@@ -233,6 +246,8 @@
 
   const perform = (requestId, action, who) => {
     const kind = action && action.type;
+    if (kind === "scroll") return scroll(requestId, action, who);
+    if (kind === "hover") return hover(requestId, action, who);
     const { els } = resolveAll(action || {});
     const el = (els && els[0]) || null;
     const point = el ? pointOn(el, kind) : null;
@@ -259,5 +274,130 @@
     return result;
   };
 
-  globalThis.__lotusAgent = { version: VERSION, send, prepare, perform, rest };
+  // ── Scroll and hover ─────────────────────────────────────────────────────
+  const middle = () => ({ x: Math.round(innerWidth * 0.62), y: Math.round(innerHeight * 0.45) });
+  const settle = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const actionResult = (requestId, fields) => ({
+    id: `agent-action-${requestId}`,
+    action: "action-result",
+    requestId,
+    ok: false,
+    ...fields,
+  });
+  const withSnapshot = (requestId, result) => ({ ...result, snapshot: globalThis.__lotusInspect.buildSnapshot(requestId) });
+
+  /** What scrolls at a point: the nearest scrollable box (a single-page app's main column), else the page. */
+  const scrollerAt = (x, y, across) => {
+    let el = typeof document.elementFromPoint === "function" ? document.elementFromPoint(x, y) : null;
+    while (el && el !== document.body && el !== document.documentElement) {
+      const style = getComputedStyle(el);
+      const overflow = across ? style.overflowX : style.overflowY;
+      const room = across ? el.scrollWidth - el.clientWidth : el.scrollHeight - el.clientHeight;
+      if (/(auto|scroll|overlay)/.test(overflow) && room > 1) return el;
+      el = el.parentElement;
+    }
+    return document.scrollingElement || document.documentElement;
+  };
+
+  const scroll = async (requestId, action, who) => {
+    const found = action.ref ? globalThis.__lotusInspect.resolveRef(action.ref) : null;
+    if (found && found.error) return actionResult(requestId, { error: found.error });
+    const dir = ARROWS[action.direction] ? action.direction : "down";
+    const across = dir === "left" || dir === "right";
+    let box;
+    if (found) {
+      const start = pointOn(found.el, "scroll");
+      box = scrollerAt(start.x, start.y, false);
+      const before = box.scrollTop;
+      found.el.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
+      await settle(520);
+      const point = pointOn(found.el, "scroll");
+      glide(point, who || {}, "here", null);
+      rest();
+      return withSnapshot(requestId, actionResult(requestId, { ok: true, note: box.scrollTop === before ? "The element was already in view." : "Scrolled the element into view." }));
+    }
+    const at = middle();
+    box = scrollerAt(at.x, at.y, across);
+    const page = box === document.scrollingElement || box === document.documentElement;
+    const view = across ? (page ? innerWidth : box.clientWidth) : page ? innerHeight : box.clientHeight;
+    const amount = Math.max(40, Math.min(20000, Number(action.amount) || Math.round(view * 0.8)));
+    const sign = dir === "up" || dir === "left" ? -1 : 1;
+    const before = across ? box.scrollLeft : box.scrollTop;
+    glide(at, who || {}, verbFor("scroll", null, action), null);
+    box.scrollBy({ left: across ? sign * amount : 0, top: across ? 0 : sign * amount, behavior: "smooth" });
+    await settle(520);
+    const after = across ? box.scrollLeft : box.scrollTop;
+    const max = across ? box.scrollWidth - box.clientWidth : box.scrollHeight - box.clientHeight;
+    rest();
+    const moved = Math.round(Math.abs(after - before));
+    const note = moved === 0
+      ? `Did not move: already at the ${sign < 0 ? (across ? "left edge" : "top") : across ? "right edge" : "bottom"}.`
+      : `Scrolled ${moved}px ${dir}.${(sign > 0 ? after >= max - 1 : after <= 0) ? ` Now at the ${sign < 0 ? (across ? "left edge" : "top") : across ? "right edge" : "bottom"}.` : ""}`;
+    return withSnapshot(requestId, actionResult(requestId, { ok: true, note }));
+  };
+
+  /** Rests the cursor on an element and sends the pointer events a mouse would. A menu opened only
+   *  by CSS :hover cannot be reached from a script; the note says so. */
+  const hover = async (requestId, action, who) => {
+    const found = globalThis.__lotusInspect.resolveRef(action.ref);
+    if (found.error) return actionResult(requestId, { error: found.error });
+    const el = found.el;
+    const point = pointOn(el, "hover");
+    glide(point, who || {}, verbFor("hover", el, action), null);
+    const init = { bubbles: true, cancelable: true, composed: true, clientX: point.x, clientY: point.y };
+    const Pointer = typeof PointerEvent === "function" ? PointerEvent : MouseEvent;
+    el.dispatchEvent(new Pointer("pointerover", init));
+    el.dispatchEvent(new Pointer("pointerenter", { ...init, bubbles: false }));
+    el.dispatchEvent(new MouseEvent("mouseover", init));
+    el.dispatchEvent(new MouseEvent("mouseenter", { ...init, bubbles: false }));
+    el.dispatchEvent(new Pointer("pointermove", init));
+    el.dispatchEvent(new MouseEvent("mousemove", init));
+    await settle(260);
+    // The cursor stays a while: what it opened is what the agent looks at next.
+    rest(6000);
+    return withSnapshot(
+      requestId,
+      actionResult(requestId, { ok: true, note: "Hovered. A menu that opens only by CSS :hover will not open; click it instead." }),
+    );
+  };
+
+  // ── Waiting ──────────────────────────────────────────────────────────────
+  const fold = (value) => String(value || "").replace(/\s+/g, " ").trim().toLowerCase();
+
+  /** Marks the first text node that holds `text`, for a moment. */
+  const markText = (text) => {
+    const want = fold(text);
+    if (!want || !document.body) return;
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const at = fold(node.nodeValue).indexOf(want);
+      if (at < 0) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const r = range.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const u = ui();
+      const span = document.createElement("span");
+      span.className = "found";
+      span.style.cssText = `left:${r.left - 3}px;top:${r.top - 2}px;width:${r.width + 6}px;height:${r.height + 4}px`;
+      u.root.appendChild(span);
+      setTimeout(() => span.remove(), 2200);
+      return;
+    }
+  };
+
+  const check = (requestId, cond) => {
+    const out = { action: "action-result", requestId, ok: true, ready: document.readyState };
+    if (!cond || (!cond.text && !cond.textGone)) return out;
+    const body = document.body;
+    const page = fold(body ? (typeof body.innerText === "string" ? body.innerText : body.textContent) : "");
+    if (cond.text) {
+      out.found = page.includes(fold(cond.text));
+      if (out.found && cond.mark) markText(cond.text);
+    }
+    if (cond.textGone) out.gone = !page.includes(fold(cond.textGone));
+    return out;
+  };
+
+  globalThis.__lotusAgent = { version: VERSION, send, prepare, perform, rest, check };
 })();

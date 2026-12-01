@@ -19988,7 +19988,9 @@ var IPC_ROUTE_TIMEOUTS_MS = {
   "/v1/ensure-fleet": 80000,
   "/v1/gather-results": 80000,
   "/v1/browser/read": 150000,
-  "/v1/browser/act": 150000
+  "/v1/browser/act": 150000,
+  "/v1/browser/navigate": 160000,
+  "/v1/browser/wait": 40000
 };
 var IPC_DEFAULT_TIMEOUT_MS = 8000;
 var TASK_STATUSES = ["todo", "in-progress", "blocked", "in-review", "complete", "cancelled"];
@@ -20369,7 +20371,7 @@ var TOOLS = [
   },
   {
     name: "lotus_browser_targets",
-    description: "List the Lotus browsers you may use, each with its `id`, whether it is `open`, and its URL. " + "Every other lotus_browser_* tool takes that id as `target`; leave `target` out to use this terminal's own browser. " + "In a Chat or a Code pane, this lists the Lotus browser next to you, with `access`: yes, asks (the human answers " + "a question in the browser bar first), read-only, paused or off. There you may read (snapshot, search, logs) and act " + "(click, type, fill_form, select_option, press_key) on the page the human has open, signed in as them. " + "Passwords, payments and files always ask the human. You cannot open or navigate it. " + "For automated or repeatable tests, use Playwright instead.",
+    description: "List the Lotus browsers you may use, each with its `id`, whether it is `open`, and its URL. " + "Every other lotus_browser_* tool takes that id as `target`; leave `target` out to use this terminal's own browser. " + "In a Chat or a Code pane, this lists the Lotus browser next to you, with `access`: yes, asks (the human answers " + "a question in the browser bar first), read-only, paused or off. There you may read (snapshot, search, logs, wait_for), " + "act (click, type, fill_form, select_option, press_key, scroll, hover) on the page the human has open, signed in as them, " + "and move it (navigate, back, forward, reload). Passwords, payments and files always ask the human. " + "For automated or repeatable tests, use Playwright instead.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false }
   },
   {
@@ -20393,7 +20395,7 @@ var TOOLS = [
   },
   {
     name: "lotus_browser_navigate",
-    description: "Navigate a Lotus browser that is already open (by default this terminal's Canvas Browser Node). " + "Use a relative path only after the browser has already opened a page.",
+    description: "Open a URL in a Lotus browser. In a Chat or a Code pane: the browser next to you; if none is on screen, Lotus opens " + "the chat's Preview (or a Browser pane in Code) first. Local sites and the human's trusted sites open at once; any " + "other site asks the human in the browser bar first (Deny means stop and ask in chat). Waits until the page has loaded. " + "In a Canvas terminal: navigates its Canvas Browser Node, which must be open; a relative path works only after a page is open.",
     inputSchema: {
       type: "object",
       required: ["url"],
@@ -20543,6 +20545,57 @@ var TOOLS = [
         key: { type: "string", description: "Key name, e.g. Enter, Escape, ArrowDown." },
         ref: { type: "string", description: "Optional target element ref; omit for the document." }
       },
+      additionalProperties: false
+    }
+  },
+  {
+    name: "lotus_browser_back",
+    description: "Go back one page in the Lotus browser next to your Chat or Code pane, like its Back button. Waits for the page.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false }
+  },
+  {
+    name: "lotus_browser_forward",
+    description: "Go forward one page in the Lotus browser next to your Chat or Code pane, like its Forward button. Waits for the page.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false }
+  },
+  {
+    name: "lotus_browser_reload",
+    description: "Reload the page in the Lotus browser next to your Chat or Code pane. Waits for the page.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false }
+  },
+  {
+    name: "lotus_browser_wait_for",
+    description: "Wait until a text shows on the page (`text`), a text has gone (`textGone`), or, with neither, the page has loaded \u2014 " + "in the Lotus browser next to your Chat or Code pane. Use it instead of taking snapshot after snapshot. " + "Matching ignores case and spacing. Returns only whether it happened (ok) and how long it took; take a snapshot to read the page.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        text: { type: "string", description: "Text to wait for, e.g. Saved." },
+        textGone: { type: "string", description: "Text to wait to disappear, e.g. Loading." },
+        timeout: { type: "number", description: "Seconds to wait at most (default 10, max 30)." }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: "lotus_browser_scroll",
+    description: "Scroll the page in the Lotus browser next to your Chat or Code pane: by most of a screen in `direction`, by `amount` " + "pixels, or until the element `ref` is in view. Scrolls the page's main scrolling area. Returns a fresh snapshot wrapped " + "in UNTRUSTED WEB CONTENT markers.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        direction: { type: "string", enum: ["up", "down", "left", "right"], description: "Default down." },
+        amount: { type: "number", description: "Optional pixels to scroll." },
+        ref: { type: "string", description: "Optional element ref from a snapshot to scroll into view." }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: "lotus_browser_hover",
+    description: "Rest the mouse on an element by its snapshot ref in the Lotus browser next to your Chat or Code pane, to open a menu " + "or show a tooltip. A menu opened only by CSS :hover will not open; click it instead. Returns a fresh snapshot wrapped " + "in UNTRUSTED WEB CONTENT markers.",
+    inputSchema: {
+      type: "object",
+      required: ["ref"],
+      properties: { ref: { type: "string", description: "Element ref from a snapshot, e.g. e7." } },
       additionalProperties: false
     }
   },
@@ -21630,6 +21683,14 @@ var CANVAS_BROWSER_ENV = ["AGENT_CANVAS_API", "AGENT_CANVAS_API_KEY", "AGENT_CAN
 function hasCanvasBrowserEnv(env = process.env) {
   return CANVAS_BROWSER_ENV.every((k) => String(env[k] || "").trim());
 }
+var SHARED_ONLY_BROWSER_TOOLS = new Set([
+  "lotus_browser_back",
+  "lotus_browser_forward",
+  "lotus_browser_reload",
+  "lotus_browser_wait_for",
+  "lotus_browser_scroll",
+  "lotus_browser_hover"
+]);
 var SHARED_BROWSER_TOOLS = new Set([
   "lotus_browser_targets",
   "lotus_browser_snapshot",
@@ -21639,7 +21700,9 @@ var SHARED_BROWSER_TOOLS = new Set([
   "lotus_browser_type",
   "lotus_browser_fill_form",
   "lotus_browser_select_option",
-  "lotus_browser_press_key"
+  "lotus_browser_press_key",
+  "lotus_browser_navigate",
+  ...SHARED_ONLY_BROWSER_TOOLS
 ]);
 function sharedBrowserCaller(env = process.env) {
   const caller = {};
@@ -21660,6 +21723,12 @@ async function sharedBrowserAct(args, action) {
   if (typeof args?.target === "string" && args.target.trim())
     body.target = args.target.trim();
   return untrustedWebContentResult(await callLotus("/v1/browser/act", body));
+}
+async function sharedBrowserNavigate(args, step) {
+  const body = { ...sharedBrowserCaller(), ...step };
+  if (typeof args?.target === "string" && args.target.trim())
+    body.target = args.target.trim();
+  return textResult(await callLotus("/v1/browser/navigate", body));
 }
 var sharedBrowserHandlers = {
   async lotus_browser_targets() {
@@ -21709,6 +21778,46 @@ var sharedBrowserHandlers = {
     if (typeof args?.ref === "string" && args.ref)
       step.ref = args.ref;
     return sharedBrowserAct(args, step);
+  },
+  async lotus_browser_navigate(args) {
+    return sharedBrowserNavigate(args, { url: requireString(args, "url") });
+  },
+  async lotus_browser_back(args) {
+    return sharedBrowserNavigate(args, { history: "back" });
+  },
+  async lotus_browser_forward(args) {
+    return sharedBrowserNavigate(args, { history: "forward" });
+  },
+  async lotus_browser_reload(args) {
+    return sharedBrowserNavigate(args, { history: "reload" });
+  },
+  async lotus_browser_wait_for(args) {
+    const body = { ...sharedBrowserCaller() };
+    if (typeof args?.target === "string" && args.target.trim())
+      body.target = args.target.trim();
+    if (typeof args?.text === "string" && args.text.trim())
+      body.text = args.text;
+    if (typeof args?.textGone === "string" && args.textGone.trim())
+      body.textGone = args.textGone;
+    if (body.text && body.textGone)
+      throw new Error("Give text or textGone, not both.");
+    if (typeof args?.timeout === "number" && Number.isFinite(args.timeout)) {
+      body.waitMs = Math.round(Math.min(30, Math.max(0.5, args.timeout)) * 1000);
+    }
+    return textResult(await callLotus("/v1/browser/wait", body));
+  },
+  async lotus_browser_scroll(args) {
+    const step = { type: "scroll" };
+    if (["up", "down", "left", "right"].includes(args?.direction))
+      step.direction = args.direction;
+    if (typeof args?.amount === "number" && Number.isFinite(args.amount) && args.amount > 0)
+      step.amount = Math.round(args.amount);
+    if (typeof args?.ref === "string" && args.ref)
+      step.ref = args.ref;
+    return sharedBrowserAct(args, step);
+  },
+  async lotus_browser_hover(args) {
+    return sharedBrowserAct(args, { type: "hover", ref: requireString(args, "ref") });
   }
 };
 function sharedOrCanvas(entries) {
@@ -21945,6 +22054,7 @@ var handlers = {
     },
     ...prefixed("lotus_browser_", browserHandlers(true))
   }),
+  ...Object.fromEntries([...SHARED_ONLY_BROWSER_TOOLS].map((name) => [name, (args) => sharedBrowserHandlers[name](args)])),
   ...prefixed("lotus_canvas_browser_", browserHandlers(false), { annotation: "annotation_latest" }),
   async lotus_canvas_list_participants(args) {
     const data = await callLotus("/v1/canvas-collaboration", collaborationBody("list-participants", args));
@@ -22477,7 +22587,7 @@ function toolRequiresMissingEnv(name, env) {
     return !env.LOTUS_CHAT_THREAD_ID;
   if (name.startsWith("lotus_browser_") || name.startsWith("lotus_canvas_browser_")) {
     if (hasCanvasBrowserEnv(env))
-      return false;
+      return SHARED_ONLY_BROWSER_TOOLS.has(name);
     return !(SHARED_BROWSER_TOOLS.has(name) && (env.LOTUS_CHAT_THREAD_ID || env.LOTUS_PANE_ID));
   }
   return false;
@@ -22534,6 +22644,7 @@ var SERVER_INSTRUCTIONS = [
   "You run inside Lotus, a multi-pane workbench. Each pane is a named agent (e.g. Nia, Lyra) running Claude, Codex or another CLI; the human calls them by those names.",
   "When the user names another agent or pane, or asks you to greet, message, ask or hand work to one: call lotus_list_fleet, find the member whose display_name or alias matches, then lotus_dispatch_to_cell to its pane_id (set replyTo to your own name for an answer). Names and agent addresses like claude-2 repeat across workspaces; pane_id does not.",
   "Built-in tools such as ListAgents and SendMessage only see other Claude sessions, never Lotus panes, so do not use them to find or reach a Lotus agent.",
+  'In a Chat or a Code pane, the Lotus browser next to you is the one the human watches: to open a page or a local dev server ("open localhost:3000", "buka \u2026"), use lotus_browser_navigate (it opens the Preview or a Browser pane when none is on screen), then lotus_browser_snapshot, click, type, wait_for, scroll and hover. Use Playwright or another browser tool only when the human asks for an automated test.',
   "If lotus tools are deferred, load them first, e.g. ToolSearch with query 'select:mcp__lotus__lotus_list_fleet,mcp__lotus__lotus_dispatch_to_cell'."
 ].join(" ");
 function buildServer() {

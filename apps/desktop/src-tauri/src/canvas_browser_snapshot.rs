@@ -141,6 +141,8 @@ pub fn action_from_payload(raw: &str, request_id: &str) -> Option<Value> {
         "error": value.get("error").cloned().unwrap_or(Value::Null),
         "filled": value.get("filled").cloned().unwrap_or(Value::Null),
         "matched": value.get("matched").cloned().unwrap_or(Value::Null),
+        // A scroll or a hover in the Chat/Code browser says what it did (`preview-agent.js`).
+        "note": value.get("note").cloned().unwrap_or(Value::Null),
         // Fresh snapshot of the resulting page (already ax-tree + redacted).
         "snapshot": value.get("snapshot").cloned().unwrap_or(Value::Null),
     }))

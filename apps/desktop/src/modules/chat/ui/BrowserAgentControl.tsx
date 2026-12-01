@@ -12,6 +12,8 @@ import {
   getBrowserAgentState,
   listenBrowserAgentAsk,
   listenBrowserAgentAskDone,
+  listenBrowserAgentNavigate,
+  listenBrowserAgentStatus,
   listenBrowserReadGrant,
   listenBrowserReading,
   pauseBrowserAgent,
@@ -25,13 +27,39 @@ import { LOTUS_SETTINGS_CHANGED_EVENT } from "@/modules/settings/services/settin
 
 // Mockup: mockups/browser-agent-act.html (audit step 7b). Settings › Browser decides what agents
 // may do; trusted sites need no click, other sites and sensitive steps ask in a strip above the page.
+// mockups/browser-agent-navigate.html: the agent opens addresses here too, and its chip in the bar
+// says what it does ("Nami · opening").
 
 const POP_WIDTH = 340;
 const POP_MARGIN = 8;
 
-/** The agent of the chat or Code workspace next to this browser: what it may do here, and what it asks. */
-export function useBrowserAgent(slot: string, reader: BrowserReader | undefined, open: boolean, name: string, here: string | null) {
-  const enabled = Boolean(reader) && open;
+/** What the agent does in the bar now: its name, its colour, and the step. */
+export interface BrowserAgentDoing {
+  agent: string;
+  color: string;
+  verb: string;
+}
+
+/**
+ * The agent of the chat or Code workspace next to this browser: what it may do here, and what it asks.
+ * Bound as soon as the browser is on screen, even with nothing open, so the agent can open a page in
+ * it (`onAgentNavigate`: go there as if typed in the bar).
+ */
+export function useBrowserAgent(
+  slot: string,
+  reader: BrowserReader | undefined,
+  open: boolean,
+  name: string,
+  here: string | null,
+  onAgentNavigate?: (url: string) => void,
+) {
+  const listening = Boolean(reader);
+  const enabled = listening && open;
+  const [doing, setDoing] = useState<BrowserAgentDoing | null>(null);
+  const navigateRef = useRef(onAgentNavigate);
+  useEffect(() => {
+    navigateRef.current = onAgentNavigate;
+  }, [onAgentNavigate]);
   const [state, setState] = useState<BrowserAgentState | null>(null);
   const [asks, setAsks] = useState<BrowserAgentAsk[]>([]);
   const [working, setWorking] = useState(false);
@@ -39,11 +67,14 @@ export function useBrowserAgent(slot: string, reader: BrowserReader | undefined,
   const [failed, setFailed] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const refresh = useCallback(() => setTick((t) => t + 1), []);
-  const [seen, setSeen] = useState({ slot, enabled });
-  if (seen.slot !== slot || seen.enabled !== enabled) {
-    setSeen({ slot, enabled });
+  const [seen, setSeen] = useState({ slot, enabled, listening });
+  if (seen.slot !== slot || seen.enabled !== enabled || seen.listening !== listening) {
+    if (seen.slot !== slot || seen.listening !== listening) {
+      setAsks([]);
+      setDoing(null);
+    }
+    setSeen({ slot, enabled, listening });
     setState(null);
-    setAsks([]);
     setWorking(false);
     setPopup(false);
     setFailed(null);
@@ -51,15 +82,15 @@ export function useBrowserAgent(slot: string, reader: BrowserReader | undefined,
   const kind = reader?.kind;
   const id = reader?.id;
 
-  // Bound while the browser is open here, so the agent never needs a click to start.
+  // Bound while the browser is on screen here, so the agent never needs a click to start.
   useEffect(() => {
-    if (!enabled || !kind || !id) return;
+    if (!listening || !kind || !id) return;
     void bindBrowserAgent(slot, { kind, id }, name).then(refresh, () => {});
     return () => void bindBrowserAgent(slot, null).catch(() => {});
-  }, [slot, enabled, kind, id, name, refresh]);
+  }, [slot, listening, kind, id, name, refresh]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!listening) return;
     let live = true;
     void getBrowserAgentState(slot).then(
       (now) => {
@@ -72,10 +103,10 @@ export function useBrowserAgent(slot: string, reader: BrowserReader | undefined,
     return () => {
       live = false;
     };
-  }, [slot, enabled, here, tick]);
+  }, [slot, listening, here, tick]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!listening) return;
     let live = true;
     const suffix = browserPreviewSlotSuffix(slot);
     const offs: Array<() => void> = [];
@@ -90,13 +121,20 @@ export function useBrowserAgent(slot: string, reader: BrowserReader | undefined,
     }).then(keep);
     void listenBrowserReadGrant(({ label }) => label.endsWith(suffix) && refresh()).then(keep);
     void listenBrowserReading(({ label, active }) => label.endsWith(suffix) && setWorking(active)).then(keep);
+    void listenBrowserAgentNavigate(({ label, url }) => {
+      if (label.endsWith(suffix)) navigateRef.current?.(url);
+    }).then(keep);
+    void listenBrowserAgentStatus((status) => {
+      if (!status.label.endsWith(suffix)) return;
+      setDoing(status.active && status.verb ? { agent: status.agent ?? "Agent", color: status.color ?? "#6d4fd8", verb: status.verb } : null);
+    }).then(keep);
     window.addEventListener(LOTUS_SETTINGS_CHANGED_EVENT, refresh);
     return () => {
       live = false;
       offs.forEach((off) => safeTauriUnlisten(off));
       window.removeEventListener(LOTUS_SETTINGS_CHANGED_EVENT, refresh);
     };
-  }, [slot, enabled, refresh]);
+  }, [slot, listening, refresh]);
 
   const allowHere = async () => {
     if (!reader) return;
@@ -125,7 +163,7 @@ export function useBrowserAgent(slot: string, reader: BrowserReader | undefined,
     setFailed(null);
     setPopup(open);
   };
-  return { enabled, state, asks, working, popup, setPopup: openPopup, failed, allowHere, pause, answer };
+  return { enabled, state, asks, working, doing, popup, setPopup: openPopup, failed, allowHere, pause, answer };
 }
 
 function merge(open: BrowserAgentAsk[], more: BrowserAgentAsk[]): BrowserAgentAsk[] {
@@ -253,6 +291,20 @@ export function BrowserAgentEye({ agent, reader, ready }: { agent: BrowserAgent;
 
 const SENSITIVE_ICON = { password: LockKeyhole, payment: CreditCard, file: FileDown } as const;
 
+/** The agent's chip in the bar while it opens, moves or waits ("Nami · opening"). */
+export function BrowserAgentChip({ doing }: { doing: BrowserAgentDoing | null }) {
+  if (!doing) return null;
+  const waiting = doing.verb.startsWith("waiting");
+  return (
+    <span className="chat-stage-agent" role="status" style={{ "--agent": doing.color } as CSSProperties} title={`${doing.agent} · ${doing.verb}`}>
+      {waiting ? <span className="chat-stage-agent-spin" aria-hidden /> : <span className="chat-stage-agent-dot" aria-hidden />}
+      <span className="chat-stage-agent-text">
+        {doing.agent} · {doing.verb}
+      </span>
+    </span>
+  );
+}
+
 /** The agent's question, one line above the page, never over it. ↵ allows, Esc denies. */
 export function BrowserAgentAskBar({ agent }: { agent: BrowserAgent }) {
   const ask = agent.asks[0];
@@ -292,7 +344,7 @@ export function BrowserAgentAskBar({ agent }: { agent: BrowserAgent }) {
         </button>
       )}
       <button ref={primary} type="button" className="chat-stage-ask-btn" data-primary onClick={() => agent.answer(ask, sensitive ? "once" : "here")}>
-        {sensitive ? "Allow once" : "Allow here"}
+        {sensitive || ask.kind === "open" ? "Allow once" : "Allow here"}
         <kbd>↵</kbd>
       </button>
     </div>

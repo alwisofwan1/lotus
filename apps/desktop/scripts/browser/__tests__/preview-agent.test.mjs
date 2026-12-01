@@ -105,4 +105,47 @@ describe("preview-agent", () => {
     expect(out).toMatchObject({ action: "action-result", requestId: "2", ok: true });
     expect(out.snapshot).toBeTruthy();
   });
+
+  it("waits: says whether a text shows or has gone, whatever its case and spacing", () => {
+    document.body.innerHTML = `<p>Saved:   Budi</p><p>Loading</p>`;
+    const check = (cond) => globalThis.__lotusAgent.check("w", cond);
+    expect(check({})).toMatchObject({ action: "action-result", requestId: "w", ok: true, ready: document.readyState });
+    expect(check({ text: "saved: budi" }).found).toBe(true);
+    expect(check({ text: "Green" }).found).toBe(false);
+    expect(check({ textGone: "Loading" }).gone).toBe(false);
+    expect(check({ textGone: "Spinner" }).gone).toBe(true);
+  });
+
+  it("hovers: sends the pointer events a mouse would, and a fresh snapshot", async () => {
+    document.body.innerHTML = `<button id="m">Products</button>`;
+    const seen = [];
+    const el = document.querySelector("#m");
+    for (const type of ["pointerover", "mouseover", "mouseenter", "mousemove"]) el.addEventListener(type, () => seen.push(type));
+    const out = await globalThis.__lotusAgent.perform("h", { type: "hover", ref: refOf("#m") }, WHO);
+    expect(out).toMatchObject({ action: "action-result", requestId: "h", ok: true });
+    expect(out.snapshot).toBeTruthy();
+    expect(seen).toEqual(expect.arrayContaining(["mouseover", "mouseenter", "mousemove"]));
+  });
+
+  it("scrolls the page by most of a screen, and says when it could not move", async () => {
+    document.body.innerHTML = `<p>long</p>`;
+    const page = document.scrollingElement || document.documentElement;
+    let top = 0;
+    Object.defineProperty(page, "scrollTop", { configurable: true, get: () => top });
+    Object.defineProperty(page, "scrollHeight", { configurable: true, get: () => 5000 });
+    Object.defineProperty(page, "clientHeight", { configurable: true, get: () => 800 });
+    const asked = [];
+    page.scrollBy = ({ top: dy }) => {
+      asked.push(dy);
+      top = Math.max(0, Math.min(4200, top + dy));
+    };
+    const down = await globalThis.__lotusAgent.perform("s1", { type: "scroll", direction: "down" }, WHO);
+    expect(down.ok).toBe(true);
+    expect(asked[0]).toBeGreaterThan(0);
+    expect(down.note).toMatch(/^Scrolled \d+px down\./);
+    top = 0;
+    const up = await globalThis.__lotusAgent.perform("s2", { type: "scroll", direction: "up" }, WHO);
+    expect(up.note).toMatch(/Did not move: already at the top/);
+    delete page.scrollBy;
+  });
 });

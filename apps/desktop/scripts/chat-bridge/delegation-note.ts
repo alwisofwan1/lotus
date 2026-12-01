@@ -21,6 +21,12 @@ export const LOTUS_DELEGATION_NOTE = [
   "title, never by its chatId: the user sees the child in the sidebar, not its id.",
   "When the user asks to tidy the sidebar (archive, pin, rename or delete chats), use",
   "`lotus_chat_list` to find them and `lotus_chat_manage` to act; delete only when asked to delete.",
+  // Seen 2026-12-02: asked to "buka localhost:3000", Haiku picked Playwright and opened a separate
+  // Chrome window, while the Preview beside the chat stayed empty.
+  "The Preview browser beside this chat is the one the user watches. To open a page or a local dev server",
+  "there, use `lotus_browser_navigate` (it opens the Preview when it is closed), then `lotus_browser_snapshot`,",
+  "`lotus_browser_click`, `lotus_browser_type`, `lotus_browser_wait_for`, `lotus_browser_scroll` and",
+  "`lotus_browser_hover`. Use Playwright or another browser tool only when the user asks for an automated test.",
 ].join(" ");
 
 /**

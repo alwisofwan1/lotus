@@ -5075,3 +5075,44 @@ button.chat-run-more:hover { color: var(--ds-text); }
   border-radius: 8px;
   box-shadow: 0 4px 14px color-mix(in oklab, black 14%, transparent);
 }
+
+/* The agent moves this browser (mockups/browser-agent-navigate.html): its chip in the address
+   field while it opens, steps or waits, and the button it pressed in its colour. */
+.chat-stage-agent {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  max-width: 55%;
+  height: 20px;
+  padding: 0 7px 0 6px;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--agent) 13%, transparent);
+  color: var(--agent);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  animation: chat-stage-ask-in 160ms ease-out;
+}
+[data-theme-type="dark"] .chat-stage-agent { color: color-mix(in oklab, var(--agent) 55%, #fff); }
+.chat-stage-agent-text { overflow: hidden; text-overflow: ellipsis; }
+.chat-stage-agent-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--agent); }
+.chat-stage-agent-spin {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: chat-stage-spin 0.8s linear infinite;
+}
+.chat-stage-nav[data-agent],
+.chat-stage-nav[data-agent]:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--agent) 14%, transparent);
+  color: var(--agent);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--agent) 35%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-stage-agent { animation: none; }
+  .chat-stage-agent-spin { animation: none; }
+}

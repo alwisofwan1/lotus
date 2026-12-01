@@ -35,6 +35,8 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
   setBrowserReadGrant: vi.fn(async () => null),
   listenBrowserReadGrant: vi.fn(async () => () => {}),
   listenBrowserReading: vi.fn(async () => () => {}),
+  listenBrowserAgentNavigate: vi.fn(async () => () => {}),
+  listenBrowserAgentStatus: vi.fn(async () => () => {}),
   bindBrowserAgent: vi.fn(async () => {}),
   getBrowserAgentState: vi.fn(async () => null),
   pauseBrowserAgent: vi.fn(async () => {}),

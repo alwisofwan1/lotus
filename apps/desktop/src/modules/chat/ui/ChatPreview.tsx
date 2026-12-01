@@ -2,7 +2,7 @@
 
 import { ArrowUpRight, ChevronLeft, ChevronRight, Lock, MousePointerClick, X } from "lucide-react";
 import { ReloadIcon } from "@/components/icons/ReloadIcon";
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 import {
@@ -23,7 +23,7 @@ import {
   type BrowserAnnotationPayload,
   type BrowserReader,
 } from "@/lib/tauri/browser-preview";
-import { BrowserAgentAskBar, BrowserAgentEye, useBrowserAgent } from "./BrowserAgentControl";
+import { BrowserAgentAskBar, BrowserAgentChip, BrowserAgentEye, useBrowserAgent } from "./BrowserAgentControl";
 
 import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 import { useSurfaceVisible } from "@/lib/surface-visible";
@@ -57,6 +57,11 @@ function host(url: string): string {
 }
 
 /** A native browser call whose failure leaves nothing to undo; seen in the console, not as a crash. */
+/** The agent's colour, for the button it pressed. */
+function agentTone(doing: { color: string } | null): CSSProperties | undefined {
+  return doing ? ({ "--agent": doing.color } as CSSProperties) : undefined;
+}
+
 function quietly(action: Promise<unknown>): void {
   action.catch((reason: unknown) => console.warn("[Preview]", reason));
 }
@@ -128,7 +133,11 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   const [loading, setLoading] = useState(false);
   const [stalled, setStalled] = useState(false);
   const covered = useCovered(page);
-  const agent = useBrowserAgent(slot, reader, Boolean(url), agentName, here ?? url ?? null);
+  // The agent opens an address as if it was typed here (`go` is declared below; the ref keeps it fresh).
+  const goRef = useRef<(value: string) => void>(() => {});
+  const agentGo = useCallback((value: string) => goRef.current(value), []);
+  const agent = useBrowserAgent(slot, reader, Boolean(url), agentName, here ?? url ?? null, agentGo);
+  const agentStep = agent.doing?.verb;
   // Parked (another folder, focus mode): a pick mode left on would catch the next page's clicks.
   if (!active && picking) setPicking(false);
   /** The Workbench header's slot: the bar draws there, on the tabs' row. Without a Workbench it stays above the page. */
@@ -351,6 +360,9 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     }
     else if (next) onNavigate(next);
   };
+  useEffect(() => {
+    goRef.current = go;
+  });
 
   const bar = (
       <form
@@ -361,10 +373,10 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
           go(typed);
         }}
       >
-        <button type="button" className="chat-stage-nav" aria-label="Back" disabled={!url} onClick={() => quietly(goBackEmbeddedBrowserPreview(slot))}>
+        <button type="button" className="chat-stage-nav" aria-label="Back" disabled={!url} data-agent={agentStep === "back" || undefined} style={agentTone(agent.doing)} onClick={() => quietly(goBackEmbeddedBrowserPreview(slot))}>
           <ChevronLeft size={15} aria-hidden />
         </button>
-        <button type="button" className="chat-stage-nav" aria-label="Forward" disabled={!url} onClick={() => quietly(goForwardEmbeddedBrowserPreview(slot))}>
+        <button type="button" className="chat-stage-nav" aria-label="Forward" disabled={!url} data-agent={agentStep === "forward" || undefined} style={agentTone(agent.doing)} onClick={() => quietly(goForwardEmbeddedBrowserPreview(slot))}>
           <ChevronRight size={15} aria-hidden />
         </button>
         {/* Always shown, beside Back and Forward, as in Canvas (mockups/browser-unified-bar.html, B + C2). */}
@@ -374,6 +386,8 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
           aria-label={busy ? "Loading" : "Reload"}
           title={stalled ? "The page did not finish loading. Load it again" : busy ? "Loading…" : "Reload"}
           data-busy={busy || undefined}
+          data-agent={agentStep === "reload" || undefined}
+          style={agentTone(agent.doing)}
           disabled={!url || busy}
           onClick={() => {
             setReloadTurns((n) => n + 1);
@@ -384,6 +398,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
         </button>
         {/* A field with a smooth border: the page's name, the full address on focus, and progress inside it (mockups/chat-preview-address.html, C). */}
         <div className="chat-stage-addr" data-editing={editing || !url || undefined}>
+          {!editing && <BrowserAgentChip doing={agent.doing} />}
           {!editing && /^https:/i.test(here ?? url ?? "") && <Lock className="chat-stage-lock" size={11} aria-hidden />}
           <input
             className="chat-stage-url"
