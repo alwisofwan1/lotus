@@ -137,6 +137,10 @@ impl BrowserTargetRegistry {
         })
     }
 
+    pub fn is_parked(&self, label: &str) -> bool {
+        self.lock().get(label).is_some_and(|target| target.parked)
+    }
+
     /// Whether the human has the pick overlay on in this browser. A pick is sent to the agent as
     /// the human's own words, so one from a page that is not being picked in is a forgery.
     pub fn is_picking(&self, label: &str) -> bool {
@@ -190,6 +194,17 @@ mod tests {
         assert!(!registry.set_bounds(LABEL, bounds(50.0)), "a parked browser must stay off-window");
         assert_eq!(registry.unpark(LABEL).map(|b| b.x), Some(50.0));
         assert!(registry.set_bounds(LABEL, bounds(60.0)), "a shown browser takes bounds at once");
+    }
+
+    #[test]
+    fn parked_is_reported_until_unpark() {
+        let registry = opened();
+        assert!(!registry.is_parked(LABEL));
+        registry.park(LABEL);
+        assert!(registry.is_parked(LABEL));
+        registry.unpark(LABEL);
+        assert!(!registry.is_parked(LABEL));
+        assert!(!registry.is_parked("never-opened"));
     }
 
     #[test]

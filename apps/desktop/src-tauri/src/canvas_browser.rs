@@ -360,10 +360,31 @@ pub fn focus_canvas_main_webview<R: Runtime>(app: &AppHandle<R>) -> Result<(), A
     Ok(())
 }
 
+/// The frontend parks a node by sending `CANVAS_BROWSER_PARKED_BOUNDS` (1×1 far off-screen);
+/// a live node is never under 8 px. Kept as the wire signal so the frontend is unchanged.
+fn is_park_request(bounds: &CanvasBrowserBounds) -> bool {
+    bounds.width <= 1.0 && bounds.height <= 1.0
+}
+
+/// Places a node's browser. A park request hides it off-window at its real size, as Preview
+/// does, instead of shrinking the page to 1×1: the page no longer relays out at 1 px wide (which
+/// also made an agent's snapshot of a parked node useless). Live bounds show it again.
 fn set_canvas_browser_bounds<R: Runtime>(
     webview: &Webview<R>,
     bounds: CanvasBrowserBounds,
 ) -> Result<(), AppError> {
+    let targets = webview.app_handle().try_state::<BrowserTargetRegistry>();
+    let label = webview.label();
+    if is_park_request(&bounds) {
+        if let Some(targets) = targets.as_ref() {
+            targets.park(label);
+        }
+        return crate::browser_preview::hide_off_window(webview);
+    }
+    let was_parked = targets.as_ref().is_some_and(|targets| targets.unpark(label).is_some());
+    if let Some(targets) = targets.as_ref() {
+        targets.set_bounds(label, registry_bounds(bounds));
+    }
     webview
         .set_bounds(tauri::Rect {
             position: tauri::Position::Logical(LogicalPosition::new(bounds.x, bounds.y)),
@@ -372,7 +393,11 @@ fn set_canvas_browser_bounds<R: Runtime>(
         .map_err(|e| AppError::Other(e.to_string()))?;
     webview
         .set_zoom(normalize_canvas_browser_zoom_factor(bounds.zoom_factor))
-        .map_err(|e| AppError::Other(e.to_string()))
+        .map_err(|e| AppError::Other(e.to_string()))?;
+    if was_parked {
+        webview.show().map_err(|e| AppError::Other(e.to_string()))?;
+    }
+    Ok(())
 }
 
 pub fn open_canvas_browser<R: Runtime>(
@@ -560,14 +585,26 @@ pub fn open_canvas_browser<R: Runtime>(
             }
             true
         });
-    let add_child_result = window.add_child(
-        builder,
-        LogicalPosition::new(bounds.x, bounds.y),
-        LogicalSize::new(bounds.width, bounds.height),
-    );
+    // Opened while parked (an overlay is up, the node is off-screen): give the page a real
+    // size to lay out at, hidden off-window, instead of 1×1. The first live bounds show it.
+    let parked_at_open = is_park_request(&bounds);
+    let (position, size) = if parked_at_open {
+        (LogicalPosition::new(-100_000.0, -100_000.0), LogicalSize::new(1024.0, 768.0))
+    } else {
+        (LogicalPosition::new(bounds.x, bounds.y), LogicalSize::new(bounds.width, bounds.height))
+    };
+    let add_child_result = window.add_child(builder, position, size);
     add_child_result.map_err(|e| AppError::Other(e.to_string()))?;
     if let Some(targets) = canvas_targets(app) {
         targets.opened(&label, canvas_owner(terminal_id), registry_bounds(bounds), opened_url);
+        if parked_at_open {
+            targets.park(&label);
+        }
+    }
+    if parked_at_open {
+        if let Some(webview) = app.get_webview(&label) {
+            crate::browser_preview::hide_off_window(&webview)?;
+        }
     }
     if let Some(webview) = app.get_webview(&label) {
         webview
@@ -710,10 +747,14 @@ pub fn canvas_browser_status<R: Runtime>(
             // If the size can't be read, treat it as not-parked: a spurious
             // resync is cheap and self-correcting, but a false "parked" could
             // loop resyncs against a healthy view.
-            let viewport_parked = webview
-                .size()
-                .map(|s| is_parked_viewport_size(s.width, s.height))
-                .unwrap_or(false);
+            // Parked now means hidden off-window at its real size (the registry knows);
+            // the size check still catches a view left at the old 1×1 park.
+            let viewport_parked = canvas_targets(app)
+                .is_some_and(|targets| targets.is_parked(webview.label()))
+                || webview
+                    .size()
+                    .map(|s| is_parked_viewport_size(s.width, s.height))
+                    .unwrap_or(false);
             CanvasBrowserStatus {
                 open: true,
                 viewport_parked,
@@ -1301,6 +1342,15 @@ mod tests {
         let err = emit_canvas_browser_tool_result(app.handle(), "canvas-browser-node-1", "node-1", payload)
             .expect_err("too large");
         assert!(err.to_string().contains("too large"));
+    }
+
+    #[test]
+    fn only_the_one_pixel_sentinel_is_a_park_request() {
+        let at = |width: f64, height: f64| CanvasBrowserBounds { x: -10000.0, y: -10000.0, width, height, zoom_factor: None };
+        assert!(is_park_request(&at(1.0, 1.0)));
+        // The smallest live node is 8 px; anything from there on is shown.
+        assert!(!is_park_request(&at(8.0, 8.0)));
+        assert!(!is_park_request(&at(400.0, 1.0)));
     }
 
     #[test]

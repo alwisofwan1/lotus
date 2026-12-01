@@ -590,6 +590,13 @@ pub(crate) fn track_page_load<R: Runtime>(webview: &Webview<R>, started: bool) {
 
 fn park_embedded_browser_preview<R: Runtime>(webview: &Webview<R>) -> Result<(), AppError> {
     targets(webview).park(webview.label());
+    hide_off_window(webview)
+}
+
+/// Hides a browser and moves it out of the window, keeping its size. A hidden WKWebView still
+/// takes file drags (see `browser_targets::Target`), and keeping the size spares the page a
+/// relayout at 1 px wide and back. Shown again by setting its bounds and `show()`.
+pub(crate) fn hide_off_window<R: Runtime>(webview: &Webview<R>) -> Result<(), AppError> {
     webview.hide().map_err(|err| AppError::Other(err.to_string()))?;
     webview
         .set_position(tauri::Position::Logical(LogicalPosition::new(PARKED_AT, PARKED_AT)))
