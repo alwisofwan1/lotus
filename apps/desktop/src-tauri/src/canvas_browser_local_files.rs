@@ -128,14 +128,24 @@ pub fn resolve_browser_navigation(
 
 /// Maps an opaque serve token to the canonical root it is allowed to read from.
 ///
-/// A token is minted per browser-node file navigation; the localhost route trusts
-/// only the root bound to the token, and re-confines every requested path under it.
-/// Also carries the HTTP API port so callers can mint absolute serve URLs the
-/// child WebView can load.
+/// Each browser (its `owner`: a Canvas node id or a Preview webview label) gets one
+/// random token, minted on its first file navigation and kept until the browser
+/// closes, so re-opening a file reloads the same URL. The token is random because
+/// the route is unauthenticated: it used to BE the owner id, which another page on
+/// the same `127.0.0.1:<port>` origin could guess and read that owner's folder.
+/// The localhost route trusts only the root bound to the token, and re-confines
+/// every requested path under it. Also carries the HTTP API port so callers can mint
+/// absolute serve URLs the child WebView can load.
 #[derive(Debug, Default, Clone)]
 pub struct LocalFileServeStore {
     port: u16,
-    tokens: Arc<Mutex<HashMap<String, PathBuf>>>,
+    inner: Arc<Mutex<ServeTokens>>,
+}
+
+#[derive(Debug, Default)]
+struct ServeTokens {
+    root_by_token: HashMap<String, PathBuf>,
+    token_by_owner: HashMap<String, String>,
 }
 
 impl LocalFileServeStore {
@@ -143,7 +153,7 @@ impl LocalFileServeStore {
     pub fn with_port(port: u16) -> Self {
         Self {
             port,
-            tokens: Arc::new(Mutex::new(HashMap::new())),
+            inner: Arc::default(),
         }
     }
 
@@ -152,26 +162,37 @@ impl LocalFileServeStore {
         self.port
     }
 
-    pub fn register(&self, token: &str, allowed_root: PathBuf) {
-        self.tokens
-            .lock()
-            .expect("local file serve store lock")
-            .insert(token.to_string(), allowed_root);
+    fn tokens(&self) -> std::sync::MutexGuard<'_, ServeTokens> {
+        // A panic elsewhere must not take file serving down with it: the map stays consistent.
+        self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// The owner's serve token, minted (random, unguessable) on first use.
+    pub fn token_for(&self, owner: &str) -> String {
+        self.tokens()
+            .token_by_owner
+            .entry(owner.to_string())
+            .or_insert_with(|| uuid::Uuid::new_v4().simple().to_string())
+            .clone()
+    }
+
+    /// Binds `allowed_root` to the owner's token and returns that token.
+    pub fn register(&self, owner: &str, allowed_root: PathBuf) -> String {
+        let token = self.token_for(owner);
+        self.tokens().root_by_token.insert(token.clone(), allowed_root);
+        token
     }
 
     pub fn root_for(&self, token: &str) -> Option<PathBuf> {
-        self.tokens
-            .lock()
-            .expect("local file serve store lock")
-            .get(token)
-            .cloned()
+        self.tokens().root_by_token.get(token).cloned()
     }
 
-    pub fn remove(&self, token: &str) {
-        self.tokens
-            .lock()
-            .expect("local file serve store lock")
-            .remove(token);
+    /// Forgets the owner's token, so its folder is no longer served.
+    pub fn remove(&self, owner: &str) {
+        let mut tokens = self.tokens();
+        if let Some(token) = tokens.token_by_owner.remove(owner) {
+            tokens.root_by_token.remove(&token);
+        }
     }
 }
 
@@ -306,10 +327,31 @@ mod tests {
     fn store_round_trips_token_to_root() {
         let store = LocalFileServeStore::default();
         assert_eq!(store.root_for("missing"), None);
-        store.register("tok", PathBuf::from("/tmp/project"));
-        assert_eq!(store.root_for("tok"), Some(PathBuf::from("/tmp/project")));
-        store.remove("tok");
-        assert_eq!(store.root_for("tok"), None);
+        let token = store.register("node-1", PathBuf::from("/tmp/project"));
+        assert_eq!(store.root_for(&token), Some(PathBuf::from("/tmp/project")));
+        store.remove("node-1");
+        assert_eq!(store.root_for(&token), None);
+    }
+
+    #[test]
+    fn serve_token_is_random_and_not_the_owner_id() {
+        let store = LocalFileServeStore::default();
+        let a = store.register("node-1", PathBuf::from("/tmp/a"));
+        let b = store.register("node-2", PathBuf::from("/tmp/b"));
+        assert_ne!(a, "node-1");
+        assert_ne!(a, b);
+        assert_eq!(a.len(), 32, "a v4 uuid, not something a page can guess");
+        assert_eq!(store.root_for("node-1"), None, "the owner id is never a token");
+    }
+
+    #[test]
+    fn serve_token_is_stable_per_owner_until_removed() {
+        let store = LocalFileServeStore::default();
+        let first = store.token_for("node-1");
+        let again = store.register("node-1", PathBuf::from("/tmp/project"));
+        assert_eq!(first, again, "re-opening a file keeps the same URL");
+        store.remove("node-1");
+        assert_ne!(store.token_for("node-1"), first, "a closed browser's token is gone for good");
     }
 
     #[test]

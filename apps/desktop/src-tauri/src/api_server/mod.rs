@@ -264,15 +264,15 @@ mod tests {
         f.write_all(b"<h1>local</h1>").unwrap();
 
         let state = test_state();
-        state
+        let token = state
             .canvas_browser_local_files
-            .register("tok", dir.path().to_path_buf());
+            .register("node-1", dir.path().to_path_buf());
         let app = build_router(state);
 
         let resp = app
             .oneshot(
                 Request::builder()
-                    .uri("/__local/tok/index.html")
+                    .uri(format!("/__local/{token}/index.html"))
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -317,15 +317,15 @@ mod tests {
         f.write_all(b"top secret").unwrap();
 
         let state = test_state();
-        state
+        let token = state
             .canvas_browser_local_files
-            .register("tok", root.clone());
+            .register("node-1", root.clone());
         let app = build_router(state);
 
         let resp = app
             .oneshot(
                 Request::builder()
-                    .uri("/__local/tok/../secret.txt")
+                    .uri(format!("/__local/{token}/../secret.txt"))
                     .body(Body::empty())
                     .unwrap(),
             )

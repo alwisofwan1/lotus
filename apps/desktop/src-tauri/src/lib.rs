@@ -3153,10 +3153,11 @@ pub mod commands {
     #[tauri::command]
     pub fn emit_canvas_browser_annotation(
         app: tauri::AppHandle,
+        webview: tauri::Webview,
         terminal_id: String,
         payload: String,
     ) -> Result<(), AppError> {
-        canvas_browser::emit_canvas_browser_annotation(&app, &terminal_id, payload)
+        canvas_browser::emit_canvas_browser_annotation(&app, webview.label(), &terminal_id, payload)
     }
 
     /// IPC command the injected snapshot/search/action script calls to deliver its
@@ -3165,10 +3166,11 @@ pub mod commands {
     #[tauri::command]
     pub fn emit_canvas_browser_tool_result(
         app: tauri::AppHandle,
+        webview: tauri::Webview,
         terminal_id: String,
         payload: String,
     ) -> Result<(), AppError> {
-        canvas_browser::emit_canvas_browser_tool_result(&app, &terminal_id, payload)
+        canvas_browser::emit_canvas_browser_tool_result(&app, webview.label(), &terminal_id, payload)
     }
 
     /// Verify-first instrumentation (Slice 0): relays a frontend-formatted
@@ -6780,6 +6782,7 @@ pub fn run() {
             app.manage(browser_annotations.clone());
             let browser_results = crate::canvas_browser::CanvasBrowserResultStore::default();
             app.manage(browser_results.clone());
+            app.manage(crate::canvas_browser::CanvasBrowserPickGate::default());
             let canvas_browser_policies =
                 crate::canvas_browser_policy::CanvasBrowserPolicyStore::default();
             app.manage(canvas_browser_policies.clone());

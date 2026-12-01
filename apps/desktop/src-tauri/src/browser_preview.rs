@@ -114,10 +114,11 @@ fn sanitize_label(value: &str) -> String {
 
 /// A `file://` page: WKWebView can't load it with its relative assets, so it goes through the
 /// localhost serve route the Canvas Browser uses, confined to `root` (the chat's folder). The
-/// address bar keeps the `file://` URL. The token is the preview's label, removed on close.
+/// address bar keeps the `file://` URL. The preview's label owns one random serve token,
+/// removed on close.
 fn serve_local_file<R: Runtime>(
     app: &AppHandle<R>,
-    token: &str,
+    owner: &str,
     value: &str,
     root: Option<&str>,
 ) -> Result<(Url, String), AppError> {
@@ -127,8 +128,9 @@ fn serve_local_file<R: Runtime>(
     let store = app
         .try_state::<LocalFileServeStore>()
         .ok_or_else(|| AppError::Other("Local file serving is unavailable.".into()))?;
-    let served = map_local_file_url(value, std::path::Path::new(root), token, store.port())?;
-    store.register(token, std::path::PathBuf::from(root));
+    let token = store.token_for(owner);
+    let served = map_local_file_url(value, std::path::Path::new(root), &token, store.port())?;
+    store.register(owner, std::path::PathBuf::from(root));
     Ok((served.serve, served.display))
 }
 
@@ -189,6 +191,7 @@ pub fn open_embedded_browser_preview<R: Runtime>(
 
     let annotation_app = app.clone();
     let annotation_window_label = window.label().to_string();
+    let annotation_webview_label = label.clone();
     let lock_window = window.clone();
     let builder = WebviewBuilder::new(&label, WebviewUrl::External(url.clone()))
         .data_store_identifier(BROWSER_PREVIEW_DATA_STORE)
@@ -224,6 +227,10 @@ pub fn open_embedded_browser_preview<R: Runtime>(
                 return false;
             }
             if let Some(payload) = parse_annotation_navigation_payload(url) {
+                if payload.len() > MAX_ANNOTATION_BYTES || !is_picking(&annotation_webview_label) {
+                    eprintln!("[Preview] dropped a pick from {annotation_webview_label}: not picking");
+                    return false;
+                }
                 let _ = annotation_app.emit_to(
                     &annotation_window_label,
                     BROWSER_ANNOTATION_EVENT,
@@ -329,6 +336,14 @@ pub fn emit_embedded_browser_annotation<R: Runtime>(
         return Err(AppError::Other(
             "Browser annotation events are only accepted from the embedded browser preview."
                 .to_string(),
+        ));
+    }
+    if payload.len() > MAX_ANNOTATION_BYTES {
+        return Err(AppError::Other("Browser annotation is too large.".to_string()));
+    }
+    if !is_picking(label) {
+        return Err(AppError::Other(
+            "Browser annotations are only accepted while picking.".to_string(),
         ));
     }
 
@@ -587,6 +602,15 @@ pub(crate) fn loopback_refuses(url: &Url) -> bool {
 }
 
 const PARKED_AT: f64 = -100_000.0;
+
+/// Whether the human has the pick overlay on in this preview. A pick is sent to the agent as
+/// the human's own words, so one from a page that is not being picked in is a forgery.
+fn is_picking(label: &str) -> bool {
+    placed_previews().get(label).is_some_and(|slot| slot.picking)
+}
+
+/// Largest pick payload: a few images of at most 8 MB each, as data URLs.
+const MAX_ANNOTATION_BYTES: usize = 48 * 1024 * 1024;
 
 fn set_picking(label: &str, on: bool) {
     if let Some(slot) = placed_previews().get_mut(label) {
@@ -1395,6 +1419,23 @@ mod tests {
     };
     use std::{fs, process::Command};
     use tauri::Url;
+
+    #[test]
+    fn a_pick_counts_only_while_the_overlay_is_on() {
+        let label = "test-window-preview--pick-gate";
+        let bounds = BrowserPreviewBounds { x: 0.0, y: 0.0, width: 400.0, height: 300.0 };
+        super::placed_previews().insert(
+            label.to_string(),
+            super::Placed { bounds, parked: false, url: None, committed: true, picking: false },
+        );
+        assert!(!super::is_picking(label), "a page cannot send a pick on its own");
+        super::set_picking(label, true);
+        assert!(super::is_picking(label));
+        super::set_picking(label, false);
+        assert!(!super::is_picking(label));
+        assert!(!super::is_picking("never-opened"));
+        super::placed_previews().remove(label);
+    }
 
     /// The page's IPC channel for a pick (the one that carries its pictures) is granted by URL
     /// pattern, and `http://*` matches only the default port: every dev server and every local
