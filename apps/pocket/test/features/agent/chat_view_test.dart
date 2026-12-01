@@ -28,10 +28,9 @@ Set<String> _families(InlineSpan root) {
     found.addAll(span.style?.fontFamilyFallback ?? const []);
     final family = span.style?.fontFamily;
     if (family != null) found.add(family);
-    span.visitChildren((child) {
-      if (!identical(child, span)) walk(child);
-      return true;
-    });
+    // Through `children`, not `visitChildren`: that visits only spans with text, and a
+    // heading's style sits on the parent span its words hang from.
+    if (span is TextSpan) span.children?.forEach(walk);
   }
 
   walk(root);
@@ -99,9 +98,6 @@ void main() {
       // Walked rather than read off the widget: the renderer applies a heading style to
       // the *children* of a span, so both `Text.style` and the root span's style are
       // null and only a descendant carries the answer.
-      // Walked to the `RichText` rather than taken off the `Text` element: since prose
-      // became selectable, `gpt_markdown` wraps each run in its `SelectableAdapter`, so
-      // the element's own render object is that wrapper's `RenderMouseRegion`.
       final heading = tester.renderObject<RenderParagraph>(
         find
             .descendant(

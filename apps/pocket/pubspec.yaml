@@ -60,18 +60,6 @@ dependencies:
   # draws the wake-up itself (see `push/fcm-sender.ts`).
   firebase_core: ^4.13.0
   firebase_messaging: ^16.5.0
-  # The agent writes markdown and Chat used to print it literally — `##`, backticks
-  # and `**bold**` on screen as characters. Measured across 279 real assistant
-  # messages: inline code 30%, bold 27%, fenced code 25%, bullets 17%, headings 10%,
-  # links 9%, nested lists 4%, tables 4%. A hand-rolled subset would cover the top of
-  # that list and get the tail wrong, and the tail is where a bad render is worst — a
-  # mangled table is less readable than the raw pipes.
-  #
-  # This one rather than `flutter_markdown`, which is discontinued and points at a
-  # replacement; `gpt_markdown` is built for LLM output that arrives in pieces, which
-  # is exactly the stream `LiveTranscript` now feeds it. Pure Dart, no native
-  # dependency — which matters because ADR-9 ships this as a sideloaded APK.
-  gpt_markdown: ^1.1.8
   mobile_scanner: ^7.4.0
   # Dictation's missing half. `HostApi.transcribe`, `AgentRepository.transcribe`, the
   # `Transcription` model and `POST /m/stt` all existed and were tested with **zero
@@ -107,6 +95,11 @@ dependencies:
   # the store sees, not one baked into Dart. Federated plugin from fluttercommunity,
   # no native dependency beyond the platform's own package manager.
   package_info_plus: ^10.2.2
+  # Chat's markdown: `markdown` parses (CommonMark + GFM, pure Dart), and Pocket draws
+  # every block itself in `features/agent/prose/`, so the look is ours and parsing is cached.
+  markdown: ^7.3.1
+  # Code-block colours: highlight.js grammars in pure Dart, rendered to a TextSpan.
+  re_highlight: ^0.0.3
 
 dev_dependencies:
   flutter_test:

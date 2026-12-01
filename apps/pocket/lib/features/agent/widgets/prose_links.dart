@@ -1,71 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:gpt_markdown/custom_widgets/markdown_config.dart';
-import 'package:gpt_markdown/custom_widgets/selectable_adapter.dart';
-import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/theme/theme.dart';
-import '../../shared/tactile.dart';
 import '../link_target.dart';
-
-/// A URL or a file path the agent simply typed, made pressable.
-///
-/// The package's link component matches only `[text](url)`. Two shapes: `http(s)://…`
-/// (stopping before sentence punctuation) and a path with both a separator **and** an
-/// extension, which keeps `dan/atau` out of it.
-class AutoLinkMd extends InlineMd {
-  AutoLinkMd({required this.onTap});
-
-  /// Opens the sheet. Held by the component rather than looked up from the tree so the
-  /// same instance can be reused across rebuilds of the list.
-  final void Function(BuildContext context, LinkTarget target) onTap;
-
-  static final RegExp _pattern = RegExp(
-    r'(?:https?://[^\s<>()\[\]]*[^\s<>()\[\].,;:!?])'
-    r'|(?:[\w.\-~]*(?:/[\w.\-~]+)+\.\w{1,8}(?::\d+)?)',
-  );
-
-  @override
-  RegExp get exp => _pattern;
-
-  @override
-  InlineSpan span(BuildContext context, String text, GptMarkdownConfig config) {
-    final raw = text.trim();
-    final target = LinkTarget.of(raw);
-    final t = context.tokens;
-
-    return WidgetSpan(
-      alignment: PlaceholderAlignment.baseline,
-      baseline: TextBaseline.alphabetic,
-      // Registers the run with the enclosing selection, so dragging across a sentence
-      // that contains a link still yields the link's text rather than a hole. Without it
-      // a `WidgetSpan` is invisible to `SelectionArea`.
-      child: SelectableAdapter(
-        selectedText: raw,
-        child: GestureDetector(
-          onTap: () {
-            Tactile.chose();
-            onTap(context, target);
-          },
-          child: Text(
-            raw,
-            style: (config.style ?? const TextStyle()).copyWith(
-              color: t.text,
-              decoration: TextDecoration.underline,
-              decorationColor: t.lineStrong,
-              // Mono for an address, the way this app writes every machine fact. Serif
-              // is what the agent *said*; a path is something it found.
-              fontFamily: t.mono.fontFamily,
-              fontFamilyFallback: t.mono.fontFamilyFallback,
-              fontSize: 13,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// What a link can do, offered when one is pressed.
 ///

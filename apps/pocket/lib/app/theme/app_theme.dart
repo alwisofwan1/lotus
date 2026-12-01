@@ -28,7 +28,7 @@ ThemeData buildAppTheme([ThemeVariant? variant]) {
     outlineVariant: t.lineStrong,
     error: t.error,
     onError: t.onError,
-    // Third-party packages (gpt_markdown tables, chips) reach for these unasked.
+    // Third-party widgets (chips, sheets) reach for these unasked.
     surfaceContainerHighest: container,
     surfaceContainerHigh: container,
     onInverseSurface: container,

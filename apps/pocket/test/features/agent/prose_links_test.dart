@@ -1,4 +1,6 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lotus_pocket/app/theme/app_theme.dart';
 import 'package:lotus_pocket/features/agent/chat_transcript.dart';
@@ -23,6 +25,39 @@ Future<void> show(WidgetTester tester, String text) async {
     ),
   );
   await tester.pump();
+}
+
+/// Every run a tap opens, as the operator reads it. Links are spans inside the sentence,
+/// so this groups neighbouring text that shares one recognizer.
+List<String> links(WidgetTester tester) {
+  final found = <String>[];
+  for (final paragraph in tester.renderObjectList<RenderParagraph>(find.byType(RichText))) {
+    GestureRecognizer? open;
+    paragraph.text.visitChildren((span) {
+      final tap = span is TextSpan ? span.recognizer : null;
+      final text = span is TextSpan ? span.text ?? '' : '';
+      if (tap != null && identical(tap, open)) {
+        found.last += text;
+      } else if (tap != null) {
+        found.add(text);
+      }
+      open = tap;
+      return true;
+    });
+  }
+  return found;
+}
+
+/// Taps the middle of [words] where they sit inside their paragraph.
+Future<void> tapLink(WidgetTester tester, String words) async {
+  final paragraph = tester
+      .renderObjectList<RenderParagraph>(find.byType(RichText))
+      .firstWhere((p) => p.text.toPlainText().contains(words));
+  final start = paragraph.text.toPlainText().indexOf(words);
+  final boxes = paragraph.getBoxesForSelection(
+    TextSelection(baseOffset: start, extentOffset: start + words.length),
+  );
+  await tester.tapAt(paragraph.localToGlobal(boxes.first.toRect().center));
 }
 
 void main() {
@@ -76,7 +111,7 @@ void main() {
     testWidgets('opens a sheet that names what it points at', (tester) async {
       await show(tester, 'Panelnya ada di http://127.0.0.1:9877/admin sekarang.');
 
-      await tester.tap(find.text('http://127.0.0.1:9877/admin'));
+      await tapLink(tester, 'http://127.0.0.1:9877/admin');
       await tester.pumpAndSettle();
 
       expect(find.text('alamat di mesin agen — bukan di ponsel ini'), findsOneWidget);
@@ -90,7 +125,7 @@ void main() {
     testWidgets('offers to open one the phone can actually reach', (tester) async {
       await show(tester, 'lihat https://pub.dev/packages/record untuk detailnya');
 
-      await tester.tap(find.text('https://pub.dev/packages/record'));
+      await tapLink(tester, 'https://pub.dev/packages/record');
       await tester.pumpAndSettle();
 
       expect(find.text('BUKA'), findsOneWidget);
@@ -100,13 +135,13 @@ void main() {
     testWidgets('stops before the punctuation that ends the sentence', (tester) async {
       await show(tester, 'ada di https://pub.dev/packages/record.');
 
-      expect(find.text('https://pub.dev/packages/record'), findsOneWidget);
+      expect(links(tester), ['https://pub.dev/packages/record']);
     });
 
     testWidgets('a path with a line number is pressable too', (tester) async {
       await show(tester, 'baris yang kuubah: lib/features/agent/main.dart:88');
 
-      await tester.tap(find.text('lib/features/agent/main.dart:88'));
+      await tapLink(tester, 'lib/features/agent/main.dart:88');
       await tester.pumpAndSettle();
 
       expect(find.text('berkas di mesin agen'), findsOneWidget);
@@ -115,12 +150,9 @@ void main() {
     testWidgets('ordinary prose with a slash in it is left alone', (tester) async {
       await show(tester, 'pilih h264 dan/atau vp9, dua/tiga percobaan lagi');
 
-      // No separator-plus-extension, so nothing here is a path — this is the case that
-      // makes the pattern strict rather than generous. A run that *did* match would be
-      // lifted out of the paragraph into a `Text` of its own, which is what this looks
-      // for.
-      expect(find.text('dan/atau'), findsNothing);
-      expect(find.text('dua/tiga'), findsNothing);
+      // No separator-plus-extension, so nothing here is a path: this is the case that
+      // makes the pattern strict rather than generous.
+      expect(links(tester), isEmpty);
     });
 
     testWidgets('a link longer than the phone wraps rather than overflowing',
@@ -144,10 +176,9 @@ void main() {
     testWidgets('a URL inside backticks stays code', (tester) async {
       await show(tester, 'jalankan `curl http://127.0.0.1:9877/health` dulu');
 
-      // `HighlightedText` claims the run first, so the inline-code style wins and the
-      // address is never lifted out of it.
-      expect(find.text('http://127.0.0.1:9877/health'), findsNothing);
-      expect(find.text('curl http://127.0.0.1:9877/health'), findsOneWidget);
+      // Code is parsed before links, so the address inside it is never made pressable.
+      expect(links(tester), isEmpty);
+      expect(find.textContaining('curl http://127.0.0.1:9877/health'), findsOneWidget);
     });
   });
 }
