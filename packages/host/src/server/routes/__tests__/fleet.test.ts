@@ -161,6 +161,12 @@ describe("standalone fleet routes", () => {
     }
   });
 
+  // Without it every `/m/cell/:id/files`, `/result` and `/diff` on a VPS answered "no directory".
+  it("says which folder each cell works in", async () => {
+    const body = await (await api(`${url}/api/fleet`)).json();
+    expect(body.items.map((m: { cwd?: string }) => m.cwd)).toEqual(["/srv/api", "/tmp/other"]);
+  });
+
   it("lists PTY sessions as fleet members", async () => {
     const res = await api(`${url}/api/fleet`);
     expect(res.status).toBe(200);

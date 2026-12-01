@@ -193,6 +193,7 @@ function toFleetMember(
     // `ccs` runner. Absent for a native one, where the family already is the name.
     ...(state.runnerLabel === undefined ? {} : { runnerLabel: state.runnerLabel }),
     title: state.title ?? (basename(state.cwd) || state.cwd),
+    cwd: state.cwd,
     status: state.status,
     isAlive: state.status === "running",
     ...(state.exitCode === undefined ? {} : { exitCode: state.exitCode }),
