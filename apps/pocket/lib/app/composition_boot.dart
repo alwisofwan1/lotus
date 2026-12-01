@@ -68,6 +68,8 @@ Future<CompositionRoot> bootRoot({
   final liveTranscript = LiveConversation(
     registry.events,
     measurements: measurements,
+    carriesConversation: (host) =>
+        registry.hosts.any((h) => h.id == host && h.hasConversation),
   );
   // Given a reader rather than an api client, so the pager owns no transport and the
   // failure policy stays with the repository, where every other read's already is.

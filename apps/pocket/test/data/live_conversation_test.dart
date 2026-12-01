@@ -438,6 +438,38 @@ void main() {
     expect(live.turnsFor(ref).single.parts, hasLength(1));
   });
 
+  /// #359: the host relays each hook as a notification *before* its step, so on a fresh
+  /// agent the notification always reaches an empty cell first.
+  test('a host with the conversation lane never starts the entry lane, even on an empty cell',
+      () async {
+    final modern = LiveConversation(events.stream, carriesConversation: (host) => host == mac)
+      ..follow([ref]);
+    addTearDown(modern.dispose);
+    events.add((
+      mac,
+      ServerEvent.fromJson({
+        'type': 'notification',
+        'event': {
+          'kind': 'agent_stop',
+          'pane_id': 'p-1',
+          'agent_type': 'codex',
+          'event': 'stop',
+          'title': '',
+          'body': 'Hi! Ada yang bisa kubantu?',
+          'status': '',
+          'cwd': '/w',
+          'timestamp': 1000,
+        },
+      }, host: mac)!
+    ));
+    await Future<void>.delayed(Duration.zero);
+    await send(turnFrame('t-1'));
+    await send(partFrame('t-1', 'p-a', text: 'Hi! Ada yang bisa kubantu?', state: 'done'));
+
+    final parts = modern.turnsFor(ref).expand((t) => t.parts).toList();
+    expect(parts, hasLength(1), reason: 'one reply, drawn once');
+  });
+
   test('a named gap is remembered until something can repair it', () async {
     // The host held nothing as far back as we asked. Papering over it would leave a
     // transcript missing its middle with nothing on screen to say so.

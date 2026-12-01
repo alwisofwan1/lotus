@@ -23,7 +23,9 @@ class LiveConversation extends ChangeNotifier {
     this.maxCells = 5,
     this.maxHeld = 3000,
     MeasurementLog? measurements,
-  }) : measurements = measurements ?? MeasurementLog() {
+    bool Function(HostId host)? carriesConversation,
+  }) : _carriesConversation = carriesConversation ?? _never,
+       measurements = measurements ?? MeasurementLog() {
     // Built here rather than in the initializer list, so the window counts drops on **this**
     // store's log. `measurements ?? MeasurementLog()` written twice makes two of them, and
     // the one the app reads is then the one nothing ever writes to.
@@ -34,6 +36,13 @@ class LiveConversation extends ChangeNotifier {
     );
     _subscription = events.listen(_onEvent);
   }
+
+  /// Whether a host sends the conversation lane. Such a host also relays every hook as a
+  /// notification, ahead of its step, so feeding those into the entry lane draws each reply
+  /// twice under two ids (#359).
+  final bool Function(HostId host) _carriesConversation;
+
+  static bool _never(HostId _) => false;
 
   /// The same counter `LiveTranscript` kept, on the same key: what falls off the front is
   /// the number that answers "how much history fits before it starts being lost".
@@ -248,6 +257,7 @@ class LiveConversation extends ChangeNotifier {
       case NotificationEvent(:final hook):
         final paneId = hook.paneId;
         if (paneId == null || paneId.isEmpty) return;
+        if (_carriesConversation(host)) return;
         final ref = CellRef(host, paneId);
         // Only where nothing has arrived on the modern lane for this cell: a host that
         // sends both would otherwise draw every step twice, under two different ids.
