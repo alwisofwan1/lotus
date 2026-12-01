@@ -205,6 +205,9 @@ pub struct ExtraEnv {
     /// child starts no admin listener at all, which is the safe default: without
     /// a secret the channel would accept any local caller.
     pub admin_secret: Option<String>,
+    /// The login shell's PATH. A Dock-launched app has only `/usr/bin:/bin:…`, so without it
+    /// the host cannot find `claude` and the phone gets the built-in model list.
+    pub path: Option<String>,
 }
 
 impl Supervisor {
@@ -393,6 +396,9 @@ fn build_env(cfg: &HostRuntimeConfig, extras: &ExtraEnv) -> Vec<(String, String)
     if let Some(s) = &extras.admin_secret {
         env.push(("LOTUS_MOBILE_ADMIN_SECRET".into(), s.clone()));
     }
+    if let Some(p) = extras.path.as_ref().filter(|p| !p.is_empty()) {
+        env.push(("PATH".into(), p.clone()));
+    }
     // Always set, never inherited. The child calls `loadEnv()` which reads a `.env`
     // from its cwd, and it inherits OUR cwd because the spawner sets none — so a
     // stray `.env` in whatever directory Lotus was launched from used to decide
@@ -489,6 +495,7 @@ mod tests {
             api_token: None,
             state_dir: None,
             admin_secret: None,
+            path: None,
         }
     }
 
@@ -664,6 +671,7 @@ mod tests {
                 api_token: None,
                 state_dir: Some("/tmp/elsewhere".into()),
                 admin_secret: None,
+                path: None,
             },
         )
         .unwrap();
@@ -688,6 +696,7 @@ mod tests {
             api_token: None,
             state_dir: Some("/Users/x/.lotus-dev".into()),
             admin_secret: None,
+            path: None,
         };
 
         let env = build_env(&cfg, &extras);
@@ -712,6 +721,7 @@ mod tests {
             api_token: None,
             state_dir: None,
             admin_secret: None,
+            path: None,
         };
 
         let env = build_env(&cfg, &extras);
@@ -734,6 +744,7 @@ mod tests {
             api_token: Some("bearer-xyz".into()),
             state_dir: Some("/Users/x/.lotus-dev".into()),
             admin_secret: None,
+            path: None,
         };
         let env = build_env(&cfg, &extras);
         let map: std::collections::HashMap<_, _> = env.into_iter().collect();
@@ -741,6 +752,31 @@ mod tests {
         assert_eq!(map.get("LOTUS_MOBILE_BIND").unwrap(), "100.64.0.2:8787");
         assert_eq!(map.get("LOTUS_API_URL").unwrap(), "http://127.0.0.1:9123");
         assert_eq!(map.get("LOTUS_API_TOKEN").unwrap(), "bearer-xyz");
+    }
+
+    #[test]
+    fn build_env_passes_the_login_path_so_the_host_finds_claude() {
+        let cfg = HostRuntimeConfig {
+            enabled: true,
+            default_provider: None,
+            bind_address: None,
+        };
+        let with = |path: Option<&str>| {
+            let extras = ExtraEnv {
+                api_url: None,
+                api_token: None,
+                state_dir: None,
+                admin_secret: None,
+                path: path.map(String::from),
+            };
+            build_env(&cfg, &extras)
+                .into_iter()
+                .find(|(k, _)| k == "PATH")
+                .map(|(_, v)| v)
+        };
+        assert_eq!(with(Some("/Users/x/.local/bin:/usr/bin")).as_deref(), Some("/Users/x/.local/bin:/usr/bin"));
+        assert_eq!(with(Some("")), None, "an empty PATH would leave the child with nothing");
+        assert_eq!(with(None), None);
     }
 
     #[test]
@@ -757,6 +793,7 @@ mod tests {
                 api_token: None,
                 state_dir: None,
                 admin_secret: None,
+                path: None,
             },
         );
         // `ADAPTER` is deliberately unconditional (see the test above), so what this
@@ -831,6 +868,7 @@ mod tests {
             api_token: None,
             state_dir: None,
             admin_secret: Some("f".repeat(64)),
+            path: None,
         };
 
         let env = build_env(&good_cfg(), &extras);

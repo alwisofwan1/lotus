@@ -79,6 +79,7 @@ impl HostRuntimeIntegration {
                     .into_owned(),
             ),
             admin_secret: Some(self.admin_secret.clone()),
+            path: crate::shell_env::user_login_env().get("PATH").cloned(),
         };
         // A runtime orphaned by an abnormal exit still holds the mobile port, and the
         // next listen would fail with EADDRINUSE — which is exactly what happened once,
