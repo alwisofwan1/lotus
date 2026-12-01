@@ -23,8 +23,6 @@ import 'chat_marks.dart';
 class ChatView extends StatefulWidget {
   const ChatView({
     required this.transcript,
-    required this.agent,
-    this.runner = '',
     required this.onOpenTerminal,
     required this.onRefresh,
     this.footer,
@@ -47,12 +45,6 @@ class ChatView extends StatefulWidget {
   });
 
   final ChatTranscript transcript;
-
-  /// Named above each reply, so a column of them reads as a conversation.
-  final String agent;
-
-  /// `Cell.agentType`, for the runner mark beside the name above prose.
-  final String runner;
 
   /// The way into raw output. Placed where the raw output would be, not in a tab at the
   /// top: raw is a property of a **step**, not of the screen, and at the end of the
@@ -233,8 +225,6 @@ class _ChatViewState extends State<ChatView> {
             if (i >= layout.rows.length) return widget.footer;
             return ChatRowView(
               row: layout.rows[i],
-              agent: widget.agent,
-              runner: widget.runner,
               expanded: _expanded,
               onToggleRun: (id) => setState(() {
                 if (!_expanded.remove(id)) _expanded.add(id);

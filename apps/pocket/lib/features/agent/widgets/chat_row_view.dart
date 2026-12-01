@@ -20,8 +20,6 @@ import 'question_card.dart';
 class ChatRowView extends StatelessWidget {
   const ChatRowView({
     required this.row,
-    required this.agent,
-    this.runner = '',
     required this.expanded,
     required this.onToggleRun,
     this.onRetry,
@@ -35,12 +33,6 @@ class ChatRowView extends StatelessWidget {
   });
 
   final ChatRow row;
-
-  /// The cell's name, for the label above prose.
-  final String agent;
-
-  /// `Cell.agentType`, for the runner mark beside the name.
-  final String runner;
 
   /// Which collapsed runs and settled thinking blocks the operator has opened, by id.
   final Set<String> expanded;
@@ -72,15 +64,15 @@ class ChatRowView extends StatelessWidget {
         HistoryEdgeRow(:final entries) => HistoryEdge(entries: entries),
         DayBreakRow(:final at) => DayMark(at: at),
         TurnBreakRow() => const TurnGap(),
-        LineRow(:final item) => _line(item),
+        LineRow(:final item, :final answer) => _line(item, answer: answer),
         PendingRow(:final pending) => MineBubble(
             text: pending.text,
             state: pending.state,
             onRetry: onRetry == null ? null : () => onRetry!(pending),
           ),
         LiveRow(:final text) => LiveLine(text: text),
-        ProgressRow(:final progress) => ProgressCard(progress: progress),
-        SummaryRow(:final turnId, :final progress) => SummaryLine(
+        ProgressRow(:final progress) => WorkingLine(progress: progress),
+        SummaryRow(:final turnId, :final progress) => WorkedLine(
             progress: progress,
             open: expanded.contains(turnId),
             onToggle: () => onToggleRun(turnId),
@@ -91,7 +83,7 @@ class ChatRowView extends StatelessWidget {
           ),
       };
 
-  Widget _line(ChatItem item) => switch (item.kind) {
+  Widget _line(ChatItem item, {bool answer = true}) => switch (item.kind) {
         ChatLine.prompt => MineBubble(text: item.text, at: item.timestamp),
         ChatLine.question => QuestionCard(
             questions: item.questions ?? const [],
@@ -103,6 +95,6 @@ class ChatRowView extends StatelessWidget {
         ChatLine.step || ChatLine.thinking => const SizedBox.shrink(),
         ChatLine.problem => ProblemLine(item: item),
         ChatLine.notice => NoticeLine(item: item),
-        ChatLine.prose => ProseLine(item: item, agent: agent, runner: runner, onQuote: onQuote),
+        ChatLine.prose => ProseLine(item: item, onQuote: onQuote, answer: answer),
       };
 }

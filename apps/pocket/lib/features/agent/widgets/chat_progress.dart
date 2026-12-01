@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/theme.dart';
@@ -12,108 +14,100 @@ String tookLabel(Duration d) {
   return '${s ~/ 3600}h ${(s % 3600) ~/ 60}m';
 }
 
-/// The one progress signal of a running turn: done ✓, current bold, next dim.
-class ProgressCard extends StatelessWidget {
-  const ProgressCard({required this.progress, super.key});
+/// `0:42`, `12:05`, `1:02:09`: a running clock, not a duration to read back.
+String clockOf(Duration d) {
+  final s = d.inSeconds.clamp(0, 359999);
+  String two(int n) => n.toString().padLeft(2, '0');
+  if (s < 3600) return '${s ~/ 60}:${two(s % 60)}';
+  return '${s ~/ 3600}:${two((s % 3600) ~/ 60)}:${two(s % 60)}';
+}
+
+/// The quiet type Chat uses for its own words about work, scaled with the operator's reading size.
+TextStyle _quiet(BuildContext context, {double size = 13}) {
+  final t = context.tokens;
+  return t.ui.copyWith(
+    fontSize: size * ReadingScope.of(context).scale,
+    height: 1.45,
+    color: t.muted,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
+}
+
+/// While a turn runs: one line, `Running flutter test · 0:42`, with a slow sheen across the
+/// words. No step list and no command output: what the agent is doing, and for how long.
+class WorkingLine extends StatefulWidget {
+  const WorkingLine({required this.progress, super.key});
 
   final TurnProgress progress;
 
   @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 20),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      decoration: BoxDecoration(
-        color: t.raise,
-        border: Border.all(color: t.line),
-        borderRadius: context.shape.radius(ShapeRole.card),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ProgressSteps(steps: progress.steps),
-        ],
-      ),
-    );
+  State<WorkingLine> createState() => _WorkingLineState();
+}
+
+class _WorkingLineState extends State<WorkingLine> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
   }
-}
-
-class ProgressSteps extends StatelessWidget {
-  const ProgressSteps({required this.steps, super.key});
-
-  final List<ProgressStep> steps;
 
   @override
-  Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [for (final s in steps) _StepRow(step: s)],
-      );
-}
-
-class _StepRow extends StatelessWidget {
-  const _StepRow({required this.step});
-
-  final ProgressStep step;
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final now = step.state == ProgressState.now;
-    final style = t.ui.copyWith(
-      fontSize: 15,
-      height: 20 / 15,
-      fontWeight: now ? FontWeight.w600 : FontWeight.w400,
-      color: switch (step.state) {
-        ProgressState.done => t.dim,
-        ProgressState.now => t.text,
-        ProgressState.next => t.muted,
-      },
-    );
-    final mark = switch (step.state) {
-      ProgressState.done => Text('✓', style: style.copyWith(fontWeight: FontWeight.w600)),
-      ProgressState.now => Container(
-          width: 7,
-          height: 7,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: t.live),
-        ),
-      ProgressState.next => Text('·', style: style),
-    };
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(width: 22, height: 20, child: Align(alignment: Alignment.centerLeft, child: mark)),
-          // Sized to the word, so the line moves under it instead of across the card.
-          Flexible(
-            child: IntrinsicWidth(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(step.label, style: style),
-                  if (now) const Padding(padding: EdgeInsets.only(top: 4), child: _Sweep()),
-                ],
+    final style = _quiet(context);
+    final elapsed = DateTime.now().difference(widget.progress.startedAt);
+    return Semantics(
+      liveRegion: true,
+      label: '${widget.progress.doing}, ${tookLabel(elapsed.isNegative ? Duration.zero : elapsed)}',
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 2, bottom: 14),
+          child: Row(
+            children: [
+              Flexible(
+                child: _Sheen(
+                  child: Text(
+                    widget.progress.doing,
+                    key: const ValueKey('working-doing'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: style.copyWith(color: t.text),
+                  ),
+                ),
               ),
-            ),
+              Text('  ·  ', style: style.copyWith(color: t.faint)),
+              Text(clockOf(elapsed), style: style),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// A thin line moving under the current step — the only motion on the page.
-class _Sweep extends StatefulWidget {
-  const _Sweep();
+/// A band of light that passes over its child every 2.4 s; still when the system asks for no motion.
+class _Sheen extends StatefulWidget {
+  const _Sheen({required this.child});
+
+  final Widget child;
 
   @override
-  State<_Sweep> createState() => _SweepState();
+  State<_Sheen> createState() => _SheenState();
 }
 
-class _SweepState extends State<_Sweep> with SingleTickerProviderStateMixin {
+class _SheenState extends State<_Sheen> with SingleTickerProviderStateMixin {
   late final AnimationController _run =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1600));
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
 
   @override
   void didChangeDependencies() {
@@ -134,93 +128,150 @@ class _SweepState extends State<_Sweep> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return SizedBox(
-      key: const ValueKey('progress-sweep'),
-      height: 2,
-      child: ColoredBox(
-        color: t.line,
-        child: AnimatedBuilder(
-          animation: _run,
-          builder: (context, _) => FractionallySizedBox(
-            widthFactor: 0.4,
-            alignment: Alignment(-1 + 2 * Curves.easeInOut.transform(_run.value), 0),
-            child: ColoredBox(color: t.dim),
-          ),
-        ),
+    return AnimatedBuilder(
+      animation: _run,
+      child: widget.child,
+      builder: (context, child) => ShaderMask(
+        blendMode: BlendMode.srcIn,
+        shaderCallback: (rect) {
+          final x = 1.5 - 3 * _run.value;
+          return LinearGradient(
+            begin: Alignment(x - 1, 0),
+            end: Alignment(x + 1, 0),
+            colors: [t.dim, t.text, t.dim],
+          ).createShader(rect);
+        },
+        child: child,
       ),
     );
   }
 }
 
-/// `▭ 4 steps · 3m 10s ›` — a finished turn's work as one small pill, opened on tap.
-class SummaryLine extends StatelessWidget {
-  const SummaryLine({required this.progress, required this.open, required this.onToggle, super.key});
+/// A finished turn's work: `Worked for 1m 12s ›`. A tap hangs the steps on a hairline under it.
+class WorkedLine extends StatelessWidget {
+  const WorkedLine({required this.progress, required this.open, required this.onToggle, super.key});
 
   final TurnProgress progress;
   final bool open;
   final VoidCallback onToggle;
 
   String get label {
-    final n = progress.count;
     final took = progress.took;
-    return '${['$n ${n == 1 ? 'step' : 'steps'}', if (took != null) tookLabel(took)].join(' · ')} ›';
+    return took == null ? 'Worked' : 'Worked for ${tookLabel(took)}';
   }
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final style = _quiet(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: EdgeInsets.only(bottom: open ? 14 : 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          InkWell(
-            onTap: () {
-              Tactile.chose();
-              onToggle();
-            },
-            borderRadius: context.shape.radius(ShapeRole.pill),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: kMinHitTarget),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                widthFactor: 1,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: t.raise2,
-                    borderRadius: context.shape.radius(ShapeRole.pill),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 12,
-                          height: 9,
-                          decoration: BoxDecoration(
-                            border: Border.all(color: t.muted, width: 1.3),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          label,
-                          style: t.ui.copyWith(
-                              fontSize: 13,
-                              color: t.muted,
-                              fontFeatures: const [FontFeature.tabularFigures()]),
-                        ),
-                      ],
+          Semantics(
+            button: true,
+            expanded: open,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                Tactile.chose();
+                onToggle();
+              },
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: kMinHitTarget),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(label, style: style),
+                    const SizedBox(width: 6),
+                    AnimatedRotation(
+                      turns: open ? 0.25 : 0,
+                      duration: AppMotion.of(context, AppMotion.swap),
+                      curve: AppMotion.curve,
+                      child: Text('›', style: style.copyWith(color: t.faint)),
                     ),
-                  ),
+                  ],
                 ),
               ),
             ),
           ),
-          if (open) ProgressSteps(steps: progress.steps),
+          if (open) WorkSteps(progress: progress),
         ],
       ),
+    );
+  }
+}
+
+/// The steps of a turn on a 1 px hairline: tool calls when there are any, else the plan.
+class WorkSteps extends StatelessWidget {
+  const WorkSteps({required this.progress, super.key});
+
+  final TurnProgress progress;
+
+  /// Steps shown before the rest is summarised as `N earlier`.
+  static const int shown = 12;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final style = _quiet(context, size: 12.5);
+    final work = progress.work;
+    final hidden = work.length > shown ? work.length - shown : 0;
+    final rows = <Widget>[
+      if (hidden > 0) Text('$hidden earlier', style: style.copyWith(fontSize: style.fontSize! * 0.92)),
+      if (work.isEmpty)
+        for (final step in progress.steps) Text(step.label, style: style)
+      else
+        for (final step in work.skip(hidden)) _WorkRow(step: step, style: style),
+    ];
+    return Container(
+      margin: const EdgeInsetsDirectional.only(start: 3),
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 2, 0, 2),
+      decoration: BoxDecoration(border: BorderDirectional(start: BorderSide(color: t.lineStrong))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [for (final row in rows) Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: row)],
+      ),
+    );
+  }
+}
+
+class _WorkRow extends StatelessWidget {
+  const _WorkRow({required this.step, required this.style});
+
+  final WorkStep step;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final meta = t.mono.copyWith(fontSize: style.fontSize! * 0.88, color: t.faint);
+    final add = step.additions;
+    final del = step.deletions;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Text(step.verb, style: style.copyWith(color: step.failed ? t.error : t.muted)),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            step.target,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: t.mono.copyWith(fontSize: style.fontSize! * 0.92, fontWeight: FontWeight.w500, color: t.dim),
+          ),
+        ),
+        if (add != null || del != null) ...[
+          const SizedBox(width: 8),
+          Text.rich(TextSpan(style: meta, children: [
+            if (add != null) TextSpan(text: '+$add', style: TextStyle(color: t.live)),
+            if (add != null && del != null) const TextSpan(text: ' '),
+            if (del != null) TextSpan(text: '−$del', style: TextStyle(color: t.error)),
+          ])),
+        ],
+      ],
     );
   }
 }

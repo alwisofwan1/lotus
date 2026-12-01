@@ -38,9 +38,12 @@ class DayBreakRow extends ChatRow {
 
 /// One line, drawn as its own kind decides.
 class LineRow extends ChatRow {
-  const LineRow(this.item);
+  const LineRow(this.item, {this.answer = false});
 
   final ChatItem item;
+
+  /// The last reply of its turn: the one that keeps Copy and Quote in view.
+  final bool answer;
 }
 
 /// Something the operator said that the host has not echoed back yet.
@@ -60,7 +63,7 @@ class LiveRow extends ChatRow {
   final String text;
 }
 
-/// The turn in progress: its plan or phases, right under the prompt.
+/// The turn in progress: one line saying what the agent does now, right under the prompt.
 class ProgressRow extends ChatRow {
   const ProgressRow(this.turnId, this.progress);
 
@@ -68,7 +71,7 @@ class ProgressRow extends ChatRow {
   final TurnProgress progress;
 }
 
-/// A finished turn's work, folded into `N steps · 3m 10s ›`.
+/// A finished turn's work, folded into `Worked for 3m 10s ›`.
 class SummaryRow extends ChatRow {
   const SummaryRow(this.turnId, this.progress);
 
@@ -123,6 +126,7 @@ class ChatLayout {
       rows.add(LineRow(item));
     }
     place(turn);
+    _markAnswers(rows);
 
     for (final dispatch in pending) {
       rows.add(PendingRow(dispatch));
@@ -142,6 +146,28 @@ class ChatLayout {
     if (p == null) return null;
     if (p.took == null && p.steps.isNotEmpty) return working ? ProgressRow(turnId, p) : null;
     return p.took != null && p.count > 0 ? SummaryRow(turnId, p) : null;
+  }
+
+  /// A reply is its turn's answer when no later reply of the same turn follows it before
+  /// the next prompt or turn.
+  static void _markAnswers(List<ChatRow> rows) {
+    for (var i = 0; i < rows.length; i++) {
+      final row = rows[i];
+      if (row is! LineRow || row.item.kind != ChatLine.prose) continue;
+      var answer = true;
+      for (var j = i + 1; j < rows.length; j++) {
+        final next = rows[j];
+        if (next is TurnBreakRow || next is DayBreakRow) break;
+        if (next is! LineRow) continue;
+        if (next.item.kind == ChatLine.prompt) break;
+        if (next.item.turnId != row.item.turnId) break;
+        if (next.item.kind == ChatLine.prose) {
+          answer = false;
+          break;
+        }
+      }
+      if (answer) rows[i] = LineRow(row.item, answer: true);
+    }
   }
 
   /// Chat is what was said; how the agent got there stays in Terminal.

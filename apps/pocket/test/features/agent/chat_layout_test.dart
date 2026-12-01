@@ -73,6 +73,25 @@ TurnProgress progressOf({required bool open, int tools = 2}) => TurnProgress.of(
 List<T> only<T extends ChatRow>(ChatLayout l) => l.rows.whereType<T>().toList();
 
 void main() {
+  test('only the last reply of a turn is its answer', () {
+    ChatItem said(String text, String turn) =>
+        ChatItem(kind: ChatLine.prose, text: text, timestamp: noon).inTurn(turn, null);
+    ChatItem asked(String text, String turn) =>
+        ChatItem(kind: ChatLine.prompt, text: text, timestamp: noon).inTurn(turn, null);
+    final layout = ChatLayout.of(ChatTranscript([
+      asked('go', 't1'),
+      said('first', 't1'),
+      said('second', 't1'),
+      asked('again', 't2'),
+      said('only', 't2'),
+    ]));
+    final answers = {
+      for (final row in layout.rows.whereType<LineRow>())
+        if (row.item.kind == ChatLine.prose) row.item.text: row.answer,
+    };
+    expect(answers, {'first': false, 'second': true, 'only': true});
+  });
+
   _turnBreaks();
   _simpleChat();
   group('day breaks', () {

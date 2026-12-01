@@ -1,10 +1,11 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/theme.dart';
-import '../../shared/runner_mark.dart';
 import '../chat_transcript.dart';
 import '../pending_dispatch.dart';
 import 'prose_selection.dart';
+import 'reply_actions.dart';
 import 'line_details.dart';
 
 /// Your message, on your side.
@@ -97,64 +98,102 @@ class MineBubble extends StatelessWidget {
       );
 }
 
-/// What it said, in serif. The typeface is the whole signal.
+/// What it said, with no name or time around it: side already says who is speaking.
 ///
-/// No long-press sheet: inside a `SelectionArea` it wins the gesture arena and the selection
-/// toolbar never appears. The timestamp sits in the label row and copy is the selection menu's.
-class ProseLine extends StatelessWidget {
-  const ProseLine({
-    required this.item,
-    required this.agent,
-    this.runner = '',
-    this.onQuote,
-    super.key,
-  });
+/// The turn's [answer] keeps Copy and Quote under it. An earlier reply shows them when
+/// tapped, on a soft tint that marks which reply they belong to, and hides them on the next
+/// tap. Holding a word still selects text.
+class ProseLine extends StatefulWidget {
+  const ProseLine({required this.item, this.onQuote, this.answer = true, super.key});
 
   final ChatItem item;
-
-  /// `Cell.agentType`: the runner's mark drawn before the name.
-  final String runner;
-
-  /// Who is speaking. Drawn once above the words rather than as an avatar beside them:
-  /// six unlabelled replies in a column read as one essay, which is exactly what a
-  /// device showed. `MVP.md` bans avatars and this keeps that.
-  final String agent;
 
   /// Quotes text into the composer, **unsent**. Null on a surface with no composer to
   /// quote into, and the affordance is then not drawn rather than drawn and inert.
   final void Function(String text)? onQuote;
 
+  /// The last reply of its turn.
+  final bool answer;
+
+  @override
+  State<ProseLine> createState() => _ProseLineState();
+}
+
+class _ProseLineState extends State<ProseLine> {
+  bool _open = false;
+
+  /// Where and when the current touch began, to tell a tap from a drag or a hold.
+  (Offset, Duration)? _down;
+
+  bool get _shows => widget.answer || _open;
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final item = widget.item;
+    final speed = AppMotion.of(context, AppMotion.settle);
 
-    return Padding(
-      padding: const EdgeInsets.only(top: 2, bottom: 6),
+    final content = Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // `◆ Kai · 20:46` in the page's own voice: who said it, and when ("an hour ago"
-          // and "yesterday" decide whether to act).
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Row(
-              children: [
-                RunnerMarkGlyph(agentType: runner, color: t.muted, size: 13),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    '$agent · ${clockLabel(item.timestamp)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: t.ui.copyWith(fontSize: 13, fontWeight: FontWeight.w500, color: t.muted),
-                  ),
-                ),
-              ],
+          SelectableProse(item: item, onQuote: widget.onQuote),
+          if (item.truncated) _cutOff(t),
+          AnimatedSize(
+            duration: speed,
+            curve: AppMotion.curve,
+            alignment: Alignment.topLeft,
+            child: _shows
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: ReplyActions(text: item.text, onQuote: widget.onQuote),
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+        ],
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          // The tint reaches past the words; the words stay on the column's edge.
+          Positioned(
+            left: -10,
+            right: -10,
+            top: 0,
+            bottom: 0,
+            child: AnimatedContainer(
+              duration: speed,
+              curve: AppMotion.curve,
+              decoration: BoxDecoration(
+                color: _open && !widget.answer ? t.raise : t.raise.withValues(alpha: 0),
+                borderRadius: context.shape.radius(ShapeRole.block),
+              ),
             ),
           ),
-          SelectableProse(item: item, onQuote: onQuote),
-          if (item.truncated) _cutOff(t),
-          ProseActions(text: item.text, onQuote: onQuote),
+          if (widget.answer)
+            content
+          else
+            // A raw listener, not a GestureDetector: the selection region inside wins every
+            // tap in the gesture arena, so a recognizer here never fires.
+            Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (e) => _down = (e.position, e.timeStamp),
+              onPointerUp: (e) {
+                final down = _down;
+                _down = null;
+                if (down == null) return;
+                final still = (e.position - down.$1).distance < kTouchSlop;
+                final quick = e.timeStamp - down.$2 < kLongPressTimeout;
+                if (still && quick) setState(() => _open = !_open);
+              },
+              onPointerCancel: (_) => _down = null,
+              child: content,
+            ),
         ],
       ),
     );

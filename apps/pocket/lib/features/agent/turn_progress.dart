@@ -19,11 +19,69 @@ class ProgressStep {
   final ProgressState state;
 }
 
+/// One tool call as Chat shows it when the operator opens a turn's work: `Read  a.dart`.
+class WorkStep {
+  const WorkStep({required this.verb, required this.target, this.additions, this.deletions, this.failed = false});
+
+  /// `Read`, `Edit`, `Run`: what kind of work, said the same way for every runner.
+  final String verb;
+
+  /// What it touched: a file name, a command, a query.
+  final String target;
+  final int? additions;
+  final int? deletions;
+  final bool failed;
+
+  static WorkStep of(ToolCallPart part) => WorkStep(
+        verb: _verbs[part.kind]?.$1 ?? (part.toolName.isEmpty ? 'Tool' : part.toolName),
+        target: _target(part),
+        additions: part.additions,
+        deletions: part.deletions,
+        failed: part.status == 'failed',
+      );
+
+  /// What a running tool is doing now, for the live line: `Running flutter test`.
+  static String doing(ToolCallPart part) {
+    final verb = _verbs[part.kind]?.$2 ?? 'Working';
+    final target = _target(part);
+    return target.isEmpty ? verb : '$verb $target';
+  }
+
+  static const Map<String, (String, String)> _verbs = {
+    'read': ('Read', 'Reading'),
+    'edit': ('Edit', 'Editing'),
+    'delete': ('Delete', 'Deleting'),
+    'move': ('Move', 'Moving'),
+    'search': ('Search', 'Searching'),
+    'execute': ('Run', 'Running'),
+    'think': ('Think', 'Thinking'),
+    'fetch': ('Fetch', 'Fetching'),
+  };
+
+  /// A path is named by its file; a command or query stays as written.
+  static String _target(ToolCallPart part) {
+    final title = part.title.trim();
+    final pathLike = part.kind == 'read' || part.kind == 'edit' || part.kind == 'delete' || part.kind == 'move';
+    if (!pathLike || title.contains(' ')) return title;
+    final slash = title.lastIndexOf('/');
+    return slash < 0 || slash == title.length - 1 ? title : title.substring(slash + 1);
+  }
+}
+
 /// Chat's one progress signal for a turn: the agent's plan, else the generic phases.
 ///
 /// Derived from the turn alone, so it rebuilds the same after the app resumes.
 class TurnProgress {
-  const TurnProgress._(this.steps, {required this.fromPlan, required this.phase, required this.count, this.took});
+  const TurnProgress._(
+    this.steps, {
+    required this.fromPlan,
+    required this.phase,
+    required this.count,
+    required this.startedAt,
+    required this.work,
+    required this.doing,
+    this.took,
+  });
 
   final List<ProgressStep> steps;
   final bool fromPlan;
@@ -37,6 +95,16 @@ class TurnProgress {
   /// Null while the turn runs.
   final Duration? took;
 
+  /// When the turn began, for the live line's clock.
+  final DateTime startedAt;
+
+  /// Every tool call of the turn, oldest first: what opening the summary shows.
+  final List<WorkStep> work;
+
+  /// What the agent is doing right now, in a few words: the running tool, else the plan's
+  /// current entry, else the phase.
+  final String doing;
+
   static final RegExp _testCommand =
       RegExp(r'\b(test|tests|spec|pytest|jest|vitest|lint|analy[sz]e)\b', caseSensitive: false);
 
@@ -45,11 +113,22 @@ class TurnProgress {
     final ended = turn.endedAt;
     final took = ended != null && ended.isAfter(turn.startedAt) ? ended.difference(turn.startedAt) : null;
     final plan = turn.parts.whereType<PlanUpdatePart>().lastOrNull;
-    final tools = turn.parts.whereType<ToolCallPart>().length;
+    final calls = turn.parts.whereType<ToolCallPart>().toList();
+    final tools = calls.length;
+    final work = [for (final c in calls) WorkStep.of(c)];
+    final running = calls.where((c) => c.isOpen).lastOrNull;
 
     if (plan != null && plan.entries.isNotEmpty) {
-      return TurnProgress._(_planSteps(plan.entries, open: open),
-          fromPlan: true, phase: floor, count: plan.entries.length, took: took);
+      final steps = _planSteps(plan.entries, open: open);
+      final now = steps.where((s) => s.state == ProgressState.now).firstOrNull;
+      return TurnProgress._(steps,
+          fromPlan: true,
+          phase: floor,
+          count: plan.entries.length,
+          took: took,
+          startedAt: turn.startedAt,
+          work: work,
+          doing: running != null ? WorkStep.doing(running) : now?.label ?? floor.label);
     }
 
     final reached = <Phase>{};
@@ -73,7 +152,14 @@ class TurnProgress {
         else if (open && p.index > top.index)
           ProgressStep(p.label, ProgressState.next),
     ];
-    return TurnProgress._(steps, fromPlan: false, phase: top, count: tools, took: took);
+    return TurnProgress._(steps,
+        fromPlan: false,
+        phase: top,
+        count: tools,
+        took: took,
+        startedAt: turn.startedAt,
+        work: work,
+        doing: running != null ? WorkStep.doing(running) : top.label);
   }
 
   static Phase? _phaseOf(Part part) => switch (part) {

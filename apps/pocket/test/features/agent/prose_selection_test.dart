@@ -24,7 +24,7 @@ Future<void> show(
       theme: buildAppTheme(),
       home: Scaffold(
         body: SingleChildScrollView(
-          child: ProseLine(item: item, agent: 'nita', onQuote: onQuote),
+          child: ProseLine(item: item, onQuote: onQuote),
         ),
       ),
     ),
@@ -62,67 +62,10 @@ void main() {
       expect(find.byType(ListTile), findsNothing);
     });
 
-    testWidgets('the time it was said is on the line, not behind a gesture',
-        (tester) async {
-      await show(tester, reply('sudah kubereskan'));
+    testWidgets('a reply has no name or time above it', (tester) async {
+      await show(tester, reply('sudah kubereskan'), onQuote: (_) {});
 
-      expect(find.textContaining('· 14:07'), findsOneWidget);
-    });
-  });
-
-  group('what the row under a reply does', () {
-    testWidgets('Quote hands the whole reply to the composer', (tester) async {
-      String? quoted;
-      await show(tester, reply('ganti Codec ke H.264'), onQuote: (text) => quoted = text);
-
-      await tester.tap(find.text('Quote'));
-      await tester.pump();
-
-      expect(quoted, 'ganti Codec ke H.264');
-    });
-
-    testWidgets('Copy puts it on the clipboard', (tester) async {
-      final copied = <String>[];
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async {
-          if (call.method == 'Clipboard.setData') {
-            copied.add((call.arguments as Map)['text'] as String);
-          }
-          return null;
-        },
-      );
-      addTearDown(() => tester.binding.defaultBinaryMessenger
-          .setMockMethodCallHandler(SystemChannels.platform, null));
-
-      await show(tester, reply('ganti Codec ke H.264'));
-      await tester.tap(find.text('Copy'));
-      await tester.pump();
-
-      expect(copied, ['ganti Codec ke H.264']);
-      expect(find.text('Copied'), findsOneWidget, reason: 'the tap is seen to have worked');
-      await tester.pump(const Duration(milliseconds: 1500));
-      expect(find.text('Copy'), findsOneWidget);
-    });
-
-    testWidgets('offers no quote where there is nothing to quote into', (tester) async {
-      await show(tester, reply('ganti Codec ke H.264'));
-
-      // Not drawn rather than drawn and inert — the rule the stop control already keeps.
-      expect(find.text('Quote'), findsNothing);
-      expect(find.text('Copy'), findsOneWidget);
-    });
-
-    testWidgets('both targets are 44 tall, like every other control here',
-        (tester) async {
-      await show(tester, reply('ganti Codec ke H.264'), onQuote: (_) {});
-
-      for (final label in ['Copy', 'Quote']) {
-        expect(tester.getSize(find.ancestor(
-          of: find.text(label),
-          matching: find.byType(InkWell),
-        )).height, 44);
-      }
+      expect(find.textContaining('14:07'), findsNothing);
     });
   });
 
@@ -131,6 +74,7 @@ void main() {
       WidgetTester tester, {
       void Function(String)? onQuote,
       VoidCallback? onDone,
+      String? whole,
     }) =>
         tester.pumpWidget(MaterialApp(
           theme: buildAppTheme(),
@@ -142,6 +86,7 @@ void main() {
               ),
               selected: ValueNotifier<String>('software, bukan chip encoder'),
               onQuote: onQuote,
+              whole: whole,
               onDone: onDone ?? () {},
             ),
           ),
@@ -185,6 +130,27 @@ void main() {
 
       expect(find.text('COPY'), findsOneWidget);
       expect(find.text('ADD TO CHAT'), findsNothing);
+    });
+
+    testWidgets('COPY ALL copies the whole reply, not the held run', (tester) async {
+      final copied = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      var done = 0;
+      await pumpPill(tester, whole: 'Encoder: software.\n\nGanti ke H.264.', onDone: () => done++);
+
+      await tester.tap(find.text('COPY ALL'));
+      await tester.pump();
+      expect(copied, ['Encoder: software.\n\nGanti ke H.264.']);
+      expect(done, 1);
+    });
+
+    testWidgets('no COPY ALL without a whole reply to copy', (tester) async {
+      await pumpPill(tester);
+      expect(find.text('COPY ALL'), findsNothing);
     });
 
     testWidgets('both actions clear 44', (tester) async {

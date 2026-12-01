@@ -56,7 +56,6 @@ void main() {
             working: working,
             ending: ending,
             result: result,
-            agent: 'Nyx',
             onOpenTerminal: () {},
             onRefresh: () async {},
             onOpenChanges: () => calls.add('changes'),
@@ -74,29 +73,28 @@ void main() {
     ]),
   ];
 
-  testWidgets('working: the prompt, then the plan — and no tool step', (tester) async {
+  testWidgets('working: the prompt, then one line saying what it is doing', (tester) async {
     await show(tester, turn(planned), working: true);
 
     expect(find.text('Move SSH to its own transport.'), findsOneWidget);
-    expect(find.text('Study the transports'), findsOneWidget);
-    expect(find.text('Write SshTransport'), findsOneWidget);
-    expect(find.text('Wire it to HostApi'), findsOneWidget);
-    expect(find.textContaining('lib/transport.dart'), findsNothing);
-    expect(find.text('✓'), findsOneWidget, reason: 'only the finished step is ticked');
-    final now = tester.widget<Text>(find.text('Write SshTransport'));
-    expect(now.style?.fontWeight, FontWeight.w600);
+    expect(find.text('Write SshTransport'), findsOneWidget, reason: "the plan's current entry");
+    expect(find.text('Study the transports'), findsNothing, reason: 'no step list while it works');
+    expect(find.text('Wire it to HostApi'), findsNothing);
+    expect(find.textContaining('transport.dart'), findsNothing);
     expect(find.byType(LinearProgressIndicator), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
-  testWidgets('working without a plan: the generic phases', (tester) async {
-    await show(tester, turn([user('Why is login missing?'), tool('a.dart')]), working: true);
-    for (final label in ['Reading', 'Changing', 'Testing', 'Summing up']) {
-      expect(find.text(label), findsOneWidget);
-    }
+  testWidgets('working on a tool: the line names it', (tester) async {
+    final running = ToolCallPart(
+        id: 'run', ts: start, seq: 99, provenance: Provenance.native, toolCallId: 'run',
+        toolName: 'Bash', title: 'flutter test', kind: 'execute', status: 'in_progress',
+        locations: const [], files: const []);
+    await show(tester, turn([user('Why is login missing?'), running]), working: true);
+    expect(find.text('Running flutter test'), findsOneWidget);
   });
 
-  testWidgets('result: a steps pill, the answer, and a facts line that opens the changes', (tester) async {
+  testWidgets('result: a quiet worked line, the answer, and a facts line that opens the changes', (tester) async {
     final done = [
       ...planned.take(2),
       plan([('Study the transports', PlanStatus.completed), ('Write SshTransport', PlanStatus.completed)]),
@@ -104,11 +102,12 @@ void main() {
     ];
     await show(tester, turn(done, ended: true), ending: true, result: changes);
 
-    expect(find.text('2 steps · 3m 10s ›'), findsOneWidget);
-    expect(find.text('Study the transports'), findsNothing, reason: 'collapsed until tapped');
-    await tester.tap(find.text('2 steps · 3m 10s ›'));
+    expect(find.text('Worked for 3m 10s'), findsOneWidget);
+    expect(find.text('transport.dart'), findsNothing, reason: 'collapsed until tapped');
+    await tester.tap(find.text('Worked for 3m 10s'));
     await tester.pump();
-    expect(find.text('Study the transports'), findsOneWidget);
+    expect(find.text('Read'), findsOneWidget);
+    expect(find.text('transport.dart'), findsOneWidget, reason: 'a path is named by its file');
 
     expect(find.text('Done. SSH has its own transport now.'), findsOneWidget);
     expect(find.textContaining('tests'), findsNothing, reason: 'the host reports no test result');

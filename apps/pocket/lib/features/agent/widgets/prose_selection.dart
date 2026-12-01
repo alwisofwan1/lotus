@@ -49,6 +49,7 @@ class _SelectableProseState extends State<SelectableProse> {
       contextMenuBuilder: (context, state) => SelectionPill(
         anchors: state.contextMenuAnchors,
         selected: _selected,
+        whole: widget.item.text.trimRight(),
         onQuote: widget.onQuote,
         onDone: () {
           state.hideToolbar();
@@ -79,6 +80,7 @@ class SelectionPill extends StatelessWidget {
     required this.selected,
     required this.onDone,
     this.onQuote,
+    this.whole,
     super.key,
   });
 
@@ -95,10 +97,15 @@ class SelectionPill extends StatelessWidget {
 
   final void Function(String text)? onQuote;
 
+  /// The whole reply. Copying all of it lives here now that no row of buttons sits under
+  /// each reply: hold any word, then COPY ALL.
+  final String? whole;
+
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final quote = onQuote;
+    final all = whole;
 
     return CustomSingleChildLayout(
       delegate: TextSelectionToolbarLayoutDelegate(
@@ -125,6 +132,15 @@ class SelectionPill extends StatelessWidget {
                 unawaited(Clipboard.setData(ClipboardData(text: text)));
               },
             ),
+            if (all != null && all.isNotEmpty)
+              _PillAction(
+                label: 'COPY ALL',
+                onTap: () {
+                  Tactile.sent();
+                  onDone();
+                  unawaited(Clipboard.setData(ClipboardData(text: all)));
+                },
+              ),
             if (quote != null)
               _PillAction(
                 label: 'ADD TO CHAT',
@@ -174,177 +190,4 @@ class _PillAction extends StatelessWidget {
       ),
     );
   }
-}
-
-/// What can be done with the whole reply, said once under it.
-///
-/// Labels, not icons (no icon set on this screen, see `glyphs.dart`). Quiet on purpose:
-/// `faint` is the ornament tier.
-class ProseActions extends StatelessWidget {
-  const ProseActions({required this.text, this.onQuote, super.key});
-
-  final String text;
-  final void Function(String text)? onQuote;
-
-  @override
-  Widget build(BuildContext context) {
-    final quote = onQuote;
-
-    // Pulled left by the action's own lead, so its icon lines up with the prose.
-    return Transform.translate(
-      offset: const Offset(-8, 0),
-      child: Row(
-        children: [
-          _Action(
-            label: 'Copy',
-            done: 'Copied',
-            icon: _ActionIcon.copy,
-            onTap: () async {
-              Tactile.sent();
-              await Clipboard.setData(ClipboardData(text: text.trimRight()));
-            },
-          ),
-          if (quote != null)
-            _Action(
-              label: 'Quote',
-              icon: _ActionIcon.quote,
-              onTap: () {
-                Tactile.chose();
-                quote(text);
-              },
-            ),
-        ],
-      ),
-    );
-  }
-
-  /// Unused today, kept as the one place that knows what this row is worth in height —
-  /// `TurnGap` sizes itself against the blocks around it and this is one of them.
-  static const double height = kMinHitTarget;
-}
-
-enum _ActionIcon { copy, quote, check }
-
-/// `⧉ Copy` / `↩ Quote`: a quiet icon and word on a 44px target. [done] is said for a
-/// moment after the tap, with a check, so a copy is seen to have happened.
-class _Action extends StatefulWidget {
-  const _Action({required this.label, required this.icon, required this.onTap, this.done});
-
-  final String label;
-  final String? done;
-  final _ActionIcon icon;
-  final VoidCallback onTap;
-
-  @override
-  State<_Action> createState() => _ActionState();
-}
-
-class _ActionState extends State<_Action> {
-  Timer? _reset;
-  bool _done = false;
-
-  @override
-  void dispose() {
-    _reset?.cancel();
-    super.dispose();
-  }
-
-  void _tap() {
-    widget.onTap();
-    if (widget.done == null) return;
-    setState(() => _done = true);
-    _reset?.cancel();
-    _reset = Timer(const Duration(milliseconds: 1400), () {
-      if (mounted) setState(() => _done = false);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final color = _done ? t.text : t.muted;
-    final label = _done ? widget.done! : widget.label;
-
-    return Semantics(
-      button: true,
-      label: widget.label,
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: _tap,
-        borderRadius: context.shape.radius(ShapeRole.pill),
-        child: Container(
-          height: kMinHitTarget,
-          padding: const EdgeInsets.only(left: 8, right: 10),
-          margin: const EdgeInsets.only(right: 2),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CustomPaint(
-                size: const Size.square(15),
-                painter: _ActionIconPainter(_done ? _ActionIcon.check : widget.icon, color),
-              ),
-              const SizedBox(width: 6),
-              Text(label, style: t.ui.copyWith(fontSize: 13, color: color)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The mockup's glyphs on a 16-unit grid: two offset squares, a turn-back arrow, a check.
-class _ActionIconPainter extends CustomPainter {
-  const _ActionIconPainter(this.icon, this.color);
-
-  final _ActionIcon icon;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 16);
-    final pen = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.3
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    switch (icon) {
-      case _ActionIcon.copy:
-        canvas
-          ..drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(5.25, 5.25, 8, 8), const Radius.circular(2)), pen)
-          ..drawPath(
-              Path()
-                ..moveTo(10.75, 5.25)
-                ..lineTo(10.75, 4)
-                ..arcToPoint(const Offset(9.25, 2.5), radius: const Radius.circular(1.5), clockwise: false)
-                ..lineTo(4, 2.5)
-                ..arcToPoint(const Offset(2.5, 4), radius: const Radius.circular(1.5), clockwise: false)
-                ..lineTo(2.5, 9.25)
-                ..arcToPoint(const Offset(4, 10.75), radius: const Radius.circular(1.5), clockwise: false)
-                ..lineTo(5.25, 10.75),
-              pen);
-      case _ActionIcon.quote:
-        canvas.drawPath(
-            Path()
-              ..moveTo(6.5, 4.5)
-              ..lineTo(3, 8)
-              ..lineTo(6.5, 11.5)
-              ..moveTo(3.5, 8)
-              ..lineTo(10, 8)
-              ..arcToPoint(const Offset(13, 11), radius: const Radius.circular(3))
-              ..lineTo(13, 12),
-            pen);
-      case _ActionIcon.check:
-        canvas.drawPath(
-            Path()
-              ..moveTo(3.5, 8.5)
-              ..lineTo(6.5, 11.5)
-              ..lineTo(12.5, 4.5),
-            pen);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_ActionIconPainter old) => old.icon != icon || old.color != color;
 }

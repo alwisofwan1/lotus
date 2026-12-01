@@ -19,7 +19,7 @@ Future<void> show(WidgetTester tester, String text) async {
       theme: buildAppTheme(),
       home: Scaffold(
         body: SingleChildScrollView(
-          child: ProseLine(item: reply(text), agent: 'nita', onQuote: (_) {}),
+          child: ProseLine(item: reply(text), onQuote: (_) {}),
         ),
       ),
     ),

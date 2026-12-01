@@ -83,7 +83,6 @@ class _PreviewState extends State<_Preview> {
                   children: [
                     ProseLine(
                       item: _reply(_markdown),
-                      agent: 'nita',
                       onQuote: (text) => setState(() => _quote = text),
                     ),
                   ],

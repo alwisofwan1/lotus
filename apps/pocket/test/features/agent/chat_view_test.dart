@@ -54,7 +54,6 @@ void main() {
         home: Scaffold(
           body: ChatView(
             transcript: ChatTranscript(items),
-            agent: 'Atlas',
             onOpenTerminal: () {},
             onRefresh: () async {},
             footer: footer,
@@ -565,7 +564,6 @@ void _turnGapTests() {
         home: Scaffold(
           body: ChatView(
             transcript: ChatTranscript(items),
-            agent: 'Atlas',
             onOpenTerminal: () {},
             onRefresh: () async {},
           ),
