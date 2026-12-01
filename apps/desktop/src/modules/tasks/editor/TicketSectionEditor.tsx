@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Editor } from "@tiptap/core";
 import BubbleMenu from "@tiptap/extension-bubble-menu";
 import { Bold, Code, Italic, List, ListChecks, Quote, SquareCode } from "lucide-react";
-import { openExternalLink } from "@/lib/tauri-api";
+import { openLink } from "@/lib/link-router";
 import { ticketEditorExtensions } from "@/modules/tasks/editor/ticket-editor-extensions";
 import { markdownToHtml } from "@/modules/tasks/editor/ticket-markdown";
 import {
@@ -89,7 +89,7 @@ export function TicketSectionEditor({
           const link = view.state.doc.resolve(pos).marks().find((mark) => mark.type.name === "link");
           const href = link?.attrs.href as string | undefined;
           if (href && /^(https?:|mailto:)/i.test(href)) {
-            void openExternalLink(href);
+            void openLink(href, { click: { target: event.target } });
             return true;
           }
           return false;

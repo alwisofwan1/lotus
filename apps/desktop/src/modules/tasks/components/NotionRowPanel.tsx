@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ExternalLink, Trash2 } from "lucide-react";
-import { openExternalLink } from "@/lib/tauri-api";
+import { openLink } from "@/lib/link-router";
 import { TaskDetailBar } from "@/modules/tasks/components/TaskDetailBar";
 import { TaskStatusGlyph } from "@/modules/tasks/components/TaskGlyphs";
 import { TicketSourceMark } from "@/modules/tasks/components/TicketSourceMark";
@@ -148,7 +148,7 @@ export function NotionRowPanel({
   const partial = Boolean(
     body.page && (body.page.truncated || body.page.unknownBlockIds.length > 0 || (cleaned?.unknownBlocks ?? 0) > 0),
   );
-  const openInNotion = row.url ? () => void openExternalLink(row.url!) : undefined;
+  const openInNotion = row.url ? () => void openLink(row.url!) : undefined;
   const bodyEdit = useBodyEditing(body.page?.markdown ?? null, editing?.writeBody, replaceBody);
   // Editable only when every block of it could be shown, and there is something to search in (S44).
   const bodyEditable = Boolean(editing?.writeBody && body.state === "read" && !partial && body.page?.markdown.trim());

@@ -1,5 +1,6 @@
 "use client";
 
+import { useLinkSurface } from "@/hooks/useLinkSurface";
 import { ManagedHostBanner } from "@/modules/managed-host/ManagedHostBanner";
 import { sshKey } from "@/modules/workspace-shell/services/sign-in-pane";
 import { RemoteFolderPicker, remoteWorkspaceLabel } from "@/modules/workspace-shell/components/RemoteFolderPicker";
@@ -24,7 +25,7 @@ import { PickChip } from "@/modules/chat/ui/ChatPreview";
 import { usePickCapture } from "@/modules/chat/ui/usePickCapture";
 import { addPick, addressOf, type Pick } from "@/modules/chat/domain/preview";
 import { codeBrowserSlot } from "@/modules/codespace/services/webview-registry";
-import { browserOwner, shortAddress, withBrowserPicks, type LinkAgent } from "@/modules/workspace-shell/services/browser-link";
+import { browserOwner, browserPaneForLink, shortAddress, withBrowserPicks, type LinkAgent } from "@/modules/workspace-shell/services/browser-link";
 import type { BrowserAnnotationPayload } from "@/lib/tauri/browser-preview";
 import { RailEmptyState } from "@/modules/workspace-shell/components/RailEmptyState";
 import { beginPaneDrag } from "@/modules/workspace-shell/services/pane-drag";
@@ -1312,6 +1313,27 @@ export function CodeMode({
   activeWorkspaceIdRef.current = activeWorkspaceId;
   const workspacesRef = useRef(workspaces);
   workspacesRef.current = workspaces;
+
+  /*
+    A web link clicked in a pane opens in this workspace's Browser pane (lib/link-router.ts): the
+    one linked to that pane, else the first, else a new one beside it. In focus mode the browser
+    takes focus, or it would open unseen.
+  */
+  const linkSurfaceRef = useLinkSurface<HTMLDivElement>((url, origin) => {
+    const paneId = origin.closest<HTMLElement>("[data-pane-id]")?.dataset.paneId ?? null;
+    const workspace = workspacesRef.current.find((candidate) =>
+      paneId ? candidate.cells.some((cell) => cell.id === paneId) : candidate.id === activeWorkspaceIdRef.current,
+    );
+    if (!workspace) return false;
+    const browserId = browserPaneForLink(workspace.cells, paneId) ?? addCellPane(workspace.id, "browser", paneId ?? undefined);
+    updateBrowserCellUrl(workspace.id, browserId, url);
+    if (isWorkspaceZoomed(workspace)) moveFocusToPane(browserId);
+    return true;
+  });
+  const workspaceStackRef = useCallback((node: HTMLDivElement | null) => {
+    gridRef(node);
+    linkSurfaceRef(node);
+  }, [gridRef, linkSurfaceRef]);
   useEffect(() => {
     onSpawnerChange?.({
       addPane: (workspaceId, agentCommand, cwdOverride, _task, claudeAccount) =>
@@ -2066,7 +2088,7 @@ export function CodeMode({
           already disposed.
         */}
         <ManagedHostBanner location={activeWorkspace?.location} />
-        <div className="ws-workspace-stack" ref={gridRef}>
+        <div className="ws-workspace-stack" ref={workspaceStackRef}>
           {workspaces.length === 0 ? (
             <CodeEmptyState
               onNewWorkspace={handleOpenLayoutWizard}

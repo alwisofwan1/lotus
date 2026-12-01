@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { IconTile, Status } from "@/components/ui/status";
 import { useEffect, useRef, useState } from "react";
 import { RunnerSettingsRows, useRunnerSettings } from "@/modules/codecanvas/components/settings/tabs/RunnersTab";
-import { openExternalLink, setCliPath } from "@/lib/tauri-api";
+import { setCliPath } from "@/lib/tauri-api";
+import { openLink } from "@/lib/link-router";
 import { CliLogo } from "../components/CliLogo";
 import { CLI_INSTALL, installCommand } from "../services/cli-install";
 import { SettingRow, SettingsGroup } from "../components/SettingsGroup";
@@ -336,7 +337,7 @@ function AvailableRow({ runner, onLocated }: { runner: { id: string; name: strin
           icon
           aria-label={`${runner.name} docs`}
           title="Docs"
-          onClick={() => void openExternalLink(install.docs!)}
+          onClick={(event) => void openLink(install.docs!, { click: event })}
         >
           <ExternalLink size={13} />
         </Button>

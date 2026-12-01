@@ -1,4 +1,7 @@
 "use client";
+import { useLinkSurface } from "@/hooks/useLinkSurface";
+import { navigateCanvasBrowser } from "@/lib/tauri/canvas-browser";
+import { handleCanvasBrowserApiEvent } from "../services/canvas-browser-api-bridge";
 import { reportAgentTurnEnd } from "@/modules/voice-core/live-voice-agent-follow-up";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import {
@@ -945,6 +948,18 @@ export function CanvasPage() {
 
   useCanvasBrowserApiBridge({ nodes, edges, spawnBrowserNode, patchNodeData });
   useDevServerAutoOpen({ nodes, edges, spawnBrowserNode, patchNodeData, enabled: autoOpenBrowserOnDevServer });
+  // A web link clicked in a terminal opens in that terminal's Browser node, or a new one paired
+  // with it (lib/link-router.ts) — the same open an agent's `lotus-browser open` makes.
+  const linkSurfaceRef = useLinkSurface<HTMLDivElement>((url, origin) => {
+    const nodeId = origin.closest<HTMLElement>(".react-flow__node")?.dataset.id;
+    const node = nodeId ? nodes.find((candidate) => candidate.id === nodeId) : undefined;
+    if (!node || (node.type !== "terminal" && node.type !== "agent")) return false;
+    void handleCanvasBrowserApiEvent(
+      { kind: "open", terminalId: node.id, url },
+      { nodes, edges, spawnBrowserNode, patchNodeData, navigateBrowser: navigateCanvasBrowser },
+    ).catch((error: unknown) => console.warn("[canvas] link open failed", error));
+    return true;
+  });
   useCanvasBrowserActivityBridge();
 
   const handleClose = useCallback(
@@ -2153,7 +2168,7 @@ export function CanvasPage() {
         onCloseProject={handleCloseProject}
       />
 
-      <div className="canvas-layout">
+      <div className="canvas-layout" ref={linkSurfaceRef}>
         {/* Left workspace sidebar removed for a cleaner CNVS-style full-bleed canvas.
             Workspace switching/creation lives in the Canvases modal (⊞ in the top bar)
             and the ⌘K command palette. */}

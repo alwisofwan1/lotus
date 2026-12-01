@@ -1,6 +1,6 @@
 "use client";
 
-import { openExternalLink } from "@/lib/tauri-api";
+import { openLink } from "@/lib/link-router";
 // The dot is drawn in Connectors too, which may open before Tasks ever has.
 import "@/styles/tasks.css";
 import { HEALTH_ACTION_LABELS, type HealthAction, type HealthView } from "@/modules/tasks/services/source-health";
@@ -26,7 +26,7 @@ export function SourceHealthBanner({ name, health, onRetry, onReconnect, onRemap
   const act: Record<HealthAction, (() => void) | undefined> = {
     retry: onRetry,
     reconnect: onReconnect,
-    how_to_share: () => void openExternalLink(NOTION_SHARE_HELP),
+    how_to_share: () => void openLink(NOTION_SHARE_HELP),
     remap: onRemap,
   };
   const onAction = health.action ? act[health.action] : undefined;

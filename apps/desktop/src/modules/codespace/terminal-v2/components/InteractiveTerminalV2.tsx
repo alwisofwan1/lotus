@@ -177,7 +177,7 @@ export const InteractiveTerminalV2 = forwardRef<InteractiveTerminalHandle, Inter
     // Left-click opens the link directly (consistent with the legacy runtime and agent terminal);
     // right-click still opens the context menu.
     if (payload.trigger === "activate") {
-      void activateDetectedLink(payload.link, cwd);
+      void activateDetectedLink(payload.link, cwd, payload.click);
       return;
     }
     setContextMenu(payload);

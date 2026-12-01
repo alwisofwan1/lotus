@@ -33,7 +33,7 @@ export function TerminalV2LinkContextMenu({
           label: external ? "Open Link" : "Open File",
           icon: external ? ExternalLink : FileCode2,
           run: () => {
-            activateDetectedLink(link, cwd).catch((error) => {
+            activateDetectedLink(link, cwd, contextMenu.click).catch((error) => {
               console.warn("[terminal] Failed to open terminal link:", link.text, error);
             });
           },

@@ -2,7 +2,7 @@
 
 import { createContext, memo, useContext, type ReactNode } from "react";
 
-import { openExternalLink } from "@/lib/tauri-api";
+import { openLink } from "@/lib/link-router";
 
 /**
  * A message exactly as Slack will show it, from the text Lotus posts (Slack's own wire format:
@@ -154,7 +154,7 @@ function Link({ href, label }: { href: string; label: string }) {
       title={url}
       onClick={(event) => {
         event.preventDefault();
-        if (/^https?:/i.test(url)) void openExternalLink(url);
+        if (/^https?:/i.test(url)) void openLink(url, { click: event });
       }}
     >
       {decode(label)}

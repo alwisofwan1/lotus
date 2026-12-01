@@ -1,4 +1,4 @@
-import { Bot, FolderGit2, Frame, Info, Keyboard, KeyRound, MessageSquare, Smartphone, SquareTerminal, SunMoon, Volume2, type LucideIcon } from "lucide-react";
+import { Bot, FolderGit2, Frame, Globe, Info, Keyboard, KeyRound, MessageSquare, Smartphone, SquareTerminal, SunMoon, Volume2, type LucideIcon } from "lucide-react";
 import { lazy } from "react";
 import type { SettingsSectionRef } from "./services/open-request";
 
@@ -7,6 +7,7 @@ import type { SettingsSectionRef } from "./services/open-request";
 const tab = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, name: K) =>
   lazy(() => load().then((m) => ({ default: m[name] })));
 const GeneralSection = tab(() => import("./sections/LotusSections"), "GeneralSection");
+const BrowserSection = tab(() => import("./sections/BrowserSection"), "BrowserSection");
 const AgentsSection = tab(() => import("./sections/LotusSections"), "AgentsSection");
 const AccountsSection = tab(() => import("./sections/CodeSections"), "AccountsSection");
 const VoiceTab = tab(() => import("@/modules/codecanvas/components/settings/tabs/VoiceTab"), "VoiceTab");
@@ -33,6 +34,7 @@ export interface SettingsSectionEntry extends SettingsSectionRef {
  */
 export const SETTINGS_SECTIONS: readonly SettingsSectionEntry[] = [
   { group: "lotus", id: "general", title: "General", icon: SunMoon, render: () => <GeneralSection /> },
+  { group: "lotus", id: "browser", title: "Browser", icon: Globe, render: () => <BrowserSection /> },
   { group: "lotus", id: "agents", title: "Agents", icon: Bot, render: () => <AgentsSection /> },
   { group: "lotus", id: "accounts", title: "Accounts", icon: KeyRound, render: () => <AccountsSection /> },
   { group: "lotus", id: "voice", title: "Voice", icon: Volume2, render: () => <VoiceTab /> },

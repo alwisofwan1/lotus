@@ -25,7 +25,7 @@ describe("terminal web links", () => {
   it("opens an openable link via the injected opener (the OS browser, not window.open)", () => {
     const open = vi.fn();
     expect(activateTerminalWebLink("  https://example.com  ", open)).toBe(true);
-    expect(open).toHaveBeenCalledWith("https://example.com"); // trimmed
+    expect(open).toHaveBeenCalledWith("https://example.com", undefined); // trimmed
   });
 
   it("OSC 8 handler opens the full URI via the opener and shows it as a tooltip on hover", () => {
@@ -41,9 +41,10 @@ describe("terminal web links", () => {
     const uri = "https://github.com/o/r/issues/149#issuecomment-1";
 
     handler.hover?.(event, uri, range);
-    expect(host.title).toBe(uri);
+    expect(host.title.split("\n")[0]).toBe(uri);
     handler.activate(event, uri, range);
-    expect(open).toHaveBeenCalledWith(uri);
+    // The click goes along: it finds the terminal's own browser, and carries ⌘.
+    expect(open).toHaveBeenCalledWith(uri, event);
     expect(event.defaultPrevented).toBe(true);
     handler.leave?.(event, uri, range);
     expect(host.hasAttribute("title")).toBe(false);

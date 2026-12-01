@@ -6,7 +6,8 @@ import type { Unicode11Addon } from "@xterm/addon-unicode11";
 import type { SearchAddon } from "@xterm/addon-search";
 import type { ClipboardAddon } from "@xterm/addon-clipboard";
 import { createTerminalClipboardProvider } from "@/modules/codespace/services/terminal-clipboard-provider";
-import { openExternalLink, openPathInEditor } from "@/lib/tauri-api";
+import { openLink, type LinkClick } from "@/lib/link-router";
+import { openPathInEditor } from "@/lib/tauri-api";
 import {
   createTerminalLinkClickGuard,
   detectTerminalLinksInLine,
@@ -42,6 +43,8 @@ export interface TerminalLinkContextMenuPayload {
   /** How the link was triggered: a left-click ("activate" → open directly) or a right-click
    *  ("contextmenu" → show the menu). Absent means contextmenu (back-compat). */
   trigger?: "activate" | "contextmenu";
+  /** The click itself: where it landed finds the pane's own browser, ⌘ opens the other one. */
+  click?: LinkClick;
 }
 
 export interface TerminalAddonOptions {
@@ -53,9 +56,9 @@ function setTerminalLinkCursor(term: Terminal, isHovering: boolean) {
   term.element?.classList.toggle("terminal-link-hover", isHovering);
 }
 
-export async function activateDetectedLink(link: TerminalDetectedLink, cwd?: string) {
+export async function activateDetectedLink(link: TerminalDetectedLink, cwd?: string, click?: LinkClick) {
   if (link.kind === "external") {
-    await openExternalLink(link.url);
+    await openLink(link.url, { click });
     return;
   }
   if (!cwd) return;
@@ -96,7 +99,7 @@ export async function loadTerminalAddons(
     const normalized = normalizeTerminalLink(uri);
     if (!normalized) return;
     try {
-      await openExternalLink(normalized);
+      await openLink(normalized, { click: event });
     } catch (error) {
       console.error("[terminal] Failed to open external link:", normalized, error);
     }
@@ -133,7 +136,7 @@ export async function loadTerminalAddons(
             if (!clickGuard.allows(event)) return;
             event.preventDefault();
             try {
-              await activateDetectedLink(link, options.cwd);
+              await activateDetectedLink(link, options.cwd, event);
             } catch (error) {
               console.warn("[terminal] Failed to open terminal link:", link.text, error);
             }
@@ -160,6 +163,7 @@ export async function loadTerminalAddons(
       clientX: mouseEvent.clientX,
       clientY: mouseEvent.clientY,
       link: hoveredLink,
+      click: { target: mouseEvent.target },
     });
   };
   term.element?.addEventListener("contextmenu", contextMenuHandler);

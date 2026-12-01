@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { ChevronDown, ExternalLink } from "lucide-react";
-import { openExternalLink } from "@/lib/tauri-api";
+import { openLink } from "@/lib/link-router";
 import { DelegateMenu } from "@/modules/tasks/components/DelegateMenu";
 import { FactoryRun } from "@/modules/tasks/components/FactoryRunSection";
 import type { FactoryRef, FactoryRunClient } from "@/modules/factory";
@@ -107,7 +107,7 @@ export function GitHubIssuePanel({
             <p className="tk-notion-body-note">
               Issue from GitHub · read only here
               {" · "}
-              <button type="button" className="tk-props-link" onClick={() => void openExternalLink(issue.url)}>
+              <button type="button" className="tk-props-link" onClick={(event) => void openLink(issue.url, { click: event })}>
                 Open on GitHub
                 <ExternalLink size={11} strokeWidth={2} aria-hidden />
               </button>

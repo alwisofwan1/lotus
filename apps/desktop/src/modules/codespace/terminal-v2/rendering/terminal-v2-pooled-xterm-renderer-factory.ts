@@ -167,6 +167,7 @@ function installPooledTerminalLinks(
             clientY: event.clientY,
             link,
             trigger: "activate",
+            click: { target: slotElement, metaKey: event.metaKey, ctrlKey: event.ctrlKey },
           });
         },
         hover: () => {
@@ -189,6 +190,7 @@ function installPooledTerminalLinks(
       clientY: mouseEvent.clientY,
       link: hoveredLink,
       trigger: "contextmenu",
+      click: { target: slotElement },
     });
   };
   slotElement.addEventListener("contextmenu", onContextMenu);

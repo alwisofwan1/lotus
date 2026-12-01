@@ -11,7 +11,8 @@ import type {
   SendResult,
 } from "../../services/automation-api";
 
-const { openExternalLink } = vi.hoisted(() => ({ openExternalLink: vi.fn(async () => {}) }));
+const { openExternalLink, openLink } = vi.hoisted(() => ({ openExternalLink: vi.fn(async () => {}), openLink: vi.fn(async () => {}) }));
+vi.mock("@/lib/link-router", () => ({ openLink }));
 vi.mock("@/lib/tauri-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/tauri-api")>()),
   openExternalLink,
@@ -2170,12 +2171,12 @@ describe("A delivered result", () => {
     expect(within(card).getAllByRole("listitem")).toHaveLength(2);
     expect(within(card).getByText("main").tagName).toBe("CODE");
     expect(within(card).queryByText(/##/)).toBeNull();
-    openExternalLink.mockClear();
+    openLink.mockClear();
     fireEvent.click(within(card).getByRole("link", { name: "the board" }));
-    expect(openExternalLink).toHaveBeenCalledWith("https://example.com/board");
+    expect(openLink).toHaveBeenCalledWith("https://example.com/board", expect.anything());
   }
 
-  it("reads as markdown in the Inbox, its links opening outside Lotus", async () => {
+  it("reads as markdown in the Inbox, its links going to the link router", async () => {
     renderSurface(fakeClient({ drafts: vi.fn(async () => []), results: vi.fn(async () => [delivered]) }));
     await openInbox();
     const recent = await screen.findByRole("region", { name: "Recent results" });

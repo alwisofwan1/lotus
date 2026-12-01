@@ -7,9 +7,9 @@ describe("SETTINGS_SECTIONS registry", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("is one flat list of eleven, each mode's gear section in that mode's group", () => {
+  it("is one flat list of twelve, each mode's gear section in that mode's group", () => {
     expect(SETTINGS_SECTIONS.map((s) => s.title)).toEqual([
-      "General", "Agents", "Accounts", "Voice", "Chat", "Canvas", "CodeSpace", "Worktrees", "Hotkeys", "Mobile", "About",
+      "General", "Browser", "Agents", "Accounts", "Voice", "Chat", "Canvas", "CodeSpace", "Worktrees", "Hotkeys", "Mobile", "About",
     ]);
     const of = (group: string) => SETTINGS_SECTIONS.filter((s) => s.group === group).map((s) => s.title);
     expect(of("canvas")).toEqual(["Canvas"]);

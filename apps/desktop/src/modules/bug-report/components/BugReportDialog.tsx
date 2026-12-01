@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { Toast } from "@/components/ui/toast";
 import { copyTextToClipboard } from "@/lib/clipboard";
-import { openExternalLink } from "@/lib/tauri-api";
+import { openLink } from "@/lib/link-router";
 import {
   buildIssueUrl,
   diagnosticsPreview,
@@ -76,7 +76,7 @@ export function BugReportDialog({
 
   const send = () => {
     if (!report || !ready) return;
-    void openExternalLink(buildIssueUrl(report)).catch((error) => console.warn("[bug-report] open failed:", error));
+    void openLink(buildIssueUrl(report)).catch((error) => console.warn("[bug-report] open failed:", error));
     setSent({ report, copied: false });
     setSummary("");
     setReview(false);

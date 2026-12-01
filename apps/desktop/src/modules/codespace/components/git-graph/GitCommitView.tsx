@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { copyTextToClipboard } from "@/lib/clipboard";
-import { openExternalLink } from "@/lib/tauri-api";
+import { openLink } from "@/lib/link-router";
 import { gitGraphCommit, gitGraphFilePair, type CommitDetail, type CommitFile, type CommitFilePair } from "@/lib/tauri/git-graph";
 import { splitMessage } from "@/modules/codespace/services/git-graph-message";
 import { WorkbenchDiffPreview } from "../workbench/WorkbenchDiffPreview";
@@ -37,7 +37,7 @@ function Linked({ text, githubUrl, onOpenCommit }: { text: string; githubUrl: st
         }
         if (part.kind === "issue" && githubUrl) {
           const url = `${githubUrl}/issues/${part.number}`;
-          return <button key={index} type="button" className="gg-link" title={url} onClick={() => void openExternalLink(url)}>{part.text}</button>;
+          return <button key={index} type="button" className="gg-link" title={url} onClick={(event) => void openLink(url, { click: event })}>{part.text}</button>;
         }
         return <span key={index}>{part.text}</span>;
       })}

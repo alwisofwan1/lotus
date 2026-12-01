@@ -4,7 +4,7 @@ import { memo, type AnchorHTMLAttributes } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-import { openExternalLink } from "@/lib/tauri-api";
+import { openLink, type LinkClick } from "@/lib/link-router";
 
 /**
  * A review's words as GitHub will show them: GFM, no raw HTML (the text comes from an agent).
@@ -13,9 +13,9 @@ import { openExternalLink } from "@/lib/tauri-api";
 
 const REMARK_PLUGINS = [remarkGfm];
 
-const open = (href: unknown) => (event: { preventDefault: () => void }) => {
+const open = (href: unknown) => (event: { preventDefault: () => void } & LinkClick) => {
   event.preventDefault();
-  if (typeof href === "string" && /^https?:/i.test(href)) void openExternalLink(href);
+  if (typeof href === "string" && /^https?:/i.test(href)) void openLink(href, { click: event });
 };
 
 const COMPONENTS: Components = {

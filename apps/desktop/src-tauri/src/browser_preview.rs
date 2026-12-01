@@ -456,7 +456,7 @@ pub fn open_browser_preview<R: Runtime>(
         BROWSER_PREVIEW_WINDOW_LABEL,
         WebviewUrl::External(url),
     )
-    .title("Browser Preview")
+    .title("Lotus Browser")
     .data_store_identifier(BROWSER_PREVIEW_DATA_STORE)
     .inner_size(1200.0, 820.0)
     .min_inner_size(720.0, 480.0)

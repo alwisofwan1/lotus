@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { ChevronDown, CircleAlert, ExternalLink, FileText, RefreshCw } from "lucide-react";
-import { openExternalLink } from "@/lib/tauri-api";
+import { openLink } from "@/lib/link-router";
 import { EditableTitle } from "@/modules/tasks/components/EditableTitle";
 import { DelegateMenu } from "@/modules/tasks/components/DelegateMenu";
 import { ObsidianGlyph } from "@/modules/tasks/components/ObsidianGlyph";
@@ -348,7 +348,7 @@ export function VaultTicketPanel({
                   <button
                     type="button"
                     className="tk-props-link"
-                    onClick={() => void openExternalLink((ticket.notion || pull?.url)!)}
+                    onClick={(event) => void openLink((ticket.notion || pull?.url)!, { click: event })}
                     title={ticket.notion || pull?.url || undefined}
                   >
                     Open in Notion

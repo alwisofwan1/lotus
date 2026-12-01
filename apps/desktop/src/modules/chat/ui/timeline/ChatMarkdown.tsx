@@ -7,6 +7,7 @@ import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
 
 import { copyTextToClipboard } from "@/lib/clipboard";
+import { linkClickHint, openLink } from "@/lib/link-router";
 import { openExternalLink } from "@/lib/tauri-api";
 
 import { holdTableHead, splitStreamingMarkdown } from "../../domain/streaming-markdown";
@@ -164,12 +165,12 @@ function MarkdownLink({ node, href, children, ...rest }: AnchorHTMLAttributes<HT
     <a
       {...rest}
       href={href}
-      title={web && browse ? `Open ${href} in Lotus` : href}
+      title={web ? `${href}\n${linkClickHint(href) ?? ""}`.trim() : href}
       onClick={(event) => {
         event.preventDefault();
-        if (web && browse) browse(href);
-        else if (file && browse && isPage(file)) browse(href!);
-        else if (href && /^(https?:|mailto:)/i.test(href)) void openExternalLink(href);
+        if (file && browse && isPage(file)) browse(href!);
+        // A web page opens in Preview beside the chat, or where Settings › Browser says.
+        else if (href && /^(https?:|mailto:|tel:)/i.test(href)) void openLink(href, { click: event, here: browse });
       }}
     >
       {children}

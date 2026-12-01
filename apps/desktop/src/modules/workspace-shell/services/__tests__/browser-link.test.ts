@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { browserOwner, hostsOf, monogram, shortAddress, typedPart, withBrowserPicks } from "@/modules/workspace-shell/services/browser-link";
+import { browserOwner, browserPaneForLink, hostsOf, monogram, shortAddress, typedPart, withBrowserPicks } from "@/modules/workspace-shell/services/browser-link";
 
 const nia = { id: "nia", name: "Nia" };
 const lyra = { id: "lyra", name: "Lyra" };
@@ -82,5 +82,26 @@ describe("typedPart", () => {
     expect(typedPart(withBrowserPicks("apa ini ?", [pick], true))).toBe("apa ini ?");
     expect(typedPart(withBrowserPicks("apa ini ?", [pick], false))).toBe("apa ini ?");
     expect(typedPart("plain")).toBe("plain");
+  });
+});
+
+describe("browserPaneForLink", () => {
+  const cells = [
+    { id: "term-a", type: "terminal" },
+    { id: "web-1", type: "browser" },
+    { id: "web-2", type: "browser", linkedPaneId: "term-a" },
+  ];
+
+  it("opens a link in the browser linked to the pane it was clicked in", () => {
+    expect(browserPaneForLink(cells, "term-a")).toBe("web-2");
+  });
+
+  it("falls back to the workspace's first browser", () => {
+    expect(browserPaneForLink(cells, "term-b")).toBe("web-1");
+    expect(browserPaneForLink(cells, null)).toBe("web-1");
+  });
+
+  it("says none when the workspace has no browser, so one is added", () => {
+    expect(browserPaneForLink([{ id: "term-a", type: "terminal" }], "term-a")).toBeNull();
   });
 });

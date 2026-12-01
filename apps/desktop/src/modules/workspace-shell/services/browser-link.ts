@@ -74,3 +74,15 @@ export function shortAddress(url: string): string {
     return "page";
   }
 }
+
+/**
+ * The Browser pane a link clicked in pane `fromPaneId` opens in (lib/link-router.ts): the one
+ * linked to that pane, else the workspace's first. `null`: the workspace has none, add one.
+ */
+export function browserPaneForLink(
+  cells: readonly { id: string; type: string; linkedPaneId?: string }[],
+  fromPaneId: string | null,
+): string | null {
+  const browsers = cells.filter((cell) => cell.type === "browser");
+  return (browsers.find((cell) => fromPaneId !== null && cell.linkedPaneId === fromPaneId) ?? browsers[0])?.id ?? null;
+}

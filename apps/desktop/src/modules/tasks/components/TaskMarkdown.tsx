@@ -5,7 +5,7 @@ import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markd
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
-import { openExternalLink } from "@/lib/tauri-api";
+import { openLink } from "@/lib/link-router";
 import { WIKI_HREF_PREFIX, linkWikiReferences, wikiTarget } from "@/modules/tasks/services/wiki-links";
 import { rehypeNotionBlocks } from "@/modules/tasks/services/notion-blocks";
 
@@ -116,7 +116,7 @@ export const TaskMarkdown = memo(function TaskMarkdown({
             title={href}
             onClick={(event) => {
               event.preventDefault();
-              if (external) void openExternalLink(href!);
+              if (external) void openLink(href!, { click: event });
             }}
           >
             {label}

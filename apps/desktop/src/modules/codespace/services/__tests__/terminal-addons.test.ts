@@ -3,6 +3,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const openExternalLinkMock = vi.fn();
 const openPathInEditorMock = vi.fn();
+const openLinkMock = vi.fn();
+
+vi.mock("@/lib/link-router", () => ({ openLink: openLinkMock }));
 
 vi.mock("@/lib/tauri-api", () => ({
   openExternalLink: openExternalLinkMock,
@@ -171,6 +174,7 @@ describe("loadTerminalAddons", () => {
       openExternalLink: openExternalLinkMock,
       openPathInEditor: openPathInEditorMock,
     }));
+    vi.doMock("@/lib/link-router", () => ({ openLink: openLinkMock }));
 
     const { loadTerminalAddons } = await import("../terminal-addons");
     const term = createMockTerminal();
@@ -238,17 +242,18 @@ describe("loadTerminalAddons", () => {
     });
   });
 
-  it("opens validated terminal links with the external opener bridge", async () => {
+  it("opens validated terminal links through the link router, with the click", async () => {
     const { loadTerminalAddons } = await import("../terminal-addons");
     const term = createMockTerminal();
 
     const addons = await loadTerminalAddons(asTerminal(term));
     const preventDefault = vi.fn();
 
-    await asMockWebLinksAddon(addons.webLinksAddon).handler?.({ preventDefault, button: 0, detail: 1 } as unknown as MouseEvent, "https://example.com/docs");
+    const event = { preventDefault, button: 0, detail: 1 } as unknown as MouseEvent;
+    await asMockWebLinksAddon(addons.webLinksAddon).handler?.(event, "https://example.com/docs");
 
     expect(preventDefault).toHaveBeenCalled();
-    expect(openExternalLinkMock).toHaveBeenCalledWith("https://example.com/docs");
+    expect(openLinkMock).toHaveBeenCalledWith("https://example.com/docs", { click: event });
   });
 
   it("ignores unsupported terminal links", async () => {
@@ -259,7 +264,7 @@ describe("loadTerminalAddons", () => {
 
     await asMockWebLinksAddon(addons.webLinksAddon).handler?.(new MouseEvent("mouseup", { detail: 1 }), "javascript:alert(1)");
 
-    expect(openExternalLinkMock).not.toHaveBeenCalled();
+    expect(openLinkMock).not.toHaveBeenCalled();
   });
 
   it("registers a custom terminal link provider for localhost and file paths", async () => {
@@ -271,7 +276,7 @@ describe("loadTerminalAddons", () => {
     expect(term.registerLinkProvider).toHaveBeenCalledTimes(1);
   });
 
-  it("opens localhost links through the external opener", async () => {
+  it("opens localhost links through the link router", async () => {
     const { loadTerminalAddons } = await import("../terminal-addons");
     const term = createMockTerminal();
     term.__setLine(0, "Local: localhost:3000");
@@ -280,9 +285,10 @@ describe("loadTerminalAddons", () => {
 
     const provider = firstLinkProvider(term);
     const links = await new Promise<MockTerminalLink[] | undefined>((resolve) => provider.provideLinks(1, resolve));
-    await links?.[0]?.activate?.(new MouseEvent("mouseup", { detail: 1 }), "localhost:3000");
+    const event = new MouseEvent("mouseup", { detail: 1 });
+    await links?.[0]?.activate?.(event, "localhost:3000");
 
-    expect(openExternalLinkMock).toHaveBeenCalledWith("http://localhost:3000/");
+    expect(openLinkMock).toHaveBeenCalledWith("http://localhost:3000/", { click: event });
   });
 
   it("opens file path references through the local path bridge", async () => {

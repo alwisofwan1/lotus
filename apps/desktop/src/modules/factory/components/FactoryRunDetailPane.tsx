@@ -3,7 +3,7 @@
 import { CircleStop, GitPullRequestDraft, MessagesSquare, X } from "lucide-react";
 import { useState } from "react";
 import { DetailHeader, DetailSection, IconButton } from "@/components/resource/resource-kit";
-import { openExternalLink } from "@/lib/tauri-api";
+import { openLink } from "@/lib/link-router";
 import {
   factoryFindSlackThread,
   factoryOpenWorktree,
@@ -57,7 +57,7 @@ export function createTauriFactoryRunActions(readIssue: FactoryRunActions["readI
     raiseCap: graphRunRaiseCap,
     abort: graphRunAbort,
     decide: graphRunDecide,
-    openUrl: openExternalLink,
+    openUrl: (url) => openLink(url),
     readIssue,
     openWorktree: factoryOpenWorktree,
     findSlackThread: factoryFindSlackThread,

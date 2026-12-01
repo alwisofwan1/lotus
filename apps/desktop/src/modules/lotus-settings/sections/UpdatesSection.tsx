@@ -1,7 +1,7 @@
 "use client";
 import { ArrowRight, ArrowUpRight, ChevronDown, RotateCcw } from "lucide-react";
 import ReactMarkdown from "react-markdown";
-import { openExternalLink } from "@/lib/tauri-api";
+import { openLink } from "@/lib/link-router";
 import { BrandMark } from "@/components/icons/BrandMark";
 import { Button } from "@/components/ui/button";
 import { IconTile, Status } from "@/components/ui/status";
@@ -113,7 +113,7 @@ function ReleaseNotes({ version, notes, date }: { version: string; notes: string
         </div>
       ) : null}
       <div className="ui-update-notes-foot">
-        <button type="button" onClick={() => void openExternalLink(`https://lotus-web.pages.dev/changelog/#v${version}`)}>
+        <button type="button" onClick={(event) => void openLink(`https://lotus-web.pages.dev/changelog/#v${version}`, { click: event })}>
           Full changelog
           <ArrowUpRight size={12} aria-hidden />
         </button>
