@@ -51,6 +51,27 @@ extension _Legend on _PromptBoxState {
   }
 }
 
+/// A hardware keyboard (#345): Enter sends, Shift+Enter keeps the newline. Always the same
+/// Focus around the field, so the field is never built anew and the keyboard stays open.
+extension _HardwareEnter on _PromptBoxState {
+  Widget _hardwareEnter(Widget field) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    onKeyEvent: (node, event) {
+      final enter = event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.numpadEnter;
+      if (!enter || HardwareKeyboard.instance.isShiftPressed) return KeyEventResult.ignored;
+      // Up and repeat too, so no half of the press reaches the field as a newline.
+      if (event is! KeyDownEvent) return KeyEventResult.handled;
+      if (_canSend) {
+        Tactile.sent();
+        widget.onSend();
+      }
+      return KeyEventResult.handled;
+    },
+    child: field,
+  );
+}
+
 /// The history button (#344): only in an empty box, only when this phone sent here before.
 /// A hairline tick after it splits it from the tools that insert.
 extension _Earlier on _PromptBoxState {

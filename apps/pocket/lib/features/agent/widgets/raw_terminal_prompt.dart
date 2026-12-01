@@ -14,6 +14,9 @@ mixin _PromptHost on State<RawTerminal> {
   bool _sending = false;
   bool _failed = false;
 
+  /// Why the last send failed, in a few words (`failWord`).
+  String? _failReason;
+
   /// Sent texts not yet drawn by the pane, each with its echo count at send (#343).
   final List<({String text, int before})> _pending = [];
   Timer? _pendingLimit;
@@ -62,13 +65,14 @@ mixin _PromptHost on State<RawTerminal> {
       _sending = true;
       _failed = false;
     });
-    final ok = await link.send(writes);
+    final outcome = await link.send(writes);
     if (!mounted) return;
     setState(() {
       _sending = false;
-      _failed = !ok;
+      _failed = !outcome.succeeded;
+      _failReason = failWord(outcome);
     });
-    if (!ok) return;
+    if (!outcome.succeeded) return;
     link.draft.clear();
     link.onSent?.call(text);
     setState(() {
@@ -128,6 +132,24 @@ mixin _PromptHost on State<RawTerminal> {
     final paneText = claude && !closed && !_sending ? PaneScreen(_feed.terminal).typed : null;
     final pending = [for (final p in _pending) p.text];
     final note = paneText != null && !pending.contains(paneText) ? paneText : null;
+    final verifying = link.verifying;
+    if (verifying == null) return _box(link, closed: closed, onFind: onFind, look: look, note: note, pending: pending);
+    return ValueListenableBuilder(
+      valueListenable: verifying,
+      builder: (context, asking, _) =>
+          _box(link, closed: closed, onFind: onFind, look: look, note: note, pending: pending, verifying: asking),
+    );
+  }
+
+  Widget _box(
+    PromptLink link, {
+    required bool closed,
+    required VoidCallback onFind,
+    required Widget? look,
+    required String? note,
+    required List<String> pending,
+    bool verifying = false,
+  }) {
     return PromptBox(
         controller: link.draft,
         focusNode: _boxFocus,
@@ -139,13 +161,15 @@ mixin _PromptHost on State<RawTerminal> {
             : promptTools(widget.provider, link.state, failed: _failed),
         sending: _sending,
         failed: _failed,
+        failReason: _failReason,
+        verifying: verifying && _sending,
         onSend: _send,
         onKey: (bytes) => _outbox.add(bytes),
         onRawKeys: link.onRawKeys,
         onHide: () => widget.onToggleLive?.call(),
         loadCommands: link.commands,
         loadMentions: link.mentions,
-        shellMode: RunnerFamily.of(widget.provider).isClaudeFamily,
+        shellMode: readsAgentTools(widget.provider),
         folder: link.folder,
         closed: closed,
         onOpen: widget.onToggleLive,

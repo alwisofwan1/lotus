@@ -21,6 +21,21 @@ String? noticeFor(MutationOutcome outcome, {required String agent}) => switch (o
       MutationUnknownHost() => 'This agent belongs to a host that is no longer paired.',
     };
 
+/// The same outcome in the fewest words, for the prompt box's title: `not sent, no connection`.
+/// Null for a send that landed.
+String? failWord(MutationOutcome outcome) => switch (outcome) {
+      MutationSent() => null,
+      MutationRefused() => 'check cancelled',
+      MutationNeedsPairing() => 'pair again',
+      MutationNoLiveSession() => 'agent exited',
+      MutationRejected() => 'host refused',
+      MutationHostNotReady() => 'no project open',
+      MutationUnreachable(failure: HostAsleep()) => 'machine asleep',
+      MutationUnreachable(failure: LotusNotRunning()) => 'Lotus not running',
+      MutationUnreachable() => 'no connection',
+      MutationUnknownHost() => 'host not paired',
+    };
+
 String _pairingNotice(HostFailure? cause) => switch (cause) {
       CredentialRevoked() => 'This device was revoked from the desktop. Pair again to continue.',
       // Distinct wording from revoked on purpose: the operator did nothing wrong, and a

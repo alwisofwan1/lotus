@@ -99,7 +99,7 @@ describe("realDisk", () => {
 });
 
 describe("defaultCommandsFor", () => {
-  it("knows no commands for a runner other than claude", () => {
-    expect(defaultCommandsFor({ paneId: "p", agentType: "codex" } as never)).toBeUndefined();
+  it("knows no commands for a runner it has no reader for", () => {
+    expect(defaultCommandsFor({ paneId: "p", agentType: "gemini" } as never)).toBeUndefined();
   });
 });

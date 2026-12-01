@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../core/biometrics.dart';
 import '../core/clock.dart';
 
@@ -55,6 +57,10 @@ class BiometricGate {
 
   Future<GateVerdict>? _asking;
 
+  /// True while the OS prompt is on screen, so a send can say what it waits for (#345).
+  /// It tells nothing the screen does not already show; [proofStands] stays unrendered.
+  final ValueNotifier<bool> prompting = ValueNotifier(false);
+
   Future<GateVerdict> _ask(String reason) async {
 
     try {
@@ -63,6 +69,7 @@ class BiometricGate {
       // than an omission: every path that reaches a prompt has already failed
       // [proofStands], so there is no live grant left to clear. Writing one anyway would
       // be code that cannot matter, which this repo treats as noise.
+      prompting.value = true;
       if (!await biometrics.prompt(reason)) return GateVerdict.refused;
       _provenAt = now();
       return GateVerdict.granted;
@@ -73,6 +80,8 @@ class BiometricGate {
       // mistake would be reading the last one as `grantedWithoutLock`, which *opens*
       // the gate. Not knowing whether a device has a lock is not knowing it has none.
       return GateVerdict.refused;
+    } finally {
+      prompting.value = false;
     }
   }
 

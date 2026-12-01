@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lotus_pocket/app/theme/app_theme.dart';
+import 'package:lotus_pocket/data/mutation_outcome.dart';
 import 'package:lotus_pocket/data/output_buffer.dart';
+import 'package:lotus_pocket/hosts/host_failure.dart';
 import 'package:lotus_pocket/data/sent_history.dart';
 import 'package:lotus_pocket/features/agent/widgets/key_bar.dart';
 import 'package:lotus_pocket/features/agent/widgets/prompt_box.dart';
@@ -27,6 +30,8 @@ void main() {
   var rawKeys = false;
   var sendOk = true;
   late List<SentLine> earlier;
+  late ValueNotifier<bool> verifying;
+  Completer<MutationOutcome>? hold;
 
   setUp(() {
     events = StreamController<HostEvent>.broadcast();
@@ -38,10 +43,13 @@ void main() {
     rawKeys = false;
     sendOk = true;
     earlier = [];
+    verifying = ValueNotifier(false);
+    hold = null;
   });
 
   tearDown(() async {
     draft.dispose();
+    verifying.dispose();
     buffer.dispose();
     await events.close();
   });
@@ -66,15 +74,17 @@ void main() {
               prompt: PromptLink(
                 draft: draft,
                 title: 'Atlas',
-                agent: 'claude',
+                agent: provider,
                 state: state,
                 rows: 4,
                 rawKeys: rawKeys,
                 onRawKeys: () => setState(() => rawKeys = !rawKeys),
                 send: (writes) async {
                   sent.add(writes);
-                  return sendOk;
+                  if (hold case final h?) return h.future;
+                  return sendOk ? const MutationSent() : const MutationUnreachable(TailnetDown());
                 },
+                verifying: verifying,
                 earlier: () => earlier,
                 onSent: (text) => earlier = [(text: text, at: DateTime.now()), ...earlier],
               ),
@@ -119,7 +129,67 @@ void main() {
     await tester.pump();
 
     expect(draft.text, 'fix the tests');
-    expect(find.textContaining('not sent'), findsOne);
+    expect(find.textContaining('not sent, no connection'), findsOne);
+  });
+
+  group('#345', () {
+    testWidgets('the title says the send waits for the fingerprint, then sending', (tester) async {
+      hold = Completer();
+      await show(tester);
+      await tester.enterText(find.byType(TextField), 'fix the tests');
+      await tester.pump();
+      await tester.tap(button('Send'));
+      await tester.pump();
+      expect(find.textContaining('waiting for fingerprint'), findsNothing);
+
+      verifying.value = true;
+      await tester.pump();
+      expect(find.textContaining('waiting for fingerprint'), findsOne);
+
+      verifying.value = false;
+      await tester.pump();
+      expect(find.textContaining('waiting for fingerprint'), findsNothing);
+      hold!.complete(const MutationSent());
+      await tester.pump();
+    });
+
+    testWidgets('a cancelled fingerprint says so in the title', (tester) async {
+      hold = Completer();
+      await show(tester);
+      await tester.enterText(find.byType(TextField), 'fix the tests');
+      await tester.pump();
+      await tester.tap(button('Send'));
+      await tester.pump();
+      hold!.complete(const MutationRefused());
+      await tester.pump();
+      expect(find.textContaining('not sent, check cancelled'), findsOne);
+    });
+
+    testWidgets('hardware Enter sends; Shift+Enter does not', (tester) async {
+      await show(tester);
+      await tester.enterText(find.byType(TextField), 'fix the tests');
+      await tester.pump();
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+      expect(sent, isEmpty);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(sent, [
+        ['fix the tests', '\r'],
+      ]);
+    });
+
+    testWidgets('hardware Enter in an empty box sends nothing', (tester) async {
+      await show(tester);
+      await tester.showKeyboard(find.byType(TextField));
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(sent, isEmpty);
+    });
   });
 
   testWidgets('a tool puts its text in the box and sends nothing', (tester) async {
@@ -143,8 +213,19 @@ void main() {
     expect(draft.text, 'half typed');
   });
 
-  testWidgets('a runner without Claude tools gets esc and ^C, sent as keys', (tester) async {
+  testWidgets('Codex gets the same tools as Claude (#345)', (tester) async {
     await show(tester, provider: 'codex');
+    expect(button('Command'), findsOne);
+    expect(button('File'), findsOne);
+    expect(button('Shell command'), findsOne);
+
+    await tester.enterText(find.byType(TextField), '!');
+    await tester.pump();
+    expect(find.textContaining('Codex sees the output'), findsOne);
+  });
+
+  testWidgets('a runner without agent tools gets esc and ^C, sent as keys', (tester) async {
+    await show(tester, provider: 'gemini');
     await tester.tap(button('Interrupt'));
     await tester.pump();
 

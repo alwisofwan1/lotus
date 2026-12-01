@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../data/agent_repository.dart';
 import '../../../data/dictation.dart';
+import '../../../data/mutation_outcome.dart';
 import '../../../models/cell.dart';
 import '../../shared/composer.dart';
 import '../../shared/mutation_notice.dart';
@@ -42,7 +43,7 @@ Future<void> sendKeys(
 
 /// Sends a prompt box's writes in order (`promptWrites`), and stops at the first that
 /// did not land. True when all did; the box keeps its text otherwise.
-Future<bool> sendPrompt(
+Future<MutationOutcome> sendPrompt(
   BuildContext context, {
   required AgentRepository repository,
   required Cell cell,
@@ -57,9 +58,9 @@ Future<bool> sendPrompt(
         ?..removeCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(notice)));
     }
-    return false;
+    return outcome;
   }
-  return true;
+  return const MutationSent();
 }
 
 /// Everything the operator can say right now, as one strip at the foot of the page.

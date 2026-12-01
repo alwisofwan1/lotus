@@ -8,6 +8,7 @@ import '../../../data/output_buffer.dart';
 import '../../../models/host_id.dart';
 import '../../../models/runner_family.dart';
 import '../terminal_feed.dart';
+import '../terminal_replies.dart';
 import '../terminal_geometry.dart';
 import '../input_latency_probe.dart';
 import '../key_outbox.dart';
@@ -26,6 +27,7 @@ import 'terminal_dock.dart';
 import 'terminal_look.dart';
 import 'terminal_metrics.dart';
 import 'pinch_to_size.dart';
+import '../../shared/mutation_notice.dart' show failWord;
 import 'prompt_box.dart';
 import 'raw_terminal_surface.dart';
 
@@ -127,6 +129,8 @@ class _RawTerminalState extends State<RawTerminal> with _SelectionLift, _PromptH
       // Empty writes are dropped: `CustomTextEdit` reports state updates that change nothing
       // as `''`, and the host answers 400 *data is required* to it.
       if (data.isEmpty) return;
+      // The emulator answering the program, not the operator: the Mac's pane answers it.
+      if (isTerminalReply(data)) return;
       final out = fixWheel(data);
       // A drag over a full-screen TUI is a scroll only the program can do: it goes through
       // with keys off too (same gate), on its own lane so it never waits a round trip.

@@ -16,6 +16,17 @@ void main() {
     expect(biometrics.reasons.single, 'Dispatch to Chase');
   });
 
+  test('prompting is true only while the OS prompt is up (#345)', () async {
+    final gate = BiometricGate(FakeBiometrics());
+    final seen = <bool>[];
+    gate.prompting.addListener(() => seen.add(gate.prompting.value));
+
+    await gate.authorize('Dispatch to Chase');
+
+    expect(seen, [true, false]);
+    expect(gate.prompting.value, isFalse);
+  });
+
   test('proof refused closes it — a cancel is not a yes', () async {
     final gate = BiometricGate(FakeBiometrics(answer: false));
 

@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lotus_pocket/app/theme/app_theme.dart';
+import 'package:lotus_pocket/data/mutation_outcome.dart';
 import 'package:lotus_pocket/data/output_buffer.dart';
+import 'package:lotus_pocket/hosts/host_failure.dart';
 import 'package:lotus_pocket/features/agent/widgets/terminal_dock.dart';
 import 'package:lotus_pocket/features/agent/widgets/terminal_look.dart';
 import 'package:lotus_pocket/features/agent/widgets/prompt_box.dart';
@@ -69,7 +71,7 @@ void main() {
                 onRawKeys: () => setState(() => rawKeys = !rawKeys),
                 send: (writes) async {
                   sent.add(writes);
-                  return sendOk;
+                  return sendOk ? const MutationSent() : const MutationUnreachable(TailnetDown());
                 },
               ),
             ),

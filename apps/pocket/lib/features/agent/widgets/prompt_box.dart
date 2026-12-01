@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../app/theme/theme.dart';
 import '../../shared/field_glyphs.dart';
 import '../../shared/glyphs.dart';
 import '../../shared/tactile.dart';
+import '../../../data/mutation_outcome.dart';
 import '../../../models/file_mention.dart';
 import '../../../models/slash_command.dart';
 import '../at_filter.dart';
@@ -47,6 +50,7 @@ class PromptLink {
     this.commands,
     this.mentions,
     this.folder,
+    this.verifying,
     this.earlier,
     this.onSent,
   });
@@ -57,8 +61,11 @@ class PromptLink {
   final String? agent;
   final PromptState state;
 
-  /// Sends the writes in order; false when one did not reach the pane.
-  final Future<bool> Function(List<String> writes) send;
+  /// Sends the writes in order; the first outcome that did not land, or [MutationSent].
+  final Future<MutationOutcome> Function(List<String> writes) send;
+
+  /// True while the fingerprint prompt is up, so the title can say what the send waits for.
+  final ValueListenable<bool>? verifying;
 
   /// The operator picked raw keys: the key bar shows instead of the box.
   final bool rawKeys;
@@ -132,6 +139,8 @@ class PromptBox extends StatefulWidget {
     required this.onHide,
     this.agent,
     this.failed = false,
+    this.failReason,
+    this.verifying = false,
     this.loadCommands,
     this.loadMentions,
     this.shellMode = false,
@@ -163,6 +172,12 @@ class PromptBox extends StatefulWidget {
 
   /// The last send did not reach the pane; the text is still in the field.
   final bool failed;
+
+  /// Why, in a few words (`failWord`), said after "not sent" in the title.
+  final String? failReason;
+
+  /// The send waits on the fingerprint prompt.
+  final bool verifying;
   final VoidCallback onSend;
   final ValueChanged<String> onKey;
   final VoidCallback onRawKeys;
@@ -446,7 +461,8 @@ class _PromptBoxState extends State<PromptBox> {
   };
 
   String get _status => switch (widget.state) {
-    _ when widget.failed => 'not sent',
+    _ when widget.failed => widget.failReason == null ? 'not sent' : 'not sent, ${widget.failReason}',
+    _ when widget.verifying => 'waiting for fingerprint',
     _ when widget.sending => 'sending',
     PromptState.idle => 'idle',
     PromptState.working => 'working$_elapsed',
@@ -472,7 +488,7 @@ class _PromptBoxState extends State<PromptBox> {
     // on top and floats over the output too: the box is pinned to the bottom.
     final picker = widget.closed
         ? widget.above
-        : _picker() ?? (shell && widget.focusNode.hasFocus ? ShellNote(folder: widget.folder) : null);
+        : _picker() ?? (shell && widget.focusNode.hasFocus ? ShellNote(folder: widget.folder, agent: widget.agent) : null);
     final box = Padding(
       // One key and one place in the tree, list or no list: a field built anew loses focus,
       // and the phone closes its keyboard.
@@ -545,7 +561,7 @@ class _PromptBoxState extends State<PromptBox> {
           const SizedBox(width: 8),
         ],
         Expanded(
-          child: _withHint(t, TextField(
+          child: _withHint(t, _hardwareEnter(TextField(
             controller: widget.controller,
             focusNode: widget.focusNode,
             minLines: 1,
@@ -561,7 +577,7 @@ class _PromptBoxState extends State<PromptBox> {
               hintText: _placeholder,
               hintStyle: t.ui.copyWith(fontSize: 15, height: 22 / 15, color: t.muted),
             ),
-          )),
+          ))),
         ),
       ],
     ),

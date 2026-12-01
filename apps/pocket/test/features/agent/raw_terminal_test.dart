@@ -964,7 +964,7 @@ void main() {
         // Device attributes: the emulator answers on its own, through the same door.
         emit('\x1b[c', offset: wordy.length);
         await settle(tester);
-        expect(sent.join(), isNotEmpty, reason: 'the reply did go out');
+        expect(sent.join(), isEmpty, reason: 'the Mac pane answers; the phone keeps its reply (#345)');
         await phoneTypes(tester, 'c');
 
         expect(sent.join(), endsWith('\x03'));

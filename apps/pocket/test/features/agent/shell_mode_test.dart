@@ -36,7 +36,7 @@ void main() {
                 title: 'Atlas',
                 agent: 'claude',
                 state: state,
-                tools: promptTools(shellMode ? 'claude' : 'codex', state, failed: false),
+                tools: promptTools(shellMode ? 'claude' : 'gemini', state, failed: false),
                 sending: false,
                 onSend: () => sent++,
                 onKey: (_) {},

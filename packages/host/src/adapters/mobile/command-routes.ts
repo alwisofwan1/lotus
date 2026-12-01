@@ -6,6 +6,7 @@ import type { FleetMember } from "../../types/fleet.js";
 import type { Git } from "../../core/git.js";
 import type { ResultRouteDeps } from "./result-routes.js";
 import { claudeCommands, type SlashCommand } from "./slash-commands.js";
+import { CODEX_BUILT_INS } from "./codex-commands.js";
 import { claudeAgents, FileIndex, folderEntries, listChanged, searchFiles, type MentionAgent } from "./file-mentions.js";
 import { claudeConfigDir, DEFAULT_PROFILE_ID } from "./structured/bridges/claude/profiles.js";
 import { query, send } from "./http-util.js";
@@ -83,8 +84,9 @@ function configDirOf(member: FleetMember): string {
   return claudeConfigDir(member.profileId ?? DEFAULT_PROFILE_ID) ?? join(homedir(), ".claude");
 }
 
-/** Claude only for now; each other runner gets its own reader here. */
+/** Each runner its own reader; `undefined` for one this host knows none for. */
 export function defaultCommandsFor(member: FleetMember): SlashCommand[] | undefined {
+  if (member.agentType === "codex") return [...CODEX_BUILT_INS];
   if (member.agentType !== "claude") return undefined;
   return claudeCommands(member.cwd, configDirOf(member));
 }
