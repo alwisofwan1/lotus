@@ -31,6 +31,22 @@ export function workspaceLabelFromCwd(cwd: string | undefined): string | undefin
 }
 
 /**
+ * Each terminal pane's transcript file, from the key its title follows (#347).
+ *
+ * Only an absolute `.jsonl` path is sent: the key is a transcript path for every runner Lotus
+ * reads, and anything else would be a guess the host then tries to open.
+ */
+export function transcriptPathsOf(cells: readonly Workspace["cells"][number][]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const cell of cells) {
+    if (cell.type !== "terminal") continue;
+    const key = cell.titleSessionKey?.trim();
+    if (key && /^(\/|[A-Za-z]:[\\/])/.test(key) && key.endsWith(".jsonl")) out.set(cell.id, key);
+  }
+  return out;
+}
+
+/**
  * Aliases worth publishing — a generic provider label is dropped.
  *
  * "Claude" is not a distinguishing alias when five cells are all called Claude: publishing it
@@ -89,7 +105,9 @@ export function useMcpFleetPush(
     for (const workspace of workspacesRef.current) {
       const derived = deriveFleet(workspace.cells, sessions, workspace.id, tap);
       const workspaceLabel = workspaceLabelFromCwd(workspace.cwd);
+      const transcripts = transcriptPathsOf(workspace.cells);
       for (const m of derived) {
+        const transcriptPath = transcripts.get(m.paneId);
         if (!fleet.includeExitedInFleet && !m.isAlive) continue;
         const aliases = publishableAliases(m);
         members.push({
@@ -116,6 +134,7 @@ export function useMcpFleetPush(
           // No `last_output_preview`: it changed on every output chunk and re-pushed the whole
           // fleet ~1.6/s (ipc.calls, 2026-11-15). Rust reads it from the PTY ring instead.
           session_id: m.sessionId ?? null,
+          ...(transcriptPath ? { transcript_path: transcriptPath } : {}),
         });
       }
     }

@@ -11,6 +11,7 @@ import type { CellBus } from "@/modules/codespace/services/bridge/cell-event-bus
 import type { FleetOutputTap } from "@/modules/codespace/services/bridge/fleet-output-tap";
 import {
   publishableAliases,
+  transcriptPathsOf,
   useMcpFleetPush,
   workspaceLabelFromCwd,
 } from "../useMcpFleetPush";
@@ -387,5 +388,23 @@ describe("(07) shared output tap", () => {
       "pane-1",
       expect.objectContaining({ runtimeProvider: "codex" }),
     );
+  });
+});
+
+describe("transcriptPathsOf (#347)", () => {
+  const terminal = (id: string, titleSessionKey?: string) =>
+    ({ id, type: "terminal", cwd: "/repo", titleSessionKey }) as unknown as TerminalCellData;
+
+  it("sends the transcript file a pane's title follows, so a restarted host can still find the conversation", () => {
+    const paths = transcriptPathsOf([
+      terminal("a", "/home/dev/.claude/projects/-repo/conv-1.jsonl"),
+      terminal("b", "C:\\Users\\dev\\.claude\\projects\\-repo\\conv-2.jsonl"),
+      terminal("c"),
+      terminal("d", "not-a-path"),
+    ]);
+    expect([...paths.entries()]).toEqual([
+      ["a", "/home/dev/.claude/projects/-repo/conv-1.jsonl"],
+      ["b", "C:\\Users\\dev\\.claude\\projects\\-repo\\conv-2.jsonl"],
+    ]);
   });
 });

@@ -9,6 +9,13 @@
 //! | model | `assistant` line, `message.model` | `turn_context` line, `payload.model` |
 //! | branch | `gitBranch` on every line | `session_meta` (first line), `payload.git.branch` |
 //!
+//! **When the last turn ended (Claude only, #347).** Claude closes each turn with a
+//! `system` line whose `subtype` is `turn_duration`. When that line comes after the last
+//! `user`/`assistant` line, the agent finished and is at its prompt. This is what a pane
+//! shows after a desktop restart: the hook-fed turn map is in memory and starts empty, so
+//! without this every resumed pane read "state unknown" until it spoke again (seen
+//! 2026-12-01: 13 of 18 panes). Any other ending (mid-turn, interrupted) gives nothing.
+//!
 //! Read from live files 2026-10-06. Claude also writes `"model": "<synthetic>"` on lines it
 //! makes up itself (an interrupted turn, an API error), which is not a model anyone chose;
 //! it is skipped. Cursor's transcript names neither, so a Cursor cell gets nothing.
@@ -35,12 +42,17 @@ const CACHE_MAX: usize = 64;
 pub struct SessionFacts {
     pub model: Option<String>,
     pub branch: Option<String>,
+    /// Epoch ms of the `turn_duration` line that closed the last turn, when nothing came after.
+    pub turn_ended_at_ms: Option<u64>,
 }
 
 /// What `text` (whole JSONL lines, in file order) says. Later lines win.
 pub fn facts_from(text: &str) -> SessionFacts {
     let mut out = SessionFacts::default();
     for line in text.lines() {
+        if let Some(open) = turn_line(line) {
+            out.turn_ended_at_ms = open;
+        }
         // Cheap filter first: most lines are tool output and carry neither key.
         if !(line.contains("\"model\"")
             || line.contains("\"gitBranch\"")
@@ -70,6 +82,26 @@ pub fn facts_from(text: &str) -> SessionFacts {
         }
     }
     out
+}
+
+/// `Some(None)` for a line that opens or continues a turn, `Some(Some(ms))` for the line that
+/// closes one, `None` for any other line. Checked on the raw text first: most lines are
+/// neither, and parsing them all would cost the whole tail.
+fn turn_line(line: &str) -> Option<Option<u64>> {
+    let kind_is = |k: &str| line.contains(&format!("\"type\":\"{k}\""));
+    let closes = kind_is("system") && line.contains("\"turn_duration\"");
+    if !closes && !kind_is("user") && !kind_is("assistant") {
+        return None;
+    }
+    let value = serde_json::from_str::<Value>(line).ok()?;
+    match value.get("type").and_then(Value::as_str)? {
+        "user" | "assistant" => Some(None),
+        "system" if value.get("subtype").and_then(Value::as_str) == Some("turn_duration") => {
+            let at = value.get("timestamp").and_then(Value::as_str).map(super::transcript_source::iso_to_ms)?;
+            Some((at > 0).then_some(at as u64))
+        }
+        _ => None,
+    }
 }
 
 fn named(value: Option<&Value>) -> Option<String> {
@@ -153,7 +185,8 @@ mod tests {
             facts_from(&text),
             SessionFacts {
                 model: Some("claude-opus-5-5".into()),
-                branch: Some("feat/x".into())
+                branch: Some("feat/x".into()),
+                turn_ended_at_ms: None,
             }
         );
     }
@@ -169,9 +202,34 @@ mod tests {
             facts_from(&text),
             SessionFacts {
                 model: Some("gpt-5.6-luna".into()),
-                branch: Some("main".into())
+                branch: Some("main".into()),
+                turn_ended_at_ms: None,
             }
         );
+    }
+
+    #[test]
+    fn a_closed_claude_turn_gives_when_it_ended() {
+        let text = [
+            r#"{"type":"user","message":{"role":"user","content":"hi"},"timestamp":"2026-12-01T04:34:00.000Z"}"#,
+            r#"{"type":"assistant","message":{"role":"assistant","stop_reason":"end_turn"},"timestamp":"2026-12-01T04:34:10.819Z"}"#,
+            r#"{"type":"system","subtype":"stop_hook_summary","timestamp":"2026-12-01T04:34:10.943Z"}"#,
+            r#"{"type":"system","subtype":"turn_duration","durationMs":10945,"timestamp":"2026-12-01T04:34:10.945Z"}"#,
+            r#"{"type":"cost-state"}"#,
+        ]
+        .join("\n");
+        assert_eq!(facts_from(&text).turn_ended_at_ms, Some(1_796_099_650_945));
+    }
+
+    #[test]
+    fn a_turn_still_going_gives_no_end() {
+        let text = [
+            r#"{"type":"system","subtype":"turn_duration","timestamp":"2026-12-01T04:34:10.945Z"}"#,
+            r#"{"type":"user","message":{"role":"user","content":"next"},"timestamp":"2026-12-01T04:40:00.000Z"}"#,
+            r#"{"type":"assistant","message":{"role":"assistant","stop_reason":"tool_use"},"timestamp":"2026-12-01T04:40:02.000Z"}"#,
+        ]
+        .join("\n");
+        assert_eq!(facts_from(&text).turn_ended_at_ms, None);
     }
 
     #[test]
@@ -208,7 +266,8 @@ mod tests {
             facts_at(p),
             SessionFacts {
                 model: Some("gpt-a".into()),
-                branch: Some("dev".into())
+                branch: Some("dev".into()),
+                turn_ended_at_ms: None,
             }
         );
 

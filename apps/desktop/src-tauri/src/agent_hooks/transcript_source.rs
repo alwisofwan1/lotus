@@ -877,7 +877,7 @@ fn one_line(text: &str) -> String {
 /// pulling a date crate into this binary for one function is a poor trade. Zero on failure
 /// rather than dropping the entry — an entry with a wrong timestamp is still the thing the
 /// agent said, and sorting is by file order anyway.
-fn iso_to_ms(text: &str) -> i64 {
+pub(super) fn iso_to_ms(text: &str) -> i64 {
     let bytes = text.as_bytes();
     if bytes.len() < 19 || bytes[4] != b'-' || bytes[7] != b'-' || bytes[10] != b'T' {
         return 0;

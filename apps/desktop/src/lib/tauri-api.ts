@@ -1145,6 +1145,13 @@ export type McpFleetMemberPayload = {
    * that launched it (ADR-8). Absent means unknown, never ungated.
    */
   gating?: "asks" | "skipped" | "runner_cannot";
+  /**
+   * The agent CLI's own transcript file, as this window knows it (the pane title follows it).
+   * The host learns it only from hooks and forgets on restart; without this, Chat and the turn
+   * state stayed blank for every resumed pane until it spoke again (#347). Not `session_id`:
+   * that is the PTY's id.
+   */
+  transcript_path?: string;
 };
 
 export async function bridgePushFleetSnapshot(

@@ -121,6 +121,15 @@ pub(crate) fn pane_transcript_path(
         .fleet_snapshot()
         .into_iter()
         .find(|m| m.pane_id == pane_id)?;
+    // The path the desktop kept across a restart (#347). Checked before the session id below,
+    // which is the PTY's id and names no transcript; that branch only ever matched by luck.
+    if let Some(path) = member
+        .transcript_path
+        .as_deref()
+        .filter(|p| std::path::Path::new(p).is_file())
+    {
+        return Some(path.to_string());
+    }
     let sid = member.session_id.as_deref()?;
     // Per runner, because the two store sessions differently: Claude names a file after
     // the id, Codex buries it in a date-partitioned filename. A runner with no reader
@@ -289,13 +298,17 @@ pub async fn list_fleet(
     let offset = ((page - 1) as usize).saturating_mul(page_size as usize);
     let now = now_ms();
     let page_members: Vec<_> = filtered.into_iter().skip(offset).take(page_size as usize).collect();
-    // Only a path a hook reported. Finding the file from the session id walks directories,
-    // which is fine for one Chat open and too much for every fleet refresh; a pane whose
-    // agent has not spoken since a restart gets its facts on its next turn.
+    // A path a hook reported, else the one the desktop pushed (#347) — never a directory
+    // walk, which is fine for one Chat open and too much for every fleet refresh.
     let transcript_paths: Vec<Option<String>> = match state.transcripts.lock() {
         Ok(store) => page_members
             .iter()
-            .map(|m| store.transcript_path(&m.pane_id).map(str::to_string))
+            .map(|m| {
+                store
+                    .transcript_path(&m.pane_id)
+                    .map(str::to_string)
+                    .or_else(|| m.transcript_path.clone())
+            })
             .collect(),
         Err(_) => vec![None; page_members.len()],
     };
@@ -309,9 +322,18 @@ pub async fn list_fleet(
                 .unwrap_or_default();
             // Turn state is keyed by pane id and lives outside the snapshot, so it
             // is looked up per member rather than carried by `McpFleetMember`.
+            //
+            // No hook since the desktop started (#347): the turn map is in memory, so after a
+            // restart every pane read "state unknown". A transcript that ends on a closed
+            // turn says the agent is at its prompt; anything else stays unknown.
             let (turn, turn_age_ms) = match state.mcp_state.pane_turn(&m.pane_id) {
                 Some((turn, at_ms)) => (Some(turn), Some(now.saturating_sub(at_ms))),
-                None => (None, None),
+                None => match facts.turn_ended_at_ms {
+                    Some(at_ms) if m.is_alive => {
+                        (Some("idle".to_string()), Some(now.saturating_sub(at_ms)))
+                    }
+                    _ => (None, None),
+                },
             };
             // The frontend fills `last_output_preview` only on the CodeSpace surface; a
             // canvas pane arrives without one. The PTY ring on this side has the same
@@ -940,6 +962,32 @@ mod transcript_source_tests {
         let second = get_transcript(state, "?limit=4&before=6").await;
         assert_eq!(second["entries"][0]["userPrompt"], "p2", "no repeat");
         assert_eq!(second["entries"][3]["userPrompt"], "p5", "no gap");
+    }
+
+    /// #347, measured 2026-12-01: after a desktop restart no hook has reported a path, and the
+    /// snapshot's `session_id` is the PTY's id, which names no file. The path the desktop
+    /// pushed is what finds the conversation.
+    #[tokio::test]
+    async fn the_pushed_transcript_path_serves_chat_before_any_hook() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let nested = dir.path().join(".claude").join("projects");
+        std::fs::create_dir_all(&nested).unwrap();
+        let file = nested.join("conv.jsonl");
+        std::fs::write(
+            &file,
+            r#"{"type":"user","timestamp":"2026-12-01T04:34:00.000Z","message":{"role":"user","content":"hello"}}"#,
+        )
+        .unwrap();
+
+        let state = test_state();
+        let mut member = super::tests::member("p-1");
+        member.session_id = Some("pty-session-not-a-conversation".into());
+        member.transcript_path = Some(file.to_str().unwrap().into());
+        state.mcp_state.replace_fleet("w", vec![member]);
+
+        let body = get_transcript(state, "").await;
+        assert_eq!(body["source"], "file");
+        assert_eq!(body["entries"][0]["userPrompt"], "hello");
     }
 
     /// A path can name a file the CLI has since rotated away. Losing the last sixty steps
@@ -1608,7 +1656,7 @@ mod tests {
     use crate::api_server::tests_support::{auth_header, test_state};
     use crate::mcp_ipc::McpFleetMember;
 
-    fn member(pane: &str) -> McpFleetMember {
+    pub(super) fn member(pane: &str) -> McpFleetMember {
         McpFleetMember {
             pane_id: pane.into(),
             agent_address: None,
@@ -1635,6 +1683,7 @@ mod tests {
             mcp_tools_available: None,
             reports_steps: None,
             gating: Some("asks".into()),
+            transcript_path: None,
             runner_label: Some("Claude Code".into()),
         }
     }
@@ -1875,6 +1924,51 @@ mod tests {
         let body = fleet_json(state).await;
 
         assert!(body["items"][0].get("gating").is_none(), "absent, not null");
+    }
+
+    /// #347: the turn map is in memory, so after a restart it is empty for every pane. A
+    /// transcript that ends on a closed turn is evidence the agent sits at its prompt.
+    #[tokio::test]
+    async fn a_closed_turn_in_the_transcript_reads_idle_before_any_hook() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let file = dir.path().join("conv.jsonl");
+        std::fs::write(
+            &file,
+            [
+                r#"{"type":"assistant","message":{"role":"assistant","stop_reason":"end_turn"},"timestamp":"2026-12-01T04:34:10.819Z"}"#,
+                r#"{"type":"system","subtype":"turn_duration","timestamp":"2026-12-01T04:34:10.945Z"}"#,
+            ]
+            .join("\n"),
+        )
+        .unwrap();
+        let state = test_state();
+        let mut m = member("p-1");
+        m.transcript_path = Some(file.to_str().unwrap().into());
+        state.mcp_state.replace_fleet("w", vec![m]);
+
+        let body = fleet_json(state).await;
+        assert_eq!(body["items"][0]["turn"], "idle");
+        assert!(body["items"][0]["turnAgeMs"].as_u64().is_some());
+    }
+
+    /// A hook is fresher evidence than the file, and the file says nothing about a turn in flight.
+    #[tokio::test]
+    async fn a_hook_turn_outranks_the_transcript() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let file = dir.path().join("conv.jsonl");
+        std::fs::write(
+            &file,
+            r#"{"type":"system","subtype":"turn_duration","timestamp":"2026-12-01T04:34:10.945Z"}"#,
+        )
+        .unwrap();
+        let state = test_state();
+        let mut m = member("p-1");
+        m.transcript_path = Some(file.to_str().unwrap().into());
+        state.mcp_state.replace_fleet("w", vec![m]);
+        state.mcp_state.record_hook_turn("p-1", "running", now_ms());
+
+        let body = fleet_json(state).await;
+        assert_eq!(body["items"][0]["turn"], "running");
     }
 
     #[tokio::test]

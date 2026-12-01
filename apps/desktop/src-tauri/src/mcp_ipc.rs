@@ -126,6 +126,15 @@ pub struct McpFleetMember {
     /// unknown, never ungated (ADR-8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gating: Option<String>,
+    /// The agent CLI's own transcript file for this pane, as the desktop last knew it (#347).
+    ///
+    /// Pushed because the frontend keeps it across a restart (the pane's title follows it,
+    /// and a restored Claude pane resumes from it) while every path this side learns from a
+    /// hook is in memory and gone. Without it Chat and the turn state stayed blank for every
+    /// resumed pane until its agent spoke again. Not [`Self::session_id`]: that is the PTY
+    /// session, never a CLI's conversation id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcript_path: Option<String>,
 }
 
 /// One pane's hook-reported turn state, as the desktop frontend reads it.
@@ -5021,6 +5030,7 @@ mod tests {
             headline: None,
             session_id: None,
             gating: None,
+            transcript_path: None,
             can_reply: None,
             can_queue: None,
             mcp_tools_available: None,
