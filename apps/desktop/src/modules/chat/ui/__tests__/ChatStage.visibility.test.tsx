@@ -20,6 +20,9 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
   reloadEmbeddedBrowserPreview: vi.fn(async (slot: string) => {
     calls.push(`reload ${slot}`);
   }),
+  listenBrowserPreviewFindKey: vi.fn(async () => () => {}),
+  findInEmbeddedBrowserPreview: vi.fn(async () => ({ count: 0, index: -1, capped: false })),
+  clearEmbeddedBrowserPreviewFind: vi.fn(async () => {}),
   listenBrowserPreviewLoad: vi.fn(async (onLoad: (load: Load) => void) => {
     loadListeners.push(onLoad);
     return () => loadListeners.splice(loadListeners.indexOf(onLoad), 1);

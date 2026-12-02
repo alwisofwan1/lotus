@@ -18,7 +18,7 @@ pub fn collector_init_script() -> &'static str {
 /// Result exfiltration is still the `lotus-browser-annotation://` navigation
 /// intercept (parsed + cancelled by `on_navigation`), so remote pages need no
 /// Tauri IPC bridge. Swapping this for a proper invoke channel is plan slice I1.
-fn exfiltrate_call(build_expr: &str, request: &str, terminal: &str) -> String {
+pub(crate) fn exfiltrate_call(build_expr: &str, request: &str, terminal: &str) -> String {
     // Primary path (slice I1): a real Tauri IPC command, granted to this webview
     // by the `canvas-browser-annotation` capability. Fallback: the legacy
     // navigation-scheme intercept, for the rare case the IPC bridge isn't present

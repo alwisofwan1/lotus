@@ -163,7 +163,7 @@ pub fn is_tool_result_payload(raw: &str) -> bool {
         .map(|action| {
             matches!(
                 action.as_str(),
-                "snapshot" | "search" | "action-result" | "logs"
+                "snapshot" | "search" | "action-result" | "logs" | "find"
             )
         })
         .unwrap_or(false)

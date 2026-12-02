@@ -13,6 +13,7 @@ import {
   goBackEmbeddedBrowserPreview,
   goForwardEmbeddedBrowserPreview,
   listenBrowserAnnotationEvents,
+  listenBrowserPreviewFindKey,
   listenBrowserPreviewLoad,
   openEmbeddedBrowserPreview,
   reloadEmbeddedBrowserPreview,
@@ -25,6 +26,7 @@ import {
   type BrowserReader,
 } from "@/lib/tauri/browser-preview";
 import { BrowserAgentAskBar, BrowserAgentChip, BrowserAgentEye, useBrowserAgent } from "./BrowserAgentControl";
+import { BrowserFindField } from "./BrowserFindField";
 import { BrowserViewStrip, DEFAULT_VIEW, MODE_ICON, STRIP_INLINE_MIN_WIDTH, type BrowserView } from "./BrowserViewStrip";
 import { viewportFrame, zoomLabel, type ViewportFrame } from "@/lib/browser-viewport";
 
@@ -180,6 +182,15 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   /** ⋯ is open: the bar shows the view strip instead of the address. */
   const [tuning, setTuning] = useState(false);
   if (tuning && (!url || slot !== viewSlot)) setTuning(false);
+  /** ⌘F is open: the address is the find field. `findTurn` grows on each ⌘F, to select its text. */
+  const [finding, setFinding] = useState(false);
+  const [findTurn, setFindTurn] = useState(0);
+  if (finding && (!url || slot !== viewSlot)) setFinding(false);
+  const openFind = useCallback(() => {
+    setTuning(false);
+    setFinding(true);
+    setFindTurn((n) => n + 1);
+  }, []);
   const moreButton = useRef<HTMLButtonElement>(null);
   const closeStrip = () => {
     setTuning(false);
@@ -404,14 +415,33 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     const onKey = (event: KeyboardEvent) => {
       // A mode kept mounted at opacity 0 still listens: only the browser someone can see takes it.
       if (page.current && !seen(page.current)) return;
-      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "c") {
+      const mod = event.metaKey || event.ctrlKey;
+      if (mod && event.shiftKey && event.key.toLowerCase() === "c") {
         event.preventDefault();
         setPicking((p) => !p);
+      } else if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        openFind();
       } else if (event.key === "Escape") setPicking(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [url, active, shortcut]);
+  }, [url, active, shortcut, openFind]);
+
+  // ⌘F pressed inside the page: the page has the keyboard, so it tells Rust, which tells us.
+  useEffect(() => {
+    if (!url || !active || !shortcut) return;
+    const suffix = browserPreviewSlotSuffix(slot);
+    let unlisten: (() => void) | undefined;
+    let live = true;
+    void listenBrowserPreviewFindKey((label) => {
+      if (label.endsWith(suffix)) openFind();
+    }).then((un) => (live ? (unlisten = un) : safeTauriUnlisten(un)));
+    return () => {
+      live = false;
+      safeTauriUnlisten(unlisten);
+    };
+  }, [slot, url, active, shortcut, openFind]);
 
   const openOutside = () => {
     const now = here ?? url;
@@ -505,6 +535,9 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
           <ReloadIcon size={15} turn={reloadTurns} />
         </button>
         {/* A field with a smooth border: the page's name, the full address on focus, and progress inside it (mockups/chat-preview-address.html, C). */}
+        {finding ? (
+          <BrowserFindField slot={slot} pageKey={here ?? url ?? null} focusTurn={findTurn} onClose={() => setFinding(false)} />
+        ) : (
         <div className="chat-stage-addr" data-editing={editing || !url || undefined}>
           {!editing && <BrowserAgentChip doing={agent.doing} />}
           {!editing && /^https:/i.test(here ?? url ?? "") && <Lock className="chat-stage-lock" size={11} aria-hidden />}
@@ -546,6 +579,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
           )}
           {(busy || stalled) && <span className="chat-stage-progress" data-stalled={stalled || undefined} aria-hidden />}
         </div>
+        )}
         {stalled && (
           <span className="chat-stage-stalled" role="status">
             Not loading
@@ -575,7 +609,10 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
           title="Viewport, zoom and more"
           data-on={tuning || undefined}
           disabled={!url}
-          onClick={() => setTuning((on) => !on)}
+          onClick={() => {
+            setFinding(false);
+            setTuning((on) => !on);
+          }}
         >
           <Ellipsis size={15} aria-hidden />
         </button>

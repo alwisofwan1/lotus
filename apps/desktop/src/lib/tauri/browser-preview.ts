@@ -89,6 +89,34 @@ export async function setEmbeddedBrowserPreviewZoom(zoom: number, slot?: string)
   return tauriInvoke("browser_preview_set_zoom", { zoom, slot });
 }
 
+/** Find on page: how many matches, and which one is current (from 0; -1 for none). */
+export interface BrowserFindResult {
+  count: number;
+  index: number;
+  /** More matches than were counted. */
+  capped: boolean;
+}
+
+/** `step` 0 searches (again), 1 / -1 moves to the next / previous match. */
+export async function findInEmbeddedBrowserPreview(query: string, step: 0 | 1 | -1, slot?: string): Promise<BrowserFindResult> {
+  if (!isTauri()) return { count: 0, index: -1, capped: false };
+  return tauriInvoke<BrowserFindResult>("browser_preview_find", { query, step, slot });
+}
+
+export async function clearEmbeddedBrowserPreviewFind(slot?: string): Promise<void> {
+  if (!isTauri()) return;
+  return tauriInvoke("browser_preview_find_clear", { slot });
+}
+
+export const BROWSER_FIND_KEY_EVENT = "browser-preview-find-key";
+
+/** ⌘F was pressed inside a page: `label` is its browser's. */
+export async function listenBrowserPreviewFindKey(onKey: (label: string) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<{ label: string }>(BROWSER_FIND_KEY_EVENT, (event) => onKey(event.payload.label));
+}
+
 export async function syncEmbeddedBrowserPreviewBounds(
   bounds: BrowserPreviewBounds,
   slot?: string,

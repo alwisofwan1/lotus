@@ -197,6 +197,7 @@ pub fn open_embedded_browser_preview<R: Runtime>(
     let mut builder = with_jar(WebviewBuilder::new(&label, WebviewUrl::External(url.clone())), Owner::Preview.jar())
         .initialization_script(POINTER_LOCK_SCRIPT)
         .initialization_script(crate::browser_page_guard::DIALOG_RESET_SCRIPT)
+        .initialization_script(crate::browser_find::FIND_KEY_SCRIPT)
         // Console and network entries for an agent the human lets read this page (step 7).
         .initialization_script(crate::canvas_browser_snapshot::collector_init_script())
         .on_page_load(|webview, payload| {
@@ -215,6 +216,18 @@ pub fn open_embedded_browser_preview<R: Runtime>(
         .on_navigation(move |url| {
             if let Some(on) = pointer_lock_request(url) {
                 set_pointer_lock(&lock_window, on);
+                return false;
+            }
+            if crate::browser_find::is_find_key(url) {
+                // The keyboard goes to the app, where the find field opens.
+                if let Some(main) = annotation_app.get_webview(&annotation_window_label) {
+                    let _ = main.set_focus();
+                }
+                let _ = annotation_app.emit_to(
+                    &annotation_window_label,
+                    crate::browser_find::BROWSER_FIND_KEY_EVENT,
+                    serde_json::json!({ "label": annotation_webview_label }),
+                );
                 return false;
             }
             if let Some(payload) = parse_annotation_navigation_payload(url) {
@@ -509,7 +522,7 @@ fn eval_embedded_browser_preview<R: Runtime>(
         .map_err(|err| AppError::Other(err.to_string()))
 }
 
-fn get_embedded_browser_preview<R: Runtime>(
+pub(crate) fn get_embedded_browser_preview<R: Runtime>(
     app: &AppHandle<R>,
     window: &Window<R>,
     slot: Option<&str>,

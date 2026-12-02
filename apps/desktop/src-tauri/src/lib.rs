@@ -53,6 +53,7 @@ mod codecanvas_store_tests;
 mod chat_runtime;
 mod agent_cli;
 mod browser_page_guard;
+mod browser_find;
 mod browser_preview;
 mod browser_action_ledger;
 mod browser_page_rpc;
@@ -2836,6 +2837,27 @@ pub mod commands {
         zoom: f64,
     ) -> Result<(), AppError> {
         browser_preview::set_embedded_browser_preview_zoom(&app, &window, slot.as_deref(), zoom)
+    }
+
+    /// Find on page: `step` 0 searches, 1 / -1 moves to the next / previous match.
+    #[tauri::command]
+    pub async fn browser_preview_find(
+        app: tauri::AppHandle,
+        window: tauri::Window,
+        slot: Option<String>,
+        query: String,
+        step: i32,
+    ) -> Result<crate::browser_find::FindResult, AppError> {
+        crate::browser_find::find(&app, &window, slot.as_deref(), &query, step).await
+    }
+
+    #[tauri::command]
+    pub fn browser_preview_find_clear(
+        app: tauri::AppHandle,
+        window: tauri::Window,
+        slot: Option<String>,
+    ) -> Result<(), AppError> {
+        crate::browser_find::clear(&app, &window, slot.as_deref())
     }
 
     #[tauri::command]
@@ -7303,6 +7325,8 @@ pub fn run() {
             commands::browser_preview_reachable,
             commands::browser_preview_sync_bounds,
             commands::browser_preview_set_zoom,
+            commands::browser_preview_find,
+            commands::browser_preview_find_clear,
             commands::browser_preview_close,
             commands::browser_preview_set_visible,
             commands::browser_preview_capture,
