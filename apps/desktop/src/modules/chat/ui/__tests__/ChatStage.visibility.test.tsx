@@ -311,10 +311,44 @@ describe("ChatStage loading", () => {
     expect(document.querySelector(".chat-stage-where-title")?.textContent).toBe("Acme Dashboard");
     expect(document.querySelector(".chat-stage-where-host")?.textContent).toBe("localhost:3000");
     // The address is still the field a click lands in.
-    expect(screen.getByRole("textbox", { name: "Address" })).toHaveAttribute("data-under");
+    expect(screen.getByRole("combobox", { name: "Address" })).toHaveAttribute("data-under");
 
     act(() => loadListeners.forEach((l) => l({ label: "lotus-browser-embed-main--t-title", phase: "started", url: "http://localhost:3000/settings" })));
     expect(document.querySelector(".chat-stage-where")).toBeNull();
-    expect(screen.getByRole("textbox", { name: "Address" })).not.toHaveAttribute("data-under");
+    expect(screen.getByRole("combobox", { name: "Address" })).not.toHaveAttribute("data-under");
+  });
+
+  it("turns the address into a command bar: typing offers search first, Enter runs the pick", async () => {
+    const onNavigate = vi.fn();
+    render(<ChatStage threadId="t-cmd" url="http://localhost:3000" detected={null} onNavigate={onNavigate} onPick={() => {}} />);
+    await flush();
+    const address = screen.getByRole("combobox", { name: "Address" });
+    fireEvent.focus(address);
+    // A click alone opens no list, so the page does not step aside.
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    fireEvent.change(address, { target: { value: "react hooks" } });
+    const options = screen.getAllByRole("option");
+    expect(options[0]).toHaveTextContent("Search the web for “react hooks”");
+    expect(options[0]).toHaveAttribute("aria-selected", "true");
+    expect(address).toHaveAttribute("aria-activedescendant", options[0].id);
+
+    fireEvent.submit(address.closest("form")!);
+    expect(onNavigate).toHaveBeenCalledWith("https://www.google.com/search?q=react%20hooks");
+  });
+
+  it("moves through the list with the arrows and goes to an address", async () => {
+    const onNavigate = vi.fn();
+    render(<ChatStage threadId="t-cmd2" url="http://localhost:3000" detected={null} onNavigate={onNavigate} onPick={() => {}} />);
+    await flush();
+    const address = screen.getByRole("combobox", { name: "Address" });
+    fireEvent.focus(address);
+    fireEvent.change(address, { target: { value: "example.com" } });
+    expect(screen.getAllByRole("option")[0]).toHaveTextContent("Go to example.com");
+    fireEvent.keyDown(address, { key: "ArrowDown" });
+    expect(screen.getAllByRole("option")[1]).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(address, { key: "ArrowUp" });
+    fireEvent.submit(address.closest("form")!);
+    expect(onNavigate).toHaveBeenCalledWith("https://example.com");
   });
 });

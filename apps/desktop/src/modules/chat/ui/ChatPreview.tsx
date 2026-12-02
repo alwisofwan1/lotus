@@ -27,7 +27,9 @@ import {
   type BrowserReader,
 } from "@/lib/tauri/browser-preview";
 import { BrowserAgentAskBar, BrowserAgentChip, BrowserAgentEye, useBrowserAgent } from "./BrowserAgentControl";
+import { BrowserCommandList, commandOptionId, COMMAND_LIST_ID } from "./BrowserCommandList";
 import { BrowserFindField } from "./BrowserFindField";
+import { commandItems, type CommandItem } from "../domain/command-bar";
 import { BrowserViewStrip, DEFAULT_VIEW, MODE_ICON, STRIP_INLINE_MIN_WIDTH, type BrowserView } from "./BrowserViewStrip";
 import { viewportFrame, zoomLabel, type ViewportFrame } from "@/lib/browser-viewport";
 
@@ -192,8 +194,14 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   /** ⌘F is open: the address is the find field. `findTurn` grows on each ⌘F, to select its text. */
   const [finding, setFinding] = useState(false);
   const [findTurn, setFindTurn] = useState(0);
+  /** Words the find field starts with (the command bar's "Find … on this page"). */
+  const [findSeed, setFindSeed] = useState("");
+  /** The command bar's highlighted item. */
+  const [picked, setPicked] = useState(0);
+  const addressBox = useRef<HTMLDivElement>(null);
   if (finding && (!url || slot !== viewSlot)) setFinding(false);
-  const openFind = useCallback(() => {
+  const openFind = useCallback((seed = "") => {
+    setFindSeed(seed);
     setTuning(false);
     setFinding(true);
     setFindTurn((n) => n + 1);
@@ -498,6 +506,20 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     goRef.current = go;
   });
 
+  const away = Boolean(home && awayFromHome(here, home));
+  const commands = editing ? commandItems(typed, { here: here ?? url ?? null, home, away, mode: view.mode }, addressOf) : [];
+  const current = commands.length ? commands[Math.min(picked, commands.length - 1)] : null;
+  const leaveAddress = () => (document.activeElement as HTMLElement | null)?.blur();
+  const runCommand = (item: CommandItem) => {
+    if (item.kind === "find") {
+      openFind(item.query);
+      return;
+    }
+    leaveAddress();
+    if (item.kind === "viewport") setView({ ...view, mode: item.mode, rotated: false });
+    else go(item.url);
+  };
+
   const strip = (
     <BrowserViewStrip
       view={view}
@@ -522,7 +544,8 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
         aria-label="Preview address"
         onSubmit={(event) => {
           event.preventDefault();
-          go(typed);
+          if (current) runCommand(current);
+          else go(typed);
         }}
       >
         {tuning && stripInline ? strip : (
@@ -552,9 +575,9 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
         </button>
         {/* A field with a smooth border: the page's name, the full address on focus, and progress inside it (mockups/chat-preview-address.html, C). */}
         {finding ? (
-          <BrowserFindField slot={slot} pageKey={here ?? url ?? null} focusTurn={findTurn} onClose={() => setFinding(false)} />
+          <BrowserFindField slot={slot} pageKey={here ?? url ?? null} focusTurn={findTurn} initialQuery={findSeed} onClose={() => setFinding(false)} />
         ) : (
-        <div className="chat-stage-addr" data-editing={editing || !url || undefined}>
+        <div ref={addressBox} className="chat-stage-addr" data-editing={editing || !url || undefined}>
           {!editing && <BrowserAgentChip doing={agent.doing} />}
           {!editing && /^https:/i.test(here ?? url ?? "") && <Lock className="chat-stage-lock" size={11} aria-hidden />}
           {!editing && title && url && (
@@ -569,6 +592,11 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
             className="chat-stage-url"
             data-under={(!editing && title && url) || undefined}
             aria-label="Address"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={commands.length > 0}
+            aria-controls={commands.length ? COMMAND_LIST_ID : undefined}
+            aria-activedescendant={current ? commandOptionId(current) : undefined}
             spellCheck={false}
             placeholder="localhost:3000"
             title={here ?? url ?? undefined}
@@ -576,13 +604,41 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
             onFocus={(event) => {
               if (here) setTyped(here);
               setEditing(true);
+              setPicked(0);
               // The full address, selected, as a browser's bar does.
               const input = event.currentTarget;
               requestAnimationFrame(() => input.select());
             }}
             onBlur={() => setEditing(false)}
-            onChange={(event) => setTyped(event.target.value)}
+            onChange={(event) => {
+              setTyped(event.target.value);
+              setPicked(0);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                if (!commands.length) return;
+                event.preventDefault();
+                const step = event.key === "ArrowDown" ? 1 : -1;
+                setPicked((Math.min(picked, commands.length - 1) + step + commands.length) % commands.length);
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                setTyped(here ?? url ?? "");
+                event.currentTarget.blur();
+              }
+            }}
           />
+          {commands.length > 0 && (
+            <BrowserCommandList
+              items={commands}
+              selected={Math.min(picked, commands.length - 1)}
+              onRun={runCommand}
+              onHover={setPicked}
+              shown={(at) => addressHint(at, root)}
+              keyLabel={keyLabel}
+              anchor={addressBox}
+            />
+          )}
           {/* Chips say only what is not normal; each click undoes it (mockups/lotus-browser-chrome.html, #373). */}
           {!editing && url && view.mode !== "auto" && (
             <button type="button" className="chat-stage-chip" title="Back to Auto" onClick={() => setView({ ...view, mode: "auto", rotated: false })}>

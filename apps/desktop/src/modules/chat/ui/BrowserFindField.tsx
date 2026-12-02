@@ -24,12 +24,14 @@ interface BrowserFindFieldProps {
   pageKey: string | null;
   /** Grows each time ⌘F is pressed again: the text is selected for a new search. */
   focusTurn: number;
+  /** What the field starts with, searched at once. */
+  initialQuery?: string;
   onClose: () => void;
 }
 
-export function BrowserFindField({ slot, pageKey, focusTurn, onClose }: BrowserFindFieldProps) {
+export function BrowserFindField({ slot, pageKey, focusTurn, initialQuery = "", onClose }: BrowserFindFieldProps) {
   const input = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [result, setResult] = useState<BrowserFindResult | null>(null);
   /** Only the newest request may set the count. */
   const turn = useRef(0);
