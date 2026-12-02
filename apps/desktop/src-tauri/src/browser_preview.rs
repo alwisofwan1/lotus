@@ -421,9 +421,44 @@ pub fn close_embedded_browser_preview<R: Runtime>(
         return Ok(());
     };
 
-    webview
-        .close()
-        .map_err(|err| AppError::Other(err.to_string()))
+    close_webview(&webview)
+}
+
+/// Closes a child webview AND its page. wry 0.54 (`impl Drop for InnerWebView`, macOS) removes the
+/// WKWebView from the window and then `retain()`s it, so a plain `close()` leaves the page loaded
+/// for good: a closed YouTube Preview kept its WebContent process at ~860 MB, with no
+/// `WebPageProxy::close` in the unified log. Closing the page first ends that process.
+pub(crate) fn close_webview<R: Runtime>(webview: &Webview<R>) -> Result<(), AppError> {
+    #[cfg(target_os = "macos")]
+    {
+        // Queued on the main thread ahead of the close below, so it runs first.
+        let result = webview.with_webview(|platform| {
+            use objc2::runtime::AnyObject;
+            use objc2::{msg_send, sel};
+            let wk = platform.inner() as *mut AnyObject;
+            if wk.is_null() {
+                return;
+            }
+            // SAFETY: `inner()` is the live WKWebView, and this runs on the main thread.
+            unsafe {
+                let _: () = msg_send![wk, stopLoading];
+                // `_close` is WebKit SPI (WKWebViewPrivate): it closes the page, and WebKit ends
+                // a process left without pages. Checked first so a WebKit without it is
+                // only left with a blank page, not a crash.
+                let can_close: bool = msg_send![wk, respondsToSelector: sel!(_close)];
+                if can_close {
+                    let _: () = msg_send![wk, _close];
+                } else {
+                    let blank = objc2_foundation::NSString::from_str("");
+                    let _: *mut AnyObject = msg_send![wk, loadHTMLString: &*blank, baseURL: std::ptr::null::<AnyObject>()];
+                }
+            }
+        });
+        if let Err(err) = result {
+            eprintln!("[Preview] could not close the page before the browser: {err}");
+        }
+    }
+    webview.close().map_err(|err| AppError::Other(err.to_string()))
 }
 
 fn eval_embedded_browser_preview<R: Runtime>(
@@ -606,7 +641,36 @@ pub(crate) fn track_page_load<R: Runtime>(webview: &Webview<R>, started: bool) {
 
 fn park_embedded_browser_preview<R: Runtime>(webview: &Webview<R>) -> Result<(), AppError> {
     targets(webview).park(webview.label());
+    // A parked page is kept loaded, not unloaded: its video would play on, unseen.
+    pause_all_media(webview);
     hide_off_window(webview)
+}
+
+/// Pauses every video and audio in the page, cross-origin frames included. The user can play it
+/// again after coming back; nothing resumes on its own.
+fn pause_all_media<R: Runtime>(webview: &Webview<R>) {
+    #[cfg(target_os = "macos")]
+    {
+        let result = webview.with_webview(|platform| {
+            use objc2_web_kit::WKWebView;
+            // SAFETY: on macOS `inner()` is the live WKWebView owned by this webview, and
+            // `with_webview` runs this on the main thread.
+            let wk_ptr = platform.inner() as *mut WKWebView;
+            if let Some(wk) = unsafe { wk_ptr.as_ref() } {
+                unsafe { wk.pauseAllMediaPlaybackWithCompletionHandler(None) };
+            }
+        });
+        if let Err(err) = result {
+            eprintln!("[Preview] could not pause media: {err}");
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        // Same-origin frames only; WebView2 has no pause-all call.
+        let _ = webview.eval(
+            "document.querySelectorAll('video,audio').forEach(function(m){try{m.pause()}catch(e){}})",
+        );
+    }
 }
 
 /// Hides a browser and moves it out of the window, keeping its size. A hidden WKWebView still

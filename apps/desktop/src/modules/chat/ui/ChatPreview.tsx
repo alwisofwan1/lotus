@@ -74,6 +74,22 @@ const pinnedSlots = new Set<string>();
 const openedAt = new Map<string, string>();
 const isLoaded = (slot: string) => loaded.includes(slot) || pinnedSlots.has(slot);
 
+/**
+ * Closes the kept browser of every chat no longer in `liveThreadIds` (deleted, or archived): a
+ * hidden browser still holds its memory, and it would wait for three newer ones to be evicted.
+ * Only chat browsers are in `loaded`; a Code pane's pinned browser is closed by its pane.
+ */
+export function pruneChatBrowsers(liveThreadIds: readonly string[]): void {
+  const live = new Set(liveThreadIds);
+  const gone = loaded.filter((slot) => !live.has(slot));
+  if (gone.length === 0) return;
+  loaded = loaded.filter((slot) => live.has(slot));
+  for (const slot of gone) {
+    openedAt.delete(slot);
+    quietly(closeEmbeddedBrowserPreview(slot));
+  }
+}
+
 /** How often a Preview waiting for its local server asks again; a refused loopback port answers at once. */
 const WAIT_POLL_MS = 1000;
 

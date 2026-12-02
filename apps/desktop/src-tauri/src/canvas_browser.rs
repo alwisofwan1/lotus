@@ -635,9 +635,7 @@ pub fn close_canvas_browser<R: Runtime>(
         targets.remove(&browser_webview_label(terminal_id));
     }
     if let Some(webview) = get_canvas_webview(app, terminal_id) {
-        webview
-            .close()
-            .map_err(|e| AppError::Other(e.to_string()))?;
+        crate::browser_preview::close_webview(&webview)?;
     }
     if let Some(store) = app.try_state::<CanvasBrowserAnnotationStore>() {
         store.remove(terminal_id);

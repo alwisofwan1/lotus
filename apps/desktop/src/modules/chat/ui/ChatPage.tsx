@@ -63,7 +63,7 @@ import { ChatComposer } from "./ChatComposer";
 import { ChatPlan } from "./ChatPlan";
 import { FileLinksContext, FilesPane, type FileTarget } from "./ChatFiles";
 import { AGENT_NAMES, ChatModelPicker, currentOption, modelName, modelOptions, RunnerMark, useChatModels, type HandoffPick } from "./ChatModel";
-import { ChatStage } from "./ChatPreview";
+import { ChatStage, pruneChatBrowsers } from "./ChatPreview";
 import { usePickCapture } from "./usePickCapture";
 import { fixPrompt, RunBadge, RunLinksContext, RunsPane } from "./ChatRuns";
 import { TurnActionsContext, type TurnActions } from "./ChatTurnActions";
@@ -147,6 +147,8 @@ export function useChatRail(enabled = true): ChatRail {
       pruneComposerDrafts(list.map((t) => t.id));
       pruneQueues(list.map((t) => t.id));
       pruneQuotes(list.map((t) => t.id));
+      // Deleted or archived (rail, voice or an agent's lotus_chat_manage): its hidden browser closes.
+      pruneChatBrowsers(list.filter((t) => !t.archived).map((t) => t.id));
     };
     listChatThreads().then(
       (list) => {
