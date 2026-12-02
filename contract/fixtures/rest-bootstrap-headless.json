@@ -37,6 +37,22 @@
         "window": "five_hour",
         "resetsAt": 1788763800
       }
+    },
+    {
+      "paneId": "ss-0a1b2c3d",
+      "workspaceId": "ws-lotus",
+      "agentType": "codex",
+      "runnerLabel": "Codex",
+      "title": "Kai",
+      "status": "live",
+      "isAlive": true,
+      "cwd": "/Users/op/code/lotus",
+      "workspaceLabel": "Lotus",
+      "gating": "asks",
+      "sessionId": "thr-3",
+      "terminal": false,
+      "turn": "idle",
+      "turnAgeMs": 0
     }
   ],
   "projects": [

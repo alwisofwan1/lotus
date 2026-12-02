@@ -347,6 +347,14 @@ void main() {
       );
     });
 
+    test('a Chat cell the host runs itself says it has no terminal; every other cell has one', () {
+      final boot = Bootstrap.fromJson(read('rest-bootstrap-headless'));
+
+      expect({for (final c in boot.cells) c.paneId: c.terminal},
+          {'p-1': true, 'p-2': true, 'ss-0a1b2c3d': false});
+      expect(boot.cells.last.sessionId, 'thr-3');
+    });
+
     test('bootstrap names a project that has no cell at all', () {
       final boot = Bootstrap.fromJson(read('rest-bootstrap'));
 

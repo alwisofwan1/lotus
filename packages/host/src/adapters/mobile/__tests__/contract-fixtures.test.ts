@@ -12,6 +12,7 @@ import { PairingService } from "../pairing.js";
 import { StreamHub, type StreamSocket } from "../stream-hub.js";
 import { BridgeRegistry } from "../structured/bridge-registry.js";
 import { StructuredSessions } from "../structured/structured-sessions.js";
+import { NativeConversation } from "../codex-app-server/native-conversation.js";
 import { call } from "./support/call.js";
 import { fakeBinDir } from "./support/fake-bin.js";
 import { assertFixture, FIXTURES } from "./support/fixtures.js";
@@ -181,8 +182,17 @@ describe("contract fixtures", () => {
     const structured = new StructuredSessions({
       publishNotification: () => undefined,
       fleetChanged: () => undefined,
-      registry: new BridgeRegistry({ env: { PATH: bin } }),
+      registry: new BridgeRegistry({
+        env: { PATH: bin },
+        createCodexSession: (opts) => ({
+          conversation: new NativeConversation(opts.paneId), alive: true, thread: "thr-3",
+          start: async () => undefined, prompt: async () => undefined, interrupt: async () => undefined,
+          decide: () => false, close: () => undefined,
+        }),
+      }),
     });
+    // A Chat cell beside the terminal one: `terminal: false` is the field a phone hides its Terminal on.
+    await structured.spawn({ workspaceId: "ws-lotus", workspaceLabel: "Lotus", cwd: "/Users/op/code/lotus", title: "Kai" });
     (api.listRunners as ReturnType<typeof vi.fn>).mockResolvedValue({
       items: [
         { id: "claude", name: "Claude", claudeFamily: false, custom: false, pinsTuning: false },
@@ -207,7 +217,10 @@ describe("contract fixtures", () => {
 
     const res = await call(headlessRouter, "GET", "/m/bootstrap?workspaceId=ws-lotus", {}, token);
 
-    assertFixture("rest-bootstrap-headless", res.json);
+    // The pane id is random and the age is a clock reading: pinned here, every other field is the host's.
+    const boot = res.json as { cells: Array<{ paneId: string; turnAgeMs?: number }> };
+    for (const c of boot.cells) if (c.paneId.startsWith("ss-")) Object.assign(c, { paneId: "ss-0a1b2c3d", turnAgeMs: 0 });
+    assertFixture("rest-bootstrap-headless", boot);
   });
 
   it("stream events match what StreamHub emits", () => {
