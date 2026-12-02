@@ -22,6 +22,7 @@ import 'widgets/changes_sheet.dart';
 import 'pending_dispatch.dart';
 import 'pty_size_lease.dart';
 import 'question_flow.dart';
+import 'gap_repair.dart';
 import 'question_poll.dart';
 import 'page_mode.dart';
 import 'prompt_draft.dart';
@@ -156,6 +157,7 @@ class _AgentPageState extends State<AgentPage> with _AgentViews, _Speech {
 
   /// Reads again while this cell holds a question — nothing pushes that (`question_poll.dart`).
   late final QuestionPoll _poll;
+  late final GapRepair _repair;
 
   /// Keeps the field's contents for next time, on every change.
   ///
@@ -179,6 +181,7 @@ class _AgentPageState extends State<AgentPage> with _AgentViews, _Speech {
       // second opinion the poll needs before giving up (`QuestionPoll.hostAwaiting`).
       hostAwaiting: () => _view?.permission?.awaiting ?? false,
     );
+    _repair = GapRepair(live: widget.live, ref: widget.cell.ref, reload: _load);
     _load();
   }
 
@@ -201,6 +204,7 @@ class _AgentPageState extends State<AgentPage> with _AgentViews, _Speech {
   @override
   void dispose() {
     _poll.dispose();
+    _repair.dispose();
     widget.active?.removeListener(_syncTail);
     _composer.removeListener(_keepDraft);
     _promptDraft.removeListener(_keepPromptDraft);
