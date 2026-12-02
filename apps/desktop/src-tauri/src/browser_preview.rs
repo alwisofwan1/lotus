@@ -23,6 +23,8 @@ pub const BROWSER_ANNOTATION_EVENT: &str = "lotus-browser-annotation";
 /// A Preview page started or finished loading: `{ label, phase: "started" | "finished" }`.
 /// WebKit's failures never reach wry, so the frontend reads a load that never finishes as stalled.
 pub const BROWSER_PREVIEW_LOAD_EVENT: &str = "browser-preview-load";
+/// The page's `document.title`, on load and whenever it changes: `{ "label", "title" }`.
+pub const BROWSER_PREVIEW_TITLE_EVENT: &str = "browser-preview-title";
 pub(crate) const BROWSER_ANNOTATION_SCHEME: &str = "lotus-browser-annotation";
 
 #[derive(Debug, serde::Serialize)]
@@ -198,6 +200,8 @@ pub fn open_embedded_browser_preview<R: Runtime>(
         .initialization_script(POINTER_LOCK_SCRIPT)
         .initialization_script(crate::browser_page_guard::DIALOG_RESET_SCRIPT)
         .initialization_script(crate::browser_find::FIND_KEY_SCRIPT)
+        // The page's name for the address (#373), the same reporter as a Canvas browser's.
+        .initialization_script(crate::canvas_browser::canvas_browser_title_script())
         // Console and network entries for an agent the human lets read this page (step 7).
         .initialization_script(crate::canvas_browser_snapshot::collector_init_script())
         .on_page_load(|webview, payload| {
@@ -231,6 +235,14 @@ pub fn open_embedded_browser_preview<R: Runtime>(
                 return false;
             }
             if let Some(payload) = parse_annotation_navigation_payload(url) {
+                if let Some(title) = crate::canvas_browser::parse_canvas_browser_title_payload(&payload) {
+                    let _ = annotation_app.emit_to(
+                        &annotation_window_label,
+                        BROWSER_PREVIEW_TITLE_EVENT,
+                        serde_json::json!({ "label": annotation_webview_label, "title": title }),
+                    );
+                    return false;
+                }
                 // A page's answer to an agent's read (step 7), for the request that waits for it.
                 if crate::canvas_browser::is_tool_result_payload(&payload) {
                     if let Some(rpc) = annotation_app.try_state::<crate::browser_page_rpc::PageRpc>() {

@@ -108,6 +108,15 @@ export async function clearEmbeddedBrowserPreviewFind(slot?: string): Promise<vo
   return tauriInvoke("browser_preview_find_clear", { slot });
 }
 
+export const BROWSER_PREVIEW_TITLE_EVENT = "browser-preview-title";
+
+/** A page's `document.title`, on load and when it changes. */
+export async function listenBrowserPreviewTitle(onTitle: (label: string, title: string) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<{ label: string; title: string }>(BROWSER_PREVIEW_TITLE_EVENT, (event) => onTitle(event.payload.label, event.payload.title));
+}
+
 export const BROWSER_FIND_KEY_EVENT = "browser-preview-find-key";
 
 /** ⌘F was pressed inside a page: `label` is its browser's. */

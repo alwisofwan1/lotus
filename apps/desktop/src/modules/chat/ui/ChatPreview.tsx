@@ -15,6 +15,7 @@ import {
   listenBrowserAnnotationEvents,
   listenBrowserPreviewFindKey,
   listenBrowserPreviewLoad,
+  listenBrowserPreviewTitle,
   openEmbeddedBrowserPreview,
   reloadEmbeddedBrowserPreview,
   setEmbeddedBrowserPreviewZoom,
@@ -34,7 +35,7 @@ import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 import { useSurfaceVisible } from "@/lib/surface-visible";
 import { openExternalLink, openPathReference } from "@/lib/tauri-api";
 import { useAriaKeyShortcuts, useFormatShortcut } from "@/lib/hooks/useShortcutLabel";
-import { addressOf, awayFromHome, externalTarget, pickPlace, touchBrowser, type Pick, type SentPick } from "../domain/preview";
+import { addressHint, addressOf, awayFromHome, externalTarget, pickPlace, touchBrowser, type Pick, type SentPick } from "../domain/preview";
 
 // Mockup: mockups/lotus-chat.fig, pages "05d Preview" and "05e Preview · Compare", option C (#284).
 // The page is a native browser drawn over the window: it is placed, never animated, and hidden
@@ -148,6 +149,12 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   const [seenUrl, setSeenUrl] = useState(url);
   /** Where the page really is now: links and Back move it away from `url`, the address asked for. */
   const [here, setHere] = useState<string | null>(null);
+  /** The page's own name (`document.title`); cleared when another page starts loading. */
+  const [title, setTitle] = useState<string | null>(null);
+  const hereRef = useRef(here);
+  useEffect(() => {
+    hereRef.current = here;
+  });
   const [picking, setPicking] = useState(false);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -221,6 +228,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     setSeenUrl(url);
     setTyped(url ?? "");
     setHere(null);
+    setTitle(null);
     setError(null);
     setFrame(null);
     setWaiting(false);
@@ -353,12 +361,20 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     void listenBrowserPreviewLoad(({ label, phase, url: at }) => {
       if (!label.endsWith(suffix)) return;
       if (at && /^(https?|file):/i.test(at)) setHere(at);
+      // A new document: the last page's name no longer fits. A same-page link keeps it, so it is
+      // cleared only when the address really changes.
+      if (phase === "started" && at) setTitle((was) => (was && at !== hereRef.current ? null : was));
       setLoading(phase === "started");
       setStalled(false);
     }).then((un) => (live ? (unlisten = un) : safeTauriUnlisten(un)));
+    let unlistenTitle: (() => void) | undefined;
+    void listenBrowserPreviewTitle((label, named) => {
+      if (label.endsWith(suffix)) setTitle(named);
+    }).then((un) => (live ? (unlistenTitle = un) : safeTauriUnlisten(un)));
     return () => {
       live = false;
       safeTauriUnlisten(unlisten);
+      safeTauriUnlisten(unlistenTitle);
     };
   }, [slot, url]);
 
@@ -541,8 +557,17 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
         <div className="chat-stage-addr" data-editing={editing || !url || undefined}>
           {!editing && <BrowserAgentChip doing={agent.doing} />}
           {!editing && /^https:/i.test(here ?? url ?? "") && <Lock className="chat-stage-lock" size={11} aria-hidden />}
+          {!editing && title && url && (
+            // The page's name, with its address small beside it (#373). The input stays on top,
+            // transparent, so a click or Tab still lands in the address.
+            <span className="chat-stage-where" aria-hidden>
+              <span className="chat-stage-where-title">{title}</span>
+              <span className="chat-stage-where-host">{addressHint(here ?? url, root)}</span>
+            </span>
+          )}
           <input
             className="chat-stage-url"
+            data-under={(!editing && title && url) || undefined}
             aria-label="Address"
             spellCheck={false}
             placeholder="localhost:3000"

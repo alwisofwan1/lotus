@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The native browser, as calls in order: what the user would see is the last show/hide.
 const calls: string[] = [];
-type Load = { label: string; phase: "started" | "finished" };
+type Load = { label: string; phase: "started" | "finished"; url?: string };
 const loadListeners: ((load: Load) => void)[] = [];
+const titleListeners: ((label: string, title: string) => void)[] = [];
 vi.mock("@/lib/tauri/browser-preview", () => ({
   openEmbeddedBrowserPreview: vi.fn(async (_url: string, _b: unknown, slot: string) => {
     calls.push(`open ${slot}`);
@@ -21,6 +22,10 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
     calls.push(`reload ${slot}`);
   }),
   listenBrowserPreviewFindKey: vi.fn(async () => () => {}),
+  listenBrowserPreviewTitle: vi.fn(async (onTitle: (label: string, title: string) => void) => {
+    titleListeners.push(onTitle);
+    return () => titleListeners.splice(titleListeners.indexOf(onTitle), 1);
+  }),
   findInEmbeddedBrowserPreview: vi.fn(async () => ({ count: 0, index: -1, capped: false })),
   clearEmbeddedBrowserPreviewFind: vi.fn(async () => {}),
   listenBrowserPreviewLoad: vi.fn(async (onLoad: (load: Load) => void) => {
@@ -61,6 +66,7 @@ let restore: () => void;
 beforeEach(() => {
   calls.length = 0;
   loadListeners.length = 0;
+  titleListeners.length = 0;
   const original = Element.prototype.getBoundingClientRect;
   Element.prototype.getBoundingClientRect = function (this: Element) {
     if (this.classList.contains("chat-stage-page")) return rect(600, 40, 600, 600);
@@ -292,5 +298,23 @@ describe("ChatStage loading", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("shows the page's name with its address beside it, and drops the name when another page loads", async () => {
+    stage("t-title");
+    await flush();
+    const name = (label: string, title: string) => act(() => titleListeners.forEach((l) => l(label, title)));
+    name("lotus-browser-embed-main--t-other", "Somebody else");
+    expect(document.querySelector(".chat-stage-where")).toBeNull();
+
+    name("lotus-browser-embed-main--t-title", "Acme Dashboard");
+    expect(document.querySelector(".chat-stage-where-title")?.textContent).toBe("Acme Dashboard");
+    expect(document.querySelector(".chat-stage-where-host")?.textContent).toBe("localhost:3000");
+    // The address is still the field a click lands in.
+    expect(screen.getByRole("textbox", { name: "Address" })).toHaveAttribute("data-under");
+
+    act(() => loadListeners.forEach((l) => l({ label: "lotus-browser-embed-main--t-title", phase: "started", url: "http://localhost:3000/settings" })));
+    expect(document.querySelector(".chat-stage-where")).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Address" })).not.toHaveAttribute("data-under");
   });
 });

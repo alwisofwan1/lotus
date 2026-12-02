@@ -4306,6 +4306,24 @@ button.chat-run-more:hover { color: var(--ds-text); }
   text-overflow: ellipsis;
 }
 .chat-stage-url:focus { outline: none; text-align: left; }
+/* The page's name beside its address (#373); the real input lies over it, transparent. */
+.chat-stage-where {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.chat-stage-where-title { min-width: 0; overflow: hidden; color: var(--ds-text); font-size: 12.5px; text-overflow: ellipsis; }
+.chat-stage-where-host { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--ds-text-quiet); font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; text-overflow: ellipsis; }
+.chat-stage-url[data-under] { position: absolute; inset: 0; width: 100%; color: transparent; caret-color: transparent; }
+/* Above the transparent input, so they stay clickable. */
+.chat-stage-addr:has(.chat-stage-url[data-under]) :is(.chat-stage-chip, .chat-stage-agent, .chat-stage-lock) { position: relative; z-index: 1; }
 .chat-stage-pick[data-on],
 .chat-stage-pick[data-on]:hover:not(:disabled) { background: var(--ds-text); color: var(--ds-bg); }
 /* Address chips (mockups/lotus-browser-chrome.html): one per thing that is not normal; a click undoes it. */

@@ -221,3 +221,27 @@ export function awayFromHome(here: string | null, home: string | null): boolean 
   const b = pageKey(home);
   return a !== null && b !== null && a !== b;
 }
+
+/**
+ * The address as the bar shows it beside the page's name: no scheme, no `www.`, no trailing
+ * slash (`localhost:3000/settings`). A file shows its path, under `root` when inside it.
+ */
+export function addressHint(url: string, root?: string): string {
+  if (/^file:\/\//i.test(url)) {
+    let path = url.slice(7);
+    try {
+      path = decodeURI(path);
+    } catch {
+      // shown as written
+    }
+    const base = root?.replace(/\/+$/, "");
+    return base && path.startsWith(`${base}/`) ? path.slice(base.length + 1) : path;
+  }
+  try {
+    const at = new URL(url);
+    const path = at.pathname === "/" ? "" : at.pathname.replace(/\/+$/, "");
+    return `${at.host.replace(/^www\./, "")}${path}${at.search}`;
+  } catch {
+    return url;
+  }
+}

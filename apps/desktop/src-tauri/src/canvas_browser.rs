@@ -169,16 +169,17 @@ pub fn is_tool_result_payload(raw: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn parse_canvas_browser_title_payload(raw: &str) -> Option<String> {
+pub(crate) fn parse_canvas_browser_title_payload(raw: &str) -> Option<String> {
     let payload = serde_json::from_str::<serde_json::Value>(raw).ok()?;
     if payload.get("action")?.as_str()? != "canvas-browser-title" {
         return None;
     }
     let title = payload.get("title")?.as_str()?.trim();
-    (!title.is_empty()).then(|| title.to_string())
+    // A page sets any title it likes; a bar shows a line of it.
+    (!title.is_empty()).then(|| title.chars().take(300).collect())
 }
 
-fn canvas_browser_title_script() -> &'static str {
+pub(crate) fn canvas_browser_title_script() -> &'static str {
     r#"
 (() => {
   let lastTitle = "";
@@ -1427,6 +1428,12 @@ mod tests {
             r#"{"action":"canvas-browser-title","title":"   "}"#
         )
         .is_none());
+    }
+
+    #[test]
+    fn a_very_long_title_is_cut() {
+        let raw = format!(r#"{{"action":"canvas-browser-title","title":"{}"}}"#, "é".repeat(1000));
+        assert_eq!(parse_canvas_browser_title_payload(&raw).unwrap().chars().count(), 300);
     }
 
     #[test]
