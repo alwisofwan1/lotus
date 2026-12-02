@@ -454,6 +454,7 @@ function AddAccount({
         <Input
           id={`${id}-name`}
           mono
+          filled
           autoFocus
           aria-label="New account name"
           aria-invalid={problem ? true : undefined}
@@ -764,7 +765,7 @@ function RemoveConfirm({
             <span>
               Type <b className="font-medium text-(--ui-ink)">{account.id}</b>
             </span>
-            <Input mono aria-label={`Type ${account.id} to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)} className="w-36" />
+            <Input mono filled aria-label={`Type ${account.id} to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)} className="w-36" />
           </>
         )}
         {actions}

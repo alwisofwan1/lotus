@@ -135,6 +135,7 @@ textarea.ui-field { height: auto; padding: 8px 10px; line-height: 1.5; resize: v
 .ui-field[data-filled]:hover:not(:disabled) { background: var(--ui-fill-hover); box-shadow: none; }
 .ui-field[data-filled]:focus, .ui-field[data-filled]:focus-visible { background: var(--ui-fill); box-shadow: inset 0 0 0 1px var(--ui-line-strong); }
 textarea.ui-field[data-filled] { padding: 10px 12px; resize: none; }
+.ui-field[data-filled][aria-invalid="true"] { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ui-err) 55%, transparent); }
 .ui-select { position: relative; display: inline-flex; flex-shrink: 0; }
 .ui-select > select { appearance: none; padding-right: 28px; cursor: pointer; width: 100%; }
 .ui-select > svg { position: absolute; top: 50%; right: 9px; transform: translateY(-50%); color: var(--ui-ink-4); pointer-events: none; }

@@ -3,10 +3,14 @@ import { forwardRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAt
 import { ChevronsUpDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-/** Text input on the shared field well (`.ui-field`). `mono` for paths, keys and commands. */
-export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { mono?: boolean }>(
-  ({ className, mono, ...props }, ref) => (
-    <input ref={ref} className={cn("ui-field", className)} data-mono={mono ? "" : undefined} {...props} />
+/**
+ * Text input on the shared field well (`.ui-field`). `mono` for paths, keys and commands. `filled`
+ * drops the outline for a quiet well with a hairline on focus: for a field inside a tinted panel,
+ * where the accent ring reads as a heavy double border.
+ */
+export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { mono?: boolean; filled?: boolean }>(
+  ({ className, mono, filled, ...props }, ref) => (
+    <input ref={ref} className={cn("ui-field", className)} data-mono={mono ? "" : undefined} data-filled={filled ? "" : undefined} {...props} />
   ),
 );
 Input.displayName = "Input";
