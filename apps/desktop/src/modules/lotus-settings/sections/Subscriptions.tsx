@@ -432,7 +432,7 @@ function AddAccount({
   };
   return (
     <form
-      className="flex flex-col gap-4 bg-(--ui-fill) px-4 py-4"
+      className="flex flex-col gap-5 px-4 pt-4 pb-3.5"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
@@ -445,11 +445,14 @@ function AddAccount({
       }}
     >
       <div className="flex flex-col gap-1.5">
-        <span className="flex justify-between text-(length:--ds-t-meta) text-(--ui-ink-3)">
+        <span className="flex justify-between text-(length:--ds-t-meta) font-medium text-(--ui-ink-2)">
           <label htmlFor={`${id}-name`}>Name</label>
-          <span aria-hidden className={trimmed.length > NAME_MAX ? "text-(--ui-err)" : "text-(--ui-ink-4)"}>
-            {trimmed.length}/{NAME_MAX}
-          </span>
+          {/* The count only matters near the limit. */}
+          {trimmed.length >= NAME_MAX - 8 && (
+            <span aria-hidden className={`tabular-nums ${trimmed.length > NAME_MAX ? "text-(--ui-err)" : "text-(--ui-ink-4)"}`}>
+              {trimmed.length}/{NAME_MAX}
+            </span>
+          )}
         </span>
         <Input
           id={`${id}-name`}
@@ -470,7 +473,7 @@ function AddAccount({
       </div>
       {provider === "claude" && (
         <div className="flex flex-col gap-1.5">
-          <span className="text-(length:--ds-t-meta) text-(--ui-ink-3)">Chats and memory</span>
+          <span className="text-(length:--ds-t-meta) font-medium text-(--ui-ink-2)">Chats and memory</span>
           <ChoiceCards label="Chats and memory" options={CONTEXT_OPTIONS} value={context} onChange={setContext} />
           <span className="text-(length:--ds-t-micro) text-(--ui-ink-4)">You can&apos;t change this later.</span>
         </div>
@@ -479,7 +482,7 @@ function AddAccount({
         <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" size="sm" disabled={!trimmed || !!problem || busy}>
+        <Button type="submit" variant="primary" size="sm" disabled={!trimmed || !!problem || busy}>
           {busy ? (
             <>
               <Spinner /> Creating…
