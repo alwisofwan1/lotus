@@ -13,12 +13,14 @@
 // The cursor is drawn in a closed shadow root on <html>, outside <body>, so the agent's own page
 // snapshot never sees it, and it never takes a click (pointer-events: none).
 (() => {
-  const VERSION = 2;
+  const VERSION = 3;
   if (globalThis.__lotusAgent && globalThis.__lotusAgent.version === VERSION) return;
 
   const SCHEME = "lotus-browser-annotation://selected?payload=";
   const SENSITIVE_TONE = "#b45309";
   const REST_MS = 2200;
+  // How long a click, a key or a submit may take to start moving the page before the reply.
+  const MOVE_SETTLE_MS = 320;
 
   const send = (payload) => {
     const url = SCHEME + encodeURIComponent(JSON.stringify(payload));
@@ -113,7 +115,23 @@
     host.style.cssText =
       "all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none;display:block";
     const root = host.attachShadow({ mode: "closed" });
-    root.innerHTML = `<style>${CSS}</style><div class="c"><svg viewBox="0 0 24 24"><path d="M4 2.5l15 8.2-6.3 1.6-3.1 6.2z"/></svg><span class="name"><b></b><em></em></span></div>`;
+    // Built node by node: a page that enforces Trusted Types (YouTube) throws on any innerHTML
+    // assignment, "This assignment requires a TrustedHTML", and every action failed there.
+    const SVG = "http://www.w3.org/2000/svg";
+    const style = document.createElement("style");
+    style.textContent = CSS;
+    const cursor = document.createElement("div");
+    cursor.className = "c";
+    const svg = document.createElementNS(SVG, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    const path = document.createElementNS(SVG, "path");
+    path.setAttribute("d", "M4 2.5l15 8.2-6.3 1.6-3.1 6.2z");
+    svg.appendChild(path);
+    const name = document.createElement("span");
+    name.className = "name";
+    name.append(document.createElement("b"), document.createElement("em"));
+    cursor.append(svg, name);
+    root.append(style, cursor);
     document.documentElement.appendChild(host);
     const made = { host, root, cursor: root.querySelector(".c"), pos: old ? old.pos : null, timer: 0, halo: null };
     globalThis.__lotusAgentUi = made;
@@ -253,7 +271,10 @@
     const point = el ? pointOn(el, kind) : null;
     clearHalo();
     if (el && point) glide(point, who || {}, verbFor(kind, el), null);
+    const before = location.href;
+    const leaving = watchLeaving();
     const result = globalThis.__lotusInspect.performAction(requestId, action);
+    if (!result.ok || !mayMove(kind, action)) leaving.stop();
     const u = globalThis.__lotusAgentUi;
     if (result.ok && u && el && el.isConnected) {
       if (kind === "click" && point) {
@@ -271,7 +292,43 @@
       }
     }
     rest();
-    return result;
+    if (!result.ok || !mayMove(kind, action)) return result;
+    return afterMove(requestId, result, before, leaving);
+  };
+
+  /** A click, a key, a pick or a submit can start a new page: the reply waits a moment to see. */
+  const mayMove = (kind, action) =>
+    kind === "click" || kind === "press_key" || kind === "select_option" || (kind === "type" && Boolean(action.submit));
+
+  /** Seen 2026-12-02: a click on a link replied with the old page's snapshot, so the agent said
+   *  "the link did not navigate" and opened the address by hand. The snapshot is taken after the
+   *  page had a moment to move, and a page that is leaving says so instead of describing itself. */
+  const afterMove = (requestId, result, before, leaving) =>
+    settle(MOVE_SETTLE_MS).then(() => {
+      leaving.stop();
+      const { snapshot: _stale, ...rest } = result;
+      if (leaving.now) {
+        return { ...rest, navigated: true, note: "The page started loading another address. Take a new snapshot before the next step." };
+      }
+      const moved = location.href !== before;
+      return {
+        ...rest,
+        ...(moved ? { navigated: true, note: `The page moved to ${location.href}.` } : {}),
+        snapshot: globalThis.__lotusInspect.buildSnapshot(requestId),
+      };
+    });
+
+  /** Notes whether the document starts to unload while the action runs. */
+  const watchLeaving = () => {
+    const state = { now: false, stop: () => {} };
+    const mark = () => { state.now = true; };
+    addEventListener("beforeunload", mark);
+    addEventListener("pagehide", mark);
+    state.stop = () => {
+      removeEventListener("beforeunload", mark);
+      removeEventListener("pagehide", mark);
+    };
+    return state;
   };
 
   // ── Scroll and hover ─────────────────────────────────────────────────────

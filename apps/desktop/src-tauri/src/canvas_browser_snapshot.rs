@@ -143,6 +143,8 @@ pub fn action_from_payload(raw: &str, request_id: &str) -> Option<Value> {
         "matched": value.get("matched").cloned().unwrap_or(Value::Null),
         // A scroll or a hover in the Chat/Code browser says what it did (`preview-agent.js`).
         "note": value.get("note").cloned().unwrap_or(Value::Null),
+        // The action started loading another page; its snapshot is left out (`preview-agent.js`).
+        "navigated": value.get("navigated").cloned().unwrap_or(Value::Bool(false)),
         // Fresh snapshot of the resulting page (already ax-tree + redacted).
         "snapshot": value.get("snapshot").cloned().unwrap_or(Value::Null),
     }))

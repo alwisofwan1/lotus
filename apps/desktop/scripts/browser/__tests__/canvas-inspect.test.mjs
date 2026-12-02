@@ -52,6 +52,18 @@ describe("canvas-inspect builder", () => {
     expect(snap.tree).not.toMatch(/heading "Paket Umroh" \[level=1\] \[ref=/);
   });
 
+  it("says where each link goes: a path on this site, the full address elsewhere, nothing for script links", () => {
+    document.body.innerHTML = `
+      <a href="/page2.html?x=1#top">Here</a>
+      <a href="https://video.example/watch?v=abc">There</a>
+      <a href="javascript:void(0)">Menu</a>
+    `;
+    const snap = globalThis.__lotusInspect.buildSnapshot("req-u");
+    expect(snap.tree).toMatch(/link "Here" \[ref=e\d+\] \[url=\/page2\.html\?x=1#top\]/);
+    expect(snap.tree).toMatch(/link "There" \[ref=e\d+\] \[url=https:\/\/video\.example\/watch\?v=abc\]/);
+    expect(snap.tree).toMatch(/link "Menu" \[ref=e\d+\]$/m);
+  });
+
   it("registers a ref for every interactive element and bumps the epoch", () => {
     document.body.innerHTML = `<button>A</button><a href="/x">B</a>`;
     const first = globalThis.__lotusInspect.buildSnapshot("r1");

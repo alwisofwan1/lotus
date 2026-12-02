@@ -137,7 +137,12 @@ pub async fn navigate<R: Runtime>(
     if raw.is_empty() {
         return Err((StatusCode::BAD_REQUEST, "url is required".into()));
     }
-    let dest = normalize_browser_preview_url(raw).map_err(|err| (StatusCode::BAD_REQUEST, err.to_string()))?;
+    // An address is checked before any browser opens; a relative path needs the open page first.
+    let absolute = if is_relative(raw) {
+        None
+    } else {
+        Some(normalize_browser_preview_url(raw).map_err(|err| (StatusCode::BAD_REQUEST, err.to_string()))?)
+    };
     let policy = policy::load();
     // The mode first, before any browser is opened for nothing.
     if let Gate::Refuse(why) = gate(policy.mode, Need::Act, true, true, false) {
@@ -145,6 +150,13 @@ pub async fn navigate<R: Runtime>(
     }
 
     let label = surface(app, reader, pane, req.target.as_deref()).await?;
+    let dest = match absolute {
+        Some(url) => url,
+        None => {
+            let current = app.get_webview(&label).and_then(|w| w.url().ok());
+            resolve_relative(raw, current.as_ref()).map_err(|why| (StatusCode::BAD_REQUEST, why))?
+        }
+    };
     let bound = agents(app).bound(&label).ok_or((StatusCode::FORBIDDEN, NOT_SHARED.to_string()))?;
     if bound.paused {
         return Err((StatusCode::FORBIDDEN, PAUSED.into()));
@@ -412,6 +424,21 @@ pub fn wait_budget(asked_ms: Option<u64>, default: Duration) -> Duration {
 }
 
 /// `youtube.com/watch?v=…`: the address without its scheme, cut short.
+/// A path, query or fragment without a host ("/login", "page2.html" is not one: it reads as a host).
+/// Seen 2026-12-02: `/page2.html` became `https:///page2.html`, never loaded, and timed out as a 504.
+fn is_relative(raw: &str) -> bool {
+    ["/", "./", "../", "?", "#"].iter().any(|lead| raw.starts_with(lead))
+}
+
+/// Resolves a relative path against the page the browser shows, as the address bar would.
+fn resolve_relative(raw: &str, current: Option<&Url>) -> Result<Url, String> {
+    let base = current
+        .filter(|url| matches!(url.scheme(), "http" | "https"))
+        .ok_or_else(|| format!("\"{raw}\" is a relative path, and no web page is open. Give a full URL, e.g. http://localhost:3000{raw}."))?;
+    let url = base.join(raw).map_err(|err| format!("Could not read \"{raw}\" as a path: {err}"))?;
+    normalize_browser_preview_url(url.as_str()).map_err(|err| err.to_string())
+}
+
 fn short(url: &Url) -> String {
     let full = url.as_str();
     let bare = full.split_once("://").map_or(full, |(_, rest)| rest).trim_end_matches('/');
@@ -429,6 +456,28 @@ fn clip(text: &str, max: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_relative_path_resolves_against_the_open_page() {
+        use super::{is_relative, resolve_relative};
+        let page = tauri::Url::parse("http://localhost:3000/docs/intro?x=1").unwrap();
+        for (raw, want) in [
+            ("/page2.html", "http://localhost:3000/page2.html"),
+            ("./next", "http://localhost:3000/docs/next"),
+            ("../up", "http://localhost:3000/up"),
+            ("?q=2", "http://localhost:3000/docs/intro?q=2"),
+            ("#faq", "http://localhost:3000/docs/intro?x=1#faq"),
+        ] {
+            assert!(is_relative(raw), "{raw}");
+            assert_eq!(resolve_relative(raw, Some(&page)).unwrap().as_str(), want);
+        }
+        for raw in ["localhost:3000", "youtube.com", "https://a.example/b", "page2.html"] {
+            assert!(!is_relative(raw), "{raw}");
+        }
+        let blank = tauri::Url::parse("about:blank").unwrap();
+        assert!(resolve_relative("/x", Some(&blank)).unwrap_err().contains("Give a full URL"));
+        assert!(resolve_relative("/x", None).is_err());
+    }
+
     use super::*;
 
     #[test]

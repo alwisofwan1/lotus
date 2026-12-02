@@ -96,14 +96,61 @@ describe("preview-agent", () => {
     expect(snap.text).not.toContain("Nami");
   });
 
-  it("performs the action and returns a fresh snapshot", () => {
+  it("performs the action and returns a fresh snapshot", async () => {
     let clicked = 0;
     document.body.innerHTML = `<button id="s">Save</button>`;
     document.querySelector("#s").addEventListener("click", () => (clicked += 1));
-    const out = globalThis.__lotusAgent.perform("2", { type: "click", ref: refOf("#s") }, WHO);
+    const out = await globalThis.__lotusAgent.perform("2", { type: "click", ref: refOf("#s") }, WHO);
     expect(clicked).toBe(1);
     expect(out).toMatchObject({ action: "action-result", requestId: "2", ok: true });
+    expect(out.navigated).toBeUndefined();
     expect(out.snapshot).toBeTruthy();
+  });
+
+  it("says a click started loading another page, instead of describing the old one", async () => {
+    document.body.innerHTML = `<a id="l" href="/page2.html">Page 2</a>`;
+    document.querySelector("#l").addEventListener("click", (event) => {
+      event.preventDefault(); // jsdom cannot load a page; the unload is what a real one does
+      dispatchEvent(new Event("beforeunload"));
+    });
+    const out = await globalThis.__lotusAgent.perform("3", { type: "click", ref: refOf("#l") }, WHO);
+    expect(out).toMatchObject({ ok: true, navigated: true });
+    expect(out.note).toContain("another address");
+    expect(out.snapshot).toBeUndefined();
+  });
+
+  it("snapshots a single-page app after its route changed, and says where it went", async () => {
+    const start = location.href;
+    document.body.innerHTML = `<button id="b">Next</button>`;
+    document.querySelector("#b").addEventListener("click", () => {
+      history.pushState({}, "", "/step-2");
+      document.body.insertAdjacentHTML("beforeend", "<h1>Step 2</h1>");
+    });
+    const out = await globalThis.__lotusAgent.perform("4", { type: "click", ref: refOf("#b") }, WHO);
+    expect(out.navigated).toBe(true);
+    expect(out.note).toContain("/step-2");
+    expect(out.snapshot.tree).toContain("Step 2");
+    history.replaceState({}, "", start);
+  });
+
+  it("draws its cursor on a page that enforces Trusted Types", () => {
+    const own = Object.getOwnPropertyDescriptor(ShadowRoot.prototype, "innerHTML");
+    Object.defineProperty(ShadowRoot.prototype, "innerHTML", {
+      configurable: true,
+      get: own?.get,
+      set() {
+        throw new TypeError("This assignment requires a TrustedHTML");
+      },
+    });
+    try {
+      document.querySelector("lotus-agent-cursor")?.remove();
+      document.body.innerHTML = `<input id="q" aria-label="Search">`;
+      const out = globalThis.__lotusAgent.prepare("5", { type: "type", ref: refOf("#q"), text: "x" }, WHO);
+      expect(out.ok).toBe(true);
+      expect(document.querySelector("lotus-agent-cursor")).not.toBeNull();
+    } finally {
+      if (own) Object.defineProperty(ShadowRoot.prototype, "innerHTML", own);
+    }
   });
 
   it("waits: says whether a text shows or has gone, whatever its case and spacing", () => {

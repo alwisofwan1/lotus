@@ -240,6 +240,8 @@
           const ref = registerRef(el, epoch);
           refCount += 1;
           suffix += ` [ref=${ref}]`;
+          const to = linkTarget(el);
+          if (to) suffix += ` [url=${to}]`;
         }
         const label = name ? `${role} "${name}"` : role;
         emit(indent, `${label}${suffix}`);
@@ -252,6 +254,21 @@
     const root = document.body || document.documentElement;
     if (root) for (const child of root.children) walk(child, 0);
     return { tree: lines.join("\n"), refEpoch: epoch, refCount, truncated };
+  };
+
+  // Where a link goes, so an agent can open it without the flat element list: a path on this
+  // site, else the full address. Script links say nothing.
+  const linkTarget = (el) => {
+    if (!el || el.tagName !== "A" || !el.href) return "";
+    let url;
+    try {
+      url = new URL(el.href, location.href);
+    } catch {
+      return "";
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+    const text = url.origin === location.origin ? `${url.pathname}${url.search}${url.hash}` : url.href;
+    return text.length > 160 ? `${text.slice(0, 159)}…` : text;
   };
 
   // Legacy flat element list, kept for backward-compat with older consumers.
