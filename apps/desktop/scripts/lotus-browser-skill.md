@@ -1,19 +1,45 @@
 ---
 name: lotus-browser
-description: Control the paired Lotus Canvas Browser Node from an interactive Canvas Terminal PTY for live web QA.
+description: Open, check and test web pages inside Lotus in the browser the user watches — the Preview beside a Lotus Chat, the Browser pane beside a Code pane, or the Canvas Browser Node paired with a Canvas Terminal. Use for "open localhost:3000", "buka youtube", live web QA.
 ---
 
 # Lotus Browser
 
-Use this skill when you are running inside a Lotus Canvas Terminal and need to verify a live web page that the human can watch in the paired Browser Node. Treat the Lotus Canvas Browser as the default browser for user requests such as "open in the canvas browser", "buka browser Node", or "jalankan proyek ini dan buka di kanvas browser".
+Each place where Lotus runs an agent has its own browser beside it, and the human watches that
+browser. The `lotus` MCP server's instructions start with where you run.
+
+| Where you run         | The browser the human watches           | How you drive it                                        |
+|-----------------------|-----------------------------------------|---------------------------------------------------------|
+| Lotus Chat            | the Preview beside the chat             | `lotus_browser_*` MCP tools                             |
+| Lotus Code pane       | the Browser pane beside your pane       | `lotus_browser_*` MCP tools                             |
+| Lotus Canvas Terminal | the Canvas Browser Node paired with you | `lotus_browser_*` MCP tools, or the `lotus-browser` CLI |
 
 ## When to use
 
-- The user asks to test, QA, dogfood, inspect, or verify a local/deployed web page.
-- You need to open or navigate the visible Canvas Browser Node.
-- You need the latest browser annotation selected by the human.
-- Prefer the MCP tools `lotus_browser_open`, `lotus_browser_navigate`, `lotus_browser_snapshot`, `lotus_browser_search`, `lotus_browser_click` (and the other `lotus_browser_*` actions) and `lotus_browser_annotation` when they are available. They act on this terminal's own browser; `lotus_browser_targets` lists the ids a `target` argument takes. Use the CLI commands below when MCP tools are not available.
-- Do not satisfy "canvas browser" requests by opening Chrome, Playwright, or another external browser. Those are separate automation surfaces, not the Lotus Canvas Browser Node.
+- The user asks to open, show, test, QA, dogfood, inspect or verify a local or deployed web page.
+- You need the latest browser annotation selected by the human (Canvas).
+
+## How
+
+1. `lotus_browser_navigate` with the URL (in Canvas, `lotus_browser_open` the first time). In Chat
+   and Code it opens the Preview or a Browser pane when none is on screen.
+2. `lotus_browser_snapshot`, then `lotus_browser_click`, `lotus_browser_type` and the other
+   `lotus_browser_*` actions with a `ref` from the latest snapshot. In Chat and Code there are also
+   `wait_for`, `scroll`, `hover`, `back`, `forward` and `reload`. `lotus_browser_targets` lists the
+   ids a `target` argument takes.
+3. The tools can be deferred: load them with ToolSearch (`select:mcp__lotus__lotus_browser_navigate`)
+   before you decide that there is no browser.
+
+Rules:
+
+- Never use Computer Use, Chrome, Dia, Safari or another app's browser for these requests. Use
+  Playwright or another browser only when the human names it or asks for an automated test.
+- The `lotus-browser` CLI below is for a Canvas Terminal only. In Chat and Code it is not on your
+  `PATH`, and that does not mean the browser is unavailable: use the MCP tools.
+
+## Canvas Terminal CLI
+
+Use these commands in a Canvas Terminal when the MCP tools are not available.
 
 ## Commands
 
@@ -48,9 +74,9 @@ If `lotus-browser` is not on PATH, use:
 node "$LOTUS_BROWSER_HELPER" help
 ```
 
-## Workflow
+## Canvas CLI workflow
 
-1. Run `lotus-browser env` to confirm `AGENT_CANVAS_TERMINAL_ID` is present. It reports which variables are missing instead of failing hard, so use it to diagnose an unreachable browser.
+1. In a Canvas Terminal without the MCP tools, run `lotus-browser env` to confirm `AGENT_CANVAS_TERMINAL_ID` is present. It reports which variables are missing instead of failing hard, so use it to diagnose an unreachable browser.
 2. Open the page with `lotus-browser open <url>`.
 3. Navigate within the same browser with `lotus-browser navigate <path-or-url>`.
 4. Inspect visible page text and controls with `lotus-browser snapshot`.

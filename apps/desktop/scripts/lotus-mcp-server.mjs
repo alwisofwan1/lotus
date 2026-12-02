@@ -3206,23 +3206,74 @@ function logToolCall(tool, ok, error) {
   appendFile(CALL_LOG_PATH, line, { mode: 0o600 }).catch(() => {}); // a log must never fail a tool call
 }
 
-// Sent in the MCP handshake. Claude Code puts it in the system prompt even while the tools
-// themselves are deferred, so this is the one always-visible place that says Lotus panes exist.
-// Without it, "greet Lyra" reached the built-in ListAgents, which never sees a Lotus pane.
-export const SERVER_INSTRUCTIONS = [
+/**
+ * Which Lotus browser this sidecar's tools drive, decided the same way toolRequiresMissingEnv
+ * decides which browser tools to list: a Canvas terminal first, then a Chat, then a Code pane.
+ * null when none is listed (outside Lotus, or a pane of the other Lotus instance).
+ */
+function browserSurface(env = process.env, ownProfile = OWN_PROFILE_KEY) {
+  if (env.LOTUS_PROFILE_KEY && ownProfile && env.LOTUS_PROFILE_KEY !== ownProfile) return null;
+  if (hasCanvasBrowserEnv(env)) return "canvas";
+  if (env.LOTUS_CHAT_THREAD_ID) return "chat";
+  if (env.LOTUS_PANE_ID) return "code";
+  return null;
+}
+
+// The first sentence names where the agent runs and which browser the human watches there.
+// It leads, and each one stays under CODEX_INSTRUCTIONS_CUT: Codex 0.172 shows only the first
+// 247 characters of a server's instructions plus "..." (seen in a rollout file, 2026-12-02).
+// Without it a Codex chat ran `lotus-browser env`, found no CLI, and opened Dia with Computer Use.
+const CODEX_INSTRUCTIONS_CUT = 247;
+const BROWSER_LEAD = {
+  chat:
+    "Lotus Chat: open and test web pages in the Preview beside this chat with lotus_browser_navigate, snapshot, click and type. " +
+    "The user watches it there. Never use Computer Use, Chrome, Dia or Safari for it.",
+  code:
+    "Lotus Code pane: open and test web pages in the Browser pane beside you with lotus_browser_navigate, snapshot, click and type. " +
+    "The user watches it there. Never use Computer Use, Chrome, Dia or Safari for it.",
+  canvas:
+    "Lotus Canvas Terminal: open and test web pages in your Canvas Browser Node with lotus_browser_open, navigate, snapshot and click. " +
+    "The user watches it there. Never use Computer Use, Chrome, Dia or Safari for it.",
+};
+const BROWSER_DETAIL = {
+  chat: "lotus_browser_navigate opens the Preview when it is closed. Then use wait_for, scroll and hover as needed.",
+  code: "lotus_browser_navigate opens a Browser pane when none is on screen. Then use wait_for, scroll and hover as needed.",
+  canvas: "The tools act on this terminal's paired node; the `lotus-browser` CLI does the same when the tools are not listed.",
+};
+
+const FLEET_INSTRUCTIONS = [
   "You run inside Lotus, a multi-pane workbench. Each pane is a named agent (e.g. Nia, Lyra) running Claude, Codex or another CLI; the human calls them by those names.",
   "When the user names another agent or pane, or asks you to greet, message, ask or hand work to one: call lotus_list_fleet, find the member whose display_name or alias matches, then lotus_dispatch_to_cell to its pane_id (set replyTo to your own name for an answer). Names and agent addresses like claude-2 repeat across workspaces; pane_id does not.",
   "Built-in tools such as ListAgents and SendMessage only see other Claude sessions, never Lotus panes, so do not use them to find or reach a Lotus agent.",
-  "In a Chat or a Code pane, the Lotus browser next to you is the one the human watches: to open a page or a local dev server (\"open localhost:3000\", \"buka …\"), use lotus_browser_navigate (it opens the Preview or a Browser pane when none is on screen), then lotus_browser_snapshot, click, type, wait_for, scroll and hover. Use Playwright or another browser tool only when the human asks for an automated test.",
-  "If lotus tools are deferred, load them first, e.g. ToolSearch with query 'select:mcp__lotus__lotus_list_fleet,mcp__lotus__lotus_dispatch_to_cell'.",
-].join(" ");
+];
 
-function buildServer() {
+/**
+ * Sent in the MCP handshake. Claude Code puts it in the system prompt even while the tools
+ * themselves are deferred, so this is the one always-visible place that says Lotus panes exist.
+ * Without it, "greet Lyra" reached the built-in ListAgents, which never sees a Lotus pane.
+ */
+function serverInstructionsFor(env = process.env, ownProfile = OWN_PROFILE_KEY) {
+  const surface = browserSurface(env, ownProfile);
+  const parts = [];
+  if (surface) parts.push(BROWSER_LEAD[surface]);
+  parts.push(...FLEET_INSTRUCTIONS);
+  if (surface) {
+    parts.push(BROWSER_DETAIL[surface]);
+    parts.push("Use Playwright or another browser only when the user names it or asks for an automated test.");
+  }
+  parts.push("If lotus tools are deferred, load them first, e.g. ToolSearch with query 'select:mcp__lotus__lotus_list_fleet,mcp__lotus__lotus_dispatch_to_cell'.");
+  return parts.join(" ");
+}
+
+/** The instructions with no Lotus surface: what a sidecar outside Chat, Code and Canvas sends. */
+export const SERVER_INSTRUCTIONS = serverInstructionsFor({});
+
+function buildServer(env = process.env) {
   const server = new Server(
     // The title doubles as the bundle's self-identification: bundling strips the header
     // comment, and the embedded-script assertion in mcp_config.rs checks for this string.
     { name: "lotus", title: "Lotus MCP Server", version: "0.1.0" },
-    { capabilities: { tools: {} }, instructions: SERVER_INSTRUCTIONS },
+    { capabilities: { tools: {} }, instructions: serverInstructionsFor(env) },
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: toolsForEnv() }));
@@ -3287,6 +3338,10 @@ export const __testables = {
   toolsForEnv,
   inheritLotusEnvFromParent,
   callerSurface,
+  browserSurface,
+  serverInstructionsFor,
+  BROWSER_LEAD,
+  CODEX_INSTRUCTIONS_CUT,
   formatTaskEnvelope,
   resetIpcConfigCache,
 };

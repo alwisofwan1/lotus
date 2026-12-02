@@ -170,7 +170,7 @@ fn agent_instruction_targets() -> Vec<(PathBuf, bool)> {
 /// rule to browser-flavored requests instead of loading on every turn.
 fn cursor_rule_document(block: &str) -> String {
     format!(
-        "---\ndescription: Use the paired Lotus Canvas Browser Node for live web QA\nalwaysApply: false\n---\n\n{block}\n"
+        "---\ndescription: Inside Lotus, open and test web pages in the Lotus browser the user watches (Chat Preview, Code Browser pane or Canvas Browser Node)\nalwaysApply: false\n---\n\n{block}\n"
     )
 }
 
@@ -254,7 +254,7 @@ mod tests {
         let once = apply_managed_block(prior, &block);
         assert!(once.contains("# My agents"));
         assert!(once.contains("Some house rules."));
-        assert!(once.contains("Lotus Canvas Browser"));
+        assert!(once.contains("Lotus browser (managed by Lotus)"));
         assert_eq!(once.matches(BLOCK_BEGIN).count(), 1);
 
         // Re-applying replaces in place — no duplicate block, user content kept.
@@ -269,7 +269,7 @@ mod tests {
         let stale = format!("intro\n\n{BLOCK_BEGIN}\nOLD BODY\n{BLOCK_END}\n\noutro\n");
         let fresh = apply_managed_block(&stale, &managed_block());
         assert!(!fresh.contains("OLD BODY"));
-        assert!(fresh.contains("Lotus Canvas Browser"));
+        assert!(fresh.contains("Lotus browser (managed by Lotus)"));
         assert!(fresh.starts_with("intro"));
         assert!(fresh.trim_end().ends_with("outro"));
     }
@@ -309,6 +309,11 @@ mod tests {
         let body = fs::read_to_string(&agents).unwrap();
         assert!(body.contains(BLOCK_BEGIN));
         assert!(body.contains("lotus-browser open"));
+        // One block for every place Lotus runs an agent, each naming its own browser.
+        for place in ["Lotus Chat", "Lotus Code pane", "Lotus Canvas Terminal"] {
+            assert!(body.contains(place), "block names {place}");
+        }
+        assert!(body.contains("Never use Computer Use"));
 
         let _ = fs::remove_dir_all(&home);
         match previous_home {
@@ -333,7 +338,8 @@ mod tests {
         assert!(content.contains("name: lotus-browser"));
         assert!(content.contains("lotus-browser open"));
         assert!(content.contains("AGENT_CANVAS_TERMINAL_ID"));
-        assert!(content.contains("Do not satisfy \"canvas browser\" requests by opening Chrome"));
+        assert!(content.contains("Never use Computer Use"));
+        assert!(content.contains("Lotus Chat"));
 
         match previous_home {
             Some(v) => std::env::set_var("HOME", v),

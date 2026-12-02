@@ -22640,15 +22640,49 @@ function logToolCall(tool, ok, error2) {
   const line = callLogLine(tool, ok, callerSurface(), error2);
   appendFile(CALL_LOG_PATH, line, { mode: 384 }).catch(() => {});
 }
-var SERVER_INSTRUCTIONS = [
+function browserSurface(env = process.env, ownProfile = OWN_PROFILE_KEY) {
+  if (env.LOTUS_PROFILE_KEY && ownProfile && env.LOTUS_PROFILE_KEY !== ownProfile)
+    return null;
+  if (hasCanvasBrowserEnv(env))
+    return "canvas";
+  if (env.LOTUS_CHAT_THREAD_ID)
+    return "chat";
+  if (env.LOTUS_PANE_ID)
+    return "code";
+  return null;
+}
+var CODEX_INSTRUCTIONS_CUT = 247;
+var BROWSER_LEAD = {
+  chat: "Lotus Chat: open and test web pages in the Preview beside this chat with lotus_browser_navigate, snapshot, click and type. " + "The user watches it there. Never use Computer Use, Chrome, Dia or Safari for it.",
+  code: "Lotus Code pane: open and test web pages in the Browser pane beside you with lotus_browser_navigate, snapshot, click and type. " + "The user watches it there. Never use Computer Use, Chrome, Dia or Safari for it.",
+  canvas: "Lotus Canvas Terminal: open and test web pages in your Canvas Browser Node with lotus_browser_open, navigate, snapshot and click. " + "The user watches it there. Never use Computer Use, Chrome, Dia or Safari for it."
+};
+var BROWSER_DETAIL = {
+  chat: "lotus_browser_navigate opens the Preview when it is closed. Then use wait_for, scroll and hover as needed.",
+  code: "lotus_browser_navigate opens a Browser pane when none is on screen. Then use wait_for, scroll and hover as needed.",
+  canvas: "The tools act on this terminal's paired node; the `lotus-browser` CLI does the same when the tools are not listed."
+};
+var FLEET_INSTRUCTIONS = [
   "You run inside Lotus, a multi-pane workbench. Each pane is a named agent (e.g. Nia, Lyra) running Claude, Codex or another CLI; the human calls them by those names.",
   "When the user names another agent or pane, or asks you to greet, message, ask or hand work to one: call lotus_list_fleet, find the member whose display_name or alias matches, then lotus_dispatch_to_cell to its pane_id (set replyTo to your own name for an answer). Names and agent addresses like claude-2 repeat across workspaces; pane_id does not.",
-  "Built-in tools such as ListAgents and SendMessage only see other Claude sessions, never Lotus panes, so do not use them to find or reach a Lotus agent.",
-  'In a Chat or a Code pane, the Lotus browser next to you is the one the human watches: to open a page or a local dev server ("open localhost:3000", "buka \u2026"), use lotus_browser_navigate (it opens the Preview or a Browser pane when none is on screen), then lotus_browser_snapshot, click, type, wait_for, scroll and hover. Use Playwright or another browser tool only when the human asks for an automated test.',
-  "If lotus tools are deferred, load them first, e.g. ToolSearch with query 'select:mcp__lotus__lotus_list_fleet,mcp__lotus__lotus_dispatch_to_cell'."
-].join(" ");
-function buildServer() {
-  const server = new Server({ name: "lotus", title: "Lotus MCP Server", version: "0.1.0" }, { capabilities: { tools: {} }, instructions: SERVER_INSTRUCTIONS });
+  "Built-in tools such as ListAgents and SendMessage only see other Claude sessions, never Lotus panes, so do not use them to find or reach a Lotus agent."
+];
+function serverInstructionsFor(env = process.env, ownProfile = OWN_PROFILE_KEY) {
+  const surface = browserSurface(env, ownProfile);
+  const parts = [];
+  if (surface)
+    parts.push(BROWSER_LEAD[surface]);
+  parts.push(...FLEET_INSTRUCTIONS);
+  if (surface) {
+    parts.push(BROWSER_DETAIL[surface]);
+    parts.push("Use Playwright or another browser only when the user names it or asks for an automated test.");
+  }
+  parts.push("If lotus tools are deferred, load them first, e.g. ToolSearch with query 'select:mcp__lotus__lotus_list_fleet,mcp__lotus__lotus_dispatch_to_cell'.");
+  return parts.join(" ");
+}
+var SERVER_INSTRUCTIONS = serverInstructionsFor({});
+function buildServer(env = process.env) {
+  const server = new Server({ name: "lotus", title: "Lotus MCP Server", version: "0.1.0" }, { capabilities: { tools: {} }, instructions: serverInstructionsFor(env) });
   server.setRequestHandler(ListToolsRequestSchema2, async () => ({ tools: toolsForEnv() }));
   server.setRequestHandler(CallToolRequestSchema2, async (request) => {
     const { name, arguments: args } = request.params;
@@ -22701,6 +22735,10 @@ var __testables = {
   toolsForEnv,
   inheritLotusEnvFromParent,
   callerSurface,
+  browserSurface,
+  serverInstructionsFor,
+  BROWSER_LEAD,
+  CODEX_INSTRUCTIONS_CUT,
   formatTaskEnvelope,
   resetIpcConfigCache
 };

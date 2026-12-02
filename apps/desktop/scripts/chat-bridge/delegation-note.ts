@@ -22,11 +22,14 @@ export const LOTUS_DELEGATION_NOTE = [
   "When the user asks to tidy the sidebar (archive, pin, rename or delete chats), use",
   "`lotus_chat_list` to find them and `lotus_chat_manage` to act; delete only when asked to delete.",
   // Seen 2026-12-02: asked to "buka localhost:3000", Haiku picked Playwright and opened a separate
-  // Chrome window, while the Preview beside the chat stayed empty.
+  // Chrome window, while the Preview beside the chat stayed empty. The same day a Codex chat ran
+  // `lotus-browser env` (Canvas only), found no CLI, and opened Dia with Computer Use.
   "The Preview browser beside this chat is the one the user watches. To open a page or a local dev server",
   "there, use `lotus_browser_navigate` (it opens the Preview when it is closed), then `lotus_browser_snapshot`,",
   "`lotus_browser_click`, `lotus_browser_type`, `lotus_browser_wait_for`, `lotus_browser_scroll` and",
-  "`lotus_browser_hover`. Use Playwright or another browser tool only when the user asks for an automated test.",
+  "`lotus_browser_hover`. Never use Computer Use, Chrome, Dia or Safari for it. The `lotus-browser` CLI is for",
+  "a Canvas Terminal only; it is not on your PATH here. Use Playwright or another browser tool only when the user",
+  "names it or asks for an automated test.",
 ].join(" ");
 
 /**
