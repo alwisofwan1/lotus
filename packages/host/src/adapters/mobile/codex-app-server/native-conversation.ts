@@ -150,6 +150,15 @@ export class NativeConversation {
     return undefined;
   }
 
+  /** A prompt `turn/start` rejected: Codex sends no turn for it, so without this it vanishes. */
+  refuse(prompt: string, message: string): void {
+    const turnId = `refused-${this.seq}`;
+    const now = Date.now();
+    this.openTurn(turnId, now);
+    this.upsert(turnId, { id: `${turnId}-prompt`, ts: now, seq: this.seq++, provenance: "native", type: "user_message", text: prompt });
+    this.closeTurn({ id: turnId, status: "failed", error: { message } });
+  }
+
   private openTurn(turnId: string, startedAt: number): void {
     if (this.turns.some((t) => t.turnId === turnId)) return;
     const turn: Turn = { turnId, startedAt, parts: [] };

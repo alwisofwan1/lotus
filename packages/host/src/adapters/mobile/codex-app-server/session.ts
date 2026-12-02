@@ -113,11 +113,15 @@ export class CodexAppServerSession {
   async prompt(text: string, attachments: readonly PromptAttachment[] = [], note?: string): Promise<void> {
     if (this.threadId === undefined) throw new Error("session not started");
     const said = withLotusNote(text, note);
-    await this.rpc.request("turn/start", {
-      threadId: this.threadId,
-      input: attachments.length === 0 ? [{ type: "text", text: said }] : codexInput(said, attachments),
-      ...(this.opts.effort === undefined ? {} : { effort: this.opts.effort }),
-    });
+    try {
+      await this.rpc.request("turn/start", {
+        threadId: this.threadId,
+        input: attachments.length === 0 ? [{ type: "text", text: said }] : codexInput(said, attachments),
+        ...(this.opts.effort === undefined ? {} : { effort: this.opts.effort }),
+      });
+    } catch (err) {
+      this.conversation.refuse(text, err instanceof Error ? err.message : String(err));
+    }
   }
 
   async interrupt(): Promise<void> {

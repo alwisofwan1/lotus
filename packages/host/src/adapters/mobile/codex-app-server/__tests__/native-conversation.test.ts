@@ -132,3 +132,22 @@ describe("NativeConversation and the Lotus note", () => {
     expect(c.page().turns[0]?.parts[0]).toMatchObject({ type: "user_message", text: "who are you?" });
   });
 });
+
+describe("NativeConversation.refuse", () => {
+  it("draws a prompt Codex refused as one closed error turn, so the phone can say it failed", () => {
+    const c = new NativeConversation("ss-1");
+    const kinds: string[] = [];
+    c.onUpdate((u) => kinds.push(u.kind));
+
+    c.refuse("fix the test", "thread not found");
+
+    const [turn] = c.page().turns;
+    expect(turn?.stopReason).toBe("error");
+    expect(turn?.endedAt).toBeDefined();
+    expect(turn?.parts.map((p) => p.type)).toEqual(["user_message", "result", "error"]);
+    expect(turn?.parts[0]).toMatchObject({ text: "fix the test" });
+    expect(turn?.parts[1]).toMatchObject({ isError: true });
+    expect(turn?.parts[2]).toMatchObject({ message: "thread not found" });
+    expect(kinds.at(-1)).toBe("turn");
+  });
+});
