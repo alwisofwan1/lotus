@@ -71,7 +71,7 @@ describe("ChatComposer dictation", () => {
     const onSend = vi.fn().mockResolvedValue(undefined);
     render(<ChatComposer {...base} onSend={onSend} status={idle} />);
     await dictate();
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith("Rename the cookie in the docs", []));
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith("Rename the cookie in the docs", [], false));
   });
 
   it("says so when nothing was heard, and leaves the box as it was", async () => {

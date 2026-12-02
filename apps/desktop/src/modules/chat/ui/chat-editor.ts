@@ -8,7 +8,16 @@ import { MentionNode, type MentionChip } from "./ChatMention";
 
 /** Plain text, `@` chips, and Enter that sends (Shift+Enter breaks the line). Both callbacks are
  *  read when they run, so callers pass functions that read refs. */
-export function chatEditorExtensions({ placeholder, onEnter }: { placeholder: () => string; onEnter: () => void }) {
+export function chatEditorExtensions({
+  placeholder,
+  onEnter,
+  onModEnter,
+}: {
+  placeholder: () => string;
+  onEnter: () => void;
+  /** ⌘Enter (Ctrl+Enter off macOS); false leaves the key to others (voice claims it while capturing). */
+  onModEnter?: () => boolean;
+}) {
   return [
     // Plain text: no marks or blocks, so what the agent gets is what was typed.
     StarterKit.configure({
@@ -36,6 +45,10 @@ export function chatEditorExtensions({ placeholder, onEnter }: { placeholder: ()
           if (editor.view.composing) return false;
           onEnter();
           return true;
+        },
+        "Mod-Enter": ({ editor }) => {
+          if (editor.view.composing || !onModEnter) return false;
+          return onModEnter();
         },
       }),
     }),

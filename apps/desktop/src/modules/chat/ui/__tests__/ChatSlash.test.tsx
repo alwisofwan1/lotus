@@ -157,7 +157,7 @@ describe("slash picker in a thread", () => {
     await screen.findByRole("listbox");
     expect(screen.getAllByRole("option")).toHaveLength(1);
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "Enter" });
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith("/clear", []));
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith("/clear", [], false));
   });
 });
 
@@ -260,7 +260,7 @@ describe("/ mid-sentence", () => {
     fireEvent.keyDown(editor, { key: "Enter" });
     expect(editor.textContent).toBe("please /lotus-probe ");
     fireEvent.keyDown(editor, { key: "Enter" });
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith("please /lotus-probe", []));
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith("please /lotus-probe", [], false));
   });
 });
 
@@ -299,7 +299,7 @@ describe("@ files", () => {
     fireEvent.keyDown(editor, { key: "ArrowDown" });
     fireEvent.keyDown(editor, { key: "Enter" });
     fireEvent.keyDown(editor, { key: "Enter" });
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith("see `src/app.ts`", []));
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith("see `src/app.ts`", [], false));
   });
 });
 
@@ -311,7 +311,7 @@ describe("@ extras", () => {
     const editor = screen.getByRole("textbox", { name: "Message" });
     fireEvent.keyDown(editor, { key: "Enter" });
     fireEvent.keyDown(editor, { key: "Enter" });
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith("in `src/`", []));
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith("in `src/`", [], false));
   });
 });
 
@@ -327,7 +327,7 @@ describe("@ chats", () => {
     await waitFor(() => expect(editor.querySelector(".chat-mention")?.textContent).toBe("ingat kata mango"));
     expect(editor.querySelector(".chat-mention")?.getAttribute("data-kind")).toBe("chat");
     fireEvent.keyDown(editor, { key: "Enter" });
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith('what did we say in chat "ingat kata mango" (chatId m1)', []));
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith('what did we say in chat "ingat kata mango" (chatId m1)', [], false));
   });
 
   it("a bare @ shows recent chats above the files, in groups", async () => {
@@ -349,7 +349,7 @@ describe("@ outside the chat folder", () => {
     fireEvent.keyDown(editor, { key: "Enter" });
     await waitFor(() => expect(editor.querySelector(".chat-mention")?.textContent).toBe("README.md"));
     fireEvent.keyDown(editor, { key: "Enter" });
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith("read `/w/bb/README.md`", []));
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith("read `/w/bb/README.md`", [], false));
   });
 
   it("shows home as ~ on the chip", async () => {
@@ -368,7 +368,7 @@ describe("@ outside the chat folder", () => {
     await screen.findByText("No chat or file in this folder matches.");
     expect(editor.getAttribute("aria-activedescendant")).toBeNull();
     fireEvent.keyDown(editor, { key: "Enter" });
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith("ping @nobody", []));
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith("ping @nobody", [], false));
   });
 
   it("Browse… puts any file in place of the typed @", async () => {

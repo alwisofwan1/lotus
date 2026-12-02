@@ -60,10 +60,16 @@ export function unreadMessages(sent: readonly SentMessage[], state: ThreadState 
   if (!state) return [...sent];
   // An ended session never reads a queued message; a "send" starts the next session itself.
   if (state.session.ended) sent = sent.filter((m) => m.mode === "send");
+  const read = readRequestIds(state);
+  return sent.filter((message) => !read.has(message.clientRequestId));
+}
+
+/** Every message Claude took in: the input that opened a turn, and each one steered into it. */
+export function readRequestIds(state: ThreadState): Set<string> {
   const read = new Set<string>();
   for (const turn of state.turns) {
     if (turn.input) read.add(turn.input.clientRequestId);
     for (const { item } of turn.items) if (item.kind === "userMessage") read.add(item.clientRequestId);
   }
-  return sent.filter((message) => !read.has(message.clientRequestId));
+  return read;
 }

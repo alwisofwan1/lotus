@@ -1526,38 +1526,66 @@ span.chat-quote-review { cursor: default; }
 .chat-composer-stop:focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: 1px; }
 
 /* Tray: sent, not read by Claude yet */
-.chat-composer-tray {
-  margin: 0;
-  padding: 0;
-  border-bottom: 1px solid var(--ds-border-subtle);
-  list-style: none;
-}
-.chat-composer-tray-row {
+/* The queue (mockups/chat-queue.html): no box, no badges. Words waiting in line at the top of the
+   card, aligned to the editor's text; hover or focus gives three quiet verbs. */
+.chat-queue { padding: 10px 16px 8px; border-bottom: 0.5px solid var(--ds-border-subtle); font-size: var(--ds-t-meta); }
+.chat-queue-cap { display: flex; align-items: baseline; gap: 14px; margin-bottom: 2px; color: var(--ds-text-quiet); font-size: 11.5px; }
+.chat-queue-fill { flex: 1; }
+.chat-queue-list { margin: 0 -8px; padding: 0; list-style: none; }
+.chat-queue-row {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 38px;
-  padding: 0 14px;
-  font-size: var(--ds-t-meta);
+  align-items: baseline;
+  gap: 14px;
+  min-height: 30px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  transition: background-color 150ms ease;
 }
-.chat-composer-tray-text {
+.chat-queue-row:not([data-editing]):is(:hover, :focus-within) { background: color-mix(in oklab, var(--ds-text) 4.5%, transparent); }
+.chat-queue-text { flex: 1; min-width: 0; overflow: hidden; color: var(--ds-text-secondary); text-overflow: ellipsis; white-space: nowrap; }
+.chat-queue-when { flex: none; color: var(--ds-text-quiet); font-size: 11.5px; }
+.chat-queue-acts { display: flex; flex: none; gap: 14px; opacity: 0; transition: opacity 150ms ease; }
+.chat-queue-row:is(:hover, :focus-within) .chat-queue-acts { opacity: 1; }
+.chat-queue-act { padding: 0; border: 0; background: none; color: var(--ds-text-quiet); font: inherit; font-size: 12px; cursor: pointer; transition: color 120ms ease; }
+.chat-queue-act[data-strong] { color: var(--ds-text-secondary); }
+.chat-queue-act:is(:hover, :focus-visible) { color: var(--ds-text); }
+.chat-queue-act kbd { margin-left: 4px; font: inherit; color: var(--ds-text-muted); }
+/* Steered: it has left. One blue point says Claude reads it soon; no verbs. */
+.chat-queue-row[data-steered] .chat-queue-text { color: var(--ds-text); }
+.chat-queue-row[data-steered]::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ds-info);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ds-info) 18%, transparent);
+  transform: translateY(-50%);
+}
+.chat-queue-editor {
   flex: 1;
   min-width: 0;
+  margin: -2px 0;
+  padding: 2px 0;
+  border: 0;
+  outline: none;
+  resize: none;
   overflow: hidden;
-  color: var(--ds-text-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  background: none;
+  color: var(--ds-text);
+  font: inherit;
+  line-height: 1.5;
 }
-.chat-composer-tray-when { color: var(--ds-text-muted); font-size: 11px; }
-.chat-composer-tag {
-  flex: none;
-  padding: 2px 7px;
-  border-radius: 7px;
-  font-size: 11px;
-  font-weight: 600;
+.chat-composer-steer-hint { flex: none; color: var(--ds-text-quiet); font-size: 11.5px; white-space: nowrap; }
+.chat-composer-steer-hint kbd { font: inherit; color: var(--ds-text-muted); }
+@media (prefers-reduced-motion: reduce) {
+  .chat-queue-row,
+  .chat-queue-acts,
+  .chat-queue-act { transition: none; }
 }
-.chat-composer-tag[data-mode="steer"] { background: color-mix(in oklab, var(--ds-info) 14%, transparent); color: var(--ds-info); }
-.chat-composer-tag[data-mode="queue"] { background: color-mix(in oklab, var(--ds-warning) 14%, transparent); color: var(--ds-warning); }
 
 /* Waiting on the user: the strip turns amber, the request takes the top (#276, page "04b Approvals") */
 .chat-composer-card[data-waiting] .chat-composer-dot {

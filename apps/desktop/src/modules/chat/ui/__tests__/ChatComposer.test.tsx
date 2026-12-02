@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Interaction } from "../../domain/thread-event";
 import type { InteractionState } from "../../domain/thread-state";
 import { ChatComposer } from "../ChatComposer";
+import type { QueueView } from "../ChatQueue";
 
 const base = { threadId: "thread-1", details: ["Opus 5.5", "Ask before edits"], onSend: vi.fn(), onStop: vi.fn(), waiting: [], cwd: "/w/lotus", onDecide: vi.fn() };
 const running = { mode: "steer" as const, activity: "Ran git status" };
@@ -88,7 +89,7 @@ describe("ChatComposer", () => {
     expect(screen.getByText("notes.md")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith("half a thought", [attachment]));
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith("half a thought", [attachment], false));
     await waitFor(() => expect(localStorage.getItem("lotus.chat.draft.thread-1")).toBeNull());
   });
 
@@ -236,7 +237,7 @@ describe("ChatComposer attachments", () => {
     expect(onSend).toHaveBeenCalledWith("", [
       { kind: "image", path: "/u/shot.png", name: "shot.png", mimeType: "image/png", sizeBytes: 10 },
       { kind: "file", path: "/u/notes.pdf", name: "notes.pdf", mimeType: null, sizeBytes: 10 },
-    ]);
+    ], false);
   });
 
   it("puts back the files of a first message that could not be sent", async () => {
@@ -252,5 +253,55 @@ describe("ChatComposer attachments", () => {
     expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", true);
     fireEvent.click(screen.getByRole("button", { name: "Remove phone.heic" }));
     expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", false);
+  });
+});
+
+describe("ChatComposer with a queue", () => {
+  const queueOf = (over: Partial<QueueView> = {}): QueueView => ({
+    items: [],
+    phase: "waiting",
+    onSteer: vi.fn(),
+    onEdit: vi.fn(),
+    onRemove: vi.fn(),
+    onClear: vi.fn(),
+    onSendNext: vi.fn(),
+    onEditing: vi.fn(),
+    ...over,
+  });
+
+  it("queues with Enter during a turn: the button says Queue, and ⌘Enter is offered to steer", async () => {
+    const onSend = vi.fn().mockResolvedValue(undefined);
+    render(<ChatComposer {...base} onSend={onSend} status={running} unread={[]} queue={queueOf()} fill={{ text: "also check CI", n: 1 }} />);
+    const button = await screen.findByRole("button", { name: "Queue" });
+    expect(button.getAttribute("title")).toContain("Sends when this turn ends");
+    expect(screen.getByText(/to steer/)).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "Enter" });
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith("also check CI", [], false));
+  });
+
+  it("steers with ⌘Enter (Ctrl+Enter off macOS) instead of queueing", async () => {
+    const onSend = vi.fn().mockResolvedValue(undefined);
+    render(<ChatComposer {...base} onSend={onSend} status={running} unread={[]} queue={queueOf()} fill={{ text: "stop after this", n: 1 }} />);
+    await screen.findByRole("button", { name: "Queue" });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "Enter", ...(/Mac|iP(hone|[oa]d)/.test(navigator.platform) ? { metaKey: true } : { ctrlKey: true }) });
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith("stop after this", [], true));
+  });
+
+  it("sends the next queued message with Enter in an empty composer while the queue is paused", async () => {
+    const onSend = vi.fn();
+    const queue = queueOf({ items: [{ id: "q", text: "also check CI", attachments: [] }], phase: "paused" });
+    render(<ChatComposer {...base} onSend={onSend} status={{ mode: "send", activity: null }} unread={[]} queue={queue} />);
+    fireEvent.keyDown(await screen.findByRole("textbox", { name: "Message" }), { key: "Enter" });
+    expect(queue.onSendNext).toHaveBeenCalledOnce();
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByText("Paused")).toBeTruthy();
+  });
+
+  it("sends at once when idle: nothing to wait for", async () => {
+    const onSend = vi.fn().mockResolvedValue(undefined);
+    render(<ChatComposer {...base} onSend={onSend} status={{ mode: "send", activity: null }} unread={[]} queue={queueOf()} fill={{ text: "hi", n: 1 }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Send" }));
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith("hi", [], false));
+    expect(screen.queryByText(/to steer/)).toBeNull();
   });
 });

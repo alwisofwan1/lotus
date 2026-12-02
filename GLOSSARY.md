@@ -597,8 +597,17 @@ _Avoid_: comment (GitHub and Notion comments), annotation (belongs to the browse
 An image, a file or pasted content that goes with one Chat message, on whichever machine the chat runs. On another machine it is a copy there, unless the file already lives on that machine.
 _Avoid_: upload, asset (see **Note Asset**)
 
+**Queued message**:
+A Chat message written while a turn runs and sent with Enter. Lotus holds it, not the agent, until the turn ends, then sends it as a turn of its own, one at a time and in order. Until then it can be edited, removed, or steered in. After Stop or a failed turn the queue pauses and only the user sends the next one.
+_Avoid_: pending message, draft
+
+**Steer**:
+A message sent into a running turn with ⌘Enter (or **Steer now** on a **Queued message**). The agent reads it after the current step. Once sent it can no longer be edited.
+_Avoid_: interrupt (that is Stop)
+
 ## Relationships
 
+- A **Queued message** becomes a new turn; a **Steer** joins the running one
 - A **Review note** is a kind of **Quote**: both wait above the composer and go with the next message, so a review is sent as one ordinary message
 - A **Review note** shows as a marker on its lines in the diff while it waits; once sent, it lives only in the sent message
 

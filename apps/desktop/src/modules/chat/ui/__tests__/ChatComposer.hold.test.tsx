@@ -38,7 +38,7 @@ describe("ChatComposer holds a send until it can go", () => {
     expect(screen.getByRole("button", { name: "Cancel send" })).toBeTruthy();
     expect(onSend).not.toHaveBeenCalled();
     view.rerender(<ChatComposer {...base} onSend={onSend} status={idle} fill={{ text: "deploy it", n: 1 }} />);
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith("deploy it", []));
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith("deploy it", [], false));
     expect(screen.queryByRole("status")).toBeNull();
   });
 
@@ -68,7 +68,7 @@ describe("ChatComposer holds a send until it can go", () => {
     expect(onSend).not.toHaveBeenCalled();
     act(() => upload.finish!({} as Attachment));
     await waitFor(() => expect(onSend).toHaveBeenCalledOnce());
-    expect(onSend).toHaveBeenCalledWith("read this", [expect.objectContaining({ name: "notes.pdf", remote: "/srv/.lotus/notes.pdf" })]);
+    expect(onSend).toHaveBeenCalledWith("read this", [expect.objectContaining({ name: "notes.pdf", remote: "/srv/.lotus/notes.pdf" })], false);
   });
 
   it("says live how a held message will go, as the turn it waits on changes", async () => {

@@ -15,6 +15,7 @@ import { PickChip } from "./ChatPreview";
 import { QuoteCards } from "./ChatQuotes";
 import type { Quote } from "../domain/quotes";
 import { ChatRequest } from "./ChatRequest";
+import { ChatQueue, type QueueView } from "./ChatQueue";
 import { MentionPopover, useMentionPicker, type MentionChip } from "./ChatMention";
 import { chatEditorExtensions, insertAtCaret as insertInto, paragraphs, textBeforeCaret } from "./chat-editor";
 import { SkillChip, SlashPopover, useSlashPicker } from "./ChatSlash";
@@ -26,14 +27,19 @@ import { ChatMicButton, ChatVoiceBar, ChatVoiceHeard, ChatVoicePolished, ChatVoi
 import { useFormatShortcut } from "@/lib/hooks/useShortcutLabel";
 
 const NO_FILES: readonly string[] = [];
+const noop = () => {};
+/** No local queue (a composer used on its own): a send during a turn goes out at once. */
+const NO_QUEUE: QueueView = { items: [], phase: "waiting", onSteer: noop, onEdit: noop, onRemove: noop, onClear: noop, onSendNext: noop, onEditing: noop };
 
 // Mockup: mockups/lotus-chat.fig, page "04a Composer" (#274). Every label comes from thread state.
 // mockups/chat-composer-states.html: the bar under the editor holds controls only. What is going on
 // lives where it happens — a copy on its chip, the send mode on the button, a wait on one status line.
-const MODE_LABELS: Record<Exclude<SendMode, "send">, { tag: string; hint: string; tray: string }> = {
-  steer: { tag: "Steer", hint: "Read after the current step", tray: "after this step" },
-  queue: { tag: "Queue", hint: "Read when this reply ends, or after its next step", tray: "after this reply" },
+const MODE_LABELS: Record<Exclude<SendMode, "send">, { tag: string; hint: string }> = {
+  steer: { tag: "Steer", hint: "Read after the current step" },
+  queue: { tag: "Queue", hint: "Read when this reply ends, or after its next step" },
 };
+/** The local queue's button: held in Lotus, sent as the next turn. */
+const QUEUE_LABEL = { tag: "Queue", hint: "Sends when this turn ends" };
 
 /** What a held message waits for, as the status line and the button's tooltip say it. */
 const HELD_FOR = {
@@ -52,7 +58,11 @@ interface ChatComposerProps {
   model?: ReactNode;
   /** Permission mode and the like, shown beside it. */
   details: readonly string[];
-  onSend: (text: string, attachments: Attachment[]) => Promise<void>;
+  /** `steer`: ⌘Enter during a turn, sent now instead of queued. */
+  onSend: (text: string, attachments: Attachment[], steer?: boolean) => Promise<void>;
+  /** The thread's queue (mockups/chat-queue.html). With it, Enter during a turn queues and ⌘Enter
+   *  steers; without it, a send during a turn goes out at once, as Queue or Steer. */
+  queue?: QueueView;
   onStop: () => void;
   /** Requests the running turn waits on, oldest first; the composer shows the first. */
   waiting: readonly InteractionState[];
@@ -97,7 +107,7 @@ interface ChatComposerProps {
  * turn waits on a request, the request takes the top of the composer and sending is off: the text
  * becomes the note sent with Deny, or the user's own answer to a question.
  */
-export function ChatComposer({ threadId, runner = "claude", status, unread, model, details, onSend, onStop, waiting, cwd, onDecide, fill, onFilled, picks = [], onRemovePick, quotes = [], onRemoveQuote, onEditQuote, plan, agentName = "Claude", folder, changed, chats, voiceLive = false, offline = false, refuse = null, remote = false }: ChatComposerProps) {
+export function ChatComposer({ threadId, runner = "claude", status, unread, model, details, onSend, onStop, waiting, cwd, onDecide, fill, onFilled, picks = [], onRemovePick, quotes = [], onRemoveQuote, onEditQuote, plan, agentName = "Claude", folder, changed, chats, voiceLive = false, offline = false, refuse = null, remote = false, queue }: ChatComposerProps) {
   // What was typed here before another chat was opened (or the app reloaded); read once per mount.
   const [saved] = useState(() => readComposerDraft(threadId));
   const shortcut = useFormatShortcut();
@@ -123,6 +133,9 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
     };
   }, [remote, attachRestore]);
   const running = status.activity !== null;
+  const queueView = queue ?? NO_QUEUE;
+  /** Enter during a turn holds the message in Lotus; ⌘Enter sends it in now. */
+  const queues = queue !== undefined && running;
   const request = waiting[0]?.interaction ?? null;
   const insertAtCaret = (text: string, typed: number, chip?: MentionChip) => insertInto(editor, text, typed, chip);
   const mention = useMentionPicker({ files: folder?.files ?? NO_FILES, truncated: folder?.truncated, changed, chats, current: threadId, cwd, enabled: !request && runner !== "api", onInsert: insertAtCaret });
@@ -146,13 +159,16 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
     : slash.skill
       ? (slash.skill.argumentHint ?? "Add details, or send as is…")
       : running
-        ? "Add to the running turn…"
+        ? queue
+          ? "Add to the queue…"
+          : "Add to the running turn…"
         : quotes.length > 0
           ? "Ask about this…"
           : "Ask anything…";
   const placeholderRef = useRef(placeholder);
   placeholderRef.current = placeholder;
   const submitRef = useRef<() => void>(() => {});
+  const steerRef = useRef<() => boolean>(() => false);
 
   const pasteRef = useRef(attach.paste);
   pasteRef.current = attach.paste;
@@ -172,7 +188,7 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
   const editor = useEditor({
     immediatelyRender: false,
     content: saved?.doc ?? undefined,
-    extensions: chatEditorExtensions({ placeholder: () => placeholderRef.current, onEnter: () => submitRef.current() }),
+    extensions: chatEditorExtensions({ placeholder: () => placeholderRef.current, onEnter: () => submitRef.current(), onModEnter: () => steerRef.current() }),
     editorProps: {
       // Before the keymaps, so the picker takes Enter, Tab, arrows and Escape while it is open.
       handleKeyDown: (view, event) => {
@@ -277,21 +293,32 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
   const waitsFor = copying ? "copy" : offline ? "machine" : null;
   const canHold = hasContentWith(text) && !blocked && waitsFor !== null;
 
-  /** `command`: a picked `/clear` or `/compact`, sent alone. The typed `/query` goes; attachments stay. */
-  const send = async (command?: string) => {
+  // ⌘Enter while held: the held message goes as a steer once it can.
+  const [heldSteer, setHeldSteer] = useState(false);
+  /** `command`: a picked `/clear` or `/compact`, sent alone. The typed `/query` goes; attachments stay.
+   *  `steer`: sent in now even while the turn runs, not queued. */
+  const send = async (command?: string, steer = false) => {
     // Read from the editor, not state: a dictated turn sent with ⌘Enter lands in the same tick.
     const typed = editor && !editor.isDestroyed ? editor.getText({ blockSeparator: "\n" }) : text;
     const message = command ?? slash.message(typed.trim());
     if (sending || request) return;
+    // Enter in an empty composer while the queue is paused sends its next message.
+    if (!command && !hasContentWith(typed) && queueView.phase === "paused" && queueView.items.length > 0) {
+      queueView.onSendNext();
+      return;
+    }
     // Not ready yet: hold it. The text stays editable and what is in the editor then is what goes.
     if (!command && !canSendWith(typed)) {
-      if (hasContentWith(typed) && !blocked && waitsFor) setHeld(true);
+      if (hasContentWith(typed) && !blocked && waitsFor) {
+        setHeldSteer(steer);
+        setHeld(true);
+      }
       return;
     }
     setHeld(false);
     setSending(true);
     try {
-      await onSend(message, command ? [] : attach.attachments);
+      await onSend(message, command ? [] : attach.attachments, steer);
       editor?.commands.clearContent(true);
       slash.clear();
       if (!command) attach.clear();
@@ -302,7 +329,13 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
       reclaimFocus();
     }
   };
-  submitRef.current = () => void send();
+  submitRef.current = () => void send(undefined, held && heldSteer);
+  steerRef.current = () => {
+    // Voice owns ⌘Enter while it listens: it finishes the turn and sends it.
+    if (voiceRef.current?.capturing) return false;
+    void send(undefined, true);
+    return true;
+  };
 
   // A held message goes once nothing holds it back; a copy that failed, or an emptied editor, drops the hold.
   const hasContent = hasContentWith(text);
@@ -312,6 +345,7 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
     if (!copying && !offline && !request && !sending) submitRef.current();
   }, [held, blocked, hasContent, copying, offline, request, sending]);
 
+  const voiceRef = useRef<{ capturing: boolean } | null>(null);
   const voice = useChatVoice({
     editor,
     thread: { id: threadId, name: agentName },
@@ -322,6 +356,7 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
       return true;
     },
   });
+  voiceRef.current = voice;
   // A question carries its own answer box; the editor, and so the mic, step aside.
   const voiceOn = request?.kind !== "question";
   // Nothing in the composer at all: talking is the action, so the mic takes Send's place.
@@ -341,14 +376,16 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
     }
   };
 
-  const mode = status.mode === "send" ? null : MODE_LABELS[status.mode];
+  // With a queue, Enter during a turn always queues; the turn's own mode is what ⌘Enter does.
+  const mode = queues ? QUEUE_LABEL : status.mode === "send" ? null : MODE_LABELS[status.mode];
   const starting = sending && !running;
   // The button says the action it will take: a send during a turn steers or queues it.
   const label = mode && (canSend || canHold || held) ? mode.tag : null;
   /** Why the button shows a ring instead of its arrow. */
   const wait: "copy" | "machine" | "starting" | null = starting ? "starting" : canHold || held ? waitsFor : null;
   // The mode is the turn's when the message leaves, not when Send was pressed: the line follows it live.
-  const heldLine = `Sends as ${mode ? mode.tag : "a new message"} ${HELD_FOR[waitsFor ?? "copy"]}`;
+  const heldMode = queues && heldSteer ? MODE_LABELS[status.mode === "send" ? "steer" : status.mode] : mode;
+  const heldLine = `Sends as ${heldMode ? heldMode.tag : "a new message"} ${HELD_FOR[waitsFor ?? "copy"]}`;
   const sendTitle = held
     ? `${heldLine} · click or Esc to cancel`
     : blocked
@@ -359,7 +396,9 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
           ? waitsFor === "copy"
             ? "Still copying · press to send as soon as it is done"
             : "The machine is not answering · press to send when it is back"
-          : (mode?.hint ?? undefined);
+          : queues
+            ? `${QUEUE_LABEL.hint} · ${shortcut("⌘⏎")} steers it in now`
+            : (mode?.hint ?? undefined);
 
   return (
     <form
@@ -398,19 +437,7 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
             </button>
           </div>
         )}
-        {unread.length > 0 && (
-          <ul className="chat-composer-tray" aria-label="Sent, not read yet">
-            {unread.map((m) => (
-              <li key={m.clientRequestId} className="chat-composer-tray-row">
-                <span className="chat-composer-tag" data-mode={m.mode}>
-                  {MODE_LABELS[m.mode].tag}
-                </span>
-                <span className="chat-composer-tray-text">{m.text}</span>
-                <span className="chat-composer-tray-when">{MODE_LABELS[m.mode].tray}</span>
-              </li>
-            ))}
-          </ul>
-        )}
+        <ChatQueue steered={unread} queue={queueView} running={running} />
         {request && (
           <ChatRequest
             interaction={request}
@@ -472,6 +499,11 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
               {details.map((detail) => (
                 <span key={detail}>{detail}</span>
               ))}
+            </span>
+          )}
+          {queues && !request && (canSend || canHold) && (
+            <span className="chat-composer-steer-hint">
+              <kbd>{shortcut("⌘⏎")}</kbd> to steer
             </span>
           )}
           {/* Always mounted, so typing never moves anything: it only fades in once the main button is Send. */}

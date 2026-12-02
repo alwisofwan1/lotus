@@ -10,7 +10,7 @@ import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 
 import { changesRefreshKey, fileEdits } from "../domain/changes";
 import { absPath, changedInFolder, resolveFile } from "../domain/files";
-import { composerStatus, settleSent, unreadMessages, type SentMessage } from "../domain/composer";
+import { composerStatus, settleSent, unreadMessages, type SendMode, type SentMessage } from "../domain/composer";
 import { clearComposerDraft } from "../domain/composer-draft";
 import { pickAgentName } from "../domain/agent-handle";
 import { shuffled } from "@/lib/agent-catalog";
@@ -56,6 +56,9 @@ import { accountLine } from "./ChatAuth";
 import { ChangesBar, ChangesPane, ChatDrawer } from "./ChatChanges";
 import { ContextPane } from "./ChatContext";
 import { pruneComposerDrafts } from "../domain/composer-draft";
+import { clearQueue, editMessage, enqueue, putBack, queuePhase, release, takeHead, withoutMessage, type QueuePhase, type QueuedMessage } from "../domain/queue";
+import { pruneQueues, readQueue, updateQueue, useChatQueue } from "../view-model/useChatQueue";
+import type { QueueView } from "./ChatQueue";
 import { ChatComposer } from "./ChatComposer";
 import { ChatPlan } from "./ChatPlan";
 import { FileLinksContext, FilesPane, type FileTarget } from "./ChatFiles";
@@ -142,6 +145,7 @@ export function useChatRail(enabled = true): ChatRail {
     const take = (list: ChatThread[]) => {
       setThreads(list);
       pruneComposerDrafts(list.map((t) => t.id));
+      pruneQueues(list.map((t) => t.id));
       pruneQuotes(list.map((t) => t.id));
     };
     listChatThreads().then(
@@ -218,6 +222,11 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
       return !list || settled === list ? all : { ...all, [state.threadId]: settled };
     });
   }, [view.state, activeId]);
+  // The open chat's queue (mockups/chat-queue.html) and the message open in its editor, if any.
+  const queue = useChatQueue(activeId);
+  const [editingQueued, setEditingQueued] = useState<string | null>(null);
+  const queueState = view.state && view.state.threadId === activeId ? view.state : null;
+  const phase = queuePhase(queue, queueState, editingQueued);
   const models = useChatModels(active?.runner ?? "claude");
   const { openSettings } = useLotusSettings();
   const api = active?.runner === "api";
@@ -535,7 +544,25 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
     }
   };
 
-  const send = async (active: ChatThread, typed: string, typedAttachments: Attachment[]) => {
+  /** Hands one message to the agent. `mode` is how the composer shows it until Claude reads it:
+   *  a "send" in the timeline, a queue or steer in the composer, as `shown`. */
+  const deliver = async (threadId: string, outgoing: { clientRequestId: string; text: string; shown: string; attachments: Attachment[] }, mode: SendMode) => {
+    const { clientRequestId, text, shown, attachments } = outgoing;
+    const track = (update: (list: SentMessage[]) => SentMessage[]) =>
+      setSent((all) => ({ ...all, [threadId]: update(all[threadId] ?? []) }));
+    // Tracked before the call: the echo can arrive before the send resolves.
+    track((list) => [...list, mode === "send" ? { clientRequestId, text, mode, attachments } : { clientRequestId, text: shown, mode }]);
+    try {
+      await sendChatMessage(threadId, text, clientRequestId, attachments);
+    } catch (reason) {
+      track((list) => list.filter((m) => m.clientRequestId !== clientRequestId));
+      setError(message(reason));
+      throw reason;
+    }
+  };
+
+  /** `steer`: ⌘Enter. Otherwise a message written while a turn runs waits in the queue. */
+  const send = async (active: ChatThread, typed: string, typedAttachments: Attachment[], steer = false) => {
     setError(null);
     const clientRequestId = crypto.randomUUID();
     const threadId = active.id;
@@ -543,23 +570,67 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
     const quoted = quotes[threadId] ?? [];
     const text = withPicks(withQuotes(typed, quoted), picked);
     const attachments = [...typedAttachments, ...picked.flatMap((p) => p.attachments)];
-    const mode = status.mode;
-    const track = (update: (list: SentMessage[]) => SentMessage[]) =>
-      setSent((all) => ({ ...all, [threadId]: update(all[threadId] ?? []) }));
-    // Tracked before the call: the echo can arrive before the send resolves. A "send" shows in the
-    // timeline as the echo will (full text, files); a queue or steer shows in the composer's tray.
     const shown = typed || quoted.map((q) => q.text).join(" · ") || picked.map((p) => p.tag).join(", ") || attachments.map((a) => a.name).join(", ");
-    track((list) => [...list, mode === "send" ? { clientRequestId, text, mode, attachments } : { clientRequestId, text: shown, mode }]);
-    try {
-      await sendChatMessage(threadId, text, clientRequestId, attachments);
+    const taken = () => {
       if (picked.length > 0) setPicks((all) => ({ ...all, [threadId]: [] }));
       if (quoted.length > 0) setQuotes((all) => ({ ...all, [threadId]: [] }));
-    } catch (reason) {
-      track((list) => list.filter((m) => m.clientRequestId !== clientRequestId));
-      setError(message(reason));
-      throw reason;
+    };
+    if (status.mode !== "send" && !steer) {
+      updateQueue(threadId, (queue) => enqueue(queue, { id: clientRequestId, text, attachments }));
+      taken();
+      return;
     }
+    await deliver(threadId, { clientRequestId, text, shown, attachments }, status.mode);
+    taken();
   };
+
+  /** Sends the queue's head as a turn of its own, if the queue is in a phase `accept` allows.
+   *  The check runs on the store's latest queue, so two pages showing this thread send it once. */
+  const sendQueued = (threadId: string, accept: (phase: QueuePhase) => boolean) => {
+    const state = view.state;
+    if (!state || state.threadId !== threadId) return;
+    const taken: { head: QueuedMessage | null } = { head: null };
+    updateQueue(threadId, (queue) => {
+      if (!accept(queuePhase(queue, state, editingQueued))) return queue;
+      const next = takeHead(queue);
+      taken.head = next?.head ?? null;
+      return next?.queue ?? queue;
+    });
+    const head = taken.head;
+    if (!head) return;
+    deliver(threadId, { clientRequestId: head.id, text: head.text, shown: head.text, attachments: head.attachments }, "send").catch(() =>
+      updateQueue(threadId, (queue) => putBack(queue, head)),
+    );
+  };
+  /** What the composer shows of the open chat's queue, and what its verbs do. */
+  const queueView = (threadId: string): QueueView => ({
+    items: queue.items,
+    phase,
+    onSteer: (id) => {
+      const item = readQueue(threadId).items.find((m) => m.id === id);
+      if (!item) return;
+      updateQueue(threadId, (q) => withoutMessage(q, id));
+      deliver(threadId, { clientRequestId: item.id, text: item.text, shown: item.text, attachments: item.attachments }, status.mode).catch(() =>
+        updateQueue(threadId, (q) => putBack(q, item)),
+      );
+    },
+    onEdit: (id, text) => updateQueue(threadId, (q) => editMessage(q, id, text)),
+    onRemove: (id) => updateQueue(threadId, (q) => withoutMessage(q, id)),
+    onClear: () => updateQueue(threadId, clearQueue),
+    onSendNext: () => sendQueued(threadId, (p) => p !== "waiting"),
+    onEditing: setEditingQueued,
+  });
+  const sendQueuedRef = useRef(sendQueued);
+  useEffect(() => {
+    sendQueuedRef.current = sendQueued;
+  });
+  // A sent head that arrived frees the line; then, once nothing runs, the next one goes by itself.
+  useEffect(() => {
+    if (activeId && queueState) updateQueue(activeId, (q) => release(q, queueState));
+  }, [activeId, queueState]);
+  useEffect(() => {
+    if (activeId && phase === "ready") sendQueuedRef.current(activeId, (p) => p === "ready");
+  }, [activeId, phase]);
 
   // The new chat gets a seed (the last turn and how to read the rest) before the typed words.
   const continueIn = async (from: ChatThread, to: HandoffPick, typed: string, attachments: Attachment[]) => {
@@ -947,14 +1018,15 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
                 setEditNote((e) => ({ threadId: active.id, id, n: (e?.n ?? 0) + 1 }));
                 workbench.show("changes");
               }}
-              onSend={(typed, typedAttachments) =>
+              onSend={(typed, typedAttachments, steer) =>
                 handoff?.fromId === active.id
                   ? continueIn(active, handoff, typed, typedAttachments).catch((reason) => {
                       setError(message(reason));
                       throw reason;
                     })
-                  : send(active, typed, typedAttachments)
+                  : send(active, typed, typedAttachments, steer)
               }
+              queue={queueView(active.id)}
               onStop={() => void report(interruptChatTurn(active.id))}
               plan={planTasks && <ChatPlan tasks={planTasks} />}
               agentName={agentName}
