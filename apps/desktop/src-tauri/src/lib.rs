@@ -52,6 +52,7 @@ mod codecanvas_store;
 mod codecanvas_store_tests;
 mod chat_runtime;
 mod agent_cli;
+mod browser_page_guard;
 mod browser_preview;
 mod browser_action_ledger;
 mod browser_page_rpc;

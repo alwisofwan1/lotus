@@ -379,6 +379,8 @@ fn set_canvas_browser_bounds<R: Runtime>(
         if let Some(targets) = targets.as_ref() {
             targets.park(label);
         }
+        // Kept loaded while parked: its video would play on, unseen.
+        crate::browser_preview::pause_all_media(webview);
         return crate::browser_preview::hide_off_window(webview);
     }
     let was_parked = targets.as_ref().is_some_and(|targets| targets.unpark(label).is_some());
@@ -466,6 +468,7 @@ pub fn open_canvas_browser<R: Runtime>(
         // so logs are captured from the page's first line (before any drain).
         .initialization_script(crate::canvas_browser_snapshot::collector_init_script())
         .initialization_script(canvas_browser_title_script())
+        .initialization_script(crate::browser_page_guard::DIALOG_RESET_SCRIPT)
         .on_navigation(move |nav_url| {
             if let Some(payload) =
                 crate::browser_preview::parse_annotation_navigation_payload(&nav_url)
@@ -594,7 +597,8 @@ pub fn open_canvas_browser<R: Runtime>(
         (LogicalPosition::new(bounds.x, bounds.y), LogicalSize::new(bounds.width, bounds.height))
     };
     let add_child_result = window.add_child(builder, position, size);
-    add_child_result.map_err(|e| AppError::Other(e.to_string()))?;
+    let webview = add_child_result.map_err(|e| AppError::Other(e.to_string()))?;
+    crate::browser_page_guard::deny_media_capture(&webview);
     if let Some(targets) = canvas_targets(app) {
         targets.opened(&label, canvas_owner(terminal_id), registry_bounds(bounds), opened_url);
         if parked_at_open {

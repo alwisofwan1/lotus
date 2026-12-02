@@ -28,6 +28,14 @@ _Avoid_: Local command, UI command
 A Bridge Command that routes work to one or more workspace cells.
 _Avoid_: Cell command, agent routing command
 
+**Lotus Browser**:
+The browser a person and their agents share while building: one engine behind the browser beside a Chat (the **Preview**) and a Code pane's Browser. It keeps the person's own logins, apart from the agents' own browsers on a Canvas.
+_Avoid_: Preview (that is only its place beside a Chat), webview, embedded browser
+
+**Preview**:
+The place beside a Chat where that Chat's **Lotus Browser** is shown.
+_Avoid_: Preview browser, Chat browser
+
 **Browser Pane Runtime**:
 The CodeSpace module that owns native browser pane lifecycle: URL normalization, host bounds sync, visibility, navigation commands, and disposal policy.
 _Avoid_: Webview hook, resize hook

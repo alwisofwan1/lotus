@@ -196,6 +196,7 @@ pub fn open_embedded_browser_preview<R: Runtime>(
     let lock_window = window.clone();
     let builder = with_jar(WebviewBuilder::new(&label, WebviewUrl::External(url.clone())), Owner::Preview.jar())
         .initialization_script(POINTER_LOCK_SCRIPT)
+        .initialization_script(crate::browser_page_guard::DIALOG_RESET_SCRIPT)
         // Console and network entries for an agent the human lets read this page (step 7).
         .initialization_script(crate::canvas_browser_snapshot::collector_init_script())
         .on_page_load(|webview, payload| {
@@ -240,13 +241,14 @@ pub fn open_embedded_browser_preview<R: Runtime>(
 
             true
         });
-    window
+    let webview = window
         .add_child(
             builder,
             LogicalPosition::new(bounds.x, bounds.y),
             LogicalSize::new(bounds.width, bounds.height),
         )
         .map_err(|err| AppError::Other(err.to_string()))?;
+    crate::browser_page_guard::deny_media_capture(&webview);
     targets(app).opened(&label, Owner::Preview, bounds, url);
 
     Ok(BrowserPreview {
@@ -439,6 +441,7 @@ pub(crate) fn close_webview<R: Runtime>(webview: &Webview<R>) -> Result<(), AppE
             if wk.is_null() {
                 return;
             }
+            crate::browser_page_guard::forget(wk);
             // SAFETY: `inner()` is the live WKWebView, and this runs on the main thread.
             unsafe {
                 let _: () = msg_send![wk, stopLoading];
@@ -648,7 +651,7 @@ fn park_embedded_browser_preview<R: Runtime>(webview: &Webview<R>) -> Result<(),
 
 /// Pauses every video and audio in the page, cross-origin frames included. The user can play it
 /// again after coming back; nothing resumes on its own.
-fn pause_all_media<R: Runtime>(webview: &Webview<R>) {
+pub(crate) fn pause_all_media<R: Runtime>(webview: &Webview<R>) {
     #[cfg(target_os = "macos")]
     {
         let result = webview.with_webview(|platform| {
