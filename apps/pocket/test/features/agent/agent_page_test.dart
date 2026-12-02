@@ -167,6 +167,33 @@ void main() {
     expect(backs, 1);
   });
 
+  testWidgets('restarts a stopped Chat agent as a Chat agent, not a terminal one (#359)', (tester) async {
+    registry.add(harness.host(mac, features: const ['fleet', 'spawn', 'transcript', 'permission']));
+    http
+      ..enqueue(fixture('rest-transcript'))
+      ..enqueue('{"paneId":"p-1","awaiting":false,"prompt":null}');
+    await show(tester, Cell.fromJson({
+      'paneId': 'p-1',
+      'workspaceId': 'CNVS',
+      'agentType': 'codex',
+      'title': 'Kai',
+      'status': 'exited',
+      'isAlive': false,
+      'exitCode': 1,
+      'terminal': false,
+      'restart': {'provider': 'codex', 'workspaceId': 'CNVS'},
+    }, host: mac));
+    http.enqueue('{"paneId":"p-new"}');
+
+    // A Chat agent has no terminal, so the stopped notice offers none.
+    expect(find.text('Open terminal'), findsNothing);
+    await tester.tap(find.text('Restart'));
+    await tester.pumpAndSettle();
+
+    final request = http.sent.singleWhere((r) => r.method == 'POST' && r.uri.path == '/m/cells');
+    expect(request.json, {'provider': 'codex', 'workspaceId': 'CNVS', 'tui': false});
+  });
+
   testWidgets('Switch model starts a new agent without replaying the limited chat', (tester) async {
     registry.add(harness.host(mac, features: const ['fleet', 'spawn', 'transcript', 'permission']));
     http
@@ -712,6 +739,19 @@ void main() {
       await tester.tap(segment('Chat'));
       await tester.pumpAndSettle();
     }
+
+    testWidgets('a cell that loses its terminal while it shows goes back to Chat (#359)',
+        (tester) async {
+      await showChatting(tester);
+      await showTerminal(tester);
+      expect(find.byType(RawTerminal), findsOne);
+
+      await show(tester, cell(turn: 'running', terminal: false));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(RawTerminal), findsNothing);
+      expect(find.text('clean up the legacy files'), findsOne);
+    });
 
     testWidgets('one tap on Terminal shows it, one tap on Chat comes back — no drag',
         (tester) async {

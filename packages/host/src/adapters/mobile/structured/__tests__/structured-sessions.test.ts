@@ -37,7 +37,7 @@ class FakeSession {
   close(): void { this.alive = false; }
 }
 
-function harness() {
+function harness(startFails = false) {
   const sessions: FakeSession[] = [];
   const frames: AgentStopEvent[] = [];
   let fleetChanges = 0;
@@ -46,7 +46,12 @@ function harness() {
     fleetChanged: () => { fleetChanges++; },
     registry: new BridgeRegistry({
       env: { PATH: fakeBinDir(mkdtempSync(join(tmpdir(), "lotus-ss-")), ["codex"]) },
-      createCodexSession: (opts) => { const s = new FakeSession(opts); sessions.push(s); return s; },
+      createCodexSession: (opts) => {
+        const s = new FakeSession(opts);
+        if (startFails) s.start = async () => { throw new Error("codex did not answer in 30s"); };
+        sessions.push(s);
+        return s;
+      },
     }),
   });
   return { store, sessions, frames, fleetChanges: () => fleetChanges };
@@ -55,6 +60,16 @@ function harness() {
 const spawnReq = { workspaceId: "ws-lotus", workspaceLabel: "Lotus", cwd: "/Users/op/code/lotus" };
 
 describe("StructuredSessions", () => {
+  /** #359 F1: a runner that never started was still listed, with no session, forever. */
+  it("lists no cell whose runner failed to start, and says why", async () => {
+    const { store, sessions, fleetChanges } = harness(true);
+    await expect(store.spawn({ ...spawnReq, initialPrompt: "hi" })).rejects.toThrow(/codex did not answer in 30s/);
+    expect(store.list("ws-lotus")).toHaveLength(0);
+    expect(sessions[0]?.alive).toBe(false);
+    expect(sessions[0]?.prompts).toEqual([]);
+    expect(fleetChanges()).toBeGreaterThan(0);
+  });
+
   it("spawns a cell that looks like any other fleet member, with codex's thread as its session id", async () => {
     const { store, sessions } = harness();
     const member = await store.spawn({ ...spawnReq, initialPrompt: "run the tests\nplease" });

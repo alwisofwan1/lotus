@@ -47,14 +47,14 @@ void main() {
   group('ChatStart', () {
     var opened = 0;
 
-    Future<void> show(WidgetTester tester, Cell c) async {
+    Future<void> show(WidgetTester tester, Cell c, {bool terminal = true}) async {
       await tester.pumpWidget(MaterialApp(
         theme: buildAppTheme(),
         home: Scaffold(
           body: ChatStart(
             cell: c,
             onRefresh: () async {},
-            onOpenTerminal: () => opened++,
+            onOpenTerminal: terminal ? () => opened++ : null,
             slowAfter: const Duration(seconds: 20),
           ),
         ),
@@ -85,6 +85,17 @@ void main() {
 
       expect(find.text('Kai is ready'), findsOne);
       expect(find.text('Kai is slow to start'), findsNothing);
+    });
+
+    /// A Chat agent has no terminal: a button to one would do nothing (#359).
+    testWidgets('a Chat agent offers no terminal, slow or not', (tester) async {
+      await show(tester, cell(), terminal: false);
+      expect(find.text('RAW TERMINAL'), findsNothing);
+
+      await tester.pump(const Duration(seconds: 21));
+      expect(find.text('Kai is slow to start'), findsOne);
+      expect(find.text('OPEN TERMINAL'), findsNothing);
+      expect(find.textContaining('terminal'), findsNothing);
     });
   });
 }

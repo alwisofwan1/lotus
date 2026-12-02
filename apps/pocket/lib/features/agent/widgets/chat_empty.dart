@@ -54,7 +54,8 @@ class ChatEmpty extends StatelessWidget {
 
   final String note;
   final Future<void> Function() onRefresh;
-  final VoidCallback onOpenTerminal;
+  /// Null for a Chat agent the host runs with no terminal: then no way in is drawn (#359).
+  final VoidCallback? onOpenTerminal;
 
   @override
   Widget build(BuildContext context) {
@@ -73,8 +74,10 @@ class ChatEmpty extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: t.mono.copyWith(fontSize: 11.5, height: 1.6, color: t.muted),
               ),
-              const SizedBox(height: 10),
-              RawTerminalRow(onTap: onOpenTerminal),
+              if (onOpenTerminal != null) ...[
+                const SizedBox(height: 10),
+                RawTerminalRow(onTap: onOpenTerminal!),
+              ],
             ],
           ),
         ),

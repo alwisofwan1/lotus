@@ -49,3 +49,23 @@ describe("spawnHeadlessCell host default account", () => {
     }
   });
 });
+
+/** #359 F2: a runner that failed to start reached the phone as no answer at all. */
+describe("spawnHeadlessCell start failure", () => {
+  it("answers 502 naming the runner and its reason", async () => {
+    const spawn = vi.fn().mockRejectedValue(new Error("codex did not answer in 30s"));
+    const structured = { canRun: () => true, headlessRunners: () => ["codex"], spawn } as unknown as StructuredSessions;
+    const out: { status?: number; body?: string } = {};
+    const res = {
+      writeHead: (s: number) => { out.status = s; },
+      end: (b?: string) => { if (b !== undefined) out.body = b; },
+    } as unknown as ServerResponse;
+    const result = await spawnHeadlessCell(res, { provider: "codex", workspaceId: "w" }, {
+      structured,
+      api: { listProjects: async () => ({ items: [{ workspaceId: "w", name: "W", path: "/w", lastOpenedAt: 1 }] }) } as unknown as Pick<ApiClient, "listProjects">,
+    });
+    expect(result).toBeUndefined();
+    expect(out.status).toBe(502);
+    expect(JSON.parse(out.body ?? "{}")).toEqual({ error: "codex could not start: codex did not answer in 30s" });
+  });
+});

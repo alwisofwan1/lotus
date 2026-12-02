@@ -104,7 +104,11 @@ export async function spawnHeadlessCell(
     ...(req.effort === undefined ? {} : { effort: req.effort }),
     // `default` is the CLI's own dir with no CLAUDE_CONFIG_DIR; a bridge configDir would name it and change its keychain item.
     ...(profileId === undefined || profileId === DEFAULT_ACCOUNT ? {} : { profileId }),
+  }).catch((err: unknown) => {
+    send(res, 502, { error: `${provider} could not start: ${err instanceof Error ? err.message : String(err)}` });
+    return undefined;
   });
+  if (member === undefined) return undefined;
   if (req.initialPrompt !== undefined) deps.onAsk?.(member.paneId);
   send(res, 200, { paneId: member.paneId, sessionId: member.sessionId ?? "" });
   return { paneId: member.paneId };

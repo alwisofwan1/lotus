@@ -23,7 +23,8 @@ class PermissionCard extends StatelessWidget {
   final void Function(PromptOption option) onAnswer;
 
   /// Where the whole prompt can be read as it was written, with its diff.
-  final VoidCallback onOpenTerminal;
+  /// Null for a Chat agent the host runs with no terminal: then no way in is drawn (#359).
+  final VoidCallback? onOpenTerminal;
 
   @override
   Widget build(BuildContext context) {
@@ -97,7 +98,7 @@ class PermissionCard extends StatelessWidget {
               style: t.ui.copyWith(fontSize: 11.5, color: t.muted),
             ),
           ),
-        _readInFull(t),
+        ..._readInFull(t),
       ];
 
   /// Waiting, but the options could not be read.
@@ -113,7 +114,7 @@ class PermissionCard extends StatelessWidget {
           style: t.serif.copyWith(fontSize: 15, height: 1.4, color: t.text),
         ),
         const SizedBox(height: 14),
-        _readInFull(t),
+        ..._readInFull(t),
       ];
     }
     return [
@@ -143,7 +144,7 @@ class PermissionCard extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 12),
-      _readInFull(t),
+      ..._readInFull(t),
     ];
   }
 
@@ -210,8 +211,10 @@ class PermissionCard extends StatelessWidget {
   /// The escape hatch to read the destructive prompt as the terminal printed it, diff included.
   ///
   /// Kept tall enough to hit, or an easy Deny next to a missed *check first* undoes the equal
-  /// weight above. Left-aligned, with a full-width tap area.
-  Widget _readInFull(AppTokens t) => TextButton(
+  /// weight above. Left-aligned, with a full-width tap area. None with no terminal (#359).
+  List<Widget> _readInFull(AppTokens t) => [
+    if (onOpenTerminal != null)
+      TextButton(
         onPressed: onOpenTerminal,
         style: TextButton.styleFrom(
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -223,5 +226,6 @@ class PermissionCard extends StatelessWidget {
           'READ IT IN FULL',
           style: t.mono.copyWith(fontSize: 11, letterSpacing: 0.13 * 11, color: t.dim),
         ),
-      );
+      ),
+  ];
 }

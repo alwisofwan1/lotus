@@ -51,7 +51,8 @@ class ChatView extends StatefulWidget {
   /// The way into raw output. Placed where the raw output would be, not in a tab at the
   /// top: raw is a property of a **step**, not of the screen, and at the end of the
   /// transcript this same line is the live tail.
-  final VoidCallback onOpenTerminal;
+  /// Null for a Chat agent the host runs with no terminal: then no way in is drawn (#359).
+  final VoidCallback? onOpenTerminal;
 
   /// Re-reads the agent from the host.
   ///

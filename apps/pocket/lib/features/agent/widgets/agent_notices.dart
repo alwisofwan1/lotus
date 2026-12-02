@@ -87,7 +87,8 @@ class TerminalOnlyNotice extends StatelessWidget {
   /// is worth walking to the desktop over.
   final ChatBlocked reason;
 
-  final VoidCallback onOpenTerminal;
+  /// Null when the agent has no terminal (#359).
+  final VoidCallback? onOpenTerminal;
 
   @override
   Widget build(BuildContext context) {
@@ -106,6 +107,7 @@ class TerminalOnlyNotice extends StatelessWidget {
             style: t.mono.copyWith(fontSize: 11.5, height: 1.6, color: t.waiting),
           ),
         ),
+        if (onOpenTerminal != null)
         TextButton(
           onPressed: onOpenTerminal,
           child: Text(
@@ -148,7 +150,8 @@ class AgentStopped extends StatelessWidget {
   const AgentStopped({required this.cell, required this.onOpenTerminal, this.onRestart, super.key});
 
   final Cell cell;
-  final VoidCallback onOpenTerminal;
+  /// Null when the agent has no terminal (#359).
+  final VoidCallback? onOpenTerminal;
   final VoidCallback? onRestart;
 
   @override
@@ -160,7 +163,7 @@ class AgentStopped extends StatelessWidget {
         Text('${cell.title} stopped · exit code ${cell.exitCode}'),
         if (tail != null && tail.isNotEmpty)
           SelectableText(tail, style: context.tokens.mono),
-        if (cell.terminal)
+        if (cell.terminal && onOpenTerminal != null)
           TextButton(onPressed: onOpenTerminal, child: const Text('Open terminal')),
         if (cell.restart != null && onRestart != null)
           FilledButton(onPressed: onRestart, child: const Text('Restart')),

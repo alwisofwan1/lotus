@@ -36,7 +36,8 @@ class ChatStart extends StatefulWidget {
 
   final Cell cell;
   final Future<void> Function() onRefresh;
-  final VoidCallback onOpenTerminal;
+  /// Null for a Chat agent the host runs with no terminal: then no way in is drawn (#359).
+  final VoidCallback? onOpenTerminal;
 
   /// How long a start may take before the page says it is slow.
   final Duration slowAfter;
@@ -86,14 +87,18 @@ class _ChatStartState extends State<ChatStart> {
     final name = cell.title;
     final runner = RunnerFamily.of(cell.agentType).displayName ?? cell.runner;
     final phase = phaseOf(cell, slow: _slow);
+    final open = widget.onOpenTerminal;
+    final terminal = open != null;
 
     final (headline, why) = switch (phase) {
       StartPhase.starting => ('Starting $name', '$runner is opening. This takes a few seconds.'),
-      StartPhase.slow => ('$name is slow to start',
-          '$runner may be asking something in its terminal, or the computer is asleep.'),
+      StartPhase.slow => ('$name is slow to start', terminal
+          ? '$runner may be asking something in its terminal, or the computer is asleep.'
+          : '$runner may still be loading, or the computer is asleep. Pull down to check again.'),
       StartPhase.ready => ('$name is ready', 'Send a message to start. Steps and replies show here.'),
-      StartPhase.working => ('$name is working',
-          'Steps show here as they happen. Earlier ones are in the terminal.'),
+      StartPhase.working => ('$name is working', terminal
+          ? 'Steps show here as they happen. Earlier ones are in the terminal.'
+          : 'Steps show here as they happen.'),
     };
 
     return Refreshable.fill(
@@ -135,11 +140,10 @@ class _ChatStartState extends State<ChatStart> {
                 _step(t, 'Agent made', done: true),
                 _step(t, 'Opening $runner', done: false),
               ],
-              const SizedBox(height: 14),
-              if (phase == StartPhase.slow)
-                _OpenTerminal(onTap: widget.onOpenTerminal)
-              else
-                RawTerminalRow(onTap: widget.onOpenTerminal),
+              if (open != null) ...[
+                const SizedBox(height: 14),
+                if (phase == StartPhase.slow) _OpenTerminal(onTap: open) else RawTerminalRow(onTap: open),
+              ],
             ],
           ),
         ),

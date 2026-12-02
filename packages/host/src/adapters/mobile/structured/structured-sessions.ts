@@ -154,7 +154,15 @@ export class StructuredSessions {
       ...(req.profileId === undefined ? {} : { profileId: req.profileId }),
     };
     const member = cellMember(paneId, req, bridge, this.titles());
-    await this.open(bridge, member, spawn, []);
+    try {
+      await this.open(bridge, member, spawn, []);
+    } catch (err) {
+      // Never listed without a runner: it would sit "starting" on the phone with no session (#359).
+      this.held.get(paneId)?.session.close();
+      this.held.delete(paneId);
+      this.deps.fleetChanged();
+      throw err;
+    }
     this.deps.fleetChanged();
     // Same reason as `dispatch`: a spawn that waited for the first turn would answer the
     // phone only after the work finished, and never at all if that turn stopped to ask.

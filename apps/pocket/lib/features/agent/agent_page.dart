@@ -139,7 +139,8 @@ class _AgentPageState extends State<AgentPage> with _AgentViews, _Speech {
         effort: launch.effort,
         permissionMode: launch.permissionMode,
         profileId: launch.profileId,
-        tui: true,
+        // The same kind it was: restarting a Chat agent must not make it a Terminal one (#359).
+        tui: cell.terminal,
       );
       if (started && mounted) widget.onBack();
     } finally {
@@ -193,6 +194,8 @@ class _AgentPageState extends State<AgentPage> with _AgentViews, _Speech {
     if (old.cell.needsInput != widget.cell.needsInput) unawaited(_load());
     // The agent just got its terminal: what was typed while it started can go now.
     if (startingUp(old.cell) && !startingUp(widget.cell)) unawaited(_releaseHeld());
+    // The host says this agent has no terminal after all: do not leave a dead one on screen.
+    if (old.cell.terminal && !widget.cell.terminal) _leaveTerminal();
   }
 
   @override
@@ -374,7 +377,8 @@ class _AgentPageState extends State<AgentPage> with _AgentViews, _Speech {
                         pending: _pending,
                         onReload: _load,
                         onRetry: _retry,
-                        onOpenTerminal: _enterTerminal,
+                        // None for a Chat agent: it has no terminal to open (#359).
+                        onOpenTerminal: widget.cell.terminal ? _enterTerminal : null,
                         onPlanResetReminder: supportsPlanReminders
                             ? (at) => notifyAtPlanReset(context, c, at)
                             : null,

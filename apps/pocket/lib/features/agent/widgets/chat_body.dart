@@ -88,7 +88,8 @@ class ChatBody extends StatelessWidget {
   final TranscriptPager pager;
 
   final void Function(PendingDispatch dispatch) onRetry;
-  final VoidCallback onOpenTerminal;
+  /// Null for a Chat agent the host runs with no terminal: then no way in is drawn (#359).
+  final VoidCallback? onOpenTerminal;
 
   /// Sends a permission answer as its printed digit (ADR-8).
   final void Function(PromptOption option) onAnswer;
@@ -249,7 +250,7 @@ class ChatBody extends StatelessWidget {
     PermissionSnapshot? permission, {
     required bool questionOpen,
     required void Function(PromptOption option) onAnswer,
-    required VoidCallback onOpenTerminal,
+    required VoidCallback? onOpenTerminal,
   }) {
     if (questionOpen || permission == null) return null;
     if (!permission.awaiting) {

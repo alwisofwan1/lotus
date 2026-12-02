@@ -151,6 +151,11 @@ mixin _AgentViews on State<AgentPage> {
 
   void _enterTerminal() => _show(AgentSurface.terminal);
 
+  /// Back to Chat when the terminal on screen turns out not to exist (#359).
+  void _leaveTerminal() {
+    if (_mode.onTerminal) _show(AgentSurface.chat);
+  }
+
   /// A line selected in Terminal goes to Chat's field,
   /// **unsent**, and the page goes with it. Terminal has no field of its own any more, so
   /// leaving the line where the operator cannot see it would be the same as dropping it.
