@@ -305,6 +305,65 @@ button.ui-row:focus-visible { outline: none; box-shadow: inset var(--ui-ring); }
 .ui-chip-x:hover { background: var(--ui-fill-hover); color: var(--ui-ink); }
 .ui-chips-input { flex: 1; min-width: 170px; height: 26px; padding: 0 4px; border: 0; background: none; outline: none; font: inherit; font-size: var(--ds-t-meta); color: var(--ui-ink); }
 .ui-chips-input::placeholder { color: var(--ui-ink-4); }
+/* Chip variants (components/ui/chip.tsx). */
+.ui-chip[data-leading] { gap: 6px; padding-left: 5px; }
+.ui-chip[data-leading][data-static] { padding-right: 10px; }
+.ui-chip-lead { display: inline-flex; align-items: center; color: var(--ui-ink-4); }
+.ui-chip-mono {
+  display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%;
+  font-size: 9px; font-weight: 700; line-height: 1; text-transform: uppercase; color: var(--ui-card); background: var(--ui-ink-3);
+}
+.ui-chip[data-tone="danger"] { color: var(--ui-err); background: color-mix(in oklab, var(--ui-err) 8%, var(--ui-card)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ui-err) 30%, transparent); }
+.ui-chip[data-tone="danger"] .ui-chip-mono { background: var(--ui-err); }
+.ui-chip[data-tone="danger"] .ui-chip-x { opacity: 1; color: var(--ui-err); }
+.ui-chip[data-tone="fixed"] { color: var(--ui-ink-3); background: transparent; box-shadow: inset 0 0 0 1px var(--ui-line); }
+
+/* ── Input group (components/ui/input-group.tsx) — glyph + input + controls in one well ── */
+.ui-input-group {
+  display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 4px 0 10px; border-radius: var(--ui-r-md);
+  background: var(--ui-card); color: var(--ui-ink-4); box-shadow: inset 0 0 0 1px var(--ui-line-strong);
+  transition: box-shadow 120ms var(--ui-ease);
+}
+.ui-input-group:hover { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ui-ink) 24%, transparent); }
+.ui-input-group:focus-within { box-shadow: inset 0 0 0 1px var(--ui-accent), var(--ui-ring); }
+.ui-input-group[data-invalid] { box-shadow: inset 0 0 0 1px var(--ui-err), 0 0 0 3px color-mix(in oklab, var(--ui-err) 18%, transparent); animation: ui-shake 300ms var(--ui-ease); }
+.ui-input-group-leading { display: inline-flex; flex-shrink: 0; }
+.ui-input-group-input {
+  flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: none;
+  font: inherit; font-size: var(--ds-t-meta); color: var(--ui-ink);
+}
+.ui-input-group-input::placeholder { color: var(--ui-ink-4); }
+.ui-field-hint { margin: 8px 2px 0; font-size: var(--ds-t-meta); line-height: 1.4; color: var(--ui-ink-4); }
+.ui-field-hint[data-error] { color: var(--ui-err); }
+
+/* ── Choice cards (components/ui/choice-cards.tsx) — a radio group of explained options ── */
+.ui-choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.ui-choice-card {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px;
+  border: 0; border-radius: 10px; background: var(--ui-fill); color: inherit; font: inherit; text-align: left; cursor: pointer;
+  transition: background-color 140ms var(--ui-ease), box-shadow 140ms var(--ui-ease);
+}
+.ui-choice-card:hover { background: var(--ui-fill-hover); }
+.ui-choice-card[aria-checked="true"] { background: var(--ui-card); box-shadow: inset 0 0 0 1.5px var(--ui-accent), var(--ui-card-shadow); }
+.ui-choice-card:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--ui-accent), var(--ui-ring); }
+.ui-choice-icon {
+  display: grid; place-items: center; width: 26px; height: 26px; margin-bottom: 2px; border-radius: 7px;
+  background: var(--ui-card); color: var(--ui-ink-2); box-shadow: inset 0 0 0 1px var(--ui-line);
+}
+.ui-choice-card[aria-checked="true"] .ui-choice-icon { background: var(--ui-accent); color: var(--ui-accent-ink); box-shadow: none; }
+.ui-choice-card b { font-size: var(--ds-t-body); font-weight: 500; color: var(--ui-ink); }
+.ui-choice-card small { font-size: var(--ds-t-meta); line-height: 1.4; color: var(--ui-ink-3); }
+.ui-choice-dot {
+  position: absolute; top: 12px; right: 12px; width: 14px; height: 14px; border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--ui-line-strong); transition: box-shadow 160ms var(--ui-ease);
+}
+.ui-choice-card[aria-checked="true"] .ui-choice-dot { box-shadow: inset 0 0 0 4px var(--ui-accent); }
+
+/* ── Inline kbd — a key named inside a sentence ── */
+.ui-kbd-inline {
+  display: inline-grid; place-items: center; min-width: 18px; height: 17px; padding: 0 4px; border-radius: 4px; vertical-align: 1px;
+  font: 500 var(--ds-t-micro)/1 inherit; color: var(--ui-ink-2); background: var(--ui-fill); box-shadow: inset 0 0 0 1px var(--ui-line);
+}
 
 .ui-meter { display: inline-flex; gap: 3px; }
 .ui-meter > i { width: 14px; height: 4px; border-radius: 2px; background: var(--ui-fill-active); transition: background-color 250ms var(--ui-ease); }
@@ -319,7 +378,8 @@ button.ui-row:focus-visible { outline: none; box-shadow: inset var(--ui-ring); }
   .ui-btn, .ui-switch, .ui-switch-knob, .ui-seg-btn, .ui-chevron, .ui-disclosure > summary > svg { transition: none; }
   .ui-status[data-busy]::before, .ui-dialog-in { animation: none; }
   .ui-radio, .ui-radio::after, .ui-collapse, .ui-collapse-inner, .ui-row-item, .ui-row-reveal, .ui-chip, .ui-chips, .ui-meter > i { transition: none; }
-  .ui-chip, .ui-chips[data-shake], .ui-pop, .ui-saved { animation: none; }
+  .ui-chip, .ui-chips[data-shake], .ui-pop, .ui-saved, .ui-input-group[data-invalid] { animation: none; }
+  .ui-input-group, .ui-choice-card, .ui-choice-dot { transition: none; }
 }
 }
 
@@ -352,25 +412,30 @@ button.ui-row:focus-visible { outline: none; box-shadow: inset var(--ui-ring); }
   .ui-link-tip { transition: none; }
 }
 
-/* Settings › Browser › Always asks first (mockups/browser-agent-act.html): three tiles, never wrapped mid-tile. */
-.browser-agent-always { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
-.browser-agent-always-item {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: color-mix(in oklab, var(--ds-warning) 6%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ds-warning) 16%, transparent);
+/* ── Settings › Browser (mockups/browser-settings.html): layout only, controls are ui-kit ── */
+.bset-lede { margin: -6px 2px 0; font-size: var(--ds-t-meta); line-height: var(--ds-lh-body); color: var(--ui-ink-3); }
+.bset-card { display: flex; flex-direction: column; container-type: inline-size; }
+.bset-block { padding: 14px 14px 16px; transition: opacity 160ms var(--ui-ease); }
+.bset-block + .bset-block { border-top: 1px solid var(--ui-line); }
+.bset-block[data-dim] { opacity: 0.45; pointer-events: none; }
+.bset-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.bset-title { font-size: var(--ds-t-body); font-weight: 500; color: var(--ui-ink); }
+.bset-detail { margin-top: 2px; font-size: var(--ds-t-meta); line-height: 1.45; color: var(--ui-ink-3); }
+.bset-sites { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; padding: 0; list-style: none; }
+.bset-sub { margin: 16px 0 8px; font-size: var(--ds-t-micro); font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ui-ink-4); }
+.bset-lockline { display: inline-flex; flex-shrink: 0; align-items: center; gap: 5px; font-size: var(--ds-t-meta); color: var(--ui-ink-4); }
+.bset-asks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--ui-line); }
+.bset-ask { display: grid; grid-template-columns: 26px 1fr; gap: 2px 10px; align-items: start; padding: 12px; }
+.bset-ask + .bset-ask { border-left: 1px solid var(--ui-line); }
+.bset-ask-icon { grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--ui-fill); color: var(--ui-ink-2); }
+.bset-ask b { font-size: var(--ds-t-meta); font-weight: 500; color: var(--ui-ink); }
+.bset-ask small { font-size: var(--ds-t-meta); line-height: 1.35; color: var(--ui-ink-3); }
+.bset-note { display: flex; gap: 8px; margin: 0 14px 14px; padding: 10px 12px; border-radius: var(--ui-r-md); background: var(--ui-fill); font-size: var(--ds-t-meta); color: var(--ui-ink-3); }
+.bset-note svg { flex-shrink: 0; margin-top: 1px; }
+@container (max-width: 520px) {
+  .bset-asks { grid-template-columns: 1fr; }
+  .bset-ask + .bset-ask { border-left: 0; border-top: 1px solid var(--ui-line); }
 }
-.browser-agent-always-item b { color: var(--ds-text); font-size: var(--ds-t-meta); font-weight: 500; }
-.browser-agent-always-item small { color: var(--ds-text-muted); font-size: var(--ds-t-meta); line-height: 1.35; }
-.browser-agent-always-tile {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  background: color-mix(in oklab, var(--ds-warning) 14%, transparent);
-  color: var(--ds-warning);
+@media (prefers-reduced-motion: reduce) {
+  .bset-block { transition: none; }
 }

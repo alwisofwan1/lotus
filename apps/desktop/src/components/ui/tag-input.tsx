@@ -1,6 +1,6 @@
 "use client";
-import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Chip } from "./chip";
 
 /** Must match the `.ui-chip[data-leaving]` transition in styles/ui-kit.css. */
 const LEAVE_MS = 150;
@@ -70,7 +70,12 @@ export function TagInput({ values, label, placeholder, onAdd, onReplace, onRemov
             }}
           />
         ) : (
-          <span key={value} className="ui-chip" data-leaving={leaving === value ? "" : undefined} data-static={onRemove ? undefined : ""}>
+          <Chip
+            key={value}
+            leaving={leaving === value}
+            onRemove={onRemove ? () => remove(i) : undefined}
+            removeLabel={`Remove ${value}`}
+          >
             {onReplace ? (
               <button type="button" className="ui-chip-text" title="Click to change" onClick={() => setEditing(i)}>
                 {value}
@@ -78,17 +83,13 @@ export function TagInput({ values, label, placeholder, onAdd, onReplace, onRemov
             ) : (
               <span>{value}</span>
             )}
-            {onRemove ? (
-              <button type="button" className="ui-chip-x" aria-label={`Remove ${value}`} onClick={() => remove(i)}>
-                <X size={11} />
-              </button>
-            ) : null}
-          </span>
+          </Chip>
         ),
       )}
       {onAdd ? (
         <input
           className="ui-chips-input"
+          data-ring="group"
           aria-label={label}
           placeholder={placeholder}
           value={draft}

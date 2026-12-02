@@ -343,8 +343,11 @@
    and unlayered rules win over layered ones regardless of specificity. The call sites were
    cleaned up anyway, so the two never actually disagree.
 
-   :focus-visible, not :focus — a mouse click on a toggle should not leave a ring behind. */
-.canvas-settings-surface :is(button, input, select, textarea, a[href], [tabindex]):focus-visible {
+   :focus-visible, not :focus — a mouse click on a toggle should not leave a ring behind.
+
+   `data-ring="group"`: an input inside a well that draws the ring itself on :focus-within
+   (InputGroup, TagInput). Without the opt-out the outline drew a second box inside the well. */
+.canvas-settings-surface :is(button, input, select, textarea, a[href], [tabindex]):not([data-ring="group"]):focus-visible {
   outline: 2px solid var(--canvas-accent);
   outline-offset: 2px;
 }

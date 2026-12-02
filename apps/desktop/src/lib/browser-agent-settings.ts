@@ -44,10 +44,29 @@ export function normalizeSite(raw: string): string | null {
   return site;
 }
 
+/** File endings that read as a top-level domain but name a file. */
+const FILE_ENDINGS = new Set(["html", "htm", "php", "asp", "aspx", "jsp", "js", "mjs", "ts", "css", "json", "xml", "txt", "md", "pdf", "png", "jpg", "jpeg", "gif", "svg", "webp", "ico", "zip"]);
+
+/**
+ * True when a normalized entry names a site: `localhost`, an IP address, or a host with a
+ * top-level domain, each with an optional port. Seen 2026-12-02: `page2.html` sat in the list,
+ * written when a relative path was read as a host; it passes `normalizeSite` and names no site.
+ */
+export function isLikelySite(site: string): boolean {
+  const host = (site.startsWith("*.") ? site.slice(2) : site).replace(/:\d+$/, "");
+  if (host === "localhost" || /^\[[0-9a-f:.]+\]$/.test(host)) return true;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return host.split(".").every((n) => Number(n) <= 255);
+  const labels = host.split(".");
+  if (labels.some((label) => !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label))) return false;
+  if (labels.length === 1) return /[a-z]/.test(host);
+  const top = labels[labels.length - 1];
+  return (/^[a-z]{2,}$/.test(top) || top.startsWith("xn--")) && !FILE_ENDINGS.has(top);
+}
+
 /** Adds `site` to the trusted list, through the same file the Settings page writes. */
 export async function trustBrowserSite(site: string): Promise<void> {
   const clean = normalizeSite(site);
-  if (!clean) return;
+  if (!clean || !isLikelySite(clean)) return;
   const settings = (await getSettings()) as Record<string, unknown>;
   const browser = (settings.browser && typeof settings.browser === "object" ? settings.browser : {}) as Record<string, unknown>;
   const agents = readBrowserAgentSettings(settings);
