@@ -26,32 +26,73 @@ export function CodeSpaceSection() {
 
 /** Accounts: how each agent signs in, Chat's API providers, and the canvas command model's key. */
 export function AccountsSection() {
-  // Machines with an SSH connection open now: only those can be asked about their accounts.
-  const [machines, setMachines] = useState<string[]>([]);
+  // Machines with an SSH connection open now can be asked about their accounts; the others are
+  // named, so a missing machine is never a mystery. Re-read when the window comes back.
+  const [live, setLive] = useState<string[]>([]);
+  const [offline, setOffline] = useState<string[]>([]);
   useEffect(() => {
-    getRemoteUsage()
-      .then((all) => setMachines(all.filter((m) => m.state === "live").map((m) => m.target)))
-      .catch(() => {});
+    const read = () =>
+      getRemoteUsage()
+        .then((all) => {
+          setLive(all.filter((m) => m.state === "live").map((m) => m.target));
+          setOffline(all.filter((m) => m.state === "not-connected").map((m) => m.target));
+        })
+        .catch(() => {});
+    read();
+    window.addEventListener("focus", read);
+    return () => window.removeEventListener("focus", read);
   }, []);
-  // "" = this Mac. A machine whose SSH connection closed falls back to this Mac.
+  // "" = this Mac. A machine whose SSH connection closed falls back to this Mac, and says so.
   const [machine, setMachine] = useState("");
-  const shownMachine = machines.includes(machine) ? machine : "";
+  const shownMachine = live.includes(machine) ? machine : "";
+  const dropped = machine && !shownMachine ? machine : null;
   return (
-    <div className="flex flex-col gap-6">
-      {machines.length > 0 && (
-        <SegmentedControl
-          label="Machine"
-          options={[{ value: "", label: "This Mac" }, ...machines.map((m) => ({ value: m, label: machineLabel(m) }))]}
-          value={shownMachine}
-          onChange={setMachine}
-        />
-      )}
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-4">
+          <p className="m-0 text-(length:--ds-t-meta) text-(--ui-ink-3)">New chats and terminals start on the default account. Open chats keep theirs.</p>
+          {live.length > 0 && (
+            <SegmentedControl
+              label="Machine"
+              options={[{ value: "", label: "This Mac" }, ...live.map((m) => ({ value: m, label: machineLabel(m) }))]}
+              value={shownMachine}
+              onChange={setMachine}
+            />
+          )}
+        </div>
+        {dropped ? (
+          <p role="status" className="m-0 flex items-center gap-2 rounded-(--ui-r-md) bg-[color-mix(in_oklab,var(--ui-warn)_9%,transparent)] px-3 py-2 text-(length:--ds-t-meta) text-(--ui-ink-2)">
+            <span className="flex-1">
+              <b className="font-medium text-(--ui-ink)">{machineLabel(dropped)} went offline.</b> Showing this Mac. Its accounts come back when the SSH
+              connection does.
+            </span>
+            <button type="button" className="text-(--ui-ink-3) hover:text-(--ui-ink)" onClick={() => setMachine("")}>
+              OK
+            </button>
+          </p>
+        ) : (
+          offline.length > 0 && (
+            <p className="m-0 text-(length:--ds-t-micro) text-(--ui-ink-4)">
+              {offline.map(machineLabel).join(", ")} {offline.length > 1 ? "are" : "is"} not connected. Open a terminal there to see its accounts.
+            </p>
+          )
+        )}
+      </div>
       {/* One machine at a time; the key gives each its own list state. */}
       <Subscriptions key={`s-${shownMachine}`} target={shownMachine || null} />
-      <MoveOffCcs key={`m-${shownMachine}`} target={shownMachine || null} />
       {/* Codex accounts are this Mac's only: a remote host lists Claude. */}
-      {!shownMachine && <Subscriptions provider="codex" />}
-      {!shownMachine && <AntigravityLogin />}
+      {shownMachine ? (
+        <p className="-mt-5 mb-0 px-0.5 text-(length:--ds-t-micro) text-(--ui-ink-4)">
+          Only Claude accounts can be managed on another machine. Codex and Antigravity are on This Mac.
+        </p>
+      ) : (
+        <>
+          <Subscriptions provider="codex" />
+          <AntigravityLogin />
+        </>
+      )}
+      <MoveOffCcs key={`m-${shownMachine}`} target={shownMachine || null} />
+      <p className="m-0 border-t border-(--ui-line) px-0.5 pt-5 text-(length:--ds-t-meta) text-(--ui-ink-4)">Keys — for agents that use an API key instead of a login</p>
       <SettingsSection label="Agents · applies to the next chat">
         <ClaudeAccount />
       </SettingsSection>

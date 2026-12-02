@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { ChoiceCards } from "@/components/ui/choice-cards";
 import { Switch } from "@/components/ui/switch";
-import { Check, Copy, MoreHorizontal, Plus } from "lucide-react";
+import { Toast } from "@/components/ui/toast";
+import { AlertTriangle, Check, Copy, Lock, MoreHorizontal, Plus, Users } from "lucide-react";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import {
   accountRemovalCheck,
@@ -27,72 +29,164 @@ import { requestSignInPane } from "@/modules/workspace-shell/services/sign-in-pa
 import { machineLabel } from "@/modules/workspace-shell/services/usage";
 import { useLotusSettings } from "../lotus-settings-context";
 import { Input } from "@/components/ui/field";
-import { Tag } from "@/components/ui/status";
 import { SettingRow, SettingsGroup } from "../components/SettingsGroup";
 
+/** How often the list is re-read while a sign-in runs in a terminal Lotus cannot watch, and for how long. */
+const SIGN_IN_POLL_MS = 3000;
+const SIGN_IN_WAIT_MS = 5 * 60_000;
+/** How long a notice ("now the default", "signed in") stays. */
+const NOTICE_MS = 6000;
+
+/** The same rule as `accounts::create_in`, checked while typing so the click never fails on it. */
+const NAME_MAX = 32;
+const NAME_RULE = /^[a-z0-9][a-z0-9_-]*$/;
+
+export function accountNameProblem(name: string, taken: readonly string[]): string | null {
+  if (!name) return null;
+  if (name.length > NAME_MAX) return `Up to ${NAME_MAX} characters.`;
+  if (!NAME_RULE.test(name)) {
+    const suggestion = name.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+|-+$/g, "").slice(0, NAME_MAX);
+    return `Use lowercase letters, numbers, - or _.${suggestion && suggestion !== name ? ` Try ${suggestion}.` : ""}`;
+  }
+  if (taken.includes(name)) return `You already have an account named ${name}.`;
+  return null;
+}
+
+const CONTEXT_OPTIONS = [
+  { value: "shared", icon: Users, title: "Shared", detail: "Sees the same chats, memory, skills and CLAUDE.md as your other accounts." },
+  { value: "private", icon: Lock, title: "Private", detail: "Starts empty. Nothing is shared. Good for client work." },
+] as const;
+
+type Notice = { title: string; undo?: () => void };
+
 /**
- * Settings › Accounts › Claude (mockups/accounts-multi-provider.html, step 2): every Claude account
- * Lotus found, the default for new chats, and Add / Sign in / Delete. Each row shows who it is; the
- * folder and where Lotus found it are in the row's drawer (⋯). With `target`, the
- * same for another machine over its open SSH connection (issues/05).
+ * Settings › Accounts › Claude (mockups/accounts-settings.html): every Claude account Lotus found,
+ * the default for new chats, and Add / Sign in / Delete. Each row shows who it is; the folder and
+ * where Lotus found it are in the row's drawer (⋯). With `target`, the same for another machine
+ * over its open SSH connection (issues/05).
+ *
+ * States the page covers: loading (skeleton, no "0 signed in" flash), a failed read (plain words,
+ * the raw message under Details, Try again), an empty list, a default that is signed out (new
+ * chats would fail), and a sign-in Lotus cannot watch (the list is re-read on window focus and
+ * every few seconds until the login shows up).
  *
  * Delete (mockups/accounts-unified.html, decisions 4–6): a Lotus-made account is deleted; a ccs or
  * env account is removed from Lotus (hidden everywhere, files untouched), and a ccs one can also
  * have its folder deleted when the checkbox says so. Rules live in `accounts::remove_in`.
  *
  * `provider="codex"`: the same for Codex, one `CODEX_HOME` per account (multi-provider step 3).
- * Codex has no shared context to link, and other machines list Claude only.
+ * Codex has no shared context to choose, and other machines list Claude only.
  */
 export function Subscriptions({ target = null, provider = "claude" }: { target?: string | null; provider?: AccountProvider }) {
   const p = PROVIDER[provider];
   const { closeSettings } = useLotusSettings();
-  const [accounts, setAccounts] = useState<AccountView[]>([]);
+  // null until the first read lands: the list is loading, or (with `loadError`) it failed.
+  const [accounts, setAccounts] = useState<AccountView[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [name, setName] = useState("");
-  const [separate, setSeparate] = useState(false);
   // The row whose drawer (details + remove) is open, and whether it is at the remove step.
   const [open, setOpen] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
   // The command to copy when no Code shell is there to open a pane.
   const [manual, setManual] = useState<string | null>(null);
+  // The account whose sign-in runs in a terminal Lotus does not watch: its row waits for the login.
+  const [waiting, setWaiting] = useState<string | null>(null);
+  const waitingRef = useRef<string | null>(null);
+  // The account being made the default, while that call runs.
+  const [choosing, setChoosing] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [error, setError] = useState<string | null>(null);
   const where = target ? machineLabel(target) : null;
 
-  const load = useCallback(() => {
-    (target ? listRemoteAccounts(target).then((r) => r.accounts) : listAccounts(provider))
-      .then((rows) => {
-        setAccounts(rows);
-        setError(null);
-      })
-      .catch((e: unknown) => setError(String(e)));
-  }, [target, provider]);
-  useEffect(load, [load]);
+  const stopWaiting = useCallback(() => {
+    waitingRef.current = null;
+    setWaiting(null);
+  }, []);
+
+  /** `quiet`: a background refresh. Its failure keeps the list on screen rather than replacing it. */
+  const load = useCallback(
+    (quiet = false) => {
+      (target ? listRemoteAccounts(target).then((r) => r.accounts) : listAccounts(provider))
+        .then((rows) => {
+          setAccounts(rows);
+          setLoadError(null);
+          const signedIn = rows.find((a) => a.id === waitingRef.current && a.identity);
+          if (signedIn) {
+            waitingRef.current = null;
+            setWaiting(null);
+            setManual(null);
+            setNotice({ title: `${signedIn.id} is signed in as ${signedIn.identity?.email}` });
+          }
+        })
+        .catch((e: unknown) => {
+          if (!quiet) setLoadError(String(e));
+        });
+    },
+    [target, provider],
+  );
+  useEffect(() => load(), [load]);
+
+  // A login finished elsewhere (a terminal, another window) shows up when the user comes back.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible") load(true);
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [load]);
+
+  useEffect(() => {
+    if (!waiting) return;
+    const poll = setInterval(() => load(true), SIGN_IN_POLL_MS);
+    const giveUp = setTimeout(stopWaiting, SIGN_IN_WAIT_MS);
+    return () => {
+      clearInterval(poll);
+      clearTimeout(giveUp);
+    };
+  }, [waiting, load, stopWaiting]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   const signIn = (account: AccountView) => {
     if (requestSignInPane(account.loginCommand, target)) {
       setManual(null);
       closeSettings();
-    } else setManual(account.loginCommand);
+    } else {
+      setManual(account.loginCommand);
+      waitingRef.current = account.id;
+      setWaiting(account.id);
+    }
   };
 
   const run = async (action: () => Promise<unknown>) => {
     setError(null);
     try {
       await action();
+      return true;
     } catch (e) {
       setError(String(e));
+      return false;
     }
   };
 
-  const add = () =>
-    run(async () => {
-      const created = await (target ? createRemoteAccount(target, name.trim(), separate) : createAccount(name.trim(), separate, provider));
-      setName("");
+  const create = async (name: string, isolated: boolean) => {
+    const ok = await run(async () => {
+      const created = await (target ? createRemoteAccount(target, name, isolated) : createAccount(name, isolated, provider));
       setAdding(false);
-      setAccounts((rows) => [...rows, created]);
+      setAccounts((rows) => [...(rows ?? []), created]);
       signIn(created);
     });
+    return ok;
+  };
 
   const remove = (id: string, purge: boolean) =>
     run(async () => {
@@ -101,11 +195,28 @@ export function Subscriptions({ target = null, provider = "claude" }: { target?:
       load();
     });
 
-  const choose = (id: string) =>
+  const setDefault = (id: string) => (target ? setRemoteDefaultAccount(target, id) : chooseUsageAccount(id, provider));
+
+  const choose = (id: string) => {
+    const previous = accounts?.find((a) => a.inUse && !a.hidden)?.id ?? null;
+    setChoosing(id);
     void run(async () => {
-      await (target ? setRemoteDefaultAccount(target, id) : chooseUsageAccount(id, provider));
+      await setDefault(id);
       load();
-    });
+      setNotice({
+        title: `${id} is now the default for new ${where ? `chats on ${where}` : "chats"}`,
+        undo: previous
+          ? () => {
+              setNotice(null);
+              void run(async () => {
+                await setDefault(previous);
+                load();
+              });
+            }
+          : undefined,
+      });
+    }).finally(() => setChoosing(null));
+  };
 
   const toggle = (id: string) => {
     setConfirming(false);
@@ -114,27 +225,45 @@ export function Subscriptions({ target = null, provider = "claude" }: { target?:
 
   // Another machine's host only deletes its own Lotus-made accounts (remote_accounts.rs).
   const removable = (a: AccountView) => (target ? a.source === "lotus" : a.source !== "default" && !a.inUse);
-  const shown = accounts.filter((a) => !a.hidden);
-  const hidden = accounts.filter((a) => a.hidden);
+  const shown = (accounts ?? []).filter((a) => !a.hidden);
+  const hidden = (accounts ?? []).filter((a) => a.hidden);
   const loginCount = shown.filter((a) => a.identity).length;
+  const signedOutDefault = shown.find((a) => a.inUse && !a.identity);
+  const loaded = accounts !== null;
+
+  const meta = !loaded
+    ? null
+    : shown.length === 0
+      ? "None yet"
+      : `${loginCount}${shown.length > loginCount ? ` of ${shown.length}` : ""} signed in`;
 
   return (
     <SettingsGroup
-      title={p.name}
-      meta={`${loginCount} signed in${shown.length > loginCount ? ` · ${shown.length - loginCount} not` : ""}`}
+      title={where ? `${p.name} · ${where}` : p.name}
+      meta={meta}
       action={
-        <Button variant="ghost" size="sm" aria-expanded={adding} onClick={() => setAdding(!adding)}>
-          <Plus size={13} aria-hidden /> Add
-        </Button>
+        loaded && shown.length > 0 ? (
+          <Button variant="ghost" size="sm" icon aria-label={`Add ${p.name} account`} title="Add account" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+            <Plus size={14} aria-hidden />
+          </Button>
+        ) : undefined
       }
-      description={
-        target
-          ? `The logins ${p.name} runs on, on ${where}. New chats there start on the default one.`
-          : `The logins ${p.name} runs on. New chats and terminals start on the default one; open chats keep theirs.`
-      }
+      description={target ? `The logins ${p.name} runs on, on ${where}. New chats there start on the default one.` : undefined}
       footer={
-        manual || error ? (
+        manual || error || notice ? (
           <>
+            {notice && (
+              <Toast
+                title={notice.title}
+                action={
+                  notice.undo ? (
+                    <Button variant="ghost" size="sm" onClick={notice.undo}>
+                      Undo
+                    </Button>
+                  ) : undefined
+                }
+              />
+            )}
             {manual && (
               <span className="block">
                 Run this in a terminal{where ? ` on ${where}` : ""} to sign in: <code className="font-mono text-(--ui-ink) select-all">{manual}</code>
@@ -142,7 +271,7 @@ export function Subscriptions({ target = null, provider = "claude" }: { target?:
             )}
             {error && (
               <span className="mt-1.5 block text-(--ui-err)" role="alert">
-                {error}
+                {plainError(error)}
               </span>
             )}
           </>
@@ -150,12 +279,31 @@ export function Subscriptions({ target = null, provider = "claude" }: { target?:
       }
       as="ul"
     >
+      {!loaded && !loadError && <LoadingRows />}
+      {!loaded && loadError && <LoadFailed what={`${p.name} accounts${where ? ` on ${where}` : ""}`} detail={loadError} onRetry={() => load()} />}
+      {signedOutDefault && (
+        <li className="ui-row-item">
+          <Banner>
+            <b className="font-medium text-(--ui-ink)">Your default account is signed out.</b> New chats and terminals
+            {where ? ` on ${where}` : ""} can&apos;t start until you sign in or pick another default.
+          </Banner>
+        </li>
+      )}
+      {loaded && shown.length === 0 && !adding && (
+        <SettingRow as="li" label={`No ${p.name} account yet`} description={`Add one to run ${p.name} in chats and terminals.`}>
+          <Button variant="secondary" size="sm" onClick={() => setAdding(true)}>
+            <Plus size={13} aria-hidden /> Add account
+          </Button>
+        </SettingRow>
+      )}
       {shown.map((a, i) => {
         const twin = a.identity && shown.slice(0, i).find((b) => b.identity?.email === a.identity?.email && b.identity?.org === a.identity?.org);
+        const isWaiting = waiting === a.id && !a.identity;
         return (
           <SettingRow
             key={a.id}
             as="li"
+            muted={!a.identity}
             leading={<Initials account={a} />}
             label={
               <span className="flex min-w-0 items-baseline gap-2">
@@ -164,11 +312,16 @@ export function Subscriptions({ target = null, provider = "claude" }: { target?:
               </span>
             }
             description={
-              <span className="block truncate">
-                {twin && <span className="text-(--ui-warn)">Same login as {twin.id} · </span>}
-                {a.identity ? (a.identity.org ?? "Personal") : "Not signed in"}
-                {!a.identity && a.context === "isolated" ? " · own chats and memory" : ""}
-              </span>
+              isWaiting ? (
+                <span className="flex items-center gap-1.5" role="status">
+                  <Spinner /> Waiting for the sign-in to finish…
+                </span>
+              ) : (
+                <span className="block truncate">
+                  {twin && <span className="text-(--ui-warn)">Same login as {twin.id} · </span>}
+                  {a.identity ? (a.identity.org ?? "Personal") : "Not signed in"}
+                </span>
+              )
             }
             body={
               open === a.id ? (
@@ -180,22 +333,25 @@ export function Subscriptions({ target = null, provider = "claude" }: { target?:
               ) : undefined
             }
           >
-            {!a.identity ? (
-              <Button variant="secondary" size="sm" aria-label={`Sign in ${a.id}`} onClick={() => signIn(a)}>
+            {a.inUse && <DefaultMark />}
+            {isWaiting ? (
+              <Button variant="ghost" size="sm" aria-label={`Stop waiting for ${a.id}`} onClick={stopWaiting}>
+                Cancel
+              </Button>
+            ) : !a.identity ? (
+              <Button variant={a.inUse ? "primary" : "ghost"} size="sm" aria-label={`Sign in ${a.id}`} onClick={() => signIn(a)}>
                 Sign in
               </Button>
-            ) : a.inUse ? (
-              <Tag>
-                <span className="inline-flex items-center gap-1">
-                  <Check size={11} aria-hidden />
-                  Default
-                </span>
-              </Tag>
+            ) : a.inUse ? null : choosing === a.id ? (
+              <span className="flex items-center gap-1.5 px-2 text-(length:--ds-t-meta) text-(--ui-ink-3)">
+                <Spinner /> Saving…
+              </span>
             ) : (
               <Button
                 variant="ghost"
                 size="sm"
-                className="opacity-0 focus-visible:opacity-100 [.ui-row-item:hover_&]:opacity-100"
+                className="ui-row-reveal"
+                disabled={choosing !== null}
                 aria-label={`Make ${a.id} the default${where ? ` on ${where}` : ""}`}
                 onClick={() => choose(a.id)}
               >
@@ -210,24 +366,12 @@ export function Subscriptions({ target = null, provider = "claude" }: { target?:
       })}
       {adding && (
         <li className="ui-row-item">
-          <form
-            className="ui-row flex-wrap"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (name.trim()) void add();
-            }}
-          >
-            <Input mono autoFocus aria-label="New account name" placeholder="work, client-a…" value={name} onChange={(e) => setName(e.target.value)} className="flex-1" />
-            {provider === "claude" && (
-              <label className="flex items-center gap-2 text-(length:--ds-t-meta) text-(--ui-ink-2)" title="For client work. Off: it sees the same chats, memory, skills and CLAUDE.md as your other accounts.">
-                <Switch checked={separate} onChange={setSeparate} label="Keep chats and memory separate" />
-                Keep chats separate
-              </label>
-            )}
-            <Button type="submit" size="sm" disabled={!name.trim()}>
-              Sign in with browser
-            </Button>
-          </form>
+          <AddAccount
+            provider={provider}
+            taken={(accounts ?? []).map((a) => a.id)}
+            onCancel={() => setAdding(false)}
+            onCreate={create}
+          />
         </li>
       )}
       {hidden.length > 0 && (
@@ -260,6 +404,163 @@ export function Subscriptions({ target = null, provider = "claude" }: { target?:
       )}
     </SettingsGroup>
   );
+}
+
+/** The add form under the rows: a name checked as you type, then (Claude only) Shared or Private. */
+function AddAccount({
+  provider,
+  taken,
+  onCancel,
+  onCreate,
+}: {
+  provider: AccountProvider;
+  taken: string[];
+  onCancel: () => void;
+  onCreate: (name: string, isolated: boolean) => Promise<boolean>;
+}) {
+  const id = useId();
+  const [name, setName] = useState("");
+  const [context, setContext] = useState<"shared" | "private">("shared");
+  const [busy, setBusy] = useState(false);
+  const trimmed = name.trim();
+  const problem = accountNameProblem(trimmed, taken);
+  const submit = async () => {
+    if (!trimmed || problem || busy) return;
+    setBusy(true);
+    const ok = await onCreate(trimmed, provider === "claude" && context === "private");
+    if (!ok) setBusy(false);
+  };
+  return (
+    <form
+      className="flex flex-col gap-4 bg-(--ui-fill) px-4 py-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !busy) {
+          e.stopPropagation();
+          onCancel();
+        }
+      }}
+    >
+      <div className="flex flex-col gap-1.5">
+        <span className="flex justify-between text-(length:--ds-t-meta) text-(--ui-ink-3)">
+          <label htmlFor={`${id}-name`}>Name</label>
+          <span aria-hidden className={trimmed.length > NAME_MAX ? "text-(--ui-err)" : "text-(--ui-ink-4)"}>
+            {trimmed.length}/{NAME_MAX}
+          </span>
+        </span>
+        <Input
+          id={`${id}-name`}
+          mono
+          autoFocus
+          aria-label="New account name"
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={`${id}-hint`}
+          placeholder="work, client-a…"
+          value={name}
+          disabled={busy}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <span id={`${id}-hint`} className={`text-(length:--ds-t-micro) ${problem ? "text-(--ui-err)" : "text-(--ui-ink-4)"}`} aria-live="polite">
+          {problem ?? "Only for you, to tell accounts apart."}
+        </span>
+      </div>
+      {provider === "claude" && (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-(length:--ds-t-meta) text-(--ui-ink-3)">Chats and memory</span>
+          <ChoiceCards label="Chats and memory" options={CONTEXT_OPTIONS} value={context} onChange={setContext} />
+          <span className="text-(length:--ds-t-micro) text-(--ui-ink-4)">You can&apos;t change this later.</span>
+        </div>
+      )}
+      <div className="flex items-center justify-end gap-1.5">
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" size="sm" disabled={!trimmed || !!problem || busy}>
+          {busy ? (
+            <>
+              <Spinner /> Creating…
+            </>
+          ) : (
+            "Sign in with browser"
+          )}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function DefaultMark() {
+  return (
+    <span className="inline-flex items-center gap-1.5 pr-1 text-(length:--ds-t-meta) text-(--ui-ink-3)">
+      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-(--ui-ink)" />
+      Default
+    </span>
+  );
+}
+
+function Spinner() {
+  return <span aria-hidden className="inline-block h-3 w-3 shrink-0 animate-spin rounded-full border-[1.5px] border-current border-r-transparent motion-reduce:animate-none" />;
+}
+
+/** A tinted line at the top of a card: a problem with the rows under it. */
+function Banner({ children }: { children: ReactNode }) {
+  return (
+    <div role="status" className="flex items-start gap-2.5 bg-[color-mix(in_oklab,var(--ui-warn)_9%,transparent)] px-4 py-2.5 text-(length:--ds-t-meta) leading-snug text-(--ui-ink-2)">
+      <AlertTriangle size={13} aria-hidden className="mt-0.5 shrink-0 text-(--ui-warn)" />
+      <span>{children}</span>
+    </div>
+  );
+}
+
+function LoadingRows() {
+  return (
+    <>
+      <span className="sr-only" role="status">
+        Loading accounts
+      </span>
+      {[0, 1].map((i) => (
+        <li key={i} aria-hidden className="ui-row-item">
+          <div className="ui-row">
+            <span className="h-7 w-7 shrink-0 animate-pulse rounded-full bg-(--ui-fill-active) motion-reduce:animate-none" />
+            <span className="flex flex-1 flex-col gap-2">
+              <span className="h-2.5 w-2/5 animate-pulse rounded bg-(--ui-fill-active) motion-reduce:animate-none" />
+              <span className="h-2 w-1/5 animate-pulse rounded bg-(--ui-fill-active) motion-reduce:animate-none" />
+            </span>
+          </div>
+        </li>
+      ))}
+    </>
+  );
+}
+
+/** A read that failed: what failed in plain words, the raw message one click away, and a retry. */
+function LoadFailed({ what, detail, onRetry }: { what: string; detail: string; onRetry: () => void }) {
+  return (
+    <li className="ui-row-item">
+      <div role="alert" className="flex items-start gap-2.5 bg-[color-mix(in_oklab,var(--ui-err)_7%,transparent)] px-4 py-3 text-(length:--ds-t-meta) text-(--ui-ink-2)">
+        <AlertTriangle size={13} aria-hidden className="mt-0.5 shrink-0 text-(--ui-err)" />
+        <div className="min-w-0 flex-1">
+          <b className="font-medium text-(--ui-ink)">Couldn&apos;t read your {what}.</b> Your chats are fine; only this list failed.
+          <details className="mt-1">
+            <summary className="cursor-pointer text-(--ui-ink-3)">Details</summary>
+            <code className="mt-1 block font-mono text-(length:--ds-t-micro) break-all text-(--ui-ink-3) select-all">{detail}</code>
+          </details>
+        </div>
+        <Button variant="ghost" size="sm" onClick={onRetry}>
+          Try again
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+/** Rust's messages start lowercase ("an account named x already exists"); show them as a sentence. */
+function plainError(message: string) {
+  const text = message.replace(/^Error:\s*/, "");
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /**
@@ -319,8 +620,18 @@ export function AntigravityLogin() {
 function Initials({ account }: { account: AccountView }) {
   const letters = account.id.replace(/[^a-z0-9]/gi, "").slice(0, 2).toUpperCase() || "?";
   return (
-    <span aria-hidden className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-(--ui-fill) text-[11px] font-semibold text-(--ui-ink-3)">
+    <span
+      aria-hidden
+      className={`relative grid h-7 w-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold ${
+        account.identity ? "bg-(--ui-fill-active) text-(--ui-ink-3)" : "text-(--ui-ink-4) shadow-[inset_0_0_0_1px_var(--ui-line)]"
+      }`}
+    >
       {letters}
+      {account.context === "isolated" && (
+        <span title="Private: own chats and memory" className="absolute -right-1 -bottom-1 grid h-3.5 w-3.5 place-items-center rounded-full bg-(--ui-card) text-(--ui-ink-3) shadow-[0_0_0_1px_var(--ui-line)]">
+          <Lock size={8} strokeWidth={2.5} />
+        </span>
+      )}
     </span>
   );
 }
@@ -358,7 +669,7 @@ function Details({ account, provider, onRemove }: { account: AccountView; provid
         </span>
         <span>
           {foundIn(account.source, provider)}
-          {provider === "claude" && (shared ? " · shared chats and memory" : " · own chats and memory")}
+          {provider === "claude" && (shared ? " · shared chats and memory" : " · private: own chats and memory")}
         </span>
       </div>
       {onRemove && (

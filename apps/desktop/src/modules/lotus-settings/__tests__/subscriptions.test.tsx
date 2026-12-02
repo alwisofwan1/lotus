@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AntigravityLogin, Subscriptions } from "../sections/Subscriptions";
+import { AntigravityLogin, Subscriptions, accountNameProblem } from "../sections/Subscriptions";
 import type { AccountView } from "@/lib/tauri-api";
 import { onSignInPaneRequest } from "@/modules/workspace-shell/services/sign-in-pane";
 
@@ -64,6 +64,9 @@ describe("Subscriptions", () => {
     render(<Subscriptions />);
     fireEvent.click(await screen.findByRole("button", { name: "Sign in work" }));
     expect(screen.getByText("CLAUDE_CONFIG_DIR='/s/accounts/claude/work' claude auth login")).toBeTruthy();
+    // Lotus cannot watch that terminal, so the row waits for the login instead of offering Sign in again.
+    expect(screen.getByText(/Waiting for the sign-in to finish/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Stop waiting for work" }));
 
     const heard: string[] = [];
     const off = onSignInPaneRequest((command) => (heard.push(command), true));
@@ -87,8 +90,8 @@ describe("Subscriptions", () => {
     expect(screen.getByText("Codex's own folder")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "More for env-x" }));
     expect(screen.getByText("From CODEX_HOME")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
-    expect(screen.queryByRole("switch")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add Codex account" }));
+    expect(screen.queryByRole("radiogroup")).toBeNull();
     fireEvent.change(screen.getByLabelText("New account name"), { target: { value: "work" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in with browser" }));
     await waitFor(() => expect(api.createAccount).toHaveBeenCalledWith("work", false, "codex"));
@@ -128,7 +131,7 @@ describe("Subscriptions", () => {
     const heard: string[] = [];
     const off = onSignInPaneRequest((command) => (heard.push(command), true));
     render(<Subscriptions />);
-    fireEvent.click(await screen.findByRole("button", { name: "Add" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add Claude account" }));
     fireEvent.change(screen.getByRole("textbox", { name: "New account name" }), { target: { value: "test" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in with browser" }));
     await waitFor(() => expect(heard).toEqual(["login test"]));
@@ -141,9 +144,9 @@ describe("Subscriptions", () => {
     render(<Subscriptions />);
     fireEvent.click(await screen.findByRole("button", { name: "More for work" }));
     expect(screen.getByText(/shared chats and memory/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Claude account" }));
     fireEvent.change(screen.getByRole("textbox", { name: "New account name" }), { target: { value: "client" } });
-    fireEvent.click(screen.getByRole("switch", { name: "Keep chats and memory separate" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Private" }));
     fireEvent.click(screen.getByRole("button", { name: "Sign in with browser" }));
     await waitFor(() => expect(api.createAccount).toHaveBeenCalledWith("client", true, "claude"));
   });
@@ -229,7 +232,7 @@ describe("Subscriptions", () => {
     render(<Subscriptions target="devbox-vps" />);
     expect(await screen.findByText(/on devbox-vps\./)).toBeTruthy();
     expect(api.listRemoteAccounts).toHaveBeenCalledWith("devbox-vps");
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Claude account" }));
     fireEvent.change(screen.getByRole("textbox", { name: "New account name" }), { target: { value: "ops" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in with browser" }));
     await waitFor(() => expect(heard).toEqual([["vps login ops", "devbox-vps"]]));
@@ -264,5 +267,99 @@ describe("Subscriptions", () => {
     expect(api.removeAccount).not.toHaveBeenCalled();
     // That machine's processes are not visible from here.
     expect(api.accountRemovalCheck).not.toHaveBeenCalled();
+  });
+
+  it("shows a skeleton while the list loads, never a '0 signed in' flash", async () => {
+    let resolve: (rows: AccountView[]) => void = () => {};
+    api.listAccounts.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    render(<Subscriptions />);
+    expect(screen.getByText("Loading accounts")).toBeTruthy();
+    expect(screen.queryByText(/signed in/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add Claude account" })).toBeNull();
+    resolve([{ id: "default", source: "default", dir: "/h/.claude", identity: { email: "me@x.io", org: null }, inUse: true, loginCommand: "x" }]);
+    expect(await screen.findByText("1 signed in")).toBeTruthy();
+  });
+
+  it("says a failed read in plain words, keeps the raw message under Details, and retries", async () => {
+    api.listAccounts.mockRejectedValueOnce("permission denied (os error 13)");
+    render(<Subscriptions />);
+    expect(await screen.findByText(/Couldn't read your Claude accounts/)).toBeTruthy();
+    expect(screen.getByText("permission denied (os error 13)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("me@x.io")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("warns when the default account is signed out, and offers its Sign in as the main action", async () => {
+    api.listAccounts.mockResolvedValueOnce([
+      { id: "default", source: "default", dir: "/h/.claude", identity: null, inUse: true, loginCommand: "x" },
+    ]);
+    render(<Subscriptions />);
+    expect(await screen.findByText("Your default account is signed out.")).toBeTruthy();
+    expect(screen.getByText("Default")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sign in default" }).getAttribute("data-variant")).toBe("primary");
+  });
+
+  it("offers Add as the one action when a provider has no account", async () => {
+    api.listAccounts.mockResolvedValueOnce([]);
+    render(<Subscriptions provider="codex" />);
+    expect(await screen.findByText("No Codex account yet")).toBeTruthy();
+    expect(screen.getByText("None yet")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add account" }));
+    expect(screen.getByRole("textbox", { name: "New account name" })).toBeTruthy();
+  });
+
+  it("checks the name while typing, so Sign in with browser never fails on it", async () => {
+    render(<Subscriptions />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add Claude account" }));
+    const input = screen.getByRole("textbox", { name: "New account name" });
+    const submit = () => screen.getByRole("button", { name: "Sign in with browser" }) as HTMLButtonElement;
+    fireEvent.change(input, { target: { value: "Client A" } });
+    expect(screen.getByText(/Try client-a\./)).toBeTruthy();
+    expect(submit().disabled).toBe(true);
+    fireEvent.change(input, { target: { value: "work" } });
+    expect(screen.getByText("You already have an account named work.")).toBeTruthy();
+    expect(submit().disabled).toBe(true);
+    fireEvent.change(input, { target: { value: "client-a" } });
+    expect(submit().disabled).toBe(false);
+    expect(api.createAccount).not.toHaveBeenCalled();
+  });
+
+  it("re-reads the list while it waits for a terminal sign-in, and says when it lands", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<Subscriptions />);
+      fireEvent.click(await screen.findByRole("button", { name: "Sign in work" }));
+      const [first, second] = await api.listAccounts();
+      api.listAccounts.mockResolvedValueOnce([first, { ...second, identity: { email: "w@x.io", org: null } }]);
+      await vi.advanceTimersByTimeAsync(3100);
+      expect(await screen.findByText("work is signed in as w@x.io")).toBeTruthy();
+      expect(screen.queryByText(/Waiting for the sign-in/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("confirms a new default with Undo, which puts the old one back", async () => {
+    api.listAccounts.mockResolvedValue([
+      { id: "default", source: "default", dir: "/h/.claude", identity: { email: "a@x.io", org: null }, inUse: true, loginCommand: "x" },
+      { id: "work", source: "lotus", dir: "/w", identity: { email: "w@x.io", org: null }, inUse: false, loginCommand: "y" },
+    ]);
+    render(<Subscriptions />);
+    fireEvent.click(await screen.findByRole("button", { name: "Make work the default" }));
+    expect(await screen.findByText("work is now the default for new chats")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(api.chooseUsageAccount).toHaveBeenLastCalledWith("default", "claude"));
+    api.listAccounts.mockReset();
+  });
+});
+
+describe("accountNameProblem", () => {
+  it("follows accounts::create_in", () => {
+    expect(accountNameProblem("", [])).toBeNull();
+    expect(accountNameProblem("client-a_2", [])).toBeNull();
+    expect(accountNameProblem("-x", [])).toMatch(/lowercase/);
+    expect(accountNameProblem("a".repeat(33), [])).toMatch(/Up to 32/);
+    expect(accountNameProblem("work", ["work"])).toMatch(/already/);
   });
 });

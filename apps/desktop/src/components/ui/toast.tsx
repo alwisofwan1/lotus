@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 /** The bottom-right note: a dot, a line, an optional quiet line or action under it. */
 const DOT = { ok: "bg-(--ui-ok)", warn: "bg-(--ui-warn)", err: "bg-(--ui-err)" } as const;
 
-export function Toast({ title, detail, tone = "ok" }: { title: ReactNode; detail?: ReactNode; tone?: keyof typeof DOT }) {
+export function Toast({ title, detail, tone = "ok", action }: { title: ReactNode; detail?: ReactNode; tone?: keyof typeof DOT; action?: ReactNode }) {
   return (
     <div
       role="status"
@@ -15,6 +15,7 @@ export function Toast({ title, detail, tone = "ok" }: { title: ReactNode; detail
         <span className="ds-t-body">{title}</span>
         {detail ? <span className="ds-t-meta text-(--ui-ink-3)">{detail}</span> : null}
       </span>
+      {action}
     </div>
   );
 }
