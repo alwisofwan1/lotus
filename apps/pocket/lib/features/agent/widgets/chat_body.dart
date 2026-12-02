@@ -15,6 +15,7 @@ import '../question_flow.dart';
 import '../pending_dispatch.dart';
 import '../../../data/agent_outcome.dart';
 import 'agent_notices.dart';
+import 'chat_start.dart';
 import 'chat_view.dart';
 import 'changes_sheet.dart';
 import 'permission_card.dart';
@@ -144,11 +145,8 @@ class ChatBody extends StatelessWidget {
           onRefresh: onReload,
           onQuote: onQuote,
           onLoadOlder: () => pager.loadOlder(cell.ref, live, from: view?.transcript?.oldestCursor),
-          // The silence the host cannot report: the pipeline works, this pane has nothing in
-          // it yet. Common after a desktop restart, and otherwise the same blank page as a
-          // broken install.
-          emptyNote: 'Nothing recorded for this agent yet. '
-              'Steps and replies land here as they happen.',
+          // Nothing in Chat yet: say whether the agent is starting, stuck, ready or busy.
+          empty: ChatStart(cell: cell, onRefresh: onReload, onOpenTerminal: onOpenTerminal),
           // Only at the cap. Below it nothing was dropped, so there is no edge to state.
           historyEdgeAt: live.atHistoryEdge(cell.ref) ? live.partsHeld(cell.ref) : null,
           pending: pending.where((p) => !p.settledBy(prompts)).toList(),

@@ -39,6 +39,7 @@ class ChatView extends StatefulWidget {
     this.onAnswerQuestion,
     this.questionChoices = ScreenChoices.none,
     this.emptyNote,
+    this.empty,
     this.onRetry,
     this.onLoadOlder,
     this.onQuote,
@@ -100,6 +101,9 @@ class ChatView extends StatefulWidget {
   /// desktop restart empties it until the agent's next turn. Not a fallback for every quiet
   /// state, as a note under a one-step transcript would talk over the agent.
   final String? emptyNote;
+
+  /// Drawn in place of [emptyNote] when given: the page's own account of a quiet agent.
+  final Widget? empty;
 
   /// Fetches older history on scroll-to-top (Fase 3). Null in Chat's two other states,
   /// which have nothing to page: a failed read, and a cell the host cannot record for.
@@ -239,6 +243,7 @@ class _ChatViewState extends State<ChatView> {
     // Nothing to draw yet — a state of its own, and its own widget. See [ChatEmpty].
     // Guarded on the footer too: a permission card with no transcript behind it is not
     // an empty screen, it is the most important screen in the app.
+    if (layout.rows.isEmpty && widget.footer == null && widget.empty != null) return widget.empty!;
     if (layout.rows.isEmpty && widget.footer == null && widget.emptyNote != null) {
       return ChatEmpty(
         note: widget.emptyNote!,

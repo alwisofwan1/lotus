@@ -55,6 +55,7 @@ Cell cell({
   String? preview,
   String? gating,
   bool terminal = true,
+  String? sessionId = 's-1',
 }) =>
     Cell(
       host: host,
@@ -70,6 +71,7 @@ Cell cell({
       gating: gating,
       lastOutputPreview: preview,
       terminal: terminal,
+      sessionId: sessionId,
     );
 
 void main() {
@@ -644,6 +646,34 @@ void main() {
       // The host would answer 400; refusing here keeps that round trip off a cellular link.
       expect(http.sent, hasLength(before));
       expect(biometrics.prompts, 0);
+    });
+
+    testWidgets('a message typed while the agent starts waits, then goes once it is up', (tester) async {
+      http
+        ..enqueue(fixture('rest-transcript'))
+        ..enqueue('{"paneId":"p-1","awaiting":false,"prompt":null}');
+      await show(tester, cell(sessionId: null));
+
+      await tester.enterText(find.byType(TextField), 'hi there');
+      await tester.pump();
+      await tester.tap(find.byType(SendButton));
+      await tester.pumpAndSettle();
+
+      // No terminal yet (#359): nothing leaves the phone, and the bubble says why.
+      expect(http.sent.any((r) => r.uri.path == '/m/cell/p-1/dispatch'), isFalse);
+      expect(find.text('hi there'), findsOne);
+      expect(find.text('sent when the agent is up'), findsOne);
+
+      http
+        ..enqueue('{"ok":true}')
+        ..enqueue(fixture('rest-transcript'))
+        ..enqueue('{"paneId":"p-1","awaiting":false,"prompt":null}');
+      await show(tester, cell());
+
+      final sent = http.sent.where((r) => r.uri.path == '/m/cell/p-1/dispatch').toList();
+      expect(sent, hasLength(1));
+      expect(sent.single.body, contains('hi there'));
+      expect(find.text('sent when the agent is up'), findsNothing);
     });
   });
 

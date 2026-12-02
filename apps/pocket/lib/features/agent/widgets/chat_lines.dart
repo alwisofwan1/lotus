@@ -37,7 +37,7 @@ class MineBubble extends StatelessWidget {
       child: Opacity(
         // Dimmed rather than marked with a spinner: the sentence is legible, and the
         // fact that it has not landed yet is a property of the whole line.
-        opacity: state == DispatchState.sending ? 0.55 : 1,
+        opacity: state == DispatchState.sending || state == DispatchState.held ? 0.55 : 1,
         child: Padding(
           padding: const EdgeInsets.only(top: 4, bottom: 16),
           child: Row(
@@ -69,7 +69,7 @@ class MineBubble extends StatelessWidget {
                       Text(text, style: t.ui.copyWith(fontSize: 15, height: 1.4, color: t.text)),
                       // `accepted` deliberately draws nothing: the host has it, so there
                       // is no longer anything to report about it.
-                      if (state == DispatchState.sending || _failed) _meta(t),
+                      if (state != null && state != DispatchState.accepted) _meta(t),
                     ],
                   ),
                 ),
@@ -88,7 +88,11 @@ class MineBubble extends StatelessWidget {
   Widget _meta(AppTokens t) => Padding(
         padding: const EdgeInsets.only(top: 6),
         child: Text(
-          _failed ? 'not sent · tap to retry' : 'sending…',
+          switch (state) {
+            DispatchState.failed => 'not sent · tap to retry',
+            DispatchState.held => 'sent when the agent is up',
+            _ => 'sending…',
+          },
           style: t.mono.copyWith(
             fontSize: 11,
             letterSpacing: 0.06 * 11,

@@ -23,16 +23,22 @@ class PendingDispatch {
 
   PendingDispatch get landed => PendingDispatch(text: text, state: DispatchState.accepted);
 
+  PendingDispatch get sending => PendingDispatch(text: text);
+
   /// Whether one of the host's own entries is now carrying this, so the real bubble
   /// can take over and this can be dropped.
   ///
   /// Matched on text, not time: host and phone clocks are unsynchronised. A dispatch the
   /// agent never files a hook for stays on screen, which beats a line vanishing.
   bool settledBy(Iterable<String> prompts) =>
-      state != DispatchState.failed && prompts.contains(text);
+      state != DispatchState.failed && state != DispatchState.held && prompts.contains(text);
 }
 
 enum DispatchState {
+  /// Kept on the phone: the agent has no terminal yet, so there is nothing to type into.
+  /// Sent, in order, once the fleet reports its session (#359).
+  held,
+
   /// In flight. The one state that says so out loud.
   sending,
 

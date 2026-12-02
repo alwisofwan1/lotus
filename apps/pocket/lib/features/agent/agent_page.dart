@@ -36,6 +36,7 @@ import 'widgets/immersive_controls.dart' show ImmersiveExits;
 import 'widgets/mini_bar.dart';
 import 'widgets/quote_strip.dart';
 import 'widgets/chat_body.dart';
+import 'widgets/chat_start.dart' show startingUp;
 import 'widgets/terminal_slot.dart';
 
 part 'agent_page_views.dart';
@@ -190,6 +191,8 @@ class _AgentPageState extends State<AgentPage> with _AgentViews, _Speech {
     // The fleet's word changed, so the card's answer has to be read again: `/permission` is
     // read on open and after a send, by nothing else. Both directions (`agent_page_test.dart`).
     if (old.cell.needsInput != widget.cell.needsInput) unawaited(_load());
+    // The agent just got its terminal: what was typed while it started can go now.
+    if (startingUp(old.cell) && !startingUp(widget.cell)) unawaited(_releaseHeld());
   }
 
   @override

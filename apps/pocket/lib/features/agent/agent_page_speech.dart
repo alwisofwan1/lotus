@@ -57,17 +57,31 @@ mixin _Speech on State<AgentPage> {
     if (_sending) return false;
 
     final text = withQuote(_quote, reply);
+    // Nothing to type into yet: kept here, and sent by [_releaseHeld] once the session exists.
+    if (startingUp(widget.cell)) {
+      setState(() {
+        _quote = null;
+        _pending.add(PendingDispatch(text: text, state: DispatchState.held));
+      });
+      return true;
+    }
     final pending = PendingDispatch(text: text);
     setState(() {
-      _sending = true;
       _quote = null;
       _pending.add(pending);
     });
+    await _deliver(pending);
+    return true;
+  }
+
+  /// Dispatches a line already on screen, and settles what the bubble says about it.
+  Future<void> _deliver(PendingDispatch pending) async {
+    setState(() => _sending = true);
 
     // Reason string, notice and haptic live in `AgentMutations`.
-    final landed = await _mutations.dispatch(context, widget.cell, text);
+    final landed = await _mutations.dispatch(context, widget.cell, pending.text);
 
-    if (!mounted) return true;
+    if (!mounted) return;
     setState(() {
       _sending = false;
       // A refusal stays on the line it belongs to, carrying its own retry — the notice
@@ -79,10 +93,20 @@ mixin _Speech on State<AgentPage> {
 
     // Only a landed dispatch changes the transcript — or is worth offering back later.
     if (landed) {
-      unawaited(widget.snippets.remember(widget.cell.host, text));
+      unawaited(widget.snippets.remember(widget.cell.host, pending.text));
       await _load();
     }
-    return true;
+    if (mounted) unawaited(_releaseHeld());
+  }
+
+  /// Sends what was typed while the agent was starting, oldest first, one at a time.
+  Future<void> _releaseHeld() async {
+    if (_sending || !mounted || startingUp(widget.cell)) return;
+    final at = _pending.indexWhere((p) => p.state == DispatchState.held);
+    if (at < 0) return;
+    final sending = _pending[at].sending;
+    setState(() => _pending[at] = sending);
+    await _deliver(sending);
   }
 
   void _retry(PendingDispatch dispatch) {
