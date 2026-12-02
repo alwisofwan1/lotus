@@ -1059,6 +1059,8 @@ describe("lotus-mcp-server handlers", () => {
       await mod.handlers.lotus_browser_wait_for({ text: "Saved", timeout: 90 });
       await mod.handlers.lotus_browser_scroll({ direction: "down" });
       await mod.handlers.lotus_browser_hover({ ref: "e7" });
+      await mod.handlers.lotus_browser_hover({ text: " Products " });
+      await expect(mod.handlers.lotus_browser_hover({})).rejects.toThrow(/ref or text is required/);
       expect(calls.map((c) => c.url)).toEqual([
         "http://127.0.0.1:51234/v1/browser/targets",
         "http://127.0.0.1:51234/v1/browser/read",
@@ -1070,7 +1072,9 @@ describe("lotus-mcp-server handlers", () => {
         "http://127.0.0.1:51234/v1/browser/wait",
         "http://127.0.0.1:51234/v1/browser/act",
         "http://127.0.0.1:51234/v1/browser/act",
+        "http://127.0.0.1:51234/v1/browser/act",
       ]);
+      expect(calls[10].body).toEqual({ callerChatId: "chat-7", action: { type: "hover", text: "Products" } });
       expect(calls[5].body).toEqual({ callerChatId: "chat-7", url: "localhost:3000" });
       expect(calls[6].body).toEqual({ callerChatId: "chat-7", history: "back" });
       expect(calls[7].body).toEqual({ callerChatId: "chat-7", text: "Saved", waitMs: 30_000 });

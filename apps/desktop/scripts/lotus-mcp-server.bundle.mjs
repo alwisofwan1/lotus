@@ -20591,11 +20591,13 @@ var TOOLS = [
   },
   {
     name: "lotus_browser_hover",
-    description: "Rest the mouse on an element by its snapshot ref in the Lotus browser next to your Chat or Code pane, to open a menu " + "or show a tooltip. A menu opened only by CSS :hover will not open; click it instead. Returns a fresh snapshot wrapped " + "in UNTRUSTED WEB CONTENT markers.",
+    description: "Rest the mouse on an element in the Lotus browser next to your Chat or Code pane, to open a menu or show a tooltip. " + 'Give its snapshot `ref`, or, for a menu title that has no ref (plain text such as "Products \u25BE"), its visible `text`. ' + "Links inside a closed menu are not in the snapshot until the menu opens. A menu opened only by CSS :hover will not " + "open; click it instead. Returns a fresh snapshot wrapped in UNTRUSTED WEB CONTENT markers.",
     inputSchema: {
       type: "object",
-      required: ["ref"],
-      properties: { ref: { type: "string", description: "Element ref from a snapshot, e.g. e7." } },
+      properties: {
+        ref: { type: "string", description: "Element ref from a snapshot, e.g. e7." },
+        text: { type: "string", description: "Visible text of the element, when it has no ref, e.g. Products." }
+      },
       additionalProperties: false
     }
   },
@@ -21595,7 +21597,8 @@ function withoutElementList(value) {
   const strip = (snap) => {
     if (!snap || typeof snap !== "object" || !("tree" in snap) || !("elements" in snap))
       return snap;
-    const { elements: _list, ...rest } = snap;
+    const rest = { ...snap };
+    delete rest.elements;
     return rest;
   };
   const top = strip(value);
@@ -21829,7 +21832,11 @@ var sharedBrowserHandlers = {
     return sharedBrowserAct(args, step);
   },
   async lotus_browser_hover(args) {
-    return sharedBrowserAct(args, { type: "hover", ref: requireString(args, "ref") });
+    const ref = typeof args?.ref === "string" ? args.ref.trim() : "";
+    const text = typeof args?.text === "string" ? args.text.trim() : "";
+    if (!ref && !text)
+      throw new Error("ref or text is required");
+    return sharedBrowserAct(args, ref ? { type: "hover", ref } : { type: "hover", text });
   }
 };
 function sharedOrCanvas(entries) {

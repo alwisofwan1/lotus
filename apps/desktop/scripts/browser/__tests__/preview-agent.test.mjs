@@ -133,6 +133,26 @@ describe("preview-agent", () => {
     history.replaceState({}, "", start);
   });
 
+  it("hovers a menu title that has no ref by its visible text, and the snapshot then shows the menu", async () => {
+    document.body.innerHTML = `
+      <nav><span>Home</span><span id="p">Products ▾<div id="m" style="display:none"><a href="/desktop">Desktop</a></div></span></nav>
+      <p>Our products are great.</p>`;
+    const p = document.querySelector("#p");
+    p.addEventListener("mouseenter", () => (document.querySelector("#m").style.display = "block"));
+    const closed = globalThis.__lotusInspect.buildSnapshot("h0");
+    expect(closed.tree).not.toMatch(/link "Desktop"/);
+    const out = await globalThis.__lotusAgent.perform("h1", { type: "hover", text: "products" }, WHO);
+    expect(out.ok).toBe(true);
+    expect(out.snapshot.tree).toMatch(/link "Desktop" \[ref=e\d+\]/);
+  });
+
+  it("says so when no visible element shows the hover text", async () => {
+    document.body.innerHTML = `<div style="display:none">Secret menu</div>`;
+    const out = await globalThis.__lotusAgent.perform("h2", { type: "hover", text: "Secret menu" }, WHO);
+    expect(out.ok).toBe(false);
+    expect(out.error).toContain("No visible element");
+  });
+
   it("draws its cursor on a page that enforces Trusted Types", () => {
     const own = Object.getOwnPropertyDescriptor(ShadowRoot.prototype, "innerHTML");
     Object.defineProperty(ShadowRoot.prototype, "innerHTML", {

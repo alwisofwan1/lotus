@@ -64,6 +64,22 @@ describe("canvas-inspect builder", () => {
     expect(snap.tree).toMatch(/link "Menu" \[ref=e\d+\]$/m);
   });
 
+  it("leaves a closed menu out, and gives a ref to a menu opener that is not a link or a button", () => {
+    document.body.innerHTML = `
+      <nav>
+        <span aria-haspopup="true">Products</span>
+        <div hidden><a href="/a">Hidden A</a></div>
+        <div style="display:none"><a href="/b">Hidden B</a></div>
+        <a href="/c">Shown C</a>
+      </nav>`;
+    const snap = globalThis.__lotusInspect.buildSnapshot("req-h");
+    expect(snap.tree).not.toMatch(/link "Hidden/);
+    expect(snap.tree).toMatch(/link "Shown C" \[ref=e\d+\]/);
+    expect(snap.tree).toMatch(/"Products" \[ref=e\d+\]/);
+    expect(globalThis.__lotusInspect.isShown(document.querySelector('a[href="/b"]'))).toBe(false);
+    expect(globalThis.__lotusInspect.isShown(document.querySelector('a[href="/c"]'))).toBe(true);
+  });
+
   it("registers a ref for every interactive element and bumps the epoch", () => {
     document.body.innerHTML = `<button>A</button><a href="/x">B</a>`;
     const first = globalThis.__lotusInspect.buildSnapshot("r1");

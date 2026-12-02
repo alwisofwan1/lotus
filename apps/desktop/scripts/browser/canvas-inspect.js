@@ -40,6 +40,10 @@
     "[role=combobox]",
     "[contenteditable=true]",
     '[tabindex]:not([tabindex="-1"])',
+    // Menu and disclosure openers: a hover or a click on them shows more (a <span> menu title).
+    '[aria-haspopup]:not([aria-haspopup="false"])',
+    "[aria-expanded]",
+    "summary",
   ].join(",");
 
   const compact = (value, limit = MAX_NAME) =>
@@ -81,6 +85,23 @@
     if (el.getAttribute && el.getAttribute("aria-hidden") === "true") return false;
     const style = el.ownerDocument.defaultView?.getComputedStyle?.(el);
     if (style && (style.visibility === "hidden" || style.display === "none")) return false;
+    return true;
+  };
+
+  /** Whether the element itself is drawn: not display:none and not [hidden]. Its parents are the
+   *  tree walk's job, which never enters a part that is not drawn. */
+  const isDrawn = (el) => {
+    if (el.hasAttribute && el.hasAttribute("hidden")) return false;
+    const style = el.ownerDocument.defaultView?.getComputedStyle?.(el);
+    return !(style && style.display === "none");
+  };
+
+  /** Whether the human can see the element: it and every parent drawn, and not visibility:hidden. */
+  const isShown = (el) => {
+    if (!isVisible(el)) return false;
+    for (let up = el.parentElement; up && up !== document.documentElement; up = up.parentElement) {
+      if (!isDrawn(up)) return false;
+    }
     return true;
   };
 
@@ -169,8 +190,9 @@
       }
       return compact(el.getAttribute("placeholder") || el.getAttribute("name") || "");
     }
-    // Leaf-ish elements: use own text when it isn't dominated by children.
-    return compact(el.textContent);
+    // Leaf-ish elements: use own text when it isn't dominated by children. innerText leaves out
+    // what is not drawn (a closed menu's links), which textContent would read into a nav's name.
+    return compact(typeof el.innerText === "string" ? el.innerText : el.textContent);
   };
 
   const isInteresting = (el, role) => {
@@ -223,6 +245,9 @@
       if (truncated || !el || el.nodeType !== 1) return;
       const tag = el.tagName.toLowerCase();
       if (tag === "script" || tag === "style" || tag === "noscript" || tag === "template") return;
+      // A closed menu's links are not on screen, so they get no line and no ref. Seen 2026-12-02: the
+      // links of a menu that was never opened had refs, as if the human could see and click them.
+      if (!isDrawn(el)) return;
 
       const role = roleOf(el);
       const interesting = isInteresting(el, role);
@@ -472,6 +497,7 @@
     performAction,
     // For the Chat/Code browser's agent cursor (preview-agent.js): the same ref rules.
     resolveRef,
+    isShown,
     buildSnapshot(requestId) {
       return buildSnapshotPayload(requestId);
     },

@@ -13,7 +13,7 @@
 // The cursor is drawn in a closed shadow root on <html>, outside <body>, so the agent's own page
 // snapshot never sees it, and it never takes a click (pointer-events: none).
 (() => {
-  const VERSION = 3;
+  const VERSION = 4;
   if (globalThis.__lotusAgent && globalThis.__lotusAgent.version === VERSION) return;
 
   const SCHEME = "lotus-browser-annotation://selected?payload=";
@@ -216,6 +216,10 @@
     action.type === "fill_form" ? (Array.isArray(action.fields) ? action.fields.map((f) => f && f.ref) : []) : action.ref ? [action.ref] : [];
 
   const resolveAll = (action) => {
+    if (action.type === "hover" && !action.ref) {
+      const el = byText(action.text);
+      return el ? { els: [el] } : { error: `No visible element shows "${String(action.text || "").trim()}". Take a new snapshot and use its exact text or a ref.` };
+    }
     const els = [];
     for (const ref of refsOf(action)) {
       const found = globalThis.__lotusInspect.resolveRef(ref);
@@ -223,6 +227,28 @@
       els.push(found.el);
     }
     return { els };
+  };
+
+  /**
+   * The element that shows `text`, for a hover on a menu title without a ref (a <span> that opens
+   * its menu on mouseenter). The parent of the first visible text node that holds the text, so the
+   * smallest element: "Products" names the menu title, not the whole nav. A text that is the whole
+   * node wins over one inside a longer sentence.
+   */
+  const byText = (text) => {
+    const want = fold(text);
+    if (!want || !document.body) return null;
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let partial = null;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const have = fold(node.nodeValue);
+      if (!have.includes(want)) continue;
+      const el = node.parentElement;
+      if (!el || el.closest("lotus-agent-cursor") || !globalThis.__lotusInspect.isShown(el)) continue;
+      if (have === want || have.startsWith(`${want} `)) return el;
+      if (!partial) partial = el;
+    }
+    return partial;
   };
 
   const prepare = (requestId, action, who) => {
@@ -306,7 +332,8 @@
   const afterMove = (requestId, result, before, leaving) =>
     settle(MOVE_SETTLE_MS).then(() => {
       leaving.stop();
-      const { snapshot: _stale, ...rest } = result;
+      const rest = { ...result };
+      delete rest.snapshot; // taken before the page could move
       if (leaving.now) {
         return { ...rest, navigated: true, note: "The page started loading another address. Take a new snapshot before the next step." };
       }
@@ -396,9 +423,9 @@
   /** Rests the cursor on an element and sends the pointer events a mouse would. A menu opened only
    *  by CSS :hover cannot be reached from a script; the note says so. */
   const hover = async (requestId, action, who) => {
-    const found = globalThis.__lotusInspect.resolveRef(action.ref);
+    const found = resolveAll(action || {});
     if (found.error) return actionResult(requestId, { error: found.error });
-    const el = found.el;
+    const el = found.els[0];
     const point = pointOn(el, "hover");
     glide(point, who || {}, verbFor("hover", el, action), null);
     const init = { bubbles: true, cancelable: true, composed: true, clientX: point.x, clientY: point.y };
