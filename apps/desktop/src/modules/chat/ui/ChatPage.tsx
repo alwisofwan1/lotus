@@ -10,7 +10,7 @@ import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 
 import { changesRefreshKey, fileEdits } from "../domain/changes";
 import { absPath, changedInFolder, resolveFile } from "../domain/files";
-import { composerStatus, unreadMessages, type SentMessage } from "../domain/composer";
+import { composerStatus, settleSent, unreadMessages, type SentMessage } from "../domain/composer";
 import { clearComposerDraft } from "../domain/composer-draft";
 import { pickAgentName } from "../domain/agent-handle";
 import { shuffled } from "@/lib/agent-catalog";
@@ -208,6 +208,16 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
   const planTasks = useMemo(() => latestPlan(view.state), [view.state]);
   // Queued and steered messages per thread, until Claude reads them.
   const [sent, setSent] = useState<Record<string, SentMessage[]>>({});
+  // A message leaves `sent` once read, so a later rewind (Edit) cannot bring it back as a ghost.
+  useEffect(() => {
+    const state = view.state;
+    if (!state || state.threadId !== activeId) return;
+    setSent((all) => {
+      const list = all[state.threadId];
+      const settled = list && settleSent(list, state);
+      return !list || settled === list ? all : { ...all, [state.threadId]: settled };
+    });
+  }, [view.state, activeId]);
   const models = useChatModels(active?.runner ?? "claude");
   const { openSettings } = useLotusSettings();
   const api = active?.runner === "api";

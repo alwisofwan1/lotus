@@ -43,6 +43,18 @@ export function composerStatus(state: ThreadState | null): ComposerStatus {
   return { mode: usedTool ? "steer" : "queue", activity };
 }
 
+/**
+ * The sent list with every message Claude has read taken out, for good. Run it on each new state:
+ * read-ness is otherwise only derived from the turns, and a rewind (Edit) that drops a turn would
+ * make its message unread again — a ghost copy at the end of the thread until the app reloads.
+ * Returns the same array when nothing changed, so a state setter can bail out.
+ */
+export function settleSent(sent: SentMessage[], state: ThreadState | null): SentMessage[] {
+  if (!state || sent.length === 0) return sent;
+  const unread = unreadMessages(sent, state);
+  return unread.length === sent.length ? sent : unread;
+}
+
 /** Sent messages Claude has not read yet. One leaves when the CLI echoes it (#275), never on a timer. */
 export function unreadMessages(sent: readonly SentMessage[], state: ThreadState | null): SentMessage[] {
   if (!state) return [...sent];

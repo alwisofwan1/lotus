@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { composerStatus, unreadMessages } from "../composer";
+import { composerStatus, settleSent, unreadMessages, type SentMessage } from "../composer";
 import type { ThreadEvent, ThreadEventEnvelope } from "../thread-event";
 import { applyThreadEvents, emptyThreadState } from "../thread-state";
 
@@ -82,5 +82,42 @@ describe("unreadMessages", () => {
   it("keeps a new send after an ended session: it starts the next one, and shows until its echo", () => {
     const send = { clientRequestId: "r3", text: "hello again", mode: "send" as const };
     expect(unreadMessages([...sent, send], stateOf([{ type: "session/ended", error: null }]))).toEqual([send]);
+  });
+});
+
+describe("settleSent", () => {
+  const first: SentMessage = { clientRequestId: "r1", text: "go", mode: "send" };
+  const interrupted: ThreadEvent = { type: "turn/completed", turnId: "u1", status: "interrupted", error: null, usage: null };
+
+  it("returns the same list while nothing was read, so a state setter bails out", () => {
+    const sent = [first];
+    expect(settleSent(sent, stateOf([]))).toBe(sent);
+    expect(settleSent(sent, null)).toBe(sent);
+  });
+
+  it("drops a message for good once read: a rewind of its turn does not bring it back", () => {
+    // Stop, then Edit: the turn the message opened is rewound and the text sent again.
+    const settled = settleSent([first], stateOf([started, interrupted]));
+    expect(settled).toEqual([]);
+    const resend: SentMessage = { clientRequestId: "r2", text: "go", mode: "send" };
+    const rewound = stateOf([started, interrupted, { type: "thread/rewound", turnId: "u1" }]);
+    expect(unreadMessages([...settled, resend], rewound)).toEqual([resend]);
+    const echoed = stateOf([
+      started,
+      interrupted,
+      { type: "thread/rewound", turnId: "u1" },
+      { type: "turn/started", turnId: "u2", input: { text: "go", clientRequestId: "r2" } },
+    ]);
+    expect(unreadMessages(settleSent([...settled, resend], echoed), echoed)).toEqual([]);
+  });
+
+  it("shows the ghost without settling: the bug this guards against", () => {
+    const rewound = stateOf([started, interrupted, { type: "thread/rewound", turnId: "u1" }]);
+    expect(unreadMessages([first], rewound)).toEqual([first]);
+  });
+
+  it("keeps the message still waiting while dropping the one read", () => {
+    const waiting: SentMessage = { clientRequestId: "r9", text: "later", mode: "queue" };
+    expect(settleSent([first, waiting], stateOf([started]))).toEqual([waiting]);
   });
 });
