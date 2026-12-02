@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AntigravityLogin, Subscriptions, accountNameProblem } from "../sections/Subscriptions";
 import type { AccountView } from "@/lib/tauri-api";
+import type { MachineUsage, UsageAccount } from "@/modules/workspace-shell/services/usage";
 import { onSignInPaneRequest } from "@/modules/workspace-shell/services/sign-in-pane";
 
 const api = vi.hoisted(() => ({
@@ -23,6 +24,8 @@ const api = vi.hoisted(() => ({
   setRemoteDefaultAccount: vi.fn(async () => {}),
   removeRemoteAccount: vi.fn(async () => {}),
   getAntigravityLogin: vi.fn(async (): Promise<{ signedIn: boolean; email: string | null; loginCommand: string } | null> => null),
+  getUsageSnapshot: vi.fn(async (): Promise<UsageAccount[]> => []),
+  getRemoteUsage: vi.fn(async (): Promise<MachineUsage[]> => []),
 }));
 vi.mock("@/lib/tauri-api", () => api);
 vi.mock("../lotus-settings-context", () => ({ useLotusSettings: () => ({ closeSettings: () => {} }) }));
@@ -351,6 +354,58 @@ describe("Subscriptions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(api.chooseUsageAccount).toHaveBeenLastCalledWith("default", "claude"));
     api.listAccounts.mockReset();
+  });
+});
+
+describe("Subscriptions · login expired", () => {
+  const usage = (account: string, error: string | null): UsageAccount =>
+    ({ provider: "claude", account, plan: null, inUse: false, windows: [], error, asOfMs: null }) as UsageAccount;
+  const signedIn: AccountView[] = [
+    { id: "default", source: "default", dir: "/h/.claude", identity: { email: "a@x.io", org: "Acme" }, inUse: true, loginCommand: "x" },
+    { id: "work", source: "lotus", dir: "/w", identity: { email: "w@x.io", org: null }, inUse: false, loginCommand: "login work" },
+  ];
+
+  it("marks a login the server rejected, and offers Sign in again instead of Make default", async () => {
+    api.listAccounts.mockResolvedValue(signedIn);
+    api.getUsageSnapshot.mockResolvedValueOnce([usage("default", null), usage("work", "sign-in expired — open Claude on this account once")]);
+    render(<Subscriptions />);
+    expect(await screen.findByText(/Login expired/)).toBeTruthy();
+    expect(screen.getByText("1 of 2 signed in")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sign in work again" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Make work the default" })).toBeNull();
+    api.listAccounts.mockReset();
+  });
+
+  it("does not count an idle account (token past expiresAt) as expired", async () => {
+    api.listAccounts.mockResolvedValue(signedIn);
+    api.getUsageSnapshot.mockResolvedValueOnce([usage("work", "idle — not used in the last 8 h; numbers update on its next use")]);
+    render(<Subscriptions />);
+    expect(await screen.findByText("2 signed in")).toBeTruthy();
+    expect(screen.queryByText(/Login expired/)).toBeNull();
+    api.listAccounts.mockReset();
+  });
+
+  it("says the default's login expired, and reads another machine's verdict from its usage", async () => {
+    api.listRemoteAccounts.mockResolvedValueOnce({ machine: "vmi1", accounts: [signedIn[0]] });
+    api.getRemoteUsage.mockResolvedValueOnce([
+      { target: "devbox-vps", machine: "vmi1", state: "live", accounts: [usage("default", "sign-in expired")], error: null, asOfMs: null },
+    ]);
+    render(<Subscriptions target="devbox-vps" />);
+    expect(await screen.findByText("Your default account's login expired.")).toBeTruthy();
+    expect(api.getUsageSnapshot).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing about usage for Codex", async () => {
+    render(<Subscriptions provider="codex" />);
+    await screen.findByText("me@x.io");
+    expect(api.getUsageSnapshot).not.toHaveBeenCalled();
+  });
+
+  it("keeps the list when the usage check fails", async () => {
+    api.getUsageSnapshot.mockRejectedValueOnce("offline");
+    render(<Subscriptions />);
+    expect(await screen.findByText("me@x.io")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 

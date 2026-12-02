@@ -13,6 +13,8 @@ import {
   createAccount,
   createRemoteAccount,
   getAntigravityLogin,
+  getRemoteUsage,
+  getUsageSnapshot,
   listAccounts,
   listRemoteAccounts,
   removeAccount,
@@ -26,7 +28,7 @@ import {
 } from "@/lib/tauri-api";
 import { CliLogo } from "../components/CliLogo";
 import { requestSignInPane } from "@/modules/workspace-shell/services/sign-in-pane";
-import { machineLabel } from "@/modules/workspace-shell/services/usage";
+import { machineLabel, type UsageAccount } from "@/modules/workspace-shell/services/usage";
 import { useLotusSettings } from "../lotus-settings-context";
 import { Input } from "@/components/ui/field";
 import { SettingRow, SettingsGroup } from "../components/SettingsGroup";
@@ -60,6 +62,17 @@ const CONTEXT_OPTIONS = [
 type Notice = { title: string; undo?: () => void };
 
 /**
+ * Claude accounts whose saved login the server turned down (`usage.rs`: the usage endpoint
+ * answered 401/403). The state file still names who it was, so without this the row would read
+ * as signed in. An access token past its `expiresAt` is not counted: the CLI refreshes it on the
+ * next run, and Lotus never refreshes it itself (that would sign the CLI out).
+ */
+async function rejectedLogins(target: string | null): Promise<Set<string>> {
+  const usage: UsageAccount[] = target ? ((await getRemoteUsage()).find((m) => m.target === target)?.accounts ?? []) : await getUsageSnapshot();
+  return new Set(usage.filter((u) => u.provider === "claude" && /^sign-in expired/.test(u.error ?? "")).map((u) => u.account));
+}
+
+/**
  * Settings › Accounts › Claude (mockups/accounts-settings.html): every Claude account Lotus found,
  * the default for new chats, and Add / Sign in / Delete. Each row shows who it is; the folder and
  * where Lotus found it are in the row's drawer (⋯). With `target`, the same for another machine
@@ -82,6 +95,8 @@ export function Subscriptions({ target = null, provider = "claude" }: { target?:
   const { closeSettings } = useLotusSettings();
   // null until the first read lands: the list is loading, or (with `loadError`) it failed.
   const [accounts, setAccounts] = useState<AccountView[] | null>(null);
+  // Accounts with a saved login the server rejects: shown as "Login expired" (Claude only).
+  const [expired, setExpired] = useState<ReadonlySet<string>>(new Set());
   const [loadError, setLoadError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   // The row whose drawer (details + remove) is open, and whether it is at the remove step.
@@ -107,11 +122,14 @@ export function Subscriptions({ target = null, provider = "claude" }: { target?:
   /** `quiet`: a background refresh. Its failure keeps the list on screen rather than replacing it. */
   const load = useCallback(
     (quiet = false) => {
+      const rejected = provider === "claude" ? rejectedLogins(target).catch(() => new Set<string>()) : Promise.resolve(new Set<string>());
       (target ? listRemoteAccounts(target).then((r) => r.accounts) : listAccounts(provider))
-        .then((rows) => {
+        .then(async (rows) => {
+          const gone = await rejected;
           setAccounts(rows);
+          setExpired(gone);
           setLoadError(null);
-          const signedIn = rows.find((a) => a.id === waitingRef.current && a.identity);
+          const signedIn = rows.find((a) => a.id === waitingRef.current && a.identity && !gone.has(a.id));
           if (signedIn) {
             waitingRef.current = null;
             setWaiting(null);
@@ -227,8 +245,9 @@ export function Subscriptions({ target = null, provider = "claude" }: { target?:
   const removable = (a: AccountView) => (target ? a.source === "lotus" : a.source !== "default" && !a.inUse);
   const shown = (accounts ?? []).filter((a) => !a.hidden);
   const hidden = (accounts ?? []).filter((a) => a.hidden);
-  const loginCount = shown.filter((a) => a.identity).length;
-  const signedOutDefault = shown.find((a) => a.inUse && !a.identity);
+  const isSignedIn = (a: AccountView) => !!a.identity && !expired.has(a.id);
+  const loginCount = shown.filter(isSignedIn).length;
+  const signedOutDefault = shown.find((a) => a.inUse && !isSignedIn(a));
   const loaded = accounts !== null;
 
   const meta = !loaded
@@ -284,7 +303,10 @@ export function Subscriptions({ target = null, provider = "claude" }: { target?:
       {signedOutDefault && (
         <li className="ui-row-item">
           <Banner>
-            <b className="font-medium text-(--ui-ink)">Your default account is signed out.</b> New chats and terminals
+            <b className="font-medium text-(--ui-ink)">
+              {signedOutDefault.identity ? "Your default account's login expired." : "Your default account is signed out."}
+            </b>{" "}
+            New chats and terminals
             {where ? ` on ${where}` : ""} can&apos;t start until you sign in or pick another default.
           </Banner>
         </li>
@@ -298,7 +320,8 @@ export function Subscriptions({ target = null, provider = "claude" }: { target?:
       )}
       {shown.map((a, i) => {
         const twin = a.identity && shown.slice(0, i).find((b) => b.identity?.email === a.identity?.email && b.identity?.org === a.identity?.org);
-        const isWaiting = waiting === a.id && !a.identity;
+        const isExpired = !!a.identity && expired.has(a.id);
+        const isWaiting = waiting === a.id && !isSignedIn(a);
         return (
           <SettingRow
             key={a.id}
@@ -320,6 +343,7 @@ export function Subscriptions({ target = null, provider = "claude" }: { target?:
                 <span className="block truncate">
                   {twin && <span className="text-(--ui-warn)">Same login as {twin.id} · </span>}
                   {a.identity ? (a.identity.org ?? "Personal") : "Not signed in"}
+                  {isExpired && <span className="text-(--ui-warn)"> · Login expired</span>}
                 </span>
               )
             }
@@ -338,9 +362,9 @@ export function Subscriptions({ target = null, provider = "claude" }: { target?:
               <Button variant="ghost" size="sm" aria-label={`Stop waiting for ${a.id}`} onClick={stopWaiting}>
                 Cancel
               </Button>
-            ) : !a.identity ? (
-              <Button variant={a.inUse ? "primary" : "ghost"} size="sm" aria-label={`Sign in ${a.id}`} onClick={() => signIn(a)}>
-                Sign in
+            ) : !isSignedIn(a) ? (
+              <Button variant={a.inUse ? "primary" : "ghost"} size="sm" aria-label={`Sign in ${a.id}${isExpired ? " again" : ""}`} onClick={() => signIn(a)}>
+                {isExpired ? "Sign in again" : "Sign in"}
               </Button>
             ) : a.inUse ? null : choosing === a.id ? (
               <span className="flex items-center gap-1.5 px-2 text-(length:--ds-t-meta) text-(--ui-ink-3)">
