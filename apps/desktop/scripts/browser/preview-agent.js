@@ -13,7 +13,7 @@
 // The cursor is drawn in a closed shadow root on <html>, outside <body>, so the agent's own page
 // snapshot never sees it, and it never takes a click (pointer-events: none).
 (() => {
-  const VERSION = 4;
+  const VERSION = 5;
   if (globalThis.__lotusAgent && globalThis.__lotusAgent.version === VERSION) return;
 
   const SCHEME = "lotus-browser-annotation://selected?payload=";
@@ -21,11 +21,59 @@
   const REST_MS = 2200;
   // How long a click, a key or a submit may take to start moving the page before the reply.
   const MOVE_SETTLE_MS = 320;
+  // A single-page app changes the address first and draws the new content later. The page counts
+  // as settled once its DOM has not changed for QUIET_MS; a page that never stops (a ticker, a
+  // feed) is given up on after QUIET_CAP_MS.
+  const QUIET_MS = 400;
+  const QUIET_CAP_MS = 2500;
+
+  // ── When the page last changed ───────────────────────────────────────────
+  // Our own nodes (the cursor host, the reply iframe) carry __lotusOwn and do not count.
+  const own = (node) => Boolean(node && node.__lotusOwn);
+  const ours = (record) =>
+    record.type === "childList" &&
+    [...record.addedNodes, ...record.removedNodes].length > 0 &&
+    [...record.addedNodes, ...record.removedNodes].every(own);
+  const changes = { last: performance.now() };
+  try {
+    const old = globalThis.__lotusAgentChanges;
+    if (old && old.observer) old.observer.disconnect();
+    changes.observer = new MutationObserver((records) => {
+      if (records.some((record) => !ours(record))) changes.last = performance.now();
+    });
+    changes.observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    globalThis.__lotusAgentChanges = changes;
+  } catch {
+    // No observer: quietMs then counts from now, and every wait ends at its cap.
+  }
+  const quietMs = () => Math.round(performance.now() - changes.last);
+
+  /** Resolves when the DOM has been still for `quiet` ms, or after `cap` ms. True when it went quiet. */
+  const waitQuiet = (quiet = QUIET_MS, cap = QUIET_CAP_MS) =>
+    new Promise((resolve) => {
+      const end = performance.now() + cap;
+      const tick = () => {
+        const still = quietMs();
+        if (still >= quiet) return resolve(true);
+        if (performance.now() >= end) return resolve(false);
+        setTimeout(tick, Math.max(30, Math.min(quiet - still, end - performance.now())));
+      };
+      tick();
+    });
+
+  /** The page shows some text. A skeleton screen (grey boxes while an app loads) shows none. */
+  const hasContent = () => {
+    const body = document.body;
+    if (!body) return false;
+    const text = typeof body.innerText === "string" ? body.innerText : body.textContent;
+    return String(text || "").trim().length > 0;
+  };
 
   const send = (payload) => {
     const url = SCHEME + encodeURIComponent(JSON.stringify(payload));
     try {
       const frame = document.createElement("iframe");
+      frame.__lotusOwn = true;
       frame.setAttribute("aria-hidden", "true");
       frame.style.cssText = "display:none!important";
       const onViolation = (event) => {
@@ -111,6 +159,7 @@
     const old = globalThis.__lotusAgentUi;
     if (old && old.host.isConnected) return old;
     const host = document.createElement("lotus-agent-cursor");
+    host.__lotusOwn = true;
     host.setAttribute("aria-hidden", "true");
     host.style.cssText =
       "all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none;display:block";
@@ -329,21 +378,32 @@
   /** Seen 2026-12-02: a click on a link replied with the old page's snapshot, so the agent said
    *  "the link did not navigate" and opened the address by hand. The snapshot is taken after the
    *  page had a moment to move, and a page that is leaving says so instead of describing itself. */
-  const afterMove = (requestId, result, before, leaving) =>
-    settle(MOVE_SETTLE_MS).then(() => {
+  const afterMove = async (requestId, result, before, leaving) => {
+    await settle(MOVE_SETTLE_MS);
+    const rest = { ...result };
+    delete rest.snapshot; // taken before the page could move
+    if (leaving.now) {
       leaving.stop();
-      const rest = { ...result };
-      delete rest.snapshot; // taken before the page could move
-      if (leaving.now) {
-        return { ...rest, navigated: true, note: "The page started loading another address. Take a new snapshot before the next step." };
-      }
-      const moved = location.href !== before;
-      return {
-        ...rest,
-        ...(moved ? { navigated: true, note: `The page moved to ${location.href}.` } : {}),
-        snapshot: globalThis.__lotusInspect.buildSnapshot(requestId),
-      };
-    });
+      return { ...rest, navigated: true, note: "The page started loading another address. Take a new snapshot before the next step." };
+    }
+    // Seen 2026-12-02 on YouTube: after a search the address had changed but the results were not
+    // drawn yet, so the snapshot showed the old page. Wait until the DOM stops changing.
+    const quiet = await waitQuiet();
+    leaving.stop();
+    if (leaving.now) {
+      return { ...rest, navigated: true, note: "The page started loading another address. Take a new snapshot before the next step." };
+    }
+    const moved = location.href !== before;
+    const notes = [];
+    if (moved) notes.push(`The page moved to ${location.href}.`);
+    if (!quiet) notes.push("The page is still changing; the snapshot may miss what comes next.");
+    return {
+      ...rest,
+      ...(moved ? { navigated: true } : {}),
+      ...(notes.length ? { note: notes.join(" ") } : {}),
+      snapshot: globalThis.__lotusInspect.buildSnapshot(requestId),
+    };
+  };
 
   /** Notes whether the document starts to unload while the action runs. */
   const watchLeaving = () => {
@@ -471,7 +531,8 @@
   };
 
   const check = (requestId, cond) => {
-    const out = { action: "action-result", requestId, ok: true, ready: document.readyState };
+    const out = { action: "action-result", requestId, ok: true, ready: document.readyState, quietMs: quietMs() };
+    if (cond && cond.settle) out.content = hasContent();
     if (!cond || (!cond.text && !cond.textGone)) return out;
     const body = document.body;
     const page = fold(body ? (typeof body.innerText === "string" ? body.innerText : body.textContent) : "");
@@ -483,5 +544,5 @@
     return out;
   };
 
-  globalThis.__lotusAgent = { version: VERSION, send, prepare, perform, rest, check };
+  globalThis.__lotusAgent = { version: VERSION, send, prepare, perform, rest, check, waitQuiet, quietMs };
 })();

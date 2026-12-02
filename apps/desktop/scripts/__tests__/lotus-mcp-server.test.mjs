@@ -1257,6 +1257,16 @@ describe("lotus-mcp-server handlers", () => {
     expect(acted.snapshot).not.toHaveProperty("elements");
   });
 
+  it("tells the agent an empty snapshot may be a page that is still loading", async () => {
+    setCanvasBrowserEnv();
+    let snapshot = { title: "YouTube", text: "", tree: "- main", refCount: 0 };
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ ok: true, snapshot }), { status: 200 }));
+    const mod = await import("../lotus-mcp-server.mjs");
+    expect(unwrapUntrusted(await mod.handlers.lotus_browser_snapshot({})).note).toMatch(/may still be loading/);
+    snapshot = { title: "YouTube", text: "Results", tree: '- link "A" [ref=e1]', refCount: 1 };
+    expect(unwrapUntrusted(await mod.handlers.lotus_browser_snapshot({}))).not.toHaveProperty("note");
+  });
+
   it("forwards a clamped timeoutMs on snapshot and search", async () => {
     setCanvasBrowserEnv();
     const bodies = [];

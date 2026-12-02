@@ -21591,14 +21591,20 @@ function untrustedWebContentResult(value) {
   ].join(`
 `));
 }
+var EMPTY_SNAPSHOT_NOTE = "The page shows nothing yet. It may still be loading. Use lotus_browser_wait_for with a text you expect, then take a snapshot again.";
+function looksEmpty(snap) {
+  return !String(snap.text || "").trim() && !Number(snap.refCount);
+}
 function withoutElementList(value) {
   if (!value || typeof value !== "object" || Array.isArray(value))
     return value;
   const strip = (snap) => {
-    if (!snap || typeof snap !== "object" || !("tree" in snap) || !("elements" in snap))
+    if (!snap || typeof snap !== "object" || !("tree" in snap))
       return snap;
     const rest = { ...snap };
     delete rest.elements;
+    if (looksEmpty(rest) && !rest.note)
+      rest.note = EMPTY_SNAPSHOT_NOTE;
     return rest;
   };
   const top = strip(value);

@@ -173,6 +173,59 @@ describe("preview-agent", () => {
     }
   });
 
+  it("snapshots a single-page app only after it has drawn the new content, not at the address change", async () => {
+    const start = location.href;
+    document.body.innerHTML = `<button id="b">Search</button><p id="s"></p>`;
+    document.querySelector("#b").addEventListener("click", () => {
+      history.pushState({}, "", "/results?q=cats");
+      // A spinner that ticks while the results load, as a real app does.
+      let ticks = 0;
+      const spin = setInterval(() => {
+        ticks += 1;
+        document.querySelector("#s").textContent = `Loading${".".repeat(ticks % 4)}`;
+      }, 150);
+      setTimeout(() => {
+        clearInterval(spin);
+        document.querySelector("#s").textContent = "";
+        document.body.insertAdjacentHTML("beforeend", "<h2>Cats video</h2>");
+      }, 700);
+    });
+    const out = await globalThis.__lotusAgent.perform("5", { type: "click", ref: refOf("#b") }, WHO);
+    expect(out.navigated).toBe(true);
+    expect(out.snapshot.tree).toContain("Cats video");
+    expect(out.note).not.toContain("still changing");
+    history.replaceState({}, "", start);
+  });
+
+  it("gives up waiting on a page that never goes still, and says so", async () => {
+    document.body.innerHTML = `<button id="b">Go</button><p id="t">0</p>`;
+    let spin;
+    document.querySelector("#b").addEventListener("click", () => {
+      let n = 0;
+      spin = setInterval(() => (document.querySelector("#t").textContent = String((n += 1))), 100);
+    });
+    const began = performance.now();
+    const out = await globalThis.__lotusAgent.perform("6", { type: "click", ref: refOf("#b") }, WHO);
+    clearInterval(spin);
+    expect(performance.now() - began).toBeLessThan(4000);
+    expect(out.note).toContain("still changing");
+    expect(out.snapshot).toBeTruthy();
+  });
+
+  it("reports how long the page has been still, and whether it shows any text", async () => {
+    document.body.innerHTML = `<div class="skeleton"></div>`;
+    const empty = globalThis.__lotusAgent.check("q", { settle: true });
+    expect(empty.content).toBe(false);
+    expect(empty.quietMs).toBeGreaterThanOrEqual(0);
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(globalThis.__lotusAgent.check("q", {}).quietMs).toBeGreaterThanOrEqual(100);
+    document.body.insertAdjacentHTML("beforeend", "<p>Hello</p>");
+    await Promise.resolve();
+    const drawn = globalThis.__lotusAgent.check("q", { settle: true });
+    expect(drawn.content).toBe(true);
+    expect(drawn.quietMs).toBeLessThan(100);
+  });
+
   it("waits: says whether a text shows or has gone, whatever its case and spacing", () => {
     document.body.innerHTML = `<p>Saved:   Budi</p><p>Loading</p>`;
     const check = (cond) => globalThis.__lotusAgent.check("w", cond);

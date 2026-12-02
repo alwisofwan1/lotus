@@ -2155,12 +2155,22 @@ function untrustedWebContentResult(value) {
  * (and each link with its url), and the list doubled a page. Measured 2026-12-02 on a YouTube results
  * page: 65 KB, `elements` alone 31.5 KB pretty-printed; the agent's tool output limit refused it.
  */
+const EMPTY_SNAPSHOT_NOTE =
+  "The page shows nothing yet. It may still be loading. Use lotus_browser_wait_for with a text you expect, then take a snapshot again.";
+
+/** Seen 2026-12-02 on YouTube: a snapshot of the loading skeleton had no text and no refs, and the
+ *  agent read it as an empty page. */
+function looksEmpty(snap) {
+  return !String(snap.text || "").trim() && !Number(snap.refCount);
+}
+
 function withoutElementList(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return value;
   const strip = (snap) => {
-    if (!snap || typeof snap !== "object" || !("tree" in snap) || !("elements" in snap)) return snap;
+    if (!snap || typeof snap !== "object" || !("tree" in snap)) return snap;
     const rest = { ...snap };
     delete rest.elements;
+    if (looksEmpty(rest) && !rest.note) rest.note = EMPTY_SNAPSHOT_NOTE;
     return rest;
   };
   const top = strip(value);

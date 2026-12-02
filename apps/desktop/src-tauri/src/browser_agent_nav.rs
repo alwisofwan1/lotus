@@ -34,6 +34,39 @@ const OPEN_WAIT: Duration = Duration::from_secs(8);
 const START_WAIT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(200);
 const CHECK_BUDGET: Duration = Duration::from_millis(1500);
+/// After `complete`, how long a navigation waits more for a single-page app to draw and go still.
+const SETTLE_CAP: Duration = Duration::from_secs(4);
+/// The DOM has not changed for this long: the page is drawn.
+const QUIET_MS: u64 = 500;
+/// A page with no text at all is ready only after a longer stillness (a blank page stays blank).
+const QUIET_EMPTY_MS: u64 = 1500;
+
+/// How far a page is, from one `check` reply.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Loading,
+    /// `complete`, but a single-page app may still be drawing.
+    Drawing,
+    Ready,
+}
+
+impl Phase {
+    /// Seen 2026-12-02 on YouTube: `complete` came while the page showed only grey boxes, and the
+    /// snapshot was empty. Ready needs a still DOM with some text. A page script without
+    /// `quietMs` (an older one) is ready at `complete`, as before.
+    fn of(reply: &Value) -> Phase {
+        if reply["ready"] != "complete" {
+            return Phase::Loading;
+        }
+        let Some(quiet) = reply["quietMs"].as_u64() else { return Phase::Ready };
+        let content = reply["content"].as_bool().unwrap_or(true);
+        if quiet >= QUIET_EMPTY_MS || (content && quiet >= QUIET_MS) {
+            Phase::Ready
+        } else {
+            Phase::Drawing
+        }
+    }
+}
 pub const WAIT_DEFAULT: Duration = Duration::from_secs(10);
 pub const WAIT_MAX: Duration = Duration::from_secs(30);
 
@@ -215,11 +248,11 @@ pub async fn navigate<R: Runtime>(
             "The browser did not start loading. It may be hidden, or its server may not answer yet.".into(),
         ));
     };
-    let loaded = wait_loaded(app, &label, deadline).await;
+    let phase = wait_loaded(app, &label, deadline).await;
     if grant {
         targets(app).grant_read(&label, bound.grantee.clone(), &dest);
     }
-    Ok(arrived(&webview, &label, loaded))
+    Ok(arrived(&webview, &label, phase))
 }
 
 /// Back, forward or reload, on a page the agent may act on.
@@ -271,8 +304,8 @@ async fn go_history<R: Runtime>(
             "error": format!("Nothing happened: there is no page to go {}.", history.verb()),
         }));
     }
-    let loaded = wait_loaded(app, &label, deadline).await;
-    Ok(arrived(&webview, &label, loaded))
+    let phase = wait_loaded(app, &label, deadline).await;
+    Ok(arrived(&webview, &label, phase))
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -319,7 +352,7 @@ impl WaitFor {
         match self {
             WaitFor::Text(text) => json!({ "text": text, "mark": true }),
             WaitFor::TextGone(text) => json!({ "textGone": text }),
-            WaitFor::Loaded => json!({}),
+            WaitFor::Loaded => json!({ "settle": true }),
         }
     }
 
@@ -327,7 +360,7 @@ impl WaitFor {
         match self {
             WaitFor::Text(_) => reply["found"] == true,
             WaitFor::TextGone(_) => reply["gone"] == true,
-            WaitFor::Loaded => reply["ready"] == "complete",
+            WaitFor::Loaded => Phase::of(reply) == Phase::Ready,
         }
     }
 }
@@ -394,29 +427,43 @@ async fn check<R: Runtime>(app: &AppHandle<R>, webview: &Webview<R>, condition: 
     .ok()
 }
 
-/// Waits until the page in `label` says `complete`, or the deadline. True when it did.
-async fn wait_loaded<R: Runtime>(app: &AppHandle<R>, label: &str, deadline: Instant) -> bool {
-    let condition = json!({});
-    while Instant::now() < deadline {
+/// Waits until the page in `label` is drawn and still, or the deadline. After `complete` it waits
+/// at most `SETTLE_CAP` more, so a page that never goes still costs a few seconds, not the budget.
+async fn wait_loaded<R: Runtime>(app: &AppHandle<R>, label: &str, deadline: Instant) -> Phase {
+    let condition = json!({ "settle": true });
+    let mut phase = Phase::Loading;
+    let mut settle_deadline = deadline;
+    while Instant::now() < settle_deadline {
         if let Some(webview) = app.get_webview(label) {
-            if check(app, &webview, &condition).await.is_some_and(|r| r["ready"] == "complete") {
-                return true;
+            if let Some(reply) = check(app, &webview, &condition).await {
+                let now = Phase::of(&reply);
+                if now == Phase::Ready {
+                    return now;
+                }
+                if now == Phase::Drawing && phase == Phase::Loading {
+                    settle_deadline = deadline.min(Instant::now() + SETTLE_CAP);
+                }
+                phase = now;
             }
         }
         tokio::time::sleep(POLL).await;
     }
-    false
+    phase
 }
 
-fn arrived<R: Runtime>(webview: &Webview<R>, label: &str, loaded: bool) -> Value {
+fn arrived<R: Runtime>(webview: &Webview<R>, label: &str, phase: Phase) -> Value {
     let url = webview.url().map(|u| u.to_string()).unwrap_or_default();
-    let mut out = json!({ "ok": true, "target": label, "url": url, "loaded": loaded });
-    out["note"] = json!(if loaded {
-        "The page has loaded. Take a snapshot before you act on it."
-    } else {
-        "The page is still loading. Use lotus_browser_wait_for, then a snapshot."
-    });
+    let mut out = json!({ "ok": true, "target": label, "url": url, "loaded": phase != Phase::Loading });
+    out["note"] = json!(arrival_note(phase));
     out
+}
+
+fn arrival_note(phase: Phase) -> &'static str {
+    match phase {
+        Phase::Ready => "The page has loaded. Take a snapshot before you act on it.",
+        Phase::Drawing => "The page has loaded but is still drawing. If the snapshot looks empty, use lotus_browser_wait_for with a text you expect, then take a snapshot again.",
+        Phase::Loading => "The page is still loading. Use lotus_browser_wait_for, then a snapshot.",
+    }
 }
 
 pub fn wait_budget(asked_ms: Option<u64>, default: Duration) -> Duration {
@@ -496,7 +543,24 @@ mod tests {
         assert!(WaitFor::TextGone("x".into()).met(&json!({ "gone": true })));
         assert!(WaitFor::Loaded.met(&json!({ "ready": "complete" })));
         assert!(!WaitFor::Loaded.met(&json!({ "ready": "interactive" })));
+        assert!(!WaitFor::Loaded.met(&json!({ "ready": "complete", "quietMs": 100, "content": true })));
         assert_eq!(text.condition()["mark"], true);
+        assert_eq!(WaitFor::Loaded.condition()["settle"], true);
+    }
+
+    #[test]
+    fn a_page_is_ready_only_when_drawn_and_still() {
+        let at = |quiet: u64, content: bool| Phase::of(&json!({ "ready": "complete", "quietMs": quiet, "content": content }));
+        assert_eq!(Phase::of(&json!({ "ready": "interactive", "quietMs": 9000 })), Phase::Loading);
+        // A single-page app: loaded, but its DOM still changes.
+        assert_eq!(at(120, true), Phase::Drawing);
+        // A skeleton screen: still, but no text yet.
+        assert_eq!(at(600, false), Phase::Drawing);
+        assert_eq!(at(600, true), Phase::Ready);
+        // A page that is blank on purpose is ready after a longer stillness.
+        assert_eq!(at(1600, false), Phase::Ready);
+        // An older page script sends no quietMs: ready at complete, as before.
+        assert_eq!(Phase::of(&json!({ "ready": "complete" })), Phase::Ready);
     }
 
     #[test]
