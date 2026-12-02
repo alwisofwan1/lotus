@@ -83,6 +83,12 @@ export async function openEmbeddedBrowserPreview(
   });
 }
 
+/** Page zoom for a slot's browser: the bar's zoom, or the scale that fits a device frame. */
+export async function setEmbeddedBrowserPreviewZoom(zoom: number, slot?: string): Promise<void> {
+  if (!isTauri()) return;
+  return tauriInvoke("browser_preview_set_zoom", { zoom, slot });
+}
+
 export async function syncEmbeddedBrowserPreviewBounds(
   bounds: BrowserPreviewBounds,
   slot?: string,

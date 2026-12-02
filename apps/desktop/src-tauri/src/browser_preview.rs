@@ -277,6 +277,33 @@ pub fn sync_embedded_browser_preview_bounds<R: Runtime>(
     set_embedded_browser_preview_bounds(&webview, bounds)
 }
 
+/// The smallest and largest page zoom the bar and a device frame may set.
+pub const MIN_PREVIEW_ZOOM: f64 = 0.25;
+pub const MAX_PREVIEW_ZOOM: f64 = 3.0;
+
+pub fn clamp_preview_zoom(zoom: f64) -> f64 {
+    if !zoom.is_finite() || zoom <= 0.0 {
+        return 1.0;
+    }
+    zoom.clamp(MIN_PREVIEW_ZOOM, MAX_PREVIEW_ZOOM)
+}
+
+/// Page zoom for a slot's browser: the bar's zoom, or the scale that fits a device frame
+/// (WKWebView `pageZoom`, so the page lays out at `width / zoom` CSS pixels).
+pub fn set_embedded_browser_preview_zoom<R: Runtime>(
+    app: &AppHandle<R>,
+    window: &Window<R>,
+    slot: Option<&str>,
+    zoom: f64,
+) -> Result<(), AppError> {
+    let Some(webview) = get_embedded_browser_preview(app, window, slot) else {
+        return Ok(());
+    };
+    webview
+        .set_zoom(clamp_preview_zoom(zoom))
+        .map_err(|err| AppError::Other(err.to_string()))
+}
+
 pub fn reload_embedded_browser_preview<R: Runtime>(
     app: &AppHandle<R>,
     window: &Window<R>,
@@ -1481,6 +1508,15 @@ fn is_url_scheme(value: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn preview_zoom_is_clamped_and_defaults_to_one() {
+        assert_eq!(super::clamp_preview_zoom(f64::NAN), 1.0);
+        assert_eq!(super::clamp_preview_zoom(0.0), 1.0);
+        assert_eq!(super::clamp_preview_zoom(0.1), super::MIN_PREVIEW_ZOOM);
+        assert_eq!(super::clamp_preview_zoom(9.0), super::MAX_PREVIEW_ZOOM);
+        assert_eq!(super::clamp_preview_zoom(0.66), 0.66);
+    }
+
     use super::normalize_browser_preview_url;
     use super::{
         embedded_browser_annotation_script, embedded_browser_preview_label,

@@ -1,0 +1,57 @@
+import React from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { BrowserViewStrip, DEFAULT_VIEW } from "../BrowserViewStrip";
+
+function strip(props: Partial<React.ComponentProps<typeof BrowserViewStrip>> = {}) {
+  const onView = vi.fn();
+  const onDone = vi.fn();
+  render(<BrowserViewStrip view={DEFAULT_VIEW} onView={onView} onDone={onDone} {...props} />);
+  return { onView, onDone };
+}
+
+describe("BrowserViewStrip", () => {
+  it("switches the viewport to Mobile, and names only the picked one", () => {
+    const { onView } = strip();
+    expect(screen.getByRole("radio", { name: /Auto/ })).toHaveTextContent("Auto");
+    expect(screen.getByRole("radio", { name: /Mobile/ })).toHaveTextContent("");
+    fireEvent.click(screen.getByRole("radio", { name: /Mobile/ }));
+    expect(onView).toHaveBeenCalledWith({ mode: "mobile", rotated: false, zoom: 1 });
+  });
+
+  it("stays open after a change, so the next click sees the live page", () => {
+    const { onView, onDone } = strip();
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(onView).toHaveBeenCalledWith({ mode: "auto", rotated: false, zoom: 1.1 });
+    expect(onDone).not.toHaveBeenCalled();
+    expect(screen.getByRole("toolbar", { name: "View" })).toBeInTheDocument();
+  });
+
+  it("offers Rotate and Fit only for a device", () => {
+    strip({ view: { mode: "tablet", rotated: false, zoom: 1 } });
+    expect(screen.getByRole("button", { name: "Rotate" })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "Zoom in" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Actual size" })).toHaveTextContent("Fit");
+  });
+
+  it("disables Make this home and Open outside when not offered", () => {
+    const makeHome = vi.fn();
+    strip({ onMakeHome: makeHome });
+    expect(screen.getByRole("button", { name: "Open in default browser" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Make this home" }));
+    expect(makeHome).toHaveBeenCalledOnce();
+  });
+
+  it("ends on Done and on Escape", () => {
+    const { onDone } = strip();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onDone).toHaveBeenCalledTimes(2);
+  });
+
+  it("focuses the picked viewport when it opens", () => {
+    strip({ view: { mode: "desktop", rotated: false, zoom: 1 } });
+    expect(screen.getByRole("radio", { name: /Desktop/ })).toHaveFocus();
+  });
+});

@@ -1,3 +1,4 @@
+import { VIEWPORT_PRESETS } from "@/lib/browser-viewport";
 import type {
   CanvasBrowserOrientation,
   CanvasBrowserViewportMode,
@@ -33,11 +34,9 @@ export interface ResolveBrowserViewportProfileInput {
   nodeHeight?: number | null;
 }
 
-export const BROWSER_VIEWPORT_PRESETS = {
-  desktop: { width: 1440, height: 900, label: "Desktop" },
-  tablet: { width: 820, height: 1180, label: "Tablet" },
-  mobile: { width: 390, height: 844, label: "Mobile" },
-} satisfies Record<Exclude<CanvasBrowserViewportPreset, "custom">, BrowserViewportPresetSpec>;
+/** The shared device table (src/lib/browser-viewport.ts), so Canvas and the Lotus Browser agree. */
+export const BROWSER_VIEWPORT_PRESETS: Record<Exclude<CanvasBrowserViewportPreset, "custom">, BrowserViewportPresetSpec> =
+  VIEWPORT_PRESETS;
 
 const MIN_CUSTOM_VIEWPORT = 240;
 const MAX_CUSTOM_VIEWPORT = 2160;

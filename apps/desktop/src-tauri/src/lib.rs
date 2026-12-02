@@ -2829,6 +2829,16 @@ pub mod commands {
     }
 
     #[tauri::command]
+    pub fn browser_preview_set_zoom(
+        app: tauri::AppHandle,
+        window: tauri::Window,
+        slot: Option<String>,
+        zoom: f64,
+    ) -> Result<(), AppError> {
+        browser_preview::set_embedded_browser_preview_zoom(&app, &window, slot.as_deref(), zoom)
+    }
+
+    #[tauri::command]
     pub fn browser_preview_close(
         app: tauri::AppHandle,
         window: tauri::Window,
@@ -7292,6 +7302,7 @@ pub fn run() {
             commands::browser_preview_open,
             commands::browser_preview_reachable,
             commands::browser_preview_sync_bounds,
+            commands::browser_preview_set_zoom,
             commands::browser_preview_close,
             commands::browser_preview_set_visible,
             commands::browser_preview_capture,

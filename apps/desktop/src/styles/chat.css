@@ -4308,6 +4308,77 @@ button.chat-run-more:hover { color: var(--ds-text); }
 .chat-stage-url:focus { outline: none; text-align: left; }
 .chat-stage-pick[data-on],
 .chat-stage-pick[data-on]:hover:not(:disabled) { background: var(--ds-text); color: var(--ds-bg); }
+/* Address chips (mockups/lotus-browser-chrome.html): one per thing that is not normal; a click undoes it. */
+.chat-stage-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  margin-left: 4px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--ds-text) 6%, transparent);
+  color: var(--ds-text-secondary);
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.chat-stage-chip:last-of-type { margin-right: 3px; }
+.chat-stage-chip:hover { background: color-mix(in oklab, var(--ds-text) 11%, transparent); color: var(--ds-text); }
+.chat-stage-chip-x { opacity: 0.55; }
+.chat-stage-nav[aria-expanded="true"][data-on] { background: var(--ds-text); color: var(--ds-bg); }
+/* ⋯ open: the view strip takes the bar's place (or a row under it when the bar is narrow). It
+   never floats over the page, so every change shows on the live page at once (#373). */
+.chat-stage-strip {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 2px 0 3px;
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--ds-text) 3%, transparent);
+  animation: chat-stage-strip-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes chat-stage-strip-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+.chat-stage-strip-seg { display: flex; flex: none; gap: 2px; padding: 2px; border-radius: 8px; background: color-mix(in oklab, var(--ds-text) 5%, transparent); }
+.chat-stage-strip-seg button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ds-text-muted);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background 120ms ease-out, color 120ms ease-out;
+}
+.chat-stage-strip-seg button:hover { color: var(--ds-text); }
+.chat-stage-strip-seg button[aria-checked="true"] { padding: 0 8px 0 6px; background: var(--ds-surface-raised); color: var(--ds-text); box-shadow: 0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 14%, transparent); }
+.chat-stage-strip .chat-stage-nav { flex: none; width: 26px; height: 26px; }
+.chat-stage-strip-hair { flex: none; width: 1px; height: 14px; margin: 0 3px; background: var(--ds-border); }
+.chat-stage-strip-zoom { display: flex; flex: none; align-items: center; }
+.chat-stage-strip-zoomval { min-width: 46px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--ds-text); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.chat-stage-strip-zoomval:hover:not(:disabled) { background: color-mix(in oklab, var(--ds-text) 6%, transparent); }
+.chat-stage-strip-zoomval:disabled { cursor: default; color: var(--ds-text-quiet); }
+.chat-stage-strip-grow { flex: 1 1 auto; min-width: 4px; }
+.chat-stage-strip-done { flex: none; height: 24px; padding: 0 10px; border: 0; border-radius: 7px; background: var(--ds-text); color: var(--ds-bg); font: inherit; font-size: 12px; cursor: pointer; }
+.chat-stage-strip-done:hover { opacity: 0.88; }
+.chat-stage-strip :focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: 1px; }
+/* A narrow bar: the strip is a row of its own, and the page moves down while it is open. */
+.chat-stage-tray { display: flex; flex: none; padding: 0 0 6px; }
+@media (prefers-reduced-motion: reduce) {
+  .chat-stage-strip { animation: none; }
+}
 /* The agent next to this browser (mockups/browser-agent-act.html): green while it may work here, a dot while it does, amber when paused. */
 .chat-stage-read { position: relative; }
 .chat-stage-read[data-asking] { background: color-mix(in oklab, var(--ds-text) 9%, transparent); color: var(--ds-text); }
@@ -4418,6 +4489,27 @@ button.chat-run-more:hover { color: var(--ds-text); }
   background: var(--ds-bg-soft);
   box-shadow: inset 0 0 0 1px var(--ds-border-subtle);
   overflow: hidden;
+}
+/* A device frame (#371): the native page sits in the frame, on a quiet hatch, with its size below. */
+.chat-stage-page { position: relative; }
+.chat-stage-page[data-device] {
+  background:
+    repeating-linear-gradient(45deg, color-mix(in oklab, var(--ds-text) 3%, transparent) 0 6px, transparent 6px 12px),
+    var(--ds-bg-soft);
+}
+.chat-stage-device-cap {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--ds-surface);
+  box-shadow: 0 0 0 1px var(--ds-border);
+  color: var(--ds-text-quiet);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  white-space: nowrap;
 }
 .chat-stage-frame { place-self: stretch; width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: top left; }
 .chat-stage-paused { margin: 0; color: var(--ds-text-quiet); font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--ds-t-meta); }

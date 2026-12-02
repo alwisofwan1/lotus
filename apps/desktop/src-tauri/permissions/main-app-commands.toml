@@ -239,6 +239,7 @@ commands.allow = [
   "browser_preview_open",
   "browser_preview_reachable",
   "browser_preview_sync_bounds",
+  "browser_preview_set_zoom",
   "browser_preview_close",
   "browser_preview_set_visible",
   "browser_preview_capture",

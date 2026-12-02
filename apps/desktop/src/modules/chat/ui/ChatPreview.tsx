@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowUpRight, ChevronLeft, ChevronRight, Lock, MousePointerClick, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Ellipsis, House, Lock, MousePointerClick, X } from "lucide-react";
 import { ReloadIcon } from "@/components/icons/ReloadIcon";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 import {
@@ -16,6 +16,7 @@ import {
   listenBrowserPreviewLoad,
   openEmbeddedBrowserPreview,
   reloadEmbeddedBrowserPreview,
+  setEmbeddedBrowserPreviewZoom,
   setEmbeddedBrowserPreviewVisible,
   startEmbeddedBrowserAnnotationMode,
   stopEmbeddedBrowserAnnotationMode,
@@ -24,12 +25,14 @@ import {
   type BrowserReader,
 } from "@/lib/tauri/browser-preview";
 import { BrowserAgentAskBar, BrowserAgentChip, BrowserAgentEye, useBrowserAgent } from "./BrowserAgentControl";
+import { BrowserViewStrip, DEFAULT_VIEW, MODE_ICON, STRIP_INLINE_MIN_WIDTH, type BrowserView } from "./BrowserViewStrip";
+import { viewportFrame, zoomLabel, type ViewportFrame } from "@/lib/browser-viewport";
 
 import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 import { useSurfaceVisible } from "@/lib/surface-visible";
 import { openExternalLink, openPathReference } from "@/lib/tauri-api";
 import { useAriaKeyShortcuts, useFormatShortcut } from "@/lib/hooks/useShortcutLabel";
-import { addressOf, externalTarget, pickPlace, touchBrowser, type Pick, type SentPick } from "../domain/preview";
+import { addressOf, awayFromHome, externalTarget, pickPlace, touchBrowser, type Pick, type SentPick } from "../domain/preview";
 
 // Mockup: mockups/lotus-chat.fig, pages "05d Preview" and "05e Preview · Compare", option C (#284).
 // The page is a native browser drawn over the window: it is placed, never animated, and hidden
@@ -72,6 +75,10 @@ function quietly(action: Promise<unknown>): void {
 let loaded: string[] = [];
 const pinnedSlots = new Set<string>();
 const openedAt = new Map<string, string>();
+/** Each browser's home (#372): the first page it opened, until "Make this home" moves it. */
+const homeOf = new Map<string, string>();
+/** Each browser's viewport and zoom (#371), kept across hides like its page. */
+const viewOf = new Map<string, BrowserView>();
 const isLoaded = (slot: string) => loaded.includes(slot) || pinnedSlots.has(slot);
 
 /**
@@ -86,6 +93,8 @@ export function pruneChatBrowsers(liveThreadIds: readonly string[]): void {
   loaded = loaded.filter((slot) => live.has(slot));
   for (const slot of gone) {
     openedAt.delete(slot);
+    homeOf.delete(slot);
+    viewOf.delete(slot);
     quietly(closeEmbeddedBrowserPreview(slot));
   }
 }
@@ -149,6 +158,43 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   const [loading, setLoading] = useState(false);
   const [stalled, setStalled] = useState(false);
   const covered = useCovered(page);
+  const [view, setViewState] = useState<BrowserView>(() => viewOf.get(slot) ?? DEFAULT_VIEW);
+  const [home, setHome] = useState<string | null>(() => homeOf.get(slot) ?? null);
+  const [viewSlot, setViewSlot] = useState(slot);
+  if (slot !== viewSlot) {
+    setViewSlot(slot);
+    setViewState(viewOf.get(slot) ?? DEFAULT_VIEW);
+    setHome(homeOf.get(slot) ?? null);
+  }
+  const viewRef = useRef(view);
+  useLayoutEffect(() => {
+    viewRef.current = view;
+  });
+  const setView = (next: BrowserView) => {
+    viewOf.set(slot, next);
+    viewRef.current = next;
+    setViewState(next);
+  };
+  /** The device frame inside the page box, relative to it; null in Auto. */
+  const [device, setDevice] = useState<ViewportFrame | null>(null);
+  /** ⋯ is open: the bar shows the view strip instead of the address. */
+  const [tuning, setTuning] = useState(false);
+  if (tuning && (!url || slot !== viewSlot)) setTuning(false);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const closeStrip = () => {
+    setTuning(false);
+    requestAnimationFrame(() => moreButton.current?.focus({ preventScroll: true }));
+  };
+  /** The bar's width decides where the strip goes: in the bar, or a row under it. */
+  const [barEl, setBarEl] = useState<HTMLFormElement | null>(null);
+  const [barWidth, setBarWidth] = useState(Infinity);
+  useEffect(() => {
+    if (!barEl) return;
+    const observer = new ResizeObserver(([entry]) => setBarWidth(entry.contentRect.width));
+    observer.observe(barEl);
+    return () => observer.disconnect();
+  }, [barEl]);
+  const stripInline = barWidth >= STRIP_INLINE_MIN_WIDTH;
   // The agent opens an address as if it was typed here (`go` is declared below; the ref keeps it fresh).
   const goRef = useRef<(value: string) => void>(() => {});
   const agentGo = useCallback((value: string) => goRef.current(value), []);
@@ -171,10 +217,27 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     setStalled(false);
   }
 
-  const bounds = useCallback(() => {
+  /** The page box, or the device frame inside it: where the native page goes, and its zoom. */
+  const placement = useCallback(() => {
     const r = page.current!.getBoundingClientRect();
-    return { x: Math.max(0, r.x), y: Math.max(0, r.y), width: Math.max(120, r.width), height: Math.max(120, r.height) };
+    const box = { x: Math.max(0, r.x), y: Math.max(0, r.y), width: Math.max(120, r.width), height: Math.max(120, r.height) };
+    const { mode, rotated, zoom } = viewRef.current;
+    const frame = viewportFrame(mode, rotated, box);
+    return frame
+      ? { bounds: { x: frame.x, y: frame.y, width: Math.max(120, frame.width), height: Math.max(120, frame.height) }, zoom: frame.scale, frame: { ...frame, x: frame.x - box.x, y: frame.y - box.y } }
+      : { bounds: box, zoom, frame: null };
   }, []);
+  const bounds = useCallback(() => placement().bounds, [placement]);
+  /** Moves the native page to its box (or frame) and sets its zoom. */
+  const place = useCallback(() => {
+    if (!page.current) return Promise.resolve();
+    const { bounds: at, zoom, frame } = placement();
+    // The caption follows the native page once it has moved.
+    return syncEmbeddedBrowserPreviewBounds(at, slot).then(() => {
+      setDevice(frame);
+      return setEmbeddedBrowserPreviewZoom(zoom, slot);
+    });
+  }, [placement, slot]);
 
   // Load (or navigate) this chat's browser. A new address navigates the browser in place: hiding
   // it first left the box blank between the two calls.
@@ -195,7 +258,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     }
     if (kept) {
       // Back to a loaded page: show it as it was, logins and form input included.
-      quietly(syncEmbeddedBrowserPreviewBounds(bounds(), slot).then(() => setEmbeddedBrowserPreviewVisible(slot, true)));
+      quietly(place().then(() => setEmbeddedBrowserPreviewVisible(slot, true)));
     } else {
       const open = async () => {
         // Asked off the main thread; `live` is checked again after it, since leaving meanwhile
@@ -219,6 +282,9 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
           await openEmbeddedBrowserPreview(url, bounds(), slot, root);
           // Recorded even after leaving: the browser exists at this address now.
           openedAt.set(slot, url);
+          if (!homeOf.has(slot)) homeOf.set(slot, url);
+          if (live) setHome(homeOf.get(slot) ?? null);
+          quietly(place());
           if (live) setLoading(true);
         } catch (reason) {
           loaded = loaded.filter((id) => id !== slot);
@@ -233,7 +299,13 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
       live = false;
       clearTimeout(retry);
     };
-  }, [slot, url, root, bounds, attempt, active, pinned]);
+  }, [slot, url, root, bounds, place, attempt, active, pinned]);
+
+  // A new viewport or zoom: the page moves into its frame (or back to the box) without a reload.
+  useEffect(() => {
+    if (!url || !active || !isLoaded(slot)) return;
+    quietly(place());
+  }, [view, url, active, slot, place]);
 
   // Leaving the chat (or closing the Preview) hides its browser but keeps it loaded.
   useEffect(() => () => quietly(setEmbeddedBrowserPreviewVisible(slot, false)), [slot]);
@@ -245,7 +317,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     const sync = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        if (page.current) quietly(syncEmbeddedBrowserPreviewBounds(bounds(), slot));
+        if (page.current) quietly(place());
       });
     };
     const observer = new ResizeObserver(sync);
@@ -259,7 +331,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
       window.removeEventListener("resize", sync);
       document.removeEventListener("transitionend", sync);
     };
-  }, [slot, url, bounds]);
+  }, [slot, url, place]);
 
   // What WebKit says of this chat's page: started (committed) and finished.
   useEffect(() => {
@@ -380,8 +452,26 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     goRef.current = go;
   });
 
+  const strip = (
+    <BrowserViewStrip
+      view={view}
+      onView={setView}
+      onDone={closeStrip}
+      onMakeHome={
+        here && awayFromHome(here, home)
+          ? () => {
+              homeOf.set(slot, here);
+              setHome(here);
+            }
+          : undefined
+      }
+      onOpenOutside={url && externalTarget(here ?? url) ? openOutside : undefined}
+    />
+  );
+
   const bar = (
       <form
+        ref={setBarEl}
         className="chat-stage-bar"
         aria-label="Preview address"
         onSubmit={(event) => {
@@ -389,6 +479,8 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
           go(typed);
         }}
       >
+        {tuning && stripInline ? strip : (
+        <>
         <button type="button" className="chat-stage-nav" aria-label="Back" disabled={!url} data-agent={agentStep === "back" || undefined} style={agentTone(agent.doing)} onClick={() => quietly(goBackEmbeddedBrowserPreview(slot))}>
           <ChevronLeft size={15} aria-hidden />
         </button>
@@ -433,10 +525,23 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
             onBlur={() => setEditing(false)}
             onChange={(event) => setTyped(event.target.value)}
           />
-          {/* The full browser: for what this one cannot do, like a game's mouse lock or devtools. */}
-          {url && externalTarget(url) && (
-            <button type="button" className="chat-stage-nav" aria-label="Open in browser" title="Open in your default browser" onClick={openOutside}>
-              <ArrowUpRight size={14} aria-hidden />
+          {/* Chips say only what is not normal; each click undoes it (mockups/lotus-browser-chrome.html, #373). */}
+          {!editing && url && view.mode !== "auto" && (
+            <button type="button" className="chat-stage-chip" title="Back to Auto" onClick={() => setView({ ...view, mode: "auto", rotated: false })}>
+              <ViewModeIcon mode={view.mode} />
+              {device?.label ?? view.mode}
+              <X className="chat-stage-chip-x" size={10} aria-hidden />
+            </button>
+          )}
+          {!editing && url && view.mode === "auto" && view.zoom !== 1 && (
+            <button type="button" className="chat-stage-chip" title="Back to 100%" onClick={() => setView({ ...view, zoom: 1 })}>
+              {zoomLabel(view.zoom)}
+              <X className="chat-stage-chip-x" size={10} aria-hidden />
+            </button>
+          )}
+          {!editing && home && awayFromHome(here, home) && (
+            <button type="button" className="chat-stage-chip" aria-label="Home" title={`Home · ${shownAddress(home, root)}`} onClick={() => go(home)}>
+              <House size={12} aria-hidden />
             </button>
           )}
           {(busy || stalled) && <span className="chat-stage-progress" data-stalled={stalled || undefined} aria-hidden />}
@@ -461,14 +566,35 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
         </button>
         {reader && agent.enabled && <BrowserAgentEye agent={agent} reader={reader} ready={!waiting && !error} />}
         {barExtra}
+        <button
+          ref={moreButton}
+          type="button"
+          className="chat-stage-nav"
+          aria-label="View and more"
+          aria-expanded={tuning}
+          title="Viewport, zoom and more"
+          data-on={tuning || undefined}
+          disabled={!url}
+          onClick={() => setTuning((on) => !on)}
+        >
+          <Ellipsis size={15} aria-hidden />
+        </button>
+        </>
+        )}
       </form>
   );
 
   return (
     <section ref={findSlot} className="chat-stage" aria-label="Preview">
       {barTarget ? createPortal(bar, barTarget) : bar}
+      {tuning && !stripInline && <div className="chat-stage-tray">{strip}</div>}
       <BrowserAgentAskBar agent={agent} />
-      <div ref={page} className="chat-stage-page" data-empty={!url || undefined}>
+      <div ref={page} className="chat-stage-page" data-empty={!url || undefined} data-device={(url && device && !waiting && !error) || undefined}>
+        {url && device && !waiting && !error && (
+          <span className="chat-stage-device-cap" aria-live="polite">
+            {device.label} · {device.deviceWidth} × {device.deviceHeight} · {Math.round(device.scale * 100)}%
+          </span>
+        )}
         {!url ? (
           <div className="chat-stage-empty">
             <p className="chat-stage-empty-title">Nothing open yet</p>
@@ -501,7 +627,12 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
           // Seen only while a popup hides the browser.
           frame ? (
             // eslint-disable-next-line @next/next/no-img-element -- a data URL, nothing for next/image to optimise
-            <img className="chat-stage-frame" src={frame} alt="" />
+            <img
+              className="chat-stage-frame"
+              src={frame}
+              alt=""
+              style={device ? { position: "absolute", left: device.x, top: device.y, width: device.width, height: device.height } : undefined}
+            />
           ) : (
             <p className="chat-stage-paused">{host(url)}</p>
           )
@@ -611,4 +742,9 @@ export function PickChip({ pick, onRemove }: { pick: SentPick & { images?: Pick[
       )}
     </Tag>
   );
+}
+
+function ViewModeIcon({ mode }: { mode: BrowserView["mode"] }) {
+  const Icon = MODE_ICON[mode];
+  return <Icon size={12} aria-hidden />;
 }

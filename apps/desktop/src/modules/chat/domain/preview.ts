@@ -203,3 +203,21 @@ export function splitPicks(text: string): { picks: SentPick[]; text: string } {
     });
   return { picks, text: text.slice(end + CLOSE.length).trim() };
 }
+
+/** The same page for Home: scheme, host and path, without a trailing slash, query or hash. */
+function pageKey(url: string): string | null {
+  try {
+    const u = new URL(url);
+    return `${u.protocol}//${u.host}${u.pathname.replace(/\/+$/, "")}`;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the page has left its browser's home, so the bar offers the way back (#372). */
+export function awayFromHome(here: string | null, home: string | null): boolean {
+  if (!here || !home) return false;
+  const a = pageKey(here);
+  const b = pageKey(home);
+  return a !== null && b !== null && a !== b;
+}

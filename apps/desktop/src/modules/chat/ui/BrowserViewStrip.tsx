@@ -1,0 +1,114 @@
+"use client";
+
+import { ArrowUpRight, Maximize2, Minus, Monitor, Pin, Plus, RotateCw, Smartphone, Tablet, type LucideIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
+
+import { VIEWPORT_MODES, VIEWPORT_PRESETS, ZOOM_STEPS, stepZoom, zoomLabel, type ViewportMode } from "@/lib/browser-viewport";
+
+// What ⋯ opens (mockups/lotus-browser-chrome.html, Lotus Task #373): the bar itself turns into
+// these controls, or a row right under it when the bar is narrow. Never a popup: the page is a
+// native view drawn above the DOM, so a popup over it shows a still photo of the page, and a
+// change made from the popup would stay unseen until it closed.
+
+export interface BrowserView {
+  mode: ViewportMode;
+  rotated: boolean;
+  /** The bar's zoom; a device frame sets its own fit instead. */
+  zoom: number;
+}
+
+export const DEFAULT_VIEW: BrowserView = { mode: "auto", rotated: false, zoom: 1 };
+
+export const MODE_ICON: Record<ViewportMode, LucideIcon> = { auto: Maximize2, desktop: Monitor, tablet: Tablet, mobile: Smartphone };
+
+const MODE_NAME: Record<ViewportMode, string> = { auto: "Auto", desktop: "Desktop", tablet: "Tablet", mobile: "Mobile" };
+
+/** Below this bar width the strip takes its own row under the bar. */
+export const STRIP_INLINE_MIN_WIDTH = 460;
+
+function modeTitle(mode: ViewportMode): string {
+  if (mode === "auto") return "Auto · fills the panel";
+  const { label, width, height } = VIEWPORT_PRESETS[mode];
+  return `${label} · ${width} × ${height}`;
+}
+
+interface BrowserViewStripProps {
+  view: BrowserView;
+  onView: (next: BrowserView) => void;
+  /** Absent: this page is home already, or there is no page. */
+  onMakeHome?: () => void;
+  /** Absent: the page cannot open outside (no page, or an address the system browser cannot take). */
+  onOpenOutside?: () => void;
+  /** Done, or Escape: the bar comes back. */
+  onDone: () => void;
+}
+
+export function BrowserViewStrip({ view, onView, onMakeHome, onOpenOutside, onDone }: BrowserViewStripProps) {
+  const strip = useRef<HTMLDivElement>(null);
+  const doneRef = useRef(onDone);
+  useEffect(() => {
+    doneRef.current = onDone;
+  });
+
+  // Keyboard users land on the picked viewport.
+  useEffect(() => {
+    strip.current?.querySelector<HTMLButtonElement>('[role="radio"][aria-checked="true"]')?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      doneRef.current();
+    };
+    document.addEventListener("keydown", key, true);
+    return () => document.removeEventListener("keydown", key, true);
+  }, []);
+
+  const device = view.mode !== "auto";
+  const minZoom = ZOOM_STEPS[0];
+  const maxZoom = ZOOM_STEPS[ZOOM_STEPS.length - 1];
+
+  return (
+    <div ref={strip} className="chat-stage-strip" role="toolbar" aria-label="View">
+      <div className="chat-stage-strip-seg" role="radiogroup" aria-label="Viewport">
+        {VIEWPORT_MODES.map((mode) => {
+          const Icon = MODE_ICON[mode];
+          const on = view.mode === mode;
+          return (
+            <button key={mode} type="button" role="radio" aria-checked={on} aria-label={modeTitle(mode)} title={modeTitle(mode)} onClick={() => onView({ ...view, mode, rotated: false })}>
+              <Icon size={14} aria-hidden />
+              {on && <span>{MODE_NAME[mode]}</span>}
+            </button>
+          );
+        })}
+      </div>
+      <button type="button" className="chat-stage-nav" aria-label="Rotate" title={device ? "Rotate" : "Rotate · Tablet or Mobile"} disabled={!device} onClick={() => onView({ ...view, rotated: !view.rotated })}>
+        <RotateCw size={14} aria-hidden />
+      </button>
+      <span className="chat-stage-strip-hair" aria-hidden />
+      <div className="chat-stage-strip-zoom" role="group" aria-label="Zoom" title={device ? "A device frame fits itself" : undefined}>
+        <button type="button" className="chat-stage-nav" aria-label="Zoom out" disabled={device || view.zoom <= minZoom} onClick={() => onView({ ...view, zoom: stepZoom(view.zoom, "out") })}>
+          <Minus size={13} aria-hidden />
+        </button>
+        <button type="button" className="chat-stage-strip-zoomval" aria-label="Actual size" title={device ? undefined : "Actual size"} disabled={device} onClick={() => onView({ ...view, zoom: 1 })}>
+          {device ? "Fit" : zoomLabel(view.zoom)}
+        </button>
+        <button type="button" className="chat-stage-nav" aria-label="Zoom in" disabled={device || view.zoom >= maxZoom} onClick={() => onView({ ...view, zoom: stepZoom(view.zoom, "in") })}>
+          <Plus size={13} aria-hidden />
+        </button>
+      </div>
+      <span className="chat-stage-strip-hair" aria-hidden />
+      <button type="button" className="chat-stage-nav" aria-label="Make this home" title="Make this home" disabled={!onMakeHome} onClick={onMakeHome}>
+        <Pin size={14} aria-hidden />
+      </button>
+      <button type="button" className="chat-stage-nav" aria-label="Open in default browser" title="Open in default browser" disabled={!onOpenOutside} onClick={onOpenOutside}>
+        <ArrowUpRight size={14} aria-hidden />
+      </button>
+      <span className="chat-stage-strip-grow" />
+      <button type="button" className="chat-stage-strip-done" onClick={onDone}>
+        Done
+      </button>
+    </div>
+  );
+}
