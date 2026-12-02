@@ -1233,6 +1233,20 @@ void main() {
       expect(typeToSession(), findsNothing);
     });
 
+    testWidgets('raw keys draw bar, terminal and keys as one surface: no hairline (#337 C)',
+        (tester) async {
+      await showKeyedTerminal(tester);
+      await rawKeys(tester);
+
+      for (final bar in [MiniBar, KeyBar]) {
+        final root = tester.widget<Container>(
+            find.descendant(of: find.byType(bar), matching: find.byType(Container)).first);
+        final deco = root.decoration;
+        expect(deco is BoxDecoration ? deco.border : null, isNull, reason: '$bar');
+        expect(root.color ?? (deco as BoxDecoration?)?.color, AppTokens.dark.termBg, reason: '$bar');
+      }
+    });
+
     testWidgets('the mini bar lowers the keyboard, and the full header comes back',
         (tester) async {
       await showKeyedTerminal(tester);

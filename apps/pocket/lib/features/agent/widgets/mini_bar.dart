@@ -50,10 +50,8 @@ class MiniBar extends StatelessWidget {
 
     return Container(
       height: height,
-      decoration: BoxDecoration(
-        color: t.termBg,
-        border: Border(bottom: BorderSide(color: t.line)),
-      ),
+      // No hairline: bar, terminal and keys are one surface in raw mode (#337 C).
+      color: t.termBg,
       child: Row(
         children: [
           _button(context, 

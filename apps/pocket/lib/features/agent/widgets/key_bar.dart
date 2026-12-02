@@ -145,10 +145,8 @@ class _KeyBarState extends State<KeyBar> {
         // keys, and alt would otherwise be invisible while it waits for a key.
         final altOnly = sticky.altHeld && !held;
         return Container(
-          decoration: BoxDecoration(
-            color: t.termBg,
-            border: Border(top: BorderSide(color: t.line)),
-          ),
+          // No hairline: one surface with the terminal above it (#337 C).
+          color: t.termBg,
           padding: const EdgeInsets.fromLTRB(5, 4, 5, 4),
           child: Column(
             mainAxisSize: MainAxisSize.min,
