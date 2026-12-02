@@ -194,7 +194,7 @@ pub fn open_embedded_browser_preview<R: Runtime>(
     let annotation_window_label = window.label().to_string();
     let annotation_webview_label = label.clone();
     let lock_window = window.clone();
-    let builder = with_jar(WebviewBuilder::new(&label, WebviewUrl::External(url.clone())), Owner::Preview.jar())
+    let mut builder = with_jar(WebviewBuilder::new(&label, WebviewUrl::External(url.clone())), Owner::Preview.jar())
         .initialization_script(POINTER_LOCK_SCRIPT)
         .initialization_script(crate::browser_page_guard::DIALOG_RESET_SCRIPT)
         // Console and network entries for an agent the human lets read this page (step 7).
@@ -241,6 +241,9 @@ pub fn open_embedded_browser_preview<R: Runtime>(
 
             true
         });
+    if let Some(user_agent) = crate::browser_page_guard::safari_user_agent() {
+        builder = builder.user_agent(user_agent);
+    }
     let webview = window
         .add_child(
             builder,

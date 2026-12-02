@@ -454,7 +454,7 @@ pub fn open_canvas_browser<R: Runtime>(
     let policy_terminal_id = terminal_id.to_string();
     let title_webview_label = label.clone();
     let opened_url = url.clone();
-    let builder = crate::browser_preview::with_jar(
+    let mut builder = crate::browser_preview::with_jar(
         WebviewBuilder::new(&label, WebviewUrl::External(url)),
         canvas_owner(terminal_id).jar(),
     )
@@ -596,6 +596,9 @@ pub fn open_canvas_browser<R: Runtime>(
     } else {
         (LogicalPosition::new(bounds.x, bounds.y), LogicalSize::new(bounds.width, bounds.height))
     };
+    if let Some(user_agent) = crate::browser_page_guard::safari_user_agent() {
+        builder = builder.user_agent(user_agent);
+    }
     let add_child_result = window.add_child(builder, position, size);
     let webview = add_child_result.map_err(|e| AppError::Other(e.to_string()))?;
     crate::browser_page_guard::deny_media_capture(&webview);

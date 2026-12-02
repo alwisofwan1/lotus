@@ -20,6 +20,42 @@ window.alert=function(){};\
 window.confirm=function(){return false;};\
 }catch(e){}})();";
 
+/// The user agent a Lotus Browser sends: Safari's, with this Mac's Safari version. WKWebView's
+/// default stops at `(KHTML, like Gecko)`, and sites that read the browser from it (YouTube live
+/// chat: "Oh no! … older version of your browser") find no browser and refuse. Safari freezes
+/// the OS and WebKit parts at `10_15_7` and `605.1.15`, so only the version is read. `None`
+/// (no Safari found, or not macOS) keeps WebKit's default.
+pub(crate) fn safari_user_agent() -> Option<&'static str> {
+    #[cfg(target_os = "macos")]
+    {
+        static UA: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+        UA.get_or_init(|| {
+            let plist = std::fs::read_to_string("/Applications/Safari.app/Contents/Info.plist").ok()?;
+            Some(safari_user_agent_for(&short_version(&plist)?))
+        })
+        .as_deref()
+    }
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn safari_user_agent_for(version: &str) -> String {
+    format!(
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/{version} Safari/605.1.15"
+    )
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+/// `CFBundleShortVersionString` from an XML Info.plist, only when it looks like `27.0.1`.
+fn short_version(plist: &str) -> Option<String> {
+    let after_key = plist.split("<key>CFBundleShortVersionString</key>").nth(1)?;
+    let value = after_key.trim_start().strip_prefix("<string>")?.split("</string>").next()?.trim();
+    let valid = !value.is_empty()
+        && value.split('.').all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()));
+    valid.then(|| value.to_string())
+}
+
 /// Denies microphone and camera to this webview's pages, its frames included. Other webviews
 /// (the app's own UI) keep wry's answer.
 pub(crate) fn deny_media_capture<R: Runtime>(webview: &Webview<R>) {
@@ -133,5 +169,31 @@ mod macos {
         if let Ok(mut set) = denied().lock() {
             set.remove(&(wk as usize));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_safari_version_from_the_plist() {
+        let plist = "<dict>\n\t<key>CFBundleShortVersionString</key>\n\t<string>27.0.1</string>\n</dict>";
+        assert_eq!(short_version(plist).as_deref(), Some("27.0.1"));
+    }
+
+    #[test]
+    fn refuses_a_version_that_is_not_numbers() {
+        let plist = "<key>CFBundleShortVersionString</key><string>27) Evil/1</string>";
+        assert_eq!(short_version(plist), None);
+        assert_eq!(short_version("<key>Other</key><string>1.0</string>"), None);
+    }
+
+    #[test]
+    fn the_user_agent_matches_safari() {
+        assert_eq!(
+            safari_user_agent_for("27.0.1"),
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Safari/605.1.15"
+        );
     }
 }
