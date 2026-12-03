@@ -4503,6 +4503,8 @@ button.chat-run-more:hover { color: var(--ds-text); }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.chat-page-ask-text[data-media] { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.chat-page-ask-text[data-media] svg { flex: none; color: var(--ds-text-secondary); }
 .chat-page-ask-input {
   flex: none;
   height: 30px;
@@ -5400,7 +5402,7 @@ button.chat-run-more:hover { color: var(--ds-text); }
   white-space: nowrap;
   animation: chat-stage-ask-in 160ms ease-out;
 }
-[data-theme-type="dark"] .chat-stage-agent { color: color-mix(in oklab, var(--agent) 55%, #fff); }
+[data-theme-type="dark"] .chat-stage-agent { color: color-mix(in oklab, var(--agent) 55%, var(--ds-text)); }
 .chat-stage-agent-text { overflow: hidden; text-overflow: ellipsis; }
 .chat-stage-agent-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--agent); }
 .chat-stage-agent-spin {
