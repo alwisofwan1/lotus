@@ -32,11 +32,11 @@ describe("design-system theme resolver", () => {
 
   it("emits legacy compatibility vars and design-system vars", () => {
     const vars = getDesignThemeCssVars(getDesignTheme("dark"));
-    expect(vars["--ds-bg"]).toBe("#161513");
-    expect(vars["--ds-workbench-bg"]).toBe("#161513");
-    expect(vars["--ds-workbench-surface"]).toBe("rgba(30,27,25,0.86)");
+    expect(vars["--ds-bg"]).toBe("#1b1916");
+    expect(vars["--ds-workbench-bg"]).toBe("#1b1916");
+    expect(vars["--ds-workbench-surface"]).toBe("rgba(34,32,29,0.86)");
     expect(vars["--ds-workbench-border"]).toBe("rgba(247,243,238,0.065)");
-    expect(vars["--bg"]).toBe("#161513");
+    expect(vars["--bg"]).toBe("#1b1916");
     expect(vars["--fg"]).toBe("#f7f3ee");
   });
 

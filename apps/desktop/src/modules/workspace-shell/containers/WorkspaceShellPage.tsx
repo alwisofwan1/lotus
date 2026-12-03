@@ -90,6 +90,7 @@ import { buildJumpItems, oldestNeedsYou, type JumpSources, type JumpTarget } fro
 import { readRecent } from "@/modules/workspace-shell/services/jump-recent";
 import { chatPaneThreads } from "@/modules/codespace/state/thread-activity-registry";
 import { SurfaceVisible } from "@/lib/surface-visible";
+import { useRailPeek } from "@/modules/workspace-shell/hooks/useRailPeek";
 import { useFormatShortcut } from "@/lib/hooks/useShortcutLabel";
 import {
   createModeSwitchClock,
@@ -590,9 +591,14 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
     [chatEverShown, mode, router, statusByMode.code, update],
   );
 
+  // The hidden rail floats out from the left edge (useRailPeek). Only the showing mode draws it.
+  const railPeek = useRailPeek(!railVisible && shown && (mode === "code" || mode === "chat"));
+  const { dismiss: dismissRailPeek } = railPeek;
+
   const toggleRail = useCallback(() => {
+    dismissRailPeek();
     update({ railVisible: !railVisible });
-  }, [railVisible, update]);
+  }, [dismissRailPeek, railVisible, update]);
 
   /*
     The Jump palette (GLOSSARY): ⌘J from every mode, Canvas included, so it answers while the shell
@@ -724,6 +730,8 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
         onModeChange={changeMode}
         onToggleRail={toggleRail}
         railVisible={railVisible}
+        railPeekZone={railVisible ? undefined : railPeek.button}
+        railPeeking={railPeek.state === "open"}
         reserveTrafficLights={macOverlayChrome}
         chatMark={chatMark}
         status={
@@ -784,6 +792,7 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
               onActivitiesChange={publishActivities}
               columnOverlay={mode === "code" ? (tasksPanel ?? automationPanel) : null}
               railVisible={railVisible}
+              railPeek={mode === "code" ? railPeek : null}
               layout={layout}
               onLayoutChange={update}
               onProjectsChange={setProjects}
@@ -815,6 +824,7 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
                 columnOverlay={mode === "chat" ? (tasksPanel ?? automationPanel) : null}
                 onRevealWork={closePanels}
                 railVisible={railVisible}
+                railPeek={mode === "chat" ? railPeek : null}
                 railWidth={layout.railWidth}
                 onRailResize={(width) => update({ railWidth: width })}
                 onStatusChange={reportChatStatus}

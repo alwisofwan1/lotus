@@ -67,6 +67,47 @@
      wells and the rail, so the place you type reads as the thing to touch, without the grey
      slab a 10% ink tint made of it. */
   --ws-surface-float: var(--ds-surface);
+  /* A work card's lift in Dark: a 1px top light, a contact shadow and a soft drop. */
+  --ws-card-lift:
+    inset 0 1px 0 color-mix(in oklab, white 3.5%, transparent),
+    0 1px 2px color-mix(in oklab, black 30%, transparent),
+    0 10px 30px -12px color-mix(in oklab, black 50%, transparent);
+  /* Dark B2 (mockups/dark-theme-hd.html): the rail and the work card share one edge style, the
+     rail's quieter. Without it the rail read as a hole beside the lifted card. */
+  --ws-rail-lift:
+    inset 0 0 0 0.5px color-mix(in oklab, white 6%, transparent),
+    inset 0 1px 0 color-mix(in oklab, white 2%, transparent);
+  /* The open thread on the rail stays under the work card's brightness, so the work keeps focus. */
+  --ws-rail-active: color-mix(in oklab, var(--fg) 4%, transparent);
+  /* One grey order inside the card: card < sent bubble < composer. Chips sit in the composer
+     as an outline, with no fill of their own. */
+  --ws-bubble: color-mix(in oklab, var(--ds-bg) 45%, var(--ds-surface));
+  --ws-chip-fill: transparent;
+  --ws-chip-line: inset 0 0 0 0.5px color-mix(in oklab, var(--fg) 9%, transparent);
+  /* A focused composer: a calm ink line, not the bright focus ring and glow, which made it the
+     brightest edge on screen. Light keeps chat.css's ring (copied below). */
+  --ws-composer-focus:
+    0 0 0 1px color-mix(in oklab, var(--fg) 22%, transparent),
+    0 12px 28px color-mix(in oklab, var(--ds-bg-soft) 60%, transparent);
+  /* Composer popovers (model, permission, account) in Dark: a hairline, a 1px top light and a
+     black two-step drop. chat.css tints the model menu's shadow with --ds-text, which in Dark
+     is near-white, so its "shadow" drew a grey glow round the menu. */
+  --ws-popover-line: color-mix(in oklab, var(--fg) 9%, transparent);
+  --ws-popover-lift:
+    inset 0 1px 0 color-mix(in oklab, white 4%, transparent),
+    0 0 0 0.5px color-mix(in oklab, black 50%, transparent),
+    0 4px 12px -4px color-mix(in oklab, black 45%, transparent),
+    0 24px 56px -16px color-mix(in oklab, black 70%, transparent);
+  /* The hidden rail peeking out over the work (useRailPeek); Light overrides it below. */
+  --ws-rail-peek-away: calc(-100% - var(--ws-gap) - 32px);
+  --ws-rail-peek-in-ms: 260ms;
+  --ws-rail-peek-in-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ws-rail-peek-out-ms: 180ms;
+  --ws-rail-peek-out-ease: cubic-bezier(0.5, 0, 0.75, 0);
+  --ws-rail-peek-shadow:
+    0 0 0 0.5px var(--ws-line-strong),
+    0 2px 6px color-mix(in oklab, black 20%, transparent),
+    0 22px 48px -14px color-mix(in oklab, black 55%, transparent);
   --ws-surface-quiet: color-mix(in oklab, var(--fg) 4%, transparent);
   --ws-hover: var(--bg-hover);
   /* The active row's texture: an ordered (4×4 Bayer) dither whose dots thin out from 40% at the
@@ -142,6 +183,17 @@
 /* The violet is text as often as a dot (the ask badge, "waiting" labels), and raw it is 2.7:1 on
    Light white. Deepened toward the ink it reads at 6.1:1 and is still plainly violet. */
 [data-theme-type="light"] .ws-shell {
+  --ws-card-lift: none;
+  --ws-rail-lift: none;
+  --ws-rail-active: color-mix(in oklab, var(--fg) 7.5%, transparent);
+  --ws-bubble: var(--ds-surface-raised);
+  --ws-chip-fill: color-mix(in oklab, var(--ds-text) 6%, transparent);
+  --ws-chip-line: none;
+  /* chat.css's own focus ring, unchanged in Light. */
+  --ws-composer-focus:
+    0 0 0 1px var(--ds-focus-ring),
+    0 0 0 4px color-mix(in oklab, var(--ds-focus-ring) 14%, transparent),
+    0 12px 28px color-mix(in oklab, var(--ds-bg-soft) 60%, transparent);
   --ws-kind-thread: color-mix(in oklab, var(--ws-violet) 60%, var(--fg));
   --ws-activity-ask: color-mix(in oklab, var(--ws-violet) 60%, var(--fg));
   /* Washed toward near-black ink, the gold turned to brown on white; Light takes the hue clean. */
@@ -347,6 +399,9 @@
   overflow: hidden;
   background: var(--ws-surface);
   border: 1px solid var(--ws-line);
+  /* Dark lifts the work off the rail (a top light and a soft shadow); a focused pane's glow
+     replaces it. Light draws none. */
+  box-shadow: var(--ws-card-lift);
 }
 
 .ws-column {
@@ -398,14 +453,68 @@
 }
 /* Hidden, the rail stays built and laid out — out of the flow and out of sight — so showing it
    only has to make it visible. */
-.ws-body > .ws-pane-slot[data-rail="hidden"] {
+.ws-body > .ws-pane-slot:is([data-rail="hidden"], [data-rail="peek"]) {
   position: absolute;
   top: 0;
   bottom: var(--ws-gap);
   left: var(--ws-gap);
+  /* Waiting just past the window's left edge, so a peek glides in from where the rail lives. */
+  transform: translateX(var(--ws-rail-peek-away));
+}
+.ws-body > .ws-pane-slot[data-rail="hidden"] {
   visibility: hidden;
   pointer-events: none;
 }
+/*
+  The hidden rail peeking out (useRailPeek), Dia-style: resting the pointer on the left edge
+  glides the rail in OVER the work, in the box it would take docked, as a floating card. It is out
+  of the flow (above), so nothing under it moves and no terminal refits. Clean on purpose: no dim.
+
+  Transitions, not keyframes: a pointer that comes back while the rail is still leaving reverses
+  it from wherever it is, with no jump. Transform only, so the compositor plays it. The transition
+  lives on the peek states alone, so docking and hiding the rail (useRailMotion) never pick it up.
+*/
+.ws-body > .ws-pane-slot[data-rail="peek"] {
+  z-index: 30;
+  visibility: visible;
+  border-radius: var(--ws-r-card);
+  box-shadow: var(--ws-rail-peek-shadow);
+  will-change: transform;
+}
+.ws-body > .ws-pane-slot[data-rail-peek="open"] {
+  transform: none;
+  transition: transform var(--ws-rail-peek-in-ms) var(--ws-rail-peek-in-ease);
+}
+.ws-body > .ws-pane-slot[data-rail-peek="leaving"] {
+  pointer-events: none;
+  transition: transform var(--ws-rail-peek-out-ms) var(--ws-rail-peek-out-ease);
+}
+.ws-shell .ws-pane-slot[data-rail="peek"] .ws-rail {
+  background: var(--ws-surface-float);
+  border: 0;
+}
+.ws-rail-peek-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  /* A little wider than the gap, so a quick flick to the edge still lands on it. */
+  width: calc(var(--ws-gap) + 4px);
+  z-index: 29;
+}
+/* Dark's shadow is declared with the shell tokens; Light needs a softer, longer one. */
+[data-theme-type="light"] .ws-shell {
+  --ws-rail-peek-shadow:
+    0 0 0 0.5px var(--ws-line-strong),
+    0 1px 2px color-mix(in oklab, black 5%, transparent),
+    0 12px 28px -10px color-mix(in oklab, black 14%, transparent),
+    0 32px 64px -24px color-mix(in oklab, black 20%, transparent);
+}
+.ws-chrome-button[data-peeking="true"] { background: var(--ws-hover); color: var(--fg); }
+@media (prefers-reduced-motion: reduce) {
+  .ws-body > .ws-pane-slot:is([data-rail-peek="open"], [data-rail-peek="leaving"]) { transition-duration: 1ms; }
+}
+
 /* The seam's grip has nothing to say while it travels. */
 .ws-body[data-rail-motion] > .ws-split { opacity: 0; }
 
@@ -515,6 +624,7 @@ body.ws-split-dragging webview { pointer-events: none; }
 .ws-shell .ws-rail {
   background: var(--ds-rail);
   border: 0;
+  box-shadow: var(--ws-rail-lift);
   border-right: 1px solid var(--ds-rail-edge);
   /* Same corner as the panes beside it, so in Dark the lifted rail reads as one of the set. */
   border-radius: var(--ws-r-card);
@@ -893,7 +1003,7 @@ body.ws-split-dragging webview { pointer-events: none; }
 .ws-rail-item:focus-visible { outline: none; background: var(--ws-hover); box-shadow: inset 0 0 0 1px var(--ws-focus-line); }
 /* The open pane: Chat's plain fill (.ws-cmd-item[aria-current]), not the dither. */
 .ws-rail-item[data-active="true"] {
-  background: color-mix(in oklab, var(--fg) 7.5%, transparent);
+  background: var(--ws-rail-active);
   color: var(--fg);
 }
 
@@ -3388,7 +3498,7 @@ html[data-pane-dragging="true"], html[data-pane-dragging="true"] * { cursor: gra
 .ws-cmd-item[data-draft] .ws-cmd-time { color: var(--ds-text-secondary); font-style: italic; }
 /* The open thread: a plain fill. A dither here sat under the kawung's own dither and read as grain. */
 .ws-cmd-item[aria-current="true"] {
-  background: color-mix(in oklab, var(--fg) 7.5%, transparent);
+  background: var(--ws-rail-active);
   color: var(--fg);
 }
 .ws-kawung { display: block; color: var(--ds-text); image-rendering: pixelated; }
@@ -3426,3 +3536,14 @@ html[data-pane-dragging="true"], html[data-pane-dragging="true"] * { cursor: gra
 .ws-pane-submenu .chat-thread-menu-item { justify-content: flex-start; }
 .ws-pane-menu-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ws-frame-hue); }
 .ws-pane-menu-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── Chat card greys (Dark B2) ────────────────────────────────────────────── */
+/* chat.css owns these surfaces; the shell only sets their step in its grey order (tokens above). */
+.ws-shell .chat-bubble { background: var(--ws-bubble); }
+.ws-shell .chat-model { background: var(--ws-chip-fill); box-shadow: var(--ws-chip-line); }
+.ws-shell .chat-composer-card:not([data-waiting]):focus-within { box-shadow: var(--ws-composer-focus); }
+/* Dark only: Light keeps chat.css's ink-tinted shadow, which is a real shadow there. */
+[data-theme-type="dark"] .ws-shell .chat-model-pop {
+  border-color: var(--ws-popover-line);
+  box-shadow: var(--ws-popover-lift);
+}

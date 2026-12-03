@@ -15,6 +15,7 @@ import { useDraftThreads } from "@/modules/chat/view-model/useDraftThreads";
 import { ThreadRail } from "@/modules/workspace-shell/components/ThreadRail";
 import { useElementSize } from "@/modules/workspace-shell/hooks/useElementSize";
 import { railMotionProps, useRailMotion, useRailPresence } from "@/modules/workspace-shell/hooks/useRailPresence";
+import { railSlotProps, type RailPeek } from "@/modules/workspace-shell/hooks/useRailPeek";
 import { clampSplitSize, computeSplitMax } from "@/modules/workspace-shell/services/split-sizing";
 import type { ShellModeStatus } from "@/modules/workspace-shell/types";
 
@@ -30,6 +31,8 @@ interface ChatModeProps {
   /** The shell's thread listing (`useChatRail`), shared with the Chat tab's mark and the alerts. */
   rail: ChatRail;
   railVisible: boolean;
+  /** The hidden rail peeking out over the work (useRailPeek); null when this mode is not showing. */
+  railPeek?: RailPeek | null;
   /** On screen with nothing over it: the new chat's shortcuts (⌘R, ⌘P, ⌘⇧B) are live only then. */
   shown?: boolean;
   /** The window's nav rows for this mode's rail — Tasks, today. */
@@ -55,6 +58,7 @@ interface ChatModeProps {
 export function ChatMode({
   rail,
   railVisible,
+  railPeek,
   shown = true,
   railWidth,
   onRailResize,
@@ -223,12 +227,11 @@ export function ChatMode({
 
   return (
     <div className="ws-body" ref={bodyRef} {...railMotionProps(railPresence, railSize)}>
+      {!railPresence && railPeek ? <div className="ws-rail-peek-edge" aria-hidden {...railPeek.edge} /> : null}
       <div
         className="ws-pane-slot"
         ref={railSlotRef}
-        data-rail={railPresence ?? "hidden"}
-        inert={railPresence ? undefined : true}
-        aria-hidden={railPresence ? undefined : true}
+        {...railSlotProps(railPresence, railPeek)}
         style={{ width: railSize }}
       >
         <ThreadRail

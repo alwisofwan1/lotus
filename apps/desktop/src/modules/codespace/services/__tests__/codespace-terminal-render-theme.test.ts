@@ -10,7 +10,7 @@ describe("resolveCodeSpaceTerminalRenderTheme", () => {
     const theme = getDesignTheme("dark");
 
     expect(resolveCodeSpaceTerminalRenderTheme(theme)).toBe(theme.terminal);
-    expect(resolveCodeSpaceTerminalRenderTheme(theme).background).toBe("#171614");
+    expect(resolveCodeSpaceTerminalRenderTheme(theme).background).toBe("#141210");
     expect(resolveCodeSpaceTerminalRenderTheme(theme).foreground).toBe("#f7f2ea");
   });
 

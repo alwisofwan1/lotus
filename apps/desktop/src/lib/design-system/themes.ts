@@ -15,25 +15,32 @@ const warm = (lightness: number, chroma: number) => oklch(lightness, chroma, WAR
 
 // Dark rises through lighter surfaces: a shadow barely shows on a dark ground, so each elevation
 // step is +0.03 OKLCH lightness, edged by the 0.5px inset hairline.
+//
+// Three layers you can tell apart at a glance (mockup dark-theme-hd, "B · Layered", 2026-12-03):
+// the ground (canvas), the rail one step up, and the work sheet (bg) a clear step above the rail.
+// Before, the rail (.200) and the sheet (.195) were the same colour and the screen read as one
+// black slab.
 const darkRamp = {
-  canvas: warm(0.165, 0.004),
-  bg: warm(0.195, 0.005),
-  surface: warm(0.225, 0.006),
-  raised: warm(0.255, 0.006),
-  overlay: warm(0.285, 0.007),
-  hairline: warm(0.36, 0.008),
+  canvas: warm(0.15, 0.004),
+  bg: warm(0.215, 0.006),
+  surface: warm(0.245, 0.006),
+  raised: warm(0.275, 0.006),
+  overlay: warm(0.305, 0.007),
+  hairline: warm(0.38, 0.008),
 } satisfies SurfaceRamp;
 
-// The rail and every pane well share one step, one soft lift off the canvas, so the cards on the
-// (glass) ground read as one material. The terminal used to be near-black #050506, a cold hole
-// in a warm palette.
-const darkWell = warm(0.2, 0.004);
+// The rail and every pane well share one step, between the ground and the work sheet, so the rail
+// frames the sheet instead of matching it and a terminal reads as a well sunk into it. The
+// terminal used to be near-black #050506, a cold hole in a warm palette.
+const darkWell = warm(0.185, 0.005);
 
 const darkText = {
   primary: warm(0.965, 0.008),
-  secondary: warm(0.82, 0.012),
-  muted: warm(0.68, 0.012),
-  quiet: warm(0.555, 0.01),
+  secondary: warm(0.86, 0.012),
+  muted: warm(0.74, 0.012),
+  // Helper text (a thread's folder and time, placeholders): .555 measured 3.8:1 on the rail, under
+  // the 4.5 floor; .66 is 6.0:1 there.
+  quiet: warm(0.66, 0.011),
 };
 
 const darkWarning = oklch(0.83, 0.11, 82);
@@ -59,7 +66,7 @@ const darkTerminal = {
   cursorAccent: darkWell,
   selectionBackground: "rgba(245,242,239,0.18)",
   black: "#0c0b0a",
-  // 4.68:1 on the warm well; the #847868 it replaces fell to 4.19:1 when the well lifted.
+  // 4.68:1 on the warm well at .200 (more at .185); the #847868 it replaced fell to 4.19:1.
   brightBlack: "#8c806f",
   red: "#f08b83",
   brightRed: "#ffb4ad",

@@ -74,7 +74,7 @@ describe("AppearanceSettingsSection", () => {
   it("draws each card's preview with that mode's own palette, System as Dark then Light", () => {
     renderSection();
     // Values from the css-vars snapshots in src/lib/design-system/__snapshots__.
-    const dark = { mode: "dark", canvas: "#0f0e0c", bg: expect.any(String) };
+    const dark = { mode: "dark", canvas: "#0c0b09", bg: expect.any(String) };
     const light = { mode: "light", canvas: "#f3efec", bg: expect.any(String) };
 
     expect(previewShells(screen.getByRole("radio", { name: /^Dark/ }))).toEqual([dark]);

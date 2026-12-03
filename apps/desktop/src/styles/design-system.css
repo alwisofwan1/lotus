@@ -2,23 +2,23 @@
   /* Pre-paint fallbacks: theme-bootstrap writes every palette variable inline on <html> before
      first paint, so these show only if it fails. They are the Dark palette, value for value
      (root-fallbacks.css.test.ts); globals.css aliases its own palette variables to them. */
-  --ds-canvas: #0f0e0c; /* color-literal-ok: pre-paint fallback, the Dark palette */
-  --ds-bg: #161513; /* color-literal-ok: pre-paint fallback, the Dark palette */
-  --ds-bg-soft: #0f0e0c; /* color-literal-ok: pre-paint fallback, the Dark palette */
-  --ds-surface: #1e1b19; /* color-literal-ok: pre-paint fallback, the Dark palette */
-  --ds-surface-raised: #252220; /* color-literal-ok: pre-paint fallback, the Dark palette */
-  --ds-overlay: #2c2a26; /* color-literal-ok: pre-paint fallback, the Dark palette */
-  --ds-hairline: #403c39; /* color-literal-ok: pre-paint fallback, the Dark palette */
+  --ds-canvas: #0c0b09; /* color-literal-ok: pre-paint fallback, the Dark palette */
+  --ds-bg: #1b1916; /* color-literal-ok: pre-paint fallback, the Dark palette */
+  --ds-bg-soft: #0c0b09; /* color-literal-ok: pre-paint fallback, the Dark palette */
+  --ds-surface: #22201d; /* color-literal-ok: pre-paint fallback, the Dark palette */
+  --ds-surface-raised: #2a2725; /* color-literal-ok: pre-paint fallback, the Dark palette */
+  --ds-overlay: #312e2b; /* color-literal-ok: pre-paint fallback, the Dark palette */
+  --ds-hairline: #45423e; /* color-literal-ok: pre-paint fallback, the Dark palette */
   --ds-text: #f7f3ee; /* color-literal-ok: pre-paint fallback, the Dark palette */
-  --ds-text-secondary: #c9c3bc; /* color-literal-ok: pre-paint fallback, the Dark palette */
-  --ds-text-muted: #9d9790; /* color-literal-ok: pre-paint fallback, the Dark palette */
-  --ds-text-quiet: #77726d; /* color-literal-ok: pre-paint fallback, the Dark palette */
+  --ds-text-secondary: #d6d0c9; /* color-literal-ok: pre-paint fallback, the Dark palette */
+  --ds-text-muted: #b0aaa3; /* color-literal-ok: pre-paint fallback, the Dark palette */
+  --ds-text-quiet: #97918b; /* color-literal-ok: pre-paint fallback, the Dark palette */
   --ds-success: #82cf98; /* color-literal-ok: pre-paint fallback, the Dark palette */
   --ds-warning: #ebc070; /* color-literal-ok: pre-paint fallback, the Dark palette */
   --ds-danger: #f28881; /* color-literal-ok: pre-paint fallback, the Dark palette */
   --ds-info: #8cbde8; /* color-literal-ok: pre-paint fallback, the Dark palette */
   --ds-accent: #f3efec; /* color-literal-ok: pre-paint fallback, the Dark palette */
-  --ds-accent-text: #0f0e0c; /* color-literal-ok: pre-paint fallback, the Dark palette */
+  --ds-accent-text: #0c0b09; /* color-literal-ok: pre-paint fallback, the Dark palette */
   --ds-border: rgba(247,243,238,0.11); /* color-literal-ok: pre-paint fallback, the Dark palette */
   --ds-border-subtle: rgba(247,243,238,0.065); /* color-literal-ok: pre-paint fallback, the Dark palette */
   --ds-stone: rgba(243,239,236,0.12); /* color-literal-ok: pre-paint fallback, the Dark palette */
@@ -27,10 +27,10 @@
   --ds-shadow-soft: rgba(0,0,0,0.34) 0 0 1px, rgba(0,0,0,0.22) 0 12px 30px; /* color-literal-ok: pre-paint fallback, the Dark palette */
   --ds-shadow-lift: rgba(0,0,0,0.26) 0 16px 36px; /* color-literal-ok: pre-paint fallback, the Dark palette */
   --ds-focus-ring: rgba(243,239,236,0.5); /* color-literal-ok: pre-paint fallback, the Dark palette */
-  --ds-workbench-popover-bg: #2c2a26; /* color-literal-ok: pre-paint fallback, the Dark palette */
+  --ds-workbench-popover-bg: #312e2b; /* color-literal-ok: pre-paint fallback, the Dark palette */
   --ds-workbench-popover-border: rgba(247,243,238,0.16); /* color-literal-ok: pre-paint fallback, the Dark palette */
   --ds-workbench-popover-shadow: rgba(0,0,0,0.28) 0 2px 6px, rgba(0,0,0,0.34) 0 14px 36px; /* color-literal-ok: pre-paint fallback, the Dark palette */
-  --bubble-ai-bg: rgba(37,34,32,0.42); /* color-literal-ok: pre-paint fallback, the Dark palette */
+  --bubble-ai-bg: rgba(42,39,37,0.42); /* color-literal-ok: pre-paint fallback, the Dark palette */
   --ds-radius-card: 16px;
   --ds-radius-control: 10px;
   --ds-radius-pill: 9999px;

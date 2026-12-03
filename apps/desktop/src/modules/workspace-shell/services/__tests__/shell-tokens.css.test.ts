@@ -183,8 +183,11 @@ describe("shell layers (mockup 10, T2)", () => {
   /** A pane row is active the way a Chat thread is: a plain fill, no dither (mockups/code-rail-refine.html). */
   it("marks the active pane row with Chat's plain fill, not the dither", () => {
     const rule = readRule('.ws-rail-item[data-active="true"]');
-    expect(rule).toContain("background: color-mix(in oklab, var(--fg) 7.5%, transparent)");
+    expect(rule).toContain("background: var(--ws-rail-active)");
     expect(rule).toContain("color: var(--fg)");
+    // A plain ink fill; Dark keeps it under the work card's brightness (Dark B2).
+    expect(css).toContain("--ws-rail-active: color-mix(in oklab, var(--fg) 4%, transparent)");
+    expect(readRule('.ws-cmd-item[aria-current="true"]')).toContain("background: var(--ws-rail-active)");
     expect(css).not.toContain('.ws-rail-item[data-active="true"]::after');
   });
 

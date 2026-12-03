@@ -47,7 +47,7 @@ describe("applyCodespaceMonacoTheme", () => {
 
     await applyCodespaceMonacoTheme(monaco, getDesignTheme("dark"));
     expect(shown.at(-1)).toBe("lotus-dark");
-    expect(defined.get("lotus-dark")?.colors["editor.background"]).toBe("#161513");
+    expect(defined.get("lotus-dark")?.colors["editor.background"]).toBe("#1b1916");
     expect(defined.get("lotus-dark")?.rules.find((rule) => rule.token === "keyword")?.foreground).toBe("d7abd9");
 
     await applyCodespaceMonacoTheme(monaco, getDesignTheme("light"));

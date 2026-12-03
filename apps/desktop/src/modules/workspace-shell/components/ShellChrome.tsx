@@ -7,6 +7,7 @@ import type { ChatTabMark } from "@/modules/chat/domain/rail";
 import { LumbonMark } from "@/modules/workspace-shell/components/LumbonMark";
 import { UpdatePill } from "@/modules/lotus-settings/components/UpdatePill";
 import type { ShellMode } from "@/modules/workspace-shell/types";
+import type { PointerZone } from "@/modules/workspace-shell/hooks/useRailPeek";
 
 const MODES: { id: ShellMode; label: string }[] = [
   { id: "canvas", label: "Canvas" },
@@ -20,6 +21,10 @@ interface ShellChromeProps {
   onToggleRail?: () => void;
   /** Whether the rail is showing, so the toggle can say which way it will go. */
   railVisible?: boolean;
+  /** While the rail is hidden, resting on the toggle peeks it out (useRailPeek). */
+  railPeekZone?: PointerZone;
+  /** The rail is peeking out: the toggle stays lit, as if hovered. */
+  railPeeking?: boolean;
   /** macOS draws its window controls over the top-left; reserve the space when it does. */
   reserveTrafficLights?: boolean;
   status?: React.ReactNode;
@@ -38,6 +43,8 @@ export function ShellChrome({
   onModeChange,
   onToggleRail,
   railVisible = true,
+  railPeekZone,
+  railPeeking = false,
   reserveTrafficLights = false,
   status,
   chatMark,
@@ -60,7 +67,10 @@ export function ShellChrome({
           <button
             type="button"
             className="ws-chrome-button"
+            data-peeking={railPeeking ? "true" : undefined}
             onClick={onToggleRail}
+            onPointerEnter={railPeekZone?.onPointerEnter}
+            onPointerLeave={railPeekZone?.onPointerLeave}
             aria-label="Toggle rail"
             aria-expanded={railVisible}
             title={railVisible ? "Hide sidebar" : "Show sidebar"}

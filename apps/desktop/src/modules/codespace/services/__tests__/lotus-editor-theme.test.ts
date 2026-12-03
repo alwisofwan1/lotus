@@ -27,7 +27,7 @@ describe("buildLotusEditorTheme", () => {
 
   // Mockup T5: only the terminal is the deeper well; the editor sits on the app's own ground.
   it("sits the editor and its gutter on the app background, not the terminal's well", () => {
-    for (const [mode, ground] of [["dark", "#161513"], ["light", "#faf7f5"]] as const) {
+    for (const [mode, ground] of [["dark", "#1b1916"], ["light", "#faf7f5"]] as const) {
       const colors = buildLotusEditorTheme(getDesignTheme(mode)).colors;
       expect(colors["editor.background"], mode).toBe(ground);
       expect(colors["editorGutter.background"], mode).toBe(ground);

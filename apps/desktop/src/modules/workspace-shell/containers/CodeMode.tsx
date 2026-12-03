@@ -49,6 +49,7 @@ import { balancedPaneLayout, splitDirectionForPane } from "@/modules/workspace-s
 import { useCommandSheet } from "@/modules/workspace-shell/hooks/useCommandSheet";
 import { useElementSize } from "@/modules/workspace-shell/hooks/useElementSize";
 import { railMotionProps, useRailMotion, useRailPresence } from "@/modules/workspace-shell/hooks/useRailPresence";
+import { railSlotProps, type RailPeek } from "@/modules/workspace-shell/hooks/useRailPeek";
 import { clampSplitSize, computeSplitMax } from "@/modules/workspace-shell/services/split-sizing";
 import { WorkspaceGrid } from "@/modules/workspace-shell/components/WorkspaceGrid";
 import { SplitTree } from "@/modules/workspace-shell/components/SplitTree";
@@ -135,6 +136,8 @@ const RAIL_OVERLAY_SEAM = 10;
 
 interface CodeModeProps {
   railVisible: boolean;
+  /** The hidden rail peeking out over the work (useRailPeek); null when this mode is not showing. */
+  railPeek?: RailPeek | null;
   /** Reported up for the chrome's status pill; see `ShellModeStatus`. */
   onStatusChange?: (status: ShellModeStatus | null) => void;
   layout: ShellLayoutPreferences;
@@ -220,6 +223,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function CodeMode({
   railVisible,
+  railPeek,
   layout,
   onLayoutChange,
   active,
@@ -1971,6 +1975,7 @@ export function CodeMode({
 
   return withFleetBridges(
     <div className="ws-body" ref={bodyRef} {...railMotionProps(railPresence, railSize)}>
+      {!railPresence && railPeek ? <div className="ws-rail-peek-edge" aria-hidden {...railPeek.edge} /> : null}
       {(() => {
         const workspace = headerMenu && railWorkspaces.find((candidate) => candidate.id === headerMenu.workspaceId);
         const pane = workspace?.panes.find((candidate) => candidate.id === headerMenu?.paneId);
@@ -2037,9 +2042,7 @@ export function CodeMode({
       <div
         className="ws-pane-slot"
         ref={railSlotRef}
-        data-rail={railPresence ?? "hidden"}
-        inert={railPresence ? undefined : true}
-        aria-hidden={railPresence ? undefined : true}
+        {...railSlotProps(railPresence, railPeek)}
         style={{ width: railSize }}
       >
         <WorkspaceRail
