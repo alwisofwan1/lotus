@@ -146,6 +146,11 @@ mod macos {
         kind: isize,
         handler: *mut Block<dyn Fn(isize)>,
     ) {
+        // A Preview or Code pane browser asks the human (#374); the Canvas browser stays denied.
+        // SAFETY: the arguments are WebKit's own, on the main thread.
+        if unsafe { crate::browser_dialog::ask_media(webview, origin, kind, handler) } {
+            return;
+        }
         let deny = denied()
             .lock()
             .map(|set| set.contains(&(webview as usize)))

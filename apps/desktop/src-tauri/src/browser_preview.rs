@@ -211,6 +211,7 @@ pub fn open_embedded_browser_preview<R: Runtime>(
             let started = matches!(payload.event(), tauri::webview::PageLoadEvent::Started);
             track_page_load(&webview, started);
             if started {
+                crate::browser_dialog::page_left(&webview);
                 crate::browser_agent::page_started(&webview);
             }
             crate::browser_read::page_committed(&webview, payload.url());

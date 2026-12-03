@@ -162,7 +162,8 @@ export const BROWSER_DIALOG_EVENT = "browser-preview-dialog";
 export interface BrowserDialog {
   label: string;
   id: string;
-  kind: "alert" | "confirm" | "prompt";
+  /** "media": the page asks for the camera, the microphone or both; the answer holds for the site until Lotus quits. */
+  kind: "alert" | "confirm" | "prompt" | "media";
   message: string;
   /** A prompt's starting text. */
   value: string | null;

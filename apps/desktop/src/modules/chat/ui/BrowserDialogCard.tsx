@@ -5,7 +5,7 @@
 // Preview counts as covered: it shows a still of the page, dimmed, and the card on top. The page
 // waits until the human answers; ↩ is OK, Esc is Cancel, and Tab stays inside the card.
 
-import { Globe } from "lucide-react";
+import { Globe, Mic, Video } from "lucide-react";
 import { useEffect, useRef, type KeyboardEvent } from "react";
 
 import type { BrowserDialog } from "@/lib/tauri/browser-preview";
@@ -45,7 +45,9 @@ export function dialogKeys(onAnswer: (ok: boolean) => void) {
 export function BrowserDialogCard({ dialog, value, onValue, onAnswer }: Props) {
   const field = useRef<HTMLInputElement>(null);
   const ok = useRef<HTMLButtonElement>(null);
+  const no = useRef<HTMLButtonElement>(null);
   const alert = dialog.kind === "alert";
+  const media = dialog.kind === "media";
   const verb = alert ? "says" : "asks";
 
   // The keyboard comes to the question, so ↩ and Esc work at once.
@@ -53,6 +55,9 @@ export function BrowserDialogCard({ dialog, value, onValue, onAnswer }: Props) {
     if (dialog.kind === "prompt") {
       field.current?.focus();
       field.current?.select();
+    } else if (dialog.kind === "media") {
+      // A stray ↩ must not turn the camera on: the keyboard starts on Don't allow.
+      no.current?.focus();
     } else {
       ok.current?.focus();
     }
@@ -81,21 +86,24 @@ export function BrowserDialogCard({ dialog, value, onValue, onAnswer }: Props) {
           </span>
           <span className="chat-page-ask-verb">{verb}</span>
         </div>
-        <div id={`chat-page-ask-${dialog.id}`} className="chat-page-ask-text">
+        <div id={`chat-page-ask-${dialog.id}`} className="chat-page-ask-text" data-media={media || undefined}>
+          {media && (/camera/.test(dialog.message) ? <Video size={15} aria-hidden /> : <Mic size={15} aria-hidden />)}
           {dialog.message}
         </div>
         {dialog.kind === "prompt" && (
           <input ref={field} className="chat-page-ask-input" aria-label="Answer" value={value} spellCheck={false} onChange={(e) => onValue(e.target.value)} />
         )}
         <div className="chat-page-ask-foot">
-          <span className="chat-page-ask-hint">{dialog.agent ? `${dialog.agent} waits for you` : alert ? "↩ OK" : "↩ OK · esc Cancel"}</span>
+          <span className="chat-page-ask-hint">
+            {media ? "For this site until Lotus quits" : dialog.agent ? `${dialog.agent} waits for you` : alert ? "↩ OK" : "↩ OK · esc Cancel"}
+          </span>
           {!alert && (
-            <button type="button" className="chat-page-ask-btn" data-cancel onClick={() => onAnswer(false)}>
-              Cancel
+            <button ref={no} type="button" className="chat-page-ask-btn" data-cancel onClick={() => onAnswer(false)}>
+              {media ? "Don't allow" : "Cancel"}
             </button>
           )}
           <button ref={ok} type="button" className="chat-page-ask-btn" data-primary onClick={() => onAnswer(true)}>
-            OK
+            {media ? "Allow" : "OK"}
           </button>
         </div>
       </div>

@@ -37,7 +37,8 @@ if(!n(window.confirm))window.confirm=function(){return false;};\
 pub struct Dialog {
     pub id: String,
     pub label: String,
-    /// "alert", "confirm" or "prompt".
+    /// "alert", "confirm", "prompt", or "media": the page asks for the camera, the microphone
+    /// or both (#374). Its answer holds for that site until Lotus quits.
     pub kind: &'static str,
     pub message: String,
     /// A prompt's starting text.
@@ -115,10 +116,11 @@ pub fn agent_note(dialog: &Dialog) -> String {
     let what = match dialog.kind {
         "alert" => "shows a message",
         "prompt" => "asks for text",
+        "media" => "asks for the camera or microphone",
         _ => "asks a question",
     };
     format!(
-        "The page {what}: “{}”. Only the human can answer it, in the browser bar. Do not retry; tell the human, then take a new snapshot after they answer.",
+        "The page {what}: “{}”. Only the human can answer it, in a card over the page. Do not retry; tell the human, then take a new snapshot after they answer.",
         dialog.message.chars().take(300).collect::<String>()
     )
 }
@@ -185,6 +187,21 @@ pub(crate) fn forget(wk: *mut objc2::runtime::AnyObject) {
     macos::forget(wk);
 }
 
+/// A new page in this browser: the last page's questions end as Cancel. A page that waits on
+/// alert/confirm/prompt cannot leave by itself, but a camera question does not stop the page,
+/// and WebKit cancels it on a reload without telling the delegate, so its card would stay.
+pub fn page_left<R: Runtime>(webview: &Webview<R>) {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = webview.with_webview(|platform| macos::end_open(platform.inner() as *mut objc2::runtime::AnyObject));
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = webview;
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) use macos::ask_media;
+
 #[cfg(target_os = "macos")]
 mod macos {
     use block2::{Block, RcBlock};
@@ -212,6 +229,82 @@ mod macos {
         Alert(RcBlock<dyn Fn()>),
         Confirm(RcBlock<dyn Fn(Bool)>),
         Prompt(RcBlock<dyn Fn(*mut NSString)>),
+        /// A camera or microphone request: `WKPermissionDecision` back, and the answer kept for
+        /// `site` and each of `wants`.
+        Media { block: RcBlock<dyn Fn(isize)>, site: String, wants: Vec<Device> },
+    }
+
+    /// What a page can ask to capture.
+    #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+    pub(super) enum Device {
+        Camera,
+        Microphone,
+    }
+
+    /// `WKPermissionDecision`: Grant = 1, Deny = 2.
+    const GRANT: isize = 1;
+    const DENY: isize = 2;
+
+    /// The human's camera and microphone answers, per site, until Lotus quits.
+    fn decided() -> &'static Mutex<HashMap<(String, Device), bool>> {
+        static DECIDED: OnceLock<Mutex<HashMap<(String, Device), bool>>> = OnceLock::new();
+        DECIDED.get_or_init(Default::default)
+    }
+
+    /// `WKMediaCaptureType`: Camera = 0, Microphone = 1, CameraAndMicrophone = 2.
+    pub(super) fn devices(kind: isize) -> Vec<Device> {
+        match kind {
+            0 => vec![Device::Camera],
+            1 => vec![Device::Microphone],
+            _ => vec![Device::Camera, Device::Microphone],
+        }
+    }
+
+    /// The kept answer for all of `wants`: a No to any is No, a Yes needs a Yes to each.
+    pub(super) fn kept(answers: &HashMap<(String, Device), bool>, site: &str, wants: &[Device]) -> Option<bool> {
+        let each: Vec<Option<bool>> = wants.iter().map(|d| answers.get(&(site.to_string(), *d)).copied()).collect();
+        if each.contains(&Some(false)) {
+            Some(false)
+        } else if each.iter().all(|a| *a == Some(true)) {
+            Some(true)
+        } else {
+            None
+        }
+    }
+
+    /// A watched browser's camera or microphone request: answered from what the human said for
+    /// this site before, or asked. `false`: not a watched browser, the caller decides.
+    pub(crate) unsafe fn ask_media(wk: *mut AnyObject, origin: *mut AnyObject, kind: isize, handler: *mut Block<dyn Fn(isize)>) -> bool {
+        let Some(hook) = hook_of(wk) else { return false };
+        let Some(handler) = (unsafe { handler.as_ref() }) else { return true };
+        let (site, shown) = unsafe { site_of(origin) };
+        let wants = devices(kind);
+        let known = decided().lock().ok().and_then(|answers| kept(&answers, &site, &wants));
+        if let Some(allow) = known {
+            handler.call((if allow { GRANT } else { DENY },));
+            return true;
+        }
+        let what = match wants.as_slice() {
+            [Device::Camera] => "Use your camera?",
+            [Device::Microphone] => "Use your microphone?",
+            _ => "Use your camera and microphone?",
+        };
+        ask(wk, hook, Reply::Media { block: handler.copy(), site, wants }, "media", what.to_string(), None, shown);
+        true
+    }
+
+    /// "https://localhost:3000" (the key an answer is kept under) and "localhost:3000" (shown).
+    unsafe fn site_of(origin: *mut AnyObject) -> (String, String) {
+        if origin.is_null() {
+            return (String::new(), String::new());
+        }
+        unsafe {
+            let scheme = text(msg_send![origin, protocol]);
+            let host = text(msg_send![origin, host]);
+            let port: isize = msg_send![origin, port];
+            let shown = if port > 0 { format!("{host}:{port}") } else { host };
+            (format!("{scheme}://{shown}"), shown)
+        }
     }
 
     struct Waiting {
@@ -454,7 +547,9 @@ mod macos {
         }
     }
 
-    fn reply(waiting: Waiting, ok: bool, value: Option<String>) {
+    /// `by_human`: the human answered. A browser that closes says No to the page, but that is
+    /// not the human's answer, so nothing is kept for the site.
+    fn reply(waiting: Waiting, ok: bool, value: Option<String>, by_human: bool) {
         match waiting.reply {
             Reply::Alert(block) => block.call(()),
             Reply::Confirm(block) => block.call((Bool::new(ok),)),
@@ -465,6 +560,14 @@ mod macos {
                 }
                 None => block.call((std::ptr::null_mut(),)),
             },
+            Reply::Media { block, site, wants } => {
+                if let Some(mut answers) = by_human.then(|| decided().lock().ok()).flatten() {
+                    for device in wants {
+                        answers.insert((site.clone(), device), ok);
+                    }
+                }
+                block.call((if ok { GRANT } else { DENY },));
+            }
         }
     }
 
@@ -472,7 +575,7 @@ mod macos {
         let Some(waiting) = WAITING.with(|w| w.borrow_mut().remove(id)) else { return false };
         let hook = hook_of(waiting.wk as *mut AnyObject);
         // An alert's OK takes no text; a prompt's Cancel sends none.
-        reply(waiting, ok, value);
+        reply(waiting, ok, value, true);
         if let Some(hook) = hook {
             hook(Note::Closed { id: id.to_string() });
         }
@@ -480,12 +583,21 @@ mod macos {
     }
 
     pub(super) fn forget(wk: *mut AnyObject) {
-        let ids: Vec<String> = WAITING.with(|w| w.borrow().iter().filter(|(_, x)| x.wk == wk as usize).map(|(id, _)| id.clone()).collect());
-        for id in ids {
-            answer(&id, false, None);
-        }
+        end_open(wk);
         if let Ok(mut hooks) = hooks().lock() {
             hooks.remove(&(wk as usize));
+        }
+    }
+
+    /// Answers this browser's open questions with No (not the human's answer) and closes them.
+    pub(super) fn end_open(wk: *mut AnyObject) {
+        let ids: Vec<String> = WAITING.with(|w| w.borrow().iter().filter(|(_, x)| x.wk == wk as usize).map(|(id, _)| id.clone()).collect());
+        for id in ids {
+            let Some(waiting) = WAITING.with(|w| w.borrow_mut().remove(&id)) else { continue };
+            reply(waiting, false, None, false);
+            if let Some(hook) = hook_of(wk) {
+                hook(Note::Closed { id });
+            }
         }
     }
 }
@@ -496,6 +608,26 @@ mod tests {
 
     fn dialog(label: &str, id: &str) -> Dialog {
         Dialog { id: id.into(), label: label.into(), kind: "confirm", message: "Delete “Orbit”?".into(), value: None, origin: "localhost:3000".into(), agent: None, still: None }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_kept_camera_answer_needs_each_device_and_a_no_wins() {
+        use macos::{devices, kept, Device};
+        use std::collections::HashMap;
+        let site = "https://localhost:3000";
+        let mut answers = HashMap::new();
+        assert_eq!(devices(0), vec![Device::Camera]);
+        assert_eq!(devices(2), vec![Device::Camera, Device::Microphone]);
+        assert_eq!(kept(&answers, site, &devices(2)), None);
+        answers.insert((site.to_string(), Device::Camera), true);
+        assert_eq!(kept(&answers, site, &devices(0)), Some(true));
+        // The microphone was never answered: camera and microphone together asks again.
+        assert_eq!(kept(&answers, site, &devices(2)), None);
+        answers.insert((site.to_string(), Device::Microphone), false);
+        assert_eq!(kept(&answers, site, &devices(2)), Some(false));
+        // Another site, or another scheme on the same host, starts unanswered.
+        assert_eq!(kept(&answers, "http://localhost:3000", &devices(0)), None);
     }
 
     #[test]

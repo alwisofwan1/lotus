@@ -13,7 +13,7 @@ const viewAnswers: [string, Record<string, unknown>][] = [];
 type Download = { label: string; id: string; name: string; phase: "started" | "finished" | "failed" };
 const downloadListeners: ((download: Download) => void)[] = [];
 const zoomKeyListeners: ((label: string, step: 1 | -1 | 0) => void)[] = [];
-type DialogNote = { label: string; id: string; phase: "open" | "closed"; kind?: string; message?: string; value?: string | null; origin?: string; agent?: string | null };
+type DialogNote = { label: string; id: string; phase: "open" | "closed"; kind?: string; message?: string; value?: string | null; origin?: string; agent?: string | null; still?: string };
 const dialogListeners: ((note: DialogNote) => void)[] = [];
 vi.mock("@/lib/tauri/browser-preview", () => ({
   openEmbeddedBrowserPreview: vi.fn(async (_url: string, _b: unknown, slot: string) => {
@@ -414,6 +414,24 @@ describe("ChatStage loading", () => {
     fireEvent.keyDown(cancel, { key: "Enter" });
     await flush();
     expect(answerBrowserDialog).toHaveBeenCalledWith("x1", false, undefined);
+  });
+
+  it("asks for the camera with Allow and Don't allow, and a stray ↩ does not allow it", async () => {
+    stage("t-cam");
+    await flush();
+    act(() =>
+      dialogListeners.forEach((l) =>
+        l({ label: "lotus-browser-embed-main--t-cam", id: "m1", phase: "open", kind: "media", message: "Use your camera?", value: null, origin: "meet.example.com", agent: null }),
+      ),
+    );
+    const card = screen.getByRole("dialog", { name: "meet.example.com asks" });
+    expect(card.textContent).toContain("For this site until Lotus quits");
+    const no = screen.getByRole("button", { name: "Don't allow" });
+    expect(no).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Allow" })).toBeInTheDocument();
+    fireEvent.keyDown(no, { key: "Enter" });
+    await flush();
+    expect(answerBrowserDialog).toHaveBeenCalledWith("m1", false, undefined);
   });
 
   it("shows a long prompt whole, with its field, and names the agent that caused it", async () => {

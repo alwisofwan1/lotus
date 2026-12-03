@@ -11,6 +11,8 @@
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Lotus uses the microphone for voice commands and dictation in the canvas.</string>
+  <string>Lotus uses the microphone for voice commands and dictation, and for a web page in the Lotus Browser when you allow it.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>Lotus uses the camera for a web page in the Lotus Browser when you allow it.</string>
 </dict>
 </plist>
