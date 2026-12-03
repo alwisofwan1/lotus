@@ -4249,7 +4249,6 @@ button.chat-run-more:hover { color: var(--ds-text); }
 @keyframes chat-stage-progress { from { background-position: -40% 0; } to { background-position: 140% 0; } }
 .chat-stage-nav[data-busy] svg { animation: chat-stage-spin 0.9s linear infinite; }
 @keyframes chat-stage-spin { to { transform: rotate(360deg); } }
-.chat-stage-stalled { flex: none; padding: 0 6px; color: var(--ds-warning); font-size: var(--ds-t-meta); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   .chat-stage-progress { animation: none; background: var(--ds-text-muted); opacity: 0.4; }
   .chat-stage-nav[data-busy] svg { animation: none; }
@@ -4346,6 +4345,11 @@ button.chat-run-more:hover { color: var(--ds-text); }
 .chat-stage-chip:last-of-type { margin-right: 3px; }
 .chat-stage-chip:hover { background: color-mix(in oklab, var(--ds-text) 11%, transparent); color: var(--ds-text); }
 .chat-stage-chip-x { opacity: 0.55; }
+/* What the person asked for did not happen (#370): red, and a click is Retry. */
+.chat-stage-failed,
+.chat-stage-failed:hover { background: color-mix(in oklab, var(--ds-danger) 12%, transparent); color: var(--ds-danger); }
+.chat-stage-failed:hover { background: color-mix(in oklab, var(--ds-danger) 18%, transparent); }
+.chat-stage-failed b { font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 .chat-stage-nav[aria-expanded="true"][data-on] { background: var(--ds-text); color: var(--ds-bg); }
 /* ⋯ open: the view strip takes the bar's place (or a row under it when the bar is narrow). It
    never floats over the page, so every change shows on the live page at once (#373). */

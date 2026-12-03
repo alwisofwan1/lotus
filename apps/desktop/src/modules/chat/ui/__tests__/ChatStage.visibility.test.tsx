@@ -68,6 +68,7 @@ vi.mock("@/lib/tauri-api", () => ({ openExternalLink: vi.fn(), openPathReference
 
 import { ChatStage, STALL_MS } from "../ChatPreview";
 import { SurfaceVisible } from "@/lib/surface-visible";
+import { goBackEmbeddedBrowserPreview } from "@/lib/tauri/browser-preview";
 
 // jsdom has no layout: the page box and any popup report the rect they are given here.
 const rect = (x: number, y: number, width: number, height: number) =>
@@ -305,13 +306,27 @@ describe("ChatStage loading", () => {
       act(() => {
         vi.advanceTimersByTime(STALL_MS);
       });
-      expect(screen.getByRole("status").textContent).toBe("Not loading");
-      fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+      expect(screen.getByRole("button", { name: /Couldn't load · Retry/ })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: /Couldn't load · Retry/ }));
       expect(reloads("t-stall")).toBe(1);
-      expect(screen.queryByRole("status")).toBeNull();
+      expect(screen.queryByRole("button", { name: /Retry/ })).toBeNull();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("shows a failed Back as one red chip, and Retry goes back again", async () => {
+    const back = vi.mocked(goBackEmbeddedBrowserPreview);
+    stage("t-fail");
+    await flush();
+    back.mockRejectedValueOnce(new Error("no page"));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await flush();
+    const chip = screen.getByRole("button", { name: /Couldn't go back · Retry/ });
+    fireEvent.click(chip);
+    await flush();
+    expect(back).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("button", { name: /Retry/ })).toBeNull();
   });
 
   it("shows the page's name with its address beside it, and drops the name when another page loads", async () => {

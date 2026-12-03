@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Ellipsis, House, Lock, MousePointerClick, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert, Ellipsis, House, Lock, MousePointerClick, X } from "lucide-react";
 import { ReloadIcon } from "@/components/icons/ReloadIcon";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
@@ -67,12 +67,21 @@ function host(url: string): string {
   }
 }
 
-/** A native browser call whose failure leaves nothing to undo; seen in the console, not as a crash. */
 /** The agent's colour, for the button it pressed. */
 function agentTone(doing: { color: string } | null): CSSProperties | undefined {
   return doing ? ({ "--agent": doing.color } as CSSProperties) : undefined;
 }
 
+/**
+ * A step the person asked for that did not happen (#370): one red chip in the bar, and Retry does
+ * it again. Internal steps (placing, showing, hiding the page) stay `quietly`, in the console.
+ */
+interface Failed {
+  what: string;
+  retry: () => void;
+}
+
+/** A native browser call whose failure leaves nothing to undo; seen in the console, not as a crash. */
 function quietly(action: Promise<unknown>): void {
   action.catch((reason: unknown) => console.warn("[Preview]", reason));
 }
@@ -175,6 +184,18 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   /** A page is on its way: a second Reload now would cancel it (WebKit -999), so it waits. */
   const [loading, setLoading] = useState(false);
   const [stalled, setStalled] = useState(false);
+  const [failed, setFailed] = useState<Failed | null>(null);
+  /** Runs a step the person asked for; a failure shows as the red chip, with Retry. */
+  const tried = useCallback((what: string, step: () => Promise<unknown>) => {
+    const run = () => {
+      setFailed(null);
+      step().catch((reason: unknown) => {
+        console.warn("[Preview]", what, reason);
+        setFailed({ what, retry: run });
+      });
+    };
+    run();
+  }, []);
   const covered = useCovered(page);
   const [view, setViewState] = useState<BrowserView>(() => viewOf.get(slot) ?? DEFAULT_VIEW);
   const [home, setHome] = useState<string | null>(() => homeOf.get(slot) ?? null);
@@ -253,6 +274,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     setWaiting(false);
     setLoading(false);
     setStalled(false);
+    setFailed(null);
   }
 
   /** The page box, or the device frame inside it: where the native page goes, and its zoom. */
@@ -456,7 +478,12 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
       setPicking(false);
       if (payload.action !== "cancel") pickRef.current(payload);
     }).then((un) => (live ? (unlisten = un) : safeTauriUnlisten(un)));
-    quietly(startEmbeddedBrowserAnnotationMode(slot));
+    startEmbeddedBrowserAnnotationMode(slot).catch((reason: unknown) => {
+      console.warn("[Preview]", "start picking", reason);
+      if (!live) return;
+      setPicking(false);
+      setFailed({ what: "start picking", retry: () => setPicking(true) });
+    });
     return () => {
       live = false;
       safeTauriUnlisten(unlisten);
@@ -479,12 +506,12 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
       } else if (event.code === "KeyI" && ((event.metaKey && event.altKey && !event.ctrlKey) || (event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey))) {
         // `code`: ⌥ turns the I into another character on a Mac.
         event.preventDefault();
-        quietly(inspectEmbeddedBrowserPreview(slot));
+        tried("open the inspector", () => inspectEmbeddedBrowserPreview(slot));
       } else if (event.key === "Escape") setPicking(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [url, active, shortcut, openFind, slot]);
+  }, [url, active, shortcut, openFind, slot, tried]);
 
   // ⌘F pressed inside the page: the page has the keyboard, so it tells Rust, which tells us.
   useEffect(() => {
@@ -504,9 +531,9 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   const openOutside = () => {
     const now = here ?? url;
     const target = now ? externalTarget(now) : null;
-    if (target?.kind === "web") quietly(openExternalLink(target.url));
+    if (target?.kind === "web") tried("open it outside", () => openExternalLink(target.url));
     // The path is absolute, so the folder argument is never used to resolve it.
-    else if (target?.kind === "file") quietly(openPathReference(target.path, "/"));
+    else if (target?.kind === "file") tried("open it outside", () => openPathReference(target.path, "/"));
   };
 
   // A failed open is retried; a page loads again (Rust re-requests one that never arrived);
@@ -519,7 +546,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     } else if (!waiting && (!loading || stalled)) {
       setLoading(true);
       setStalled(false);
-      quietly(reloadEmbeddedBrowserPreview(slot));
+      tried("reload", () => reloadEmbeddedBrowserPreview(slot));
     }
   };
   const busy = loading && !stalled;
@@ -568,7 +595,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
           : undefined
       }
       onOpenOutside={url && externalTarget(here ?? url) ? openOutside : undefined}
-      onInspect={url && !waiting && !error ? () => quietly(inspectEmbeddedBrowserPreview(slot)) : undefined}
+      onInspect={url && !waiting && !error ? () => tried("open the inspector", () => inspectEmbeddedBrowserPreview(slot)) : undefined}
       inspectKeys={inspectKeys}
       onOpenBeside={
         onOpenBeside
@@ -596,10 +623,10 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
       >
         {tuning && stripInline ? strip : (
         <>
-        <button type="button" className="chat-stage-nav" aria-label="Back" disabled={!url} data-agent={agentStep === "back" || undefined} style={agentTone(agent.doing)} onClick={() => quietly(goBackEmbeddedBrowserPreview(slot))}>
+        <button type="button" className="chat-stage-nav" aria-label="Back" disabled={!url} data-agent={agentStep === "back" || undefined} style={agentTone(agent.doing)} onClick={() => tried("go back", () => goBackEmbeddedBrowserPreview(slot))}>
           <ChevronLeft size={15} aria-hidden />
         </button>
-        <button type="button" className="chat-stage-nav" aria-label="Forward" disabled={!url} data-agent={agentStep === "forward" || undefined} style={agentTone(agent.doing)} onClick={() => quietly(goForwardEmbeddedBrowserPreview(slot))}>
+        <button type="button" className="chat-stage-nav" aria-label="Forward" disabled={!url} data-agent={agentStep === "forward" || undefined} style={agentTone(agent.doing)} onClick={() => tried("go forward", () => goForwardEmbeddedBrowserPreview(slot))}>
           <ChevronRight size={15} aria-hidden />
         </button>
         {/* Always shown, beside Back and Forward, as in Canvas (mockups/browser-unified-bar.html, B + C2). */}
@@ -707,10 +734,21 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
           {(busy || stalled) && <span className="chat-stage-progress" data-stalled={stalled || undefined} aria-hidden />}
         </div>
         )}
-        {stalled && (
-          <span className="chat-stage-stalled" role="status">
-            Not loading
-          </span>
+        {/* One red chip for what did not happen (#370); Retry does it again. */}
+        {(failed || stalled || (url && error)) && (
+          <button
+            type="button"
+            className="chat-stage-chip chat-stage-failed"
+            aria-live="polite"
+            title={failed ? `Could not ${failed.what}. Try again` : "The page did not load. Load it again"}
+            onClick={() => {
+              if (failed) failed.retry();
+              else reload();
+            }}
+          >
+            <CircleAlert size={12} aria-hidden />
+            {failed ? `Couldn't ${failed.what}` : "Couldn't load"} · <b>Retry</b>
+          </button>
         )}
         <button
           type="button"
