@@ -170,6 +170,8 @@ export interface BrowserDialog {
   origin: string;
   /** The agent whose step made the page ask, if one did. */
   agent: string | null;
+  /** The page as it looked when it asked (a data URL), drawn under the floating card. */
+  still?: string;
 }
 
 export type BrowserDialogNote = (BrowserDialog & { phase: "open" }) | { label: string; id: string; phase: "closed" };
@@ -178,6 +180,12 @@ export async function listenBrowserDialog(onNote: (note: BrowserDialogNote) => v
   if (!isTauri()) return () => {};
   const { listen } = await import("@tauri-apps/api/event");
   return listen<BrowserDialogNote>(BROWSER_DIALOG_EVENT, (event) => onNote(event.payload));
+}
+
+/** Every question a page is asking now, for a Preview that mounts after one opened. */
+export async function openBrowserDialogs(): Promise<BrowserDialog[]> {
+  if (!isTauri()) return [];
+  return tauriInvoke<BrowserDialog[]>("browser_preview_open_dialogs");
 }
 
 /** The human's answer: OK (with a prompt's text) or Cancel. */

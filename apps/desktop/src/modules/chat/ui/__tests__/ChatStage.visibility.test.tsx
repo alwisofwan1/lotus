@@ -40,6 +40,7 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
     return () => {};
   }),
   answerBrowserDialog: vi.fn(async () => {}),
+  openBrowserDialogs: vi.fn(async () => []),
   listenBrowserPreviewZoomKey: vi.fn(async (fn: (label: string, step: 1 | -1 | 0) => void) => {
     zoomKeyListeners.push(fn);
     return () => {};
@@ -87,7 +88,7 @@ vi.mock("@/lib/tauri-api", () => ({ openExternalLink: vi.fn(), openPathReference
 
 import { ChatStage, STALL_MS } from "../ChatPreview";
 import { SurfaceVisible } from "@/lib/surface-visible";
-import { answerBrowserDialog, goBackEmbeddedBrowserPreview, showBrowserDownload } from "@/lib/tauri/browser-preview";
+import { answerBrowserDialog, goBackEmbeddedBrowserPreview, openBrowserDialogs, showBrowserDownload } from "@/lib/tauri/browser-preview";
 
 // jsdom has no layout: the page box and any popup report the rect they are given here.
 const rect = (x: number, y: number, width: number, height: number) =>
@@ -369,7 +370,7 @@ describe("ChatStage loading", () => {
     expect(screen.queryByText("report.pdf")).toBeNull();
   });
 
-  it("asks the page's confirm in the bar; ↩ answers OK and the address comes back", async () => {
+  it("floats the page's confirm over the page, with the bar out of reach; ↩ answers OK", async () => {
     stage("t-ask");
     await flush();
     const ask = (note: Partial<DialogNote>) =>
@@ -380,18 +381,42 @@ describe("ChatStage loading", () => {
       );
     ask({ label: "lotus-browser-embed-main--t-other" });
     expect(screen.queryByRole("dialog")).toBeNull();
-    ask({});
+    ask({ still: "data:image/jpeg;base64,AAAA" });
     const strip = screen.getByRole("dialog", { name: "localhost:3000 asks" });
-    expect(strip.textContent).toContain("asks: Delete “Orbit”?");
-    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    // The page as it was when it asked, under the card: the waiting page cannot draw one itself.
+    expect(document.querySelector(".chat-stage-frame")).toHaveAttribute("src", "data:image/jpeg;base64,AAAA");
+    expect(strip.textContent).toContain("Delete “Orbit”?");
+    expect(strip.closest(".chat-stage-page")).not.toBeNull();
+    expect(screen.getByRole("form", { name: "Preview address" })).toHaveAttribute("inert");
     fireEvent.keyDown(screen.getByRole("button", { name: "OK" }), { key: "Enter" });
     await flush();
     expect(answerBrowserDialog).toHaveBeenCalledWith("q1", true, undefined);
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "Preview address" })).not.toHaveAttribute("inert");
   });
 
-  it("asks a prompt with its text, shows a long question under the bar, and names the agent that caused it", async () => {
+  it("shows a question the page asked before the Preview mounted, since the page still waits", async () => {
+    vi.mocked(openBrowserDialogs).mockResolvedValueOnce([
+      { label: "lotus-browser-embed-main--t-other", id: "x0", kind: "alert", message: "Not here", value: null, origin: "", agent: null },
+      { label: "lotus-browser-embed-main--t-late", id: "x1", kind: "confirm", message: "Leave this page?", value: null, origin: "localhost:3000", agent: null },
+    ]);
+    stage("t-late");
+    await flush();
+    const card = screen.getByRole("dialog", { name: "localhost:3000 asks" });
+    expect(card.textContent).toContain("Leave this page?");
+    // ⇧Tab from the first stop goes round to the last; ↩ on a focused Cancel is Cancel.
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(screen.getByRole("button", { name: "OK" })).toHaveFocus();
+    cancel.focus();
+    fireEvent.keyDown(cancel, { key: "Tab", shiftKey: true });
+    expect(screen.getByRole("button", { name: "OK" })).toHaveFocus();
+    cancel.focus();
+    fireEvent.keyDown(cancel, { key: "Enter" });
+    await flush();
+    expect(answerBrowserDialog).toHaveBeenCalledWith("x1", false, undefined);
+  });
+
+  it("shows a long prompt whole, with its field, and names the agent that caused it", async () => {
     stage("t-prompt");
     await flush();
     const long = "Deploy notes for acme-web 2.14. ".repeat(5);
@@ -400,9 +425,11 @@ describe("ChatStage loading", () => {
         l({ label: "lotus-browser-embed-main--t-prompt", id: "p1", phase: "open", kind: "prompt", message: long, value: "Orbit", origin: "localhost:3000", agent: "Nia" }),
       ),
     );
-    expect(screen.getByRole("document").textContent).toContain("Deploy notes for acme-web 2.14.");
+    const strip = screen.getByRole("dialog", { name: "localhost:3000 asks" });
+    expect(strip.textContent).toContain("Deploy notes for acme-web 2.14.");
     expect(screen.getByText("Nia waits for you")).toBeInTheDocument();
     const field = screen.getByRole("textbox", { name: "Answer" });
+    expect(field).toHaveValue("Orbit");
     fireEvent.change(field, { target: { value: "Fix login (TKT-123)" } });
     fireEvent.keyDown(field, { key: "Escape" });
     await flush();

@@ -2962,6 +2962,11 @@ pub mod commands {
     /// The human's answer to a page's alert, confirm or prompt (#374): OK with a prompt's text,
     /// or Cancel. The page waits until this arrives.
     #[tauri::command]
+    pub fn browser_preview_open_dialogs(dialogs: tauri::State<'_, crate::browser_dialog::PageDialogs>) -> Vec<crate::browser_dialog::Dialog> {
+        dialogs.all_open()
+    }
+
+    #[tauri::command]
     pub fn browser_preview_answer_dialog(app: tauri::AppHandle, id: String, ok: bool, text: Option<String>) -> Result<(), String> {
         app.run_on_main_thread(move || {
             crate::browser_dialog::answer(&id, ok, text);
@@ -7457,6 +7462,7 @@ pub fn run() {
             commands::browser_preview_inspect,
             commands::browser_preview_show_download,
             commands::browser_preview_answer_dialog,
+            commands::browser_preview_open_dialogs,
             commands::browser_preview_close,
             commands::browser_preview_set_visible,
             commands::browser_preview_capture,

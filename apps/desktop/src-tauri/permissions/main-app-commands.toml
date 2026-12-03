@@ -252,6 +252,7 @@ commands.allow = [
   "browser_preview_inspect",
   "browser_preview_show_download",
   "browser_preview_answer_dialog",
+  "browser_preview_open_dialogs",
   "browser_preview_close",
   "browser_preview_set_visible",
   "browser_preview_capture",

@@ -46,6 +46,11 @@ pub struct Dialog {
     pub origin: String,
     /// The agent whose step made the page ask, if one did.
     pub agent: Option<String>,
+    /// The page as it looked when it asked, a JPEG data URL. The card floats over the page, and
+    /// the native page cannot be drawn over; a waiting page cannot draw a snapshot of itself
+    /// either (`takeSnapshot` timed out every time, 2026-12-03), so the window is copied here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub still: Option<String>,
 }
 
 /// Open dialogs by browser, and the agent acting in each browser right now.
@@ -57,6 +62,12 @@ pub struct PageDialogs {
 }
 
 impl PageDialogs {
+    /// Every question a page is asking now: a Preview that mounts after one opened (a reload
+    /// of the app's UI, a switch back to this chat) shows it, or the page would wait unseen.
+    pub fn all_open(&self) -> Vec<Dialog> {
+        self.open.lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect()
+    }
+
     /// The question `label`'s page is asking now.
     pub fn open_on(&self, label: &str) -> Option<Dialog> {
         self.open.lock().unwrap_or_else(|e| e.into_inner()).get(label).cloned()
@@ -180,7 +191,7 @@ mod macos {
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
     use objc2::{ffi, msg_send, sel};
-    use objc2_foundation::NSString;
+    use objc2_foundation::{NSRect, NSString};
     use std::cell::RefCell;
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
@@ -237,10 +248,70 @@ mod macos {
         }
     }
 
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGWindowListCreateImage(rect: NSRect, list: u32, window: u32, image: u32) -> *mut std::ffi::c_void;
+        fn CGImageRelease(image: *mut std::ffi::c_void);
+    }
+    /// kCGWindowListOptionIncludingWindow: the one window, as the window server composed it.
+    const ONE_WINDOW: u32 = 1 << 3;
+    /// kCGWindowImageBoundsIgnoreFraming | kCGWindowImageBestResolution.
+    const IMAGE_OPTIONS: u32 = (1 << 0) | (1 << 3);
+
+    /// The part of Lotus's own window that shows `wk`, as a JPEG data URL. WebKit takes its own
+    /// swipe snapshots the same way, from the window, because that needs nothing from the page.
+    /// `None` when anything is missing; the card then floats over a plain dim page.
+    unsafe fn still_of(wk: *mut AnyObject) -> Option<String> {
+        use base64::Engine;
+        unsafe {
+            let window: *mut AnyObject = msg_send![wk, window];
+            if window.is_null() {
+                return None;
+            }
+            let number: isize = msg_send![window, windowNumber];
+            let bounds: NSRect = msg_send![wk, bounds];
+            let in_window: NSRect = msg_send![wk, convertRect: bounds, toView: std::ptr::null_mut::<AnyObject>()];
+            let on_screen: NSRect = msg_send![window, convertRectToScreen: in_window];
+            // Cocoa's screen space counts up from the main screen's bottom; Quartz's down from its top.
+            let screens: *mut AnyObject = msg_send![objc2::class!(NSScreen), screens];
+            let count: usize = if screens.is_null() { 0 } else { msg_send![screens, count] };
+            if count == 0 || number <= 0 || on_screen.size.width < 1.0 || on_screen.size.height < 1.0 {
+                return None;
+            }
+            let main: *mut AnyObject = msg_send![screens, objectAtIndex: 0usize];
+            let main_frame: NSRect = msg_send![main, frame];
+            let mut rect = on_screen;
+            rect.origin.y = main_frame.size.height - (on_screen.origin.y + on_screen.size.height);
+            let image = CGWindowListCreateImage(rect, ONE_WINDOW, number as u32, IMAGE_OPTIONS);
+            if image.is_null() {
+                return None;
+            }
+            let rep: *mut AnyObject = msg_send![objc2::class!(NSBitmapImageRep), alloc];
+            let rep: *mut AnyObject = msg_send![rep, initWithCGImage: image];
+            CGImageRelease(image);
+            // init returns the +1 reference that alloc made.
+            let rep = Retained::from_raw(rep)?;
+            let options: Retained<AnyObject> = msg_send![objc2::class!(NSDictionary), dictionary];
+            // NSBitmapImageFileTypeJPEG: the page is dimmed under the card, so size wins over detail.
+            let data: *mut AnyObject = msg_send![&*rep, representationUsingType: 3usize, properties: &*options];
+            if data.is_null() {
+                return None;
+            }
+            let length: usize = msg_send![data, length];
+            let bytes: *const u8 = msg_send![data, bytes];
+            if bytes.is_null() || length == 0 {
+                return None;
+            }
+            let jpeg = std::slice::from_raw_parts(bytes, length);
+            Some(format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(jpeg)))
+        }
+    }
+
     fn ask(wk: *mut AnyObject, hook: Hook, reply: Reply, kind: &'static str, message: String, value: Option<String>, origin: String) {
         let id = uuid::Uuid::new_v4().to_string();
         WAITING.with(|w| w.borrow_mut().insert(id.clone(), Waiting { wk: wk as usize, reply }));
-        hook(Note::Opened(Dialog { id, label: String::new(), kind, message, value, origin, agent: None }));
+        let still = unsafe { still_of(wk) };
+        hook(Note::Opened(Dialog { id, label: String::new(), kind, message, value, origin, agent: None, still }));
     }
 
     type AlertImp = unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject, *mut NSString, *mut AnyObject, *mut Block<dyn Fn()>);
@@ -424,7 +495,7 @@ mod tests {
     use super::*;
 
     fn dialog(label: &str, id: &str) -> Dialog {
-        Dialog { id: id.into(), label: label.into(), kind: "confirm", message: "Delete “Orbit”?".into(), value: None, origin: "localhost:3000".into(), agent: None }
+        Dialog { id: id.into(), label: label.into(), kind: "confirm", message: "Delete “Orbit”?".into(), value: None, origin: "localhost:3000".into(), agent: None, still: None }
     }
 
     #[test]

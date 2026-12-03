@@ -20,6 +20,7 @@ import {
   type BrowserDownload,
   listenBrowserDialog,
   answerBrowserDialog,
+  openBrowserDialogs,
   type BrowserDialog,
   listenBrowserPreviewLoad,
   listenBrowserPreviewTitle,
@@ -40,7 +41,7 @@ import { BrowserAgentAskBar, BrowserAgentChip, BrowserAgentEye, useBrowserAgent 
 import { BrowserCommandList, commandOptionId, COMMAND_LIST_ID } from "./BrowserCommandList";
 import { BrowserFindField } from "./BrowserFindField";
 import { commandItems, type CommandItem } from "../domain/command-bar";
-import { BrowserDialogMore, BrowserDialogStrip, dialogIsLong } from "./BrowserDialogStrip";
+import { BrowserDialogCard } from "./BrowserDialogCard";
 import { BrowserViewStrip, DEFAULT_VIEW, MODE_ICON, STRIP_INLINE_MIN_WIDTH, type BrowserView } from "./BrowserViewStrip";
 import { applyViewChange, stepZoom, viewportCssSize, viewportFrame, zoomLabel, type ViewportFrame } from "@/lib/browser-viewport";
 
@@ -216,7 +217,9 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     setDialog(null);
     tried("answer the page", () => answerBrowserDialog(id, ok, kind === "prompt" ? dialogText : undefined));
   };
-  const covered = useCovered(page);
+  // A page's question floats over the page, so the native page steps aside for a still of itself.
+  const asking = dialog !== null;
+  const covered = useCovered(page) || asking;
   const [view, setViewState] = useState<BrowserView>(() => viewOf.get(slot) ?? DEFAULT_VIEW);
   const [home, setHome] = useState<string | null>(() => homeOf.get(slot) ?? null);
   const [viewSlot, setViewSlot] = useState(slot);
@@ -442,10 +445,29 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
         const asked: BrowserDialog = { label: note.label, id: note.id, kind: note.kind, message: note.message, value: note.value, origin: note.origin, agent: note.agent };
         setDialog(asked);
         setDialogText(asked.value ?? "");
+        // The page as it was when it asked; an older still could show another page.
+        setFrame(note.still ?? null);
       } else {
         setDialog((was) => (was && was.id === note.id ? null : was));
       }
-    }).then((un) => (live ? (unlistenDialog = un) : safeTauriUnlisten(un)));
+    }).then((un) => {
+      if (!live) return safeTauriUnlisten(un);
+      unlistenDialog = un;
+      // A question that opened before this Preview mounted (a UI reload, a switch back to the
+      // chat): the page still waits, so show it. A newer one from the event wins.
+      void openBrowserDialogs()
+        .then((open) => {
+          const asked = open.find((d) => d.label.endsWith(suffix));
+          if (!live || !asked) return;
+          setDialog((was) => {
+            if (was) return was;
+            setDialogText(asked.value ?? "");
+            setFrame(asked.still ?? null);
+            return { ...asked, still: undefined };
+          });
+        })
+        .catch(() => {});
+    });
     let unlistenTitle: (() => void) | undefined;
     void listenBrowserPreviewTitle((label, named) => {
       if (label.endsWith(suffix)) setTitle(named);
@@ -507,6 +529,9 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     // Waiting or failed, the browser is parked and must stay so: the DOM says why.
     if (!url || !active || waiting || error || !isLoaded(slot)) return;
     if (!covered) return quietly(setEmbeddedBrowserPreviewVisible(slot, true));
+    // The page asks: it cannot draw a still while it waits (takeSnapshot timed out every time), so
+    // step aside at once; the still came with the question.
+    if (asking) return quietly(setEmbeddedBrowserPreviewVisible(slot, false));
     // A drag of the Workbench edge: step aside at once. A still would take up to the capture
     // timeout, and meanwhile the live page re-lays itself out on every frame of the drag.
     if (page.current?.closest(".chat-page[data-resizing]")) return quietly(setEmbeddedBrowserPreviewVisible(slot, false));
@@ -520,7 +545,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     return () => {
       live = false;
     };
-  }, [slot, url, covered, waiting, error, active]);
+  }, [slot, url, covered, asking, waiting, error, active]);
 
 
   const pickRef = useRef(onPick);
@@ -672,6 +697,9 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
         ref={setBarEl}
         className="chat-stage-bar"
         aria-label="Preview address"
+        // The page waits for an answer: a move from the bar would leave it waiting.
+        inert={dialog !== null}
+        data-asking={dialog ? "" : undefined}
         onSubmit={(event) => {
           event.preventDefault();
           // The question's own keys answer it; the address is not there.
@@ -680,9 +708,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
           else go(typed);
         }}
       >
-        {dialog ? (
-          <BrowserDialogStrip dialog={dialog} value={dialogText} onValue={setDialogText} onAnswer={answerDialog} />
-        ) : tuning && stripInline ? strip : (
+        {tuning && stripInline && !dialog ? strip : (
         <>
         <button type="button" className="chat-stage-nav" aria-label="Back" disabled={!url} data-agent={agentStep === "back" || undefined} style={agentTone(agent.doing)} onClick={() => tried("go back", () => goBackEmbeddedBrowserPreview(slot))}>
           <ChevronLeft size={15} aria-hidden />
@@ -870,7 +896,6 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   return (
     <section ref={findSlot} className="chat-stage" aria-label="Preview">
       {barTarget ? createPortal(bar, barTarget) : bar}
-      {dialog && dialogIsLong(dialog) && <BrowserDialogMore dialog={dialog} value={dialogText} onValue={setDialogText} onAnswer={answerDialog} />}
       {tuning && !stripInline && !dialog && <div className="chat-stage-tray">{strip}</div>}
       <BrowserAgentAskBar agent={agent} />
       <div ref={page} className="chat-stage-page" data-empty={!url || undefined} data-device={(url && device && !waiting && !error) || undefined}>
@@ -918,9 +943,10 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
               style={device ? { position: "absolute", left: device.x, top: device.y, width: device.width, height: device.height } : undefined}
             />
           ) : (
-            <p className="chat-stage-paused">{host(url)}</p>
+            !dialog && <p className="chat-stage-paused">{host(url)}</p>
           )
         )}
+        {dialog && <BrowserDialogCard dialog={dialog} value={dialogText} onValue={setDialogText} onAnswer={answerDialog} />}
       </div>
     </section>
   );
