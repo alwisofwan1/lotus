@@ -1554,6 +1554,8 @@ export function CodeMode({
   const [linkHover, setLinkHover] = useState<readonly string[]>([]);
   /** A pick on a browser with no agent: kept while the link menu asks, then sent to the choice. */
   const pendingPick = useRef<{ browserId: string; payload: BrowserAnnotationPayload } | null>(null);
+  /** The same for an "Ask agent" on a page problem: its note, sent to the agent chosen. */
+  const pendingAsk = useRef<{ browserId: string; text: string } | null>(null);
   const pickOwner = useRef(new Map<string, string>());
   const capturePick = usePickCapture({
     onPick: ({ slot }, pick) => {
@@ -1580,11 +1582,30 @@ export function CodeMode({
       setComposerError(reason instanceof Error ? reason.message : String(reason)),
     );
   }
+  /**
+   * "Ask agent" on a page problem (#375): the note goes into the composer, kept for the agent this
+   * browser works for, like a pick. Not sent: the human adds a word and presses Enter.
+   */
+  function askInBrowser(workspace: Workspace, browser: BrowserCellData, text: string) {
+    const owner = ownerOf(workspace, browser);
+    if (!owner) {
+      pendingAsk.current = { browserId: browser.id, text };
+      setLinkMenuFor(browser.id);
+      return;
+    }
+    if (!browser.linkedPaneId) updateBrowserCellLink(workspace.id, browser.id, owner.id);
+    setKeptFor({ id: owner.id, name: owner.name });
+    setComposerInsert((previous) => ({ text, seq: (previous?.seq ?? 0) + 1 }));
+  }
   function chooseLink(workspace: Workspace, browser: BrowserCellData, agentId: string) {
     updateBrowserCellLink(workspace.id, browser.id, agentId);
+    const linked = { ...browser, linkedPaneId: agentId };
     const pending = pendingPick.current;
     pendingPick.current = null;
-    if (pending?.browserId === browser.id) pickInBrowser(workspace, { ...browser, linkedPaneId: agentId }, pending.payload);
+    if (pending?.browserId === browser.id) pickInBrowser(workspace, linked, pending.payload);
+    const ask = pendingAsk.current;
+    pendingAsk.current = null;
+    if (ask?.browserId === browser.id) askInBrowser(workspace, linked, ask.text);
   }
   function removeBrowserPick(id: string) {
     const left = (browserPicks?.list ?? []).filter((pick) => pick.id !== id);
@@ -1865,6 +1886,9 @@ export function CodeMode({
           onBrowserPick={(_, payload) => {
             if (cell.type === "browser") pickInBrowser(paneWorkspace, cell, payload);
           }}
+          onBrowserAsk={(_, text) => {
+            if (cell.type === "browser") askInBrowser(paneWorkspace, cell, text);
+          }}
           browserLink={
             cell.type === "browser"
               ? {
@@ -1873,7 +1897,10 @@ export function CodeMode({
                   open: linkMenuFor === cell.id,
                   onOpenChange: (open) => {
                     setLinkMenuFor(open ? cell.id : null);
-                    if (!open) pendingPick.current = null;
+                    if (!open) {
+                      pendingPick.current = null;
+                      pendingAsk.current = null;
+                    }
                   },
                   onChoose: (agentId) => chooseLink(paneWorkspace, cell, agentId),
                   onHover: (agentId) => setLinkHover(agentId ? [cell.id, agentId] : []),

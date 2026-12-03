@@ -212,7 +212,13 @@ export function UnifiedComposer({
   if (insertSeq !== lastInsertSeq) {
     setLastInsertSeq(insertSeq);
     const added = insert?.text.trim() ?? "";
-    if (added) setValue((current) => (current.trim() ? `${current.replace(/\s+$/, "")} ${added}` : added));
+    // A spoken phrase runs on after the text; a note of several lines (a page problem, #375) starts
+    // on its own lines, and the same note twice gives the agent nothing more.
+    const note = added.includes("\n");
+    if (added)
+      setValue((current) =>
+        !current.trim() ? added : note && current.includes(added) ? current : `${current.replace(/\s+$/, "")}${note ? "\n\n" : " "}${added}`,
+      );
     const spoken = insert?.spoken?.trim();
     setCleanup(added && spoken && spoken !== added ? { cleaned: added, spoken } : null);
   }

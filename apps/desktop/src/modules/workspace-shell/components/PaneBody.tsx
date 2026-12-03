@@ -48,6 +48,8 @@ interface PaneBodyProps {
   onBrowserOpenBeside?: (paneId: string, url: string) => void;
   /** An element picked on a Browser pane's page. */
   onBrowserPick?: (paneId: string, payload: BrowserAnnotationPayload) => void;
+  /** "Ask agent" on a page problem (#375): the problem's note, for the agent this browser works for. */
+  onBrowserAsk?: (paneId: string, text: string) => void;
   /** A Browser pane's agent: who its picks go to, and the chip that shows and changes it. */
   browserLink?: Parameters<typeof BrowserLinkChip>[0];
   onUpdateWorkbenchCell: (
@@ -84,6 +86,7 @@ export function PaneBody({
   onBrowserUrlChange,
   onBrowserOpenBeside,
   onBrowserPick,
+  onBrowserAsk,
   browserLink,
   onUpdateWorkbenchCell,
   onChatThreadChange,
@@ -167,6 +170,7 @@ export function PaneBody({
         shortcut={focused}
         reader={{ kind: "workspace", id: workspace.id }}
         onOpenBeside={onBrowserOpenBeside ? (url) => onBrowserOpenBeside(cell.id, url) : undefined}
+        onAsk={onBrowserAsk ? (text) => onBrowserAsk(cell.id, text) : undefined}
       />
     );
   }

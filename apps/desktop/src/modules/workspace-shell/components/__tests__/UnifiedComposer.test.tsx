@@ -226,6 +226,18 @@ describe("UnifiedComposer — Push-to-Talk", () => {
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("please run the tests");
   });
 
+  it("puts a note of several lines on its own lines, and the same note only once", () => {
+    // "Ask agent" on a page problem (#375): a note, not a phrase to run on with.
+    const props = { target: null, placeholder: "Type", onSubmit: vi.fn(), voice: voice() };
+    const note = "A problem on the page localhost:3000/orders:\nRequest: GET /api/orders → 404 (6 ms)";
+    const { rerender } = render(<UnifiedComposer {...props} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "look at this" } });
+    rerender(<UnifiedComposer {...props} insert={{ text: note, seq: 1 }} />);
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(`look at this\n\n${note}`);
+    rerender(<UnifiedComposer {...props} insert={{ text: note, seq: 2 }} />);
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(`look at this\n\n${note}`);
+  });
+
   it("offers Undo after an automatic cleanup and puts back what was said", () => {
     const props = { target: null, placeholder: "Type", onSubmit: vi.fn(), voice: voice() };
     const { rerender } = render(<UnifiedComposer {...props} />);
