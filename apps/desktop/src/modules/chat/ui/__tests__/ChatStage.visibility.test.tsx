@@ -10,6 +10,8 @@ const titleListeners: ((label: string, title: string) => void)[] = [];
 type AgentView = { label: string; id: string; view: Record<string, unknown> };
 const viewListeners: ((request: AgentView) => void)[] = [];
 const viewAnswers: [string, Record<string, unknown>][] = [];
+type Download = { label: string; id: string; name: string; phase: "started" | "finished" | "failed" };
+const downloadListeners: ((download: Download) => void)[] = [];
 const zoomKeyListeners: ((label: string, step: 1 | -1 | 0) => void)[] = [];
 vi.mock("@/lib/tauri/browser-preview", () => ({
   openEmbeddedBrowserPreview: vi.fn(async (_url: string, _b: unknown, slot: string) => {
@@ -26,6 +28,11 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
     calls.push(`reload ${slot}`);
   }),
   listenBrowserPreviewFindKey: vi.fn(async () => () => {}),
+  listenBrowserDownload: vi.fn(async (fn: (download: Download) => void) => {
+    downloadListeners.push(fn);
+    return () => {};
+  }),
+  showBrowserDownload: vi.fn(async () => {}),
   listenBrowserPreviewZoomKey: vi.fn(async (fn: (label: string, step: 1 | -1 | 0) => void) => {
     zoomKeyListeners.push(fn);
     return () => {};
@@ -73,7 +80,7 @@ vi.mock("@/lib/tauri-api", () => ({ openExternalLink: vi.fn(), openPathReference
 
 import { ChatStage, STALL_MS } from "../ChatPreview";
 import { SurfaceVisible } from "@/lib/surface-visible";
-import { goBackEmbeddedBrowserPreview } from "@/lib/tauri/browser-preview";
+import { goBackEmbeddedBrowserPreview, showBrowserDownload } from "@/lib/tauri/browser-preview";
 
 // jsdom has no layout: the page box and any popup report the rect they are given here.
 const rect = (x: number, y: number, width: number, height: number) =>
@@ -87,6 +94,7 @@ beforeEach(() => {
   titleListeners.length = 0;
   viewListeners.length = 0;
   zoomKeyListeners.length = 0;
+  downloadListeners.length = 0;
   viewAnswers.length = 0;
   const original = Element.prototype.getBoundingClientRect;
   Element.prototype.getBoundingClientRect = function (this: Element) {
@@ -334,6 +342,23 @@ describe("ChatStage loading", () => {
     expect(screen.getByTitle(/Back to 100%/).textContent).toBe("90%");
     press("lotus-browser-embed-main--t-zoomkey", 0);
     expect(screen.queryByTitle(/Back to 100%/)).toBeNull();
+  });
+
+  it("shows its own download while it saves, then Show, until the next page loads", async () => {
+    stage("t-dl");
+    await flush();
+    const tell = (d: Partial<Download>) =>
+      act(() => downloadListeners.forEach((l) => l({ label: "lotus-browser-embed-main--t-dl", id: "d1", name: "report.pdf", phase: "started", ...d })));
+    tell({ label: "lotus-browser-embed-main--t-other" });
+    expect(screen.queryByText("report.pdf")).toBeNull();
+    tell({});
+    expect(screen.getByTitle("Saving to Downloads").textContent).toContain("report.pdf");
+    tell({ phase: "finished" });
+    fireEvent.click(screen.getByRole("button", { name: /report\.pdf · Show/ }));
+    await flush();
+    expect(showBrowserDownload).toHaveBeenCalledWith("d1");
+    emit("t-dl", "started");
+    expect(screen.queryByText("report.pdf")).toBeNull();
   });
 
   it("shows a failed Back as one red chip, and Retry goes back again", async () => {

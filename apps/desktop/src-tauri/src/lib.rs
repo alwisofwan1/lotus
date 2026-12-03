@@ -55,6 +55,7 @@ mod chat_runtime;
 mod agent_cli;
 mod browser_page_guard;
 mod browser_find;
+mod browser_download;
 mod browser_preview;
 mod browser_action_ledger;
 mod browser_page_rpc;
@@ -2945,6 +2946,15 @@ pub mod commands {
         slot: Option<String>,
     ) -> Result<(), AppError> {
         crate::browser_preview::inspect_embedded_browser_preview(&app, &window, slot.as_deref())
+    }
+
+    /// "Show" on a download chip: the file Lotus saved, selected in Finder.
+    #[tauri::command]
+    pub fn browser_preview_show_download(
+        saved: tauri::State<'_, crate::browser_download::SavedDownloads>,
+        id: String,
+    ) -> Result<(), String> {
+        crate::browser_download::show(&saved, &id)
     }
 
     #[tauri::command]
@@ -6928,6 +6938,7 @@ pub fn run() {
             app.manage(crate::browser_targets::BrowserTargetRegistry::default());
             app.manage(crate::browser_agent::BrowserAgents::default());
             app.manage(crate::browser_agent_view::ViewReplies::default());
+            app.manage(crate::browser_download::SavedDownloads::default());
             let canvas_browser_policies =
                 crate::canvas_browser_policy::CanvasBrowserPolicyStore::default();
             app.manage(canvas_browser_policies.clone());
@@ -7431,6 +7442,7 @@ pub fn run() {
             commands::browser_preview_find,
             commands::browser_preview_find_clear,
             commands::browser_preview_inspect,
+            commands::browser_preview_show_download,
             commands::browser_preview_close,
             commands::browser_preview_set_visible,
             commands::browser_preview_capture,

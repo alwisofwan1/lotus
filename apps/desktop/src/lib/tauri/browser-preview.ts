@@ -133,6 +133,29 @@ export async function listenBrowserPreviewFindKey(onKey: (label: string) => void
   return listen<{ label: string }>(BROWSER_FIND_KEY_EVENT, (event) => onKey(event.payload.label));
 }
 
+export const BROWSER_DOWNLOAD_EVENT = "browser-preview-download";
+
+export interface BrowserDownload {
+  label: string;
+  id: string;
+  /** The file's name in the Downloads folder. */
+  name: string;
+  phase: "started" | "finished" | "failed";
+}
+
+/** A download in a page: started, then finished or failed (#374). */
+export async function listenBrowserDownload(onDownload: (download: BrowserDownload) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<BrowserDownload>(BROWSER_DOWNLOAD_EVENT, (event) => onDownload(event.payload));
+}
+
+/** "Show": the saved file, selected in Finder. */
+export async function showBrowserDownload(id: string): Promise<void> {
+  if (!isTauri()) return;
+  return tauriInvoke("browser_preview_show_download", { id });
+}
+
 export const BROWSER_ZOOM_KEY_EVENT = "browser-preview-zoom-key";
 
 /** ⌘+ / ⌘− / ⌘0 pressed inside a page: 1 in, -1 out, 0 back to 100%. */

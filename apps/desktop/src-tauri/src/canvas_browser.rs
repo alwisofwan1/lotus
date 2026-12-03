@@ -420,7 +420,7 @@ pub fn open_canvas_browser<R: Runtime>(
         // Re-opening at the URL the page is already on is the recovery path
         // (a remounted node re-earning its "active" claim) — skip the navigate
         // so recovery never reloads a live page out from under the user.
-        let already_there = webview.url().map(|current| current == url).unwrap_or(false);
+        let already_there = crate::browser_page_guard::page_url(&webview).is_some_and(|current| current == url);
         if !already_there {
             if let Some(targets) = canvas_targets(app) {
                 targets.navigated(&label, url.clone());

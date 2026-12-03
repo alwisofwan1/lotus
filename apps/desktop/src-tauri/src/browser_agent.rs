@@ -215,7 +215,7 @@ pub struct AgentStateView {
 
 pub fn state<R: Runtime>(app: &AppHandle<R>, window: &Window<R>, slot: Option<&str>) -> AgentStateView {
     let label = embedded_browser_preview_slot_label(window.label(), slot);
-    let page = app.get_webview(&label).and_then(|w| w.url().ok());
+    let page = app.get_webview(&label).and_then(|w| crate::browser_page_guard::page_url(&w));
     let policy = policy::load();
     let allowed_here = match (&page, targets(app).read_grant(&label)) {
         (Some(page), Some(grant)) => origin_of(page).as_deref() == Some(grant.origin.as_str()),
@@ -304,7 +304,7 @@ pub fn shared_targets<R: Runtime>(app: &AppHandle<R>, reader: &Reader) -> Vec<Sh
         .filter_map(|label| {
             let webview = app.get_webview(&label)?;
             let bound = agents(app).bound(&label)?;
-            let page = webview.url().ok();
+            let page = crate::browser_page_guard::page_url(&webview);
             let trusted = page.as_ref().is_some_and(|p| policy::is_trusted(&policy, p));
             let here = page.as_ref().is_some_and(|p| allowed_here(app, &label, p));
             let access = match gate(policy.mode, Need::Read, trusted, here, bound.paused) {
@@ -396,7 +396,7 @@ pub async fn admit<R: Runtime>(
 }
 
 pub(crate) fn current_page<R: Runtime>(webview: &Webview<R>) -> Result<Url, Refused> {
-    webview.url().map_err(|err| (StatusCode::SERVICE_UNAVAILABLE, err.to_string()))
+    crate::browser_page_guard::page_url(webview).ok_or_else(|| (StatusCode::SERVICE_UNAVAILABLE, "This browser has no page yet.".to_string()))
 }
 
 /// After a wait for the human: the page must still be on the same site.

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, CircleAlert, Ellipsis, House, Lock, MousePointerClick, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert, Download, Ellipsis, House, Lock, MousePointerClick, X } from "lucide-react";
 import { ReloadIcon } from "@/components/icons/ReloadIcon";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
@@ -15,6 +15,9 @@ import {
   listenBrowserAnnotationEvents,
   listenBrowserPreviewFindKey,
   listenBrowserPreviewZoomKey,
+  listenBrowserDownload,
+  showBrowserDownload,
+  type BrowserDownload,
   listenBrowserPreviewLoad,
   listenBrowserPreviewTitle,
   openEmbeddedBrowserPreview,
@@ -186,6 +189,8 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   const [loading, setLoading] = useState(false);
   const [stalled, setStalled] = useState(false);
   const [failed, setFailed] = useState<Failed | null>(null);
+  /** The last download in this page (#374); it stays until the next page loads. */
+  const [download, setDownload] = useState<BrowserDownload | null>(null);
   /** Runs a step the person asked for; a failure shows as the red chip, with Retry. */
   const tried = useCallback((what: string, step: () => Promise<unknown>) => {
     const run = () => {
@@ -276,6 +281,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     setLoading(false);
     setStalled(false);
     setFailed(null);
+    setDownload(null);
   }
 
   /** The page box, or the device frame inside it: where the native page goes, and its zoom. */
@@ -408,7 +414,13 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
       if (phase === "started" && at) setTitle((was) => (was && at !== hereRef.current ? null : was));
       setLoading(phase === "started");
       setStalled(false);
+      // A download never commits a page, so a page that starts is the next one: the chip goes.
+      if (phase === "started") setDownload((was) => (was && was.phase !== "started" ? null : was));
     }).then((un) => (live ? (unlisten = un) : safeTauriUnlisten(un)));
+    let unlistenDownload: (() => void) | undefined;
+    void listenBrowserDownload((saved) => {
+      if (saved.label.endsWith(suffix)) setDownload(saved);
+    }).then((un) => (live ? (unlistenDownload = un) : safeTauriUnlisten(un)));
     let unlistenTitle: (() => void) | undefined;
     void listenBrowserPreviewTitle((label, named) => {
       if (label.endsWith(suffix)) setTitle(named);
@@ -417,6 +429,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
       live = false;
       safeTauriUnlisten(unlisten);
       safeTauriUnlisten(unlistenTitle);
+      safeTauriUnlisten(unlistenDownload);
     };
   }, [slot, url]);
 
@@ -743,6 +756,26 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
               {zoomLabel(view.zoom)}
               <X className="chat-stage-chip-x" size={10} aria-hidden />
             </button>
+          )}
+          {!editing && download && (
+            download.phase === "finished" ? (
+              <button type="button" className="chat-stage-chip chat-stage-download" title={`${download.name} is in Downloads · Show in Finder`} onClick={() => tried("show the download", () => showBrowserDownload(download.id))}>
+                <Download size={12} aria-hidden />
+                <span className="chat-stage-download-name">{download.name}</span> · <b>Show</b>
+              </button>
+            ) : download.phase === "started" ? (
+              <span className="chat-stage-chip chat-stage-download" role="status" title="Saving to Downloads">
+                <Download size={12} aria-hidden />
+                <span className="chat-stage-download-name">{download.name}</span>
+                <span className="chat-stage-download-bar" aria-hidden />
+              </span>
+            ) : (
+              <button type="button" className="chat-stage-chip chat-stage-failed" title="The download stopped" onClick={() => setDownload(null)}>
+                <CircleAlert size={12} aria-hidden />
+                Couldn&apos;t download {download.name}
+                <X className="chat-stage-chip-x" size={10} aria-hidden />
+              </button>
+            )
           )}
           {!editing && home && awayFromHome(here, home) && (
             <button type="button" className="chat-stage-chip" aria-label="Home" title={`Home · ${shownAddress(home, root)}`} onClick={() => go(home)}>

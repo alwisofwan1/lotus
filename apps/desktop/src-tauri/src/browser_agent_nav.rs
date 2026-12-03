@@ -186,7 +186,7 @@ pub async fn navigate<R: Runtime>(
     let dest = match absolute {
         Some(url) => url,
         None => {
-            let current = app.get_webview(&label).and_then(|w| w.url().ok());
+            let current = app.get_webview(&label).and_then(|w| crate::browser_page_guard::page_url(&w));
             resolve_relative(raw, current.as_ref()).map_err(|why| (StatusCode::BAD_REQUEST, why))?
         }
     };
@@ -220,7 +220,7 @@ pub async fn navigate<R: Runtime>(
     }
 
     let _status = Status::start(app, &label, &agent, "opening");
-    let before = app.get_webview(&label).and_then(|w| w.url().ok());
+    let before = app.get_webview(&label).and_then(|w| crate::browser_page_guard::page_url(&w));
     let started = agents(app).page_start_signal(&label);
     let moved = started.notified();
     tokio::pin!(moved);
@@ -232,7 +232,7 @@ pub async fn navigate<R: Runtime>(
     let start_deadline = Instant::now() + START_WAIT.min(budget);
     let mut began = false;
     while Instant::now() < start_deadline {
-        let now = app.get_webview(&label).and_then(|w| w.url().ok());
+        let now = app.get_webview(&label).and_then(|w| crate::browser_page_guard::page_url(&w));
         if now.is_some() && now != before {
             began = true;
             break;
@@ -287,7 +287,7 @@ async fn go_history<R: Runtime>(
     let start_deadline = Instant::now() + Duration::from_millis(1500).min(budget);
     let mut began = false;
     while Instant::now() < start_deadline {
-        if webview.url().ok().as_ref() != Some(&before) {
+        if crate::browser_page_guard::page_url(&webview).as_ref() != Some(&before) {
             began = true;
             break;
         }
@@ -452,7 +452,7 @@ async fn wait_loaded<R: Runtime>(app: &AppHandle<R>, label: &str, deadline: Inst
 }
 
 fn arrived<R: Runtime>(webview: &Webview<R>, label: &str, phase: Phase) -> Value {
-    let url = webview.url().map(|u| u.to_string()).unwrap_or_default();
+    let url = crate::browser_page_guard::page_url(webview).map(|u| u.to_string()).unwrap_or_default();
     let mut out = json!({ "ok": true, "target": label, "url": url, "loaded": phase != Phase::Loading });
     out["note"] = json!(arrival_note(phase));
     out

@@ -204,6 +204,8 @@ pub fn open_embedded_browser_preview<R: Runtime>(
         .initialization_script(crate::canvas_browser::canvas_browser_title_script())
         // Console and network entries for an agent the human lets read this page (step 7).
         .initialization_script(crate::canvas_browser_snapshot::collector_init_script())
+        // Downloads go to the Downloads folder; the bar shows them (#374).
+        .on_download(crate::browser_download::handler())
         .on_page_load(|webview, payload| {
             let started = matches!(payload.event(), tauri::webview::PageLoadEvent::Started);
             track_page_load(&webview, started);
@@ -293,6 +295,7 @@ pub fn open_embedded_browser_preview<R: Runtime>(
         )
         .map_err(|err| AppError::Other(err.to_string()))?;
     crate::browser_page_guard::deny_media_capture(&webview);
+    crate::browser_download::save_attachments(&webview);
     targets(app).opened(&label, Owner::Preview, bounds, url);
 
     Ok(BrowserPreview {
@@ -513,6 +516,7 @@ pub(crate) fn close_webview<R: Runtime>(webview: &Webview<R>) -> Result<(), AppE
                 return;
             }
             crate::browser_page_guard::forget(wk);
+            crate::browser_download::forget(wk);
             // SAFETY: `inner()` is the live WKWebView, and this runs on the main thread.
             unsafe {
                 let _: () = msg_send![wk, stopLoading];

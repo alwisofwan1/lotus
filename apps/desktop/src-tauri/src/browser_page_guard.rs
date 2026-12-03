@@ -56,6 +56,35 @@ fn short_version(plist: &str) -> Option<String> {
     valid.then(|| value.to_string())
 }
 
+/// The page's address, or `None` while it has none. Use this, never `webview.url()`, on a Lotus
+/// Browser: wry's `url()` unwraps WKWebView's `URL`, which is nil until a page commits, so a
+/// browser whose first page became a download (#374) aborted the whole app (measured
+/// 2026-12-03: `browser_preview_agent_state` → `url_from_webview` → `Option::unwrap()`).
+pub(crate) fn page_url<R: Runtime>(webview: &Webview<R>) -> Option<tauri::Url> {
+    #[cfg(target_os = "macos")]
+    {
+        // Runs inline when called on the main thread, as `url()` itself does.
+        let (tx, rx) = std::sync::mpsc::channel();
+        webview
+            .with_webview(move |platform| {
+                use objc2::msg_send;
+                use objc2::runtime::AnyObject;
+                let wk = platform.inner() as *mut AnyObject;
+                // SAFETY: `inner()` is the live WKWebView, and this runs on the main thread.
+                let has = !wk.is_null() && {
+                    let url: *mut AnyObject = unsafe { msg_send![wk, URL] };
+                    !url.is_null()
+                };
+                let _ = tx.send(has);
+            })
+            .ok()?;
+        if !rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap_or(false) {
+            return None;
+        }
+    }
+    webview.url().ok()
+}
+
 /// Denies microphone and camera to this webview's pages, its frames included. Other webviews
 /// (the app's own UI) keep wry's answer.
 pub(crate) fn deny_media_capture<R: Runtime>(webview: &Webview<R>) {

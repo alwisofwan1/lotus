@@ -72,7 +72,7 @@ pub fn set_read_grant<R: Runtime>(
     let webview = app
         .get_webview(&label)
         .ok_or_else(|| AppError::Other("This browser is not open.".into()))?;
-    let page = webview.url().map_err(|err| AppError::Other(err.to_string()))?;
+    let page = crate::browser_page_guard::page_url(&webview).ok_or_else(|| AppError::Other("This browser has no page yet.".into()))?;
     let grant = targets(app)
         .grant_read(&label, grantee, &page)
         .ok_or_else(|| AppError::Other("This page has no site to share.".into()))?;
