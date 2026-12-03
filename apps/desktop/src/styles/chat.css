@@ -5492,3 +5492,8 @@ button.chat-problems-txt { cursor: pointer; }
 .chat-problems-limits { flex: none; margin: 0; padding: 5px 10px 6px; border-top: 1px solid var(--ds-border-subtle); color: var(--ds-text-quiet); font-size: 11px; }
 @keyframes chat-problems-in { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: no-preference) { .chat-problems { animation: chat-problems-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1) both; } }
+
+/* "Ask about this page" (#377): the page and its selection, as pick-like chips. */
+.chat-page-chips { padding-bottom: 0; }
+.chat-row-picks .chat-page-chips { padding: 0; align-items: flex-end; }
+.chat-page-chip[data-kind="selection"] .chat-pick-label > span { font-style: italic; }

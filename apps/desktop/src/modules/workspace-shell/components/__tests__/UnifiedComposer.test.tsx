@@ -16,6 +16,19 @@ function renderComposer(overrides: Partial<React.ComponentProps<typeof UnifiedCo
 }
 
 describe("UnifiedComposer", () => {
+  it("tells when the caret comes into the field, so a page's selection can join (#377)", () => {
+    const onFieldFocus = vi.fn();
+    renderComposer({ onFieldFocus });
+    fireEvent.focus(screen.getByRole("textbox"));
+    expect(onFieldFocus).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends with an empty field when the chips above it are a message by themselves", () => {
+    const props = renderComposer({ extras: { node: <span>“ready”</span>, ready: true } });
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    expect(props.onSubmit).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps send and dictate beside the field, not on a row of their own", () => {
     renderComposer();
     const actions = screen.getByRole("button", { name: "Send" }).closest(".ws-composer-input");

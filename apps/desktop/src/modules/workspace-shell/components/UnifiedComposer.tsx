@@ -116,6 +116,10 @@ interface UnifiedComposerProps {
    * are a message by themselves, so Enter sends with the field empty.
    */
   extras?: { node: ReactNode; ready: boolean } | null;
+  /** The caret came into the field: the moment to read what is selected on a page (#377). */
+  onFieldFocus?: () => void;
+  /** A press anywhere in the composer: the field may already have focus, so no focus event comes. */
+  onPointerDownCapture?: () => void;
   heldPrompt?: {
     label: string;
     seq: number;
@@ -148,6 +152,8 @@ export function UnifiedComposer({
   onEmptyChange,
   heldPrompt,
   extras,
+  onFieldFocus,
+  onPointerDownCapture,
 }: UnifiedComposerProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // Re-renders on a width change so the auto-size below re-measures: a resize re-wraps the text.
@@ -396,6 +402,7 @@ export function UnifiedComposer({
       data-floating={floating ? "true" : undefined}
       data-collapsed={collapsed ? "true" : undefined}
       onFocus={() => setFocused(true)}
+      onPointerDownCapture={onPointerDownCapture}
       onBlur={handleBlur}
     >
       <span className="ws-composer-edge" aria-hidden />
@@ -462,6 +469,7 @@ export function UnifiedComposer({
         ) : (
           <textarea
             ref={setField}
+            onFocus={onFieldFocus}
             className="ws-composer-field"
             rows={1}
             value={value}

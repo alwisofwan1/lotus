@@ -193,9 +193,43 @@ pub fn search_from_payload(raw: &str, request_id: &str) -> Option<Value> {
     }))
 }
 
+/// Most of a selection that travels with a message (#377); a whole page selected stops here.
+const SELECTION_MAX_CHARS: usize = 2000;
+
+/// The text the human selected on the page, for the composer's Selection chip (#377).
+pub fn selection_script(request_id: &str, terminal_id: &str) -> String {
+    let request = serde_json::to_string(request_id).unwrap_or_else(|_| "\"unknown\"".into());
+    let terminal = serde_json::to_string(terminal_id).unwrap_or_else(|_| "\"\"".into());
+    let build = format!(
+        "{{ action: \"selection\", requestId: {request}, text: String((globalThis.__lotusCollector && globalThis.__lotusCollector.selection && globalThis.__lotusCollector.selection()) || (globalThis.getSelection && globalThis.getSelection()) || \"\").replace(/\\s+/g, \" \").trim().slice(0, {SELECTION_MAX_CHARS}) }}"
+    );
+    let call = exfiltrate_call(&build, &request, &terminal);
+    format!(";(() => {{\n  {call}\n}})();")
+}
+
+pub fn selection_from_payload(raw: &str, request_id: &str) -> Option<Value> {
+    let value = serde_json::from_str::<Value>(raw).ok()?;
+    if value.get("action")?.as_str()? != "selection" || value.get("requestId")?.as_str()? != request_id {
+        return None;
+    }
+    let text = value.get("text").and_then(Value::as_str).unwrap_or("");
+    Some(json!({ "text": text.chars().take(SELECTION_MAX_CHARS).collect::<String>() }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selection_reads_only_its_own_reply() {
+        let script = selection_script("req-9", "slot");
+        assert!(script.contains("getSelection"));
+        assert!(script.contains("requestId: \"req-9\""));
+        let reply = r#"{"action":"selection","requestId":"req-9","text":"Pending payment"}"#;
+        assert_eq!(selection_from_payload(reply, "req-9"), Some(json!({ "text": "Pending payment" })));
+        assert_eq!(selection_from_payload(reply, "req-other"), None);
+        assert_eq!(selection_from_payload(r#"{"action":"logs","requestId":"req-9"}"#, "req-9"), None);
+    }
 
     #[test]
     fn snapshot_script_embeds_builder_request_id_and_dual_path() {

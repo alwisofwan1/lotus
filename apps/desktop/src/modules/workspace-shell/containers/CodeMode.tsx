@@ -26,7 +26,9 @@ import { usePickCapture } from "@/modules/chat/ui/usePickCapture";
 import { addPick, addressOf, type Pick } from "@/modules/chat/domain/preview";
 import { codeBrowserSlot } from "@/modules/codespace/services/webview-registry";
 import { browserOwner, browserPaneForLink, shortAddress, withBrowserPicks, type LinkAgent } from "@/modules/workspace-shell/services/browser-link";
-import { listenBrowserAgentOpen, type BrowserAnnotationPayload } from "@/lib/tauri/browser-preview";
+import { listenBrowserAgentOpen, readBrowserPageSelection, type BrowserAnnotationPayload } from "@/lib/tauri/browser-preview";
+import { pageChip, selectionToAdd, withPage, type PageChipState, type ShownPage } from "@/modules/chat/domain/page-context";
+import { PageChips } from "@/modules/chat/ui/PageChips";
 import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 import { RailEmptyState } from "@/modules/workspace-shell/components/RailEmptyState";
 import { beginPaneDrag } from "@/modules/workspace-shell/services/pane-drag";
@@ -220,6 +222,9 @@ const OFFSCREEN_START_GRACE_MS = 1500;
 
 /** `chat_attachment_save_pasted` keeps pictures under a UUID-named folder only. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type CodePageState = PageChipState & { selection: string | null; sentSelection: string | null };
+const NO_PAGE_STATE: CodePageState = { dismissed: null, sent: null, selection: null, sentSelection: null };
 
 export function CodeMode({
   railVisible,
@@ -1431,16 +1436,27 @@ export function CodeMode({
     const target = lockCell ? routeForPane(lockCell.id) : route;
     const targetId = lockCell?.id ?? focusedPane?.id;
     const picks = browserPicks && browserPicks.owner === targetId ? browserPicks.list : [];
+    // "Ask about this page" (#377): a focused Browser pane's page and selection go to its agent.
+    const pageFrom = pageBrowser?.id ?? null;
+    const onPage = pageFrom ? pageChipNow : null;
+    const selected = pageFrom ? pageSelection : null;
     setKeptFor(null);
     if (target.kind === "blocked") return;
-    const text = withBrowserPicks(typed, picks, target.kind === "terminal");
+    const oneLine = target.kind === "terminal";
+    const full = withPage(withBrowserPicks(typed, picks, oneLine), onPage, selected);
+    const text = oneLine ? full.replace(/\s*\n\s*/g, " ") : full;
     // A Held Prompt in the same agent is still in its prompt: the message goes after it, as one.
     const outcome = await (heldPrompt.joins(target) ? heldPrompt.sendJoined(text) : deliverToRoute(text, target)).catch(
       (): CodeVoiceSendOutcome => ({ ok: false, reason: HELD_PROMPT_UNREACHABLE }),
     );
     // Picks stay in the composer when the message did not arrive.
     if (!outcome.ok) setComposerError(outcome.reason);
-    else if (picks.length > 0) setBrowserPicks(null);
+    else {
+      if (picks.length > 0) setBrowserPicks(null);
+      // Sent: the page chip stays away until the page changes; this selection does not come back.
+      if (pageFrom && (onPage || selected))
+        patchPageState(pageFrom, (now) => ({ sent: onPage?.url ?? now.sent, selection: null, sentSelection: selected ?? now.sentSelection }));
+    }
   }
 
   function routeForPane(paneId: string | null): ComposerRoute {
@@ -1543,6 +1559,11 @@ export function CodeMode({
     });
   const ownerOf = (workspace: Workspace, browser: BrowserCellData) =>
     browserOwner({ linkedPaneId: browser.linkedPaneId, url: browser.url, agents: linkAgentsOf(workspace), tail: outputTail.read });
+  /** The Browser panes an agent owns, for the `↗ :3000` in its header. */
+  const browsersOwnedBy = (workspace: Workspace, agent: GridCell) =>
+    isLinkAgent(agent)
+      ? workspace.cells.filter((cell): cell is BrowserCellData => cell.type === "browser" && ownerOf(workspace, cell)?.id === agent.id)
+      : [];
   /** A focused Browser pane talks through its agent: typing there goes to the agent, locked. */
   const focusedOwner = focusedPane?.type === "browser" && activeWorkspace ? ownerOf(activeWorkspace, focusedPane) : null;
   const lockCell = keptCell ?? (focusedOwner ? cells.find((cell) => cell.id === focusedOwner.id) : undefined);
@@ -1550,6 +1571,52 @@ export function CodeMode({
   // Picks for an agent that has since closed have nowhere to go: not shown, not sent.
   const shownPicks = browserPicks && cells.some((cell) => cell.id === browserPicks.owner) ? browserPicks.list : [];
   const [linkMenuFor, setLinkMenuFor] = useState<string | null>(null);
+  // "Ask about this page" (#377): the page each Browser pane really shows, and per pane its chip
+  // state. The chips are about the focused Browser pane and go with a message to its agent.
+  const [shownPages, setShownPages] = useState<Record<string, ShownPage | null>>({});
+  const [pageStates, setPageStates] = useState<Record<string, CodePageState>>({});
+  const lastShownUrl = useRef<Record<string, string>>({});
+  const patchPageState = (browserId: string, patch: (now: CodePageState) => Partial<CodePageState>) =>
+    setPageStates((all) => {
+      const now = all[browserId] ?? NO_PAGE_STATE;
+      return { ...all, [browserId]: { ...now, ...patch(now) } };
+    });
+  // The page is the one beside the agent the message goes to: a focused Browser pane, else a
+  // Browser pane that agent owns and that shows a page. A click inside a page never moves pane
+  // focus (it lands in the native webview), so the agent's pane is usually the focused one.
+  const pageBrowser: BrowserCellData | null =
+    focusedPane?.type === "browser"
+      ? focusedOwner && (!keptCell || keptCell.id === focusedOwner.id) ? focusedPane : null
+      : (() => {
+          const agent = keptCell ?? focusedPane;
+          if (!agent || !activeWorkspace) return null;
+          return browsersOwnedBy(activeWorkspace, agent).find((browser) => shownPages[browser.id]) ?? null;
+        })();
+  const pageState = (pageBrowser && pageStates[pageBrowser.id]) || NO_PAGE_STATE;
+  const pageChipNow = pageBrowser ? pageChip(shownPages[pageBrowser.id] ?? null, pageState) : null;
+  const pageSelection = pageBrowser ? pageState.selection : null;
+  function readPageSelection() {
+    // Text selected on the page joins the message; a new selection replaces the last.
+    const browserId = pageBrowser?.id;
+    if (!browserId || !shownPages[browserId]) return;
+    readBrowserPageSelection(codeBrowserSlot(browserId))
+      .then((text) =>
+        setPageStates((all) => {
+          const now = all[browserId] ?? NO_PAGE_STATE;
+          const fresh = selectionToAdd(text, now.sentSelection);
+          return fresh && fresh !== now.selection ? { ...all, [browserId]: { ...now, selection: fresh } } : all;
+        }),
+      )
+      .catch(() => {});
+  }
+  function onBrowserShown(browserId: string, page: ShownPage | null) {
+    setShownPages((all) => ({ ...all, [browserId]: page }));
+    // Another page (not the same one reloaded) brings the chip back.
+    if (page && page.url !== lastShownUrl.current[browserId]) {
+      if (lastShownUrl.current[browserId] !== undefined) patchPageState(browserId, () => NO_PAGE_STATE);
+      lastShownUrl.current[browserId] = page.url;
+    }
+  }
   /** Panes outlined together while a link chip, menu row or backlink is hovered. */
   const [linkHover, setLinkHover] = useState<readonly string[]>([]);
   /** A pick on a browser with no agent: kept while the link menu asks, then sent to the choice. */
@@ -1612,11 +1679,6 @@ export function CodeMode({
     setBrowserPicks(left.length > 0 && browserPicks ? { ...browserPicks, list: left } : null);
     if (left.length === 0 && composerEmptyRef.current) setKeptFor(null);
   }
-  /** The Browser panes an agent owns, for the `↗ :3000` in its header. */
-  const browsersOwnedBy = (workspace: Workspace, agent: GridCell) =>
-    isLinkAgent(agent)
-      ? workspace.cells.filter((cell): cell is BrowserCellData => cell.type === "browser" && ownerOf(workspace, cell)?.id === agent.id)
-      : [];
 
   // Live Voice (ticket 10): Lotus acts on the panes by voice. A message goes straight in, as typed.
   const codeLive = useCodeLiveVoice({
@@ -1889,6 +1951,7 @@ export function CodeMode({
           onBrowserAsk={(_, text) => {
             if (cell.type === "browser") askInBrowser(paneWorkspace, cell, text);
           }}
+          onBrowserShown={onBrowserShown}
           browserLink={
             cell.type === "browser"
               ? {
@@ -2312,19 +2375,35 @@ export function CodeMode({
                   : composerError ?? undefined
           }
           extras={
-            shownPicks.length > 0
+            shownPicks.length > 0 || pageChipNow || pageSelection
               ? {
                   node: (
-                    <ul className="chat-picks ws-composer-picks" aria-label="Picked on the page">
-                      {shownPicks.map((pick) => (
-                        <PickChip key={pick.id} pick={pick} onRemove={() => removeBrowserPick(pick.id)} />
-                      ))}
-                    </ul>
+                    <>
+                      {pageBrowser && (
+                        <PageChips
+                          className="ws-composer-picks"
+                          page={pageChipNow}
+                          selected={pageSelection}
+                          onRemovePage={() => patchPageState(pageBrowser.id, () => ({ dismissed: pageChipNow?.url ?? null }))}
+                          onRemoveSelection={() => patchPageState(pageBrowser.id, () => ({ selection: null }))}
+                        />
+                      )}
+                      {shownPicks.length > 0 && (
+                        <ul className="chat-picks ws-composer-picks" aria-label="Picked on the page">
+                          {shownPicks.map((pick) => (
+                            <PickChip key={pick.id} pick={pick} onRemove={() => removeBrowserPick(pick.id)} />
+                          ))}
+                        </ul>
+                      )}
+                    </>
                   ),
-                  ready: true,
+                  // The page chip alone is not a message; picks or a selection are.
+                  ready: shownPicks.length > 0 || Boolean(pageSelection),
                 }
               : null
           }
+          onFieldFocus={readPageSelection}
+          onPointerDownCapture={readPageSelection}
           voice={{
             phase: voice.phase,
             interim: voice.interim,

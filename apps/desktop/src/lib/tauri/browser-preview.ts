@@ -122,6 +122,13 @@ export async function readBrowserPageLogs(slot: string | undefined, since: numbe
   return tauriInvoke("browser_preview_page_logs", { slot, since });
 }
 
+/** The text the human selected on the shown page (#377); "" when nothing is, null outside Tauri. */
+export async function readBrowserPageSelection(slot: string | undefined): Promise<string | null> {
+  if (!isTauri()) return null;
+  const got = await tauriInvoke<{ text?: string }>("browser_preview_page_selection", { slot });
+  return got?.text ?? "";
+}
+
 export const BROWSER_PREVIEW_TITLE_EVENT = "browser-preview-title";
 
 /** A page's `document.title`, on load and when it changes. */

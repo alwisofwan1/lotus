@@ -43,6 +43,26 @@ describe("ChatComposer", () => {
     other.remove();
   });
 
+  it("carries the shown page as a chip that × removes, and a page chip alone is not a message", async () => {
+    const onRemovePage = vi.fn();
+    const onEditorFocus = vi.fn();
+    const page = { url: "http://localhost:3000/orders", title: "Orbit · Orders" };
+    const view = render(<ChatComposer {...base} status={{ mode: "send", activity: null }} unread={[]} page={page} onRemovePage={onRemovePage} onEditorFocus={onEditorFocus} />);
+    const chips = screen.getByRole("list", { name: "About this page" });
+    expect(chips.textContent).toContain("Orbit · Orders");
+    expect(chips.textContent).toContain("localhost:3000/orders");
+    // Nothing to send yet: the chip is there by itself, not because you asked.
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove this page" }));
+    expect(onRemovePage).toHaveBeenCalled();
+    // The caret coming in is when the page's selection is looked for.
+    await waitFor(() => expect(onEditorFocus).toHaveBeenCalled());
+
+    view.rerender(<ChatComposer {...base} status={{ mode: "send", activity: null }} unread={[]} page={page} selection="Pending payment" onRemoveSelection={vi.fn()} />);
+    expect(screen.getByRole("list", { name: "About this page" }).textContent).toContain("“Pending payment”");
+    expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
+  });
+
   it("hands the page a ⌘L focuser that puts the caret at the end, and drops it on unmount", async () => {
     const focusRef: { current: (() => boolean) | null } = { current: null };
     const other = document.body.appendChild(document.createElement("input"));

@@ -43,6 +43,7 @@ import { BrowserFindField } from "./BrowserFindField";
 import { commandItems, type CommandItem } from "../domain/command-bar";
 import { BrowserDialogCard } from "./BrowserDialogCard";
 import { ProblemsChip, ProblemsPanel, usePageLogs } from "./BrowserProblems";
+import type { ShownPage } from "../domain/page-context";
 import { readQuotes, writeQuotes } from "../domain/quotes";
 import { BrowserViewStrip, DEFAULT_VIEW, MODE_ICON, STRIP_INLINE_MIN_WIDTH, type BrowserView } from "./BrowserViewStrip";
 import { applyViewChange, stepZoom, viewportCssSize, viewportFrame, zoomLabel, type ViewportFrame } from "@/lib/browser-viewport";
@@ -164,10 +165,12 @@ interface BrowserSurfaceProps {
   onOpenBeside?: (url: string) => void;
   /** "Ask agent" on a page problem (#375): hands its text to the agent's input. Absent: no button. */
   onAsk?: (text: string) => void;
+  /** The page shown, once it has loaded; null while there is none (#377: the composer's page chip). */
+  onShown?: (page: ShownPage | null) => void;
 }
 
 /** The Chat Preview's browser, reused by Code mode's Browser pane (plans/code-browser-redesign). */
-export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, active: asked = true, pinned = false, barSlot, barExtra, shortcut = true, reader, agentName = "Agent", onOpenBeside, onAsk }: BrowserSurfaceProps) {
+export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, active: asked = true, pinned = false, barSlot, barExtra, shortcut = true, reader, agentName = "Agent", onOpenBeside, onAsk, onShown }: BrowserSurfaceProps) {
   // A hidden mode or parked shell keeps this mounted at opacity 0; the native browser must park too.
   const surfaceVisible = useSurfaceVisible();
   const active = asked && surfaceVisible;
@@ -286,6 +289,16 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   const agentGo = useCallback((value: string) => goRef.current(value), []);
   const agent = useBrowserAgent(slot, reader, Boolean(url), agentName, here ?? url ?? null, agentGo);
   const logs = usePageLogs(slot, Boolean(url) && active && !waiting && !error);
+  // The page chip (#377) follows what is really on screen: the page's own address and name.
+  const shownUrl = url && active && !waiting && !error && title ? (here ?? url) : null;
+  const shownRef = useRef(onShown);
+  useEffect(() => {
+    shownRef.current = onShown;
+  });
+  useEffect(() => {
+    shownRef.current?.(shownUrl ? { url: shownUrl, title } : null);
+  }, [shownUrl, title]);
+  useEffect(() => () => shownRef.current?.(null), []);
   const agentStep = agent.doing?.verb;
   // Parked (another folder, focus mode): a pick mode left on would catch the next page's clicks.
   if (!active && picking) setPicking(false);

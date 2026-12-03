@@ -15,6 +15,7 @@ import { ChatCell } from "@/modules/codespace/components/ChatCell";
 import { codeBrowserSlot } from "@/modules/codespace/services/webview-registry";
 import type { BrowserAnnotationPayload } from "@/lib/tauri/browser-preview";
 import { BrowserSurface } from "@/modules/chat/ui/ChatPreview";
+import type { ShownPage } from "@/modules/chat/domain/page-context";
 import { addressOf } from "@/modules/chat/domain/preview";
 import { BrowserLinkChip } from "@/modules/workspace-shell/components/BrowserLinkChip";
 import type { TerminalRuntimeStatus } from "@/modules/codespace/services/terminal-session-registry";
@@ -50,6 +51,8 @@ interface PaneBodyProps {
   onBrowserPick?: (paneId: string, payload: BrowserAnnotationPayload) => void;
   /** "Ask agent" on a page problem (#375): the problem's note, for the agent this browser works for. */
   onBrowserAsk?: (paneId: string, text: string) => void;
+  /** The page a Browser pane really shows, or null (#377: the composer's page chip). */
+  onBrowserShown?: (paneId: string, page: ShownPage | null) => void;
   /** A Browser pane's agent: who its picks go to, and the chip that shows and changes it. */
   browserLink?: Parameters<typeof BrowserLinkChip>[0];
   onUpdateWorkbenchCell: (
@@ -87,6 +90,7 @@ export function PaneBody({
   onBrowserOpenBeside,
   onBrowserPick,
   onBrowserAsk,
+  onBrowserShown,
   browserLink,
   onUpdateWorkbenchCell,
   onChatThreadChange,
@@ -171,6 +175,7 @@ export function PaneBody({
         reader={{ kind: "workspace", id: workspace.id }}
         onOpenBeside={onBrowserOpenBeside ? (url) => onBrowserOpenBeside(cell.id, url) : undefined}
         onAsk={onBrowserAsk ? (text) => onBrowserAsk(cell.id, text) : undefined}
+        onShown={onBrowserShown ? (page) => onBrowserShown(cell.id, page) : undefined}
       />
     );
   }

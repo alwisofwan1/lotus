@@ -190,6 +190,21 @@ pub async fn human_page_logs<R: Runtime>(app: &AppHandle<R>, window: &Window<R>,
     .map_err(|(_, message)| AppError::Other(message))
 }
 
+/// The text the human selected on the shown page (#377); empty when nothing is selected.
+pub async fn human_page_selection<R: Runtime>(app: &AppHandle<R>, window: &Window<R>, slot: Option<&str>) -> Result<Value, AppError> {
+    let label = embedded_browser_preview_slot_label(window.label(), slot);
+    let webview = app.get_webview(&label).ok_or_else(|| AppError::Other("No page is open".into()))?;
+    let rpc = app
+        .try_state::<PageRpc>()
+        .map(|rpc| rpc.inner().clone())
+        .ok_or_else(|| AppError::Other("Page replies are not set up.".into()))?;
+    ask_page(&webview, &rpc, Duration::from_millis(800), |id| {
+        crate::canvas_browser_snapshot::selection_script(id, &label)
+    }, crate::canvas_browser_snapshot::selection_from_payload)
+    .await
+    .map_err(|(_, message)| AppError::Other(message))
+}
+
 async fn ask_page<R: Runtime>(
     webview: &Webview<R>,
     rpc: &PageRpc,

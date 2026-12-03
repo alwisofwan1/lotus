@@ -6,6 +6,8 @@ import { Bot, Check, ChevronRight, FilePlus, FileText, Globe, Lightbulb, Pencil,
 import { itemDestroys } from "../../domain/destructive";
 import { splitHandoff } from "../../domain/handoff";
 import { splitPicks } from "../../domain/preview";
+import { splitPage } from "../../domain/page-context";
+import { PageChips } from "../PageChips";
 import { splitQuotes } from "../../domain/quotes";
 import { decisionRecord, requestTitle } from "../../domain/requests";
 import { itemRun } from "../../domain/runs";
@@ -46,7 +48,8 @@ function UserRow({ row }: { row: Extract<TimelineRow, { kind: "user" }> }) {
   const actions = useContext(TurnActionsContext);
   const [editing, setEditing] = useState(false);
   const { handoff, text: typed } = splitHandoff(row.text);
-  const { picks, text: picked } = splitPicks(typed);
+  const { page, text: paged } = splitPage(typed);
+  const { picks, text: picked } = splitPicks(paged);
   const { quotes, text } = splitQuotes(picked);
   const images = row.attachments.filter((a) => a.kind === "image");
   const files = row.attachments.filter((a) => a.kind !== "image");
@@ -69,6 +72,11 @@ function UserRow({ row }: { row: Extract<TimelineRow, { kind: "user" }> }) {
             <AttachmentChip key={attachment.path} attachment={attachment} />
           ))}
         </ul>
+      )}
+      {page && (
+        <div className="chat-row-picks">
+          <PageChips page={page} selected={page.selected} />
+        </div>
       )}
       {picks.length > 0 && (
         <div className="chat-row-picks" aria-label="Picked on the page">

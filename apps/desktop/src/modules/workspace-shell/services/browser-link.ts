@@ -1,5 +1,6 @@
 import { stripAnsi } from "@/modules/codespace/services/terminal-status-lines";
 import { splitPicks, withPicks, type Pick } from "@/modules/chat/domain/preview";
+import { splitPage } from "@/modules/chat/domain/page-context";
 
 // Which agent pane a Code Browser pane talks to (plans/code-browser-redesign/PANE-LINK.md, option A).
 // Pure: the pane, the agents on screen and what each printed in, the owner out.
@@ -60,9 +61,9 @@ export function withBrowserPicks(text: string, picks: readonly Pick[], oneLine: 
   return oneLine ? message.replace(/\s*\n\s*/g, " ") : message;
 }
 
-/** What the person typed in a `withBrowserPicks` message: no picks, no screenshot paths. */
+/** What the person typed in a `withBrowserPicks` message: no page line, no picks, no screenshot paths. */
 export function typedPart(message: string): string {
-  return splitPicks(message).text.replace(/\s*\(element screenshots: [^)]*\)\s*$/, "").trim();
+  return splitPicks(splitPage(message).text).text.replace(/\s*\(element screenshots: [^)]*\)\s*$/, "").trim();
 }
 
 /** How an agent's header names its browser: a local server by its port, a site by its host. */

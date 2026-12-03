@@ -118,4 +118,21 @@ describe("canvas-collector", () => {
     const { entries } = drainSince(before, { kinds: ["console"] });
     expect(entries).toHaveLength(1);
   });
+
+  it("keeps the last selection after the page loses it, until the human clicks in the page", async () => {
+    const p = document.createElement("p");
+    p.textContent = "ready";
+    document.body.append(p);
+    getSelection().selectAllChildren(p);
+    document.dispatchEvent(new Event("selectionchange"));
+    expect(globalThis.__lotusCollector.selection()).toBe("ready");
+    // Focus moved to Lotus: WebKit drops the selection, the human did not.
+    getSelection().removeAllRanges();
+    document.dispatchEvent(new Event("selectionchange"));
+    expect(globalThis.__lotusCollector.selection()).toBe("ready");
+    // A page script's or an agent's click is not the human's: still kept.
+    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(globalThis.__lotusCollector.selection()).toBe("ready");
+  });
 });

@@ -14,6 +14,8 @@ import { CHAT_FILE_DROP, CHAT_FILE_OVER } from "./file-drag";
 import { PickChip } from "./ChatPreview";
 import { QuoteCards } from "./ChatQuotes";
 import type { Quote } from "../domain/quotes";
+import type { ShownPage } from "../domain/page-context";
+import { PageChips } from "./PageChips";
 import { ChatRequest } from "./ChatRequest";
 import { ChatQueue, type QueueView } from "./ChatQueue";
 import { MentionPopover, useMentionPicker, type MentionChip } from "./ChatMention";
@@ -77,6 +79,14 @@ interface ChatComposerProps {
   /** Elements picked in Preview; they go with the next message. */
   picks?: readonly Pick[];
   onRemovePick?: (id: string) => void;
+  /** The page the Preview shows (#377): it goes with the next message unless removed. */
+  page?: ShownPage | null;
+  onRemovePage?: () => void;
+  /** Text selected on that page; it goes with the next message. */
+  selection?: string | null;
+  onRemoveSelection?: () => void;
+  /** The caret came into the composer: the moment to look for a selection on the page. */
+  onEditorFocus?: () => void;
   /** Passages quoted from the chat; they go with the next message. */
   quotes?: readonly Quote[];
   onRemoveQuote?: (id: string) => void;
@@ -109,7 +119,7 @@ interface ChatComposerProps {
  * turn waits on a request, the request takes the top of the composer and sending is off: the text
  * becomes the note sent with Deny, or the user's own answer to a question.
  */
-export function ChatComposer({ threadId, runner = "claude", status, unread, model, details, onSend, onStop, waiting, cwd, onDecide, fill, onFilled, picks = [], onRemovePick, quotes = [], onRemoveQuote, onEditQuote, plan, agentName = "Claude", folder, changed, chats, voiceLive = false, offline = false, refuse = null, remote = false, queue, focusRef }: ChatComposerProps) {
+export function ChatComposer({ threadId, runner = "claude", status, unread, model, details, onSend, onStop, waiting, cwd, onDecide, fill, onFilled, picks = [], onRemovePick, page = null, onRemovePage, selection = null, onRemoveSelection, onEditorFocus, quotes = [], onRemoveQuote, onEditQuote, plan, agentName = "Claude", folder, changed, chats, voiceLive = false, offline = false, refuse = null, remote = false, queue, focusRef }: ChatComposerProps) {
   // What was typed here before another chat was opened (or the app reloaded); read once per mount.
   const [saved] = useState(() => readComposerDraft(threadId));
   const shortcut = useFormatShortcut();
@@ -157,6 +167,8 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
     onInsert: insertAtCaret,
     initialSkill: saved?.skill,
   });
+  const editorFocusRef = useRef(onEditorFocus);
+  editorFocusRef.current = onEditorFocus;
   const slashRef = useRef(slash);
   slashRef.current = slash;
   const placeholder = request
@@ -167,9 +179,11 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
         ? queue
           ? "Add to the queue…"
           : "Add to the running turn…"
-        : quotes.length > 0
+        : quotes.length > 0 || selection
           ? "Ask about this…"
-          : "Ask anything…";
+          : page
+            ? "Ask about this page…"
+            : "Ask anything…";
   const placeholderRef = useRef(placeholder);
   placeholderRef.current = placeholder;
   const submitRef = useRef<() => void>(() => {});
@@ -229,7 +243,10 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
     },
     onCreate: ({ editor: e }) => setText(e.getText({ blockSeparator: "\n" })),
     onUpdate: ({ editor: e }) => setText(e.getText({ blockSeparator: "\n" })),
-    onFocus: () => setFocused(true),
+    onFocus: () => {
+      setFocused(true);
+      editorFocusRef.current?.();
+    },
     onBlur: () => setFocused(false),
     onTransaction: ({ editor: e }) => {
       const beforeCaret = textBeforeCaret(e);
@@ -303,7 +320,7 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
   }, [editor, fill, restore, onFilled]);
 
   const { blocked, copying } = attach;
-  const hasContentWith = (typed: string) => typed.trim() !== "" || slash.skill !== null || drafts.length > 0 || picks.length > 0 || quotes.length > 0;
+  const hasContentWith = (typed: string) => typed.trim() !== "" || slash.skill !== null || drafts.length > 0 || picks.length > 0 || quotes.length > 0 || Boolean(selection);
   const canSendWith = (typed: string) => hasContentWith(typed) && !blocked && !copying && !offline;
   const canSend = canSendWith(text);
   /** What a message sent now would have to wait for; null = nothing, it goes at once. */
@@ -377,7 +394,7 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
   // A question carries its own answer box; the editor, and so the mic, step aside.
   const voiceOn = request?.kind !== "question";
   // Nothing in the composer at all: talking is the action, so the mic takes Send's place.
-  const talkFirst = voiceOn && !running && !request && text.trim() === "" && !slash.skill && drafts.length === 0 && picks.length === 0 && quotes.length === 0;
+  const talkFirst = voiceOn && !running && !request && text.trim() === "" && !slash.skill && drafts.length === 0 && picks.length === 0 && quotes.length === 0 && !selection;
 
   const decide = async (decision: ApprovalDecision) => {
     if (!request || sending) return;
@@ -465,6 +482,7 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
             onDecide={(decision) => void decide(decision)}
           />
         )}
+        {request?.kind !== "question" && <PageChips page={page} selected={selection} onRemovePage={onRemovePage} onRemoveSelection={onRemoveSelection} />}
         {request?.kind !== "question" && <QuoteCards quotes={quotes} armed={armed} onRemove={(id) => onRemoveQuote?.(id)} onEdit={onEditQuote} />}
         {picks.length > 0 && request?.kind !== "question" && (
           <ul className="chat-picks" aria-label="Picked on the page">

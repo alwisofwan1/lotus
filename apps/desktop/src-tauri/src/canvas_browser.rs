@@ -163,7 +163,7 @@ pub fn is_tool_result_payload(raw: &str) -> bool {
         .map(|action| {
             matches!(
                 action.as_str(),
-                "snapshot" | "search" | "action-result" | "logs" | "find"
+                "snapshot" | "search" | "action-result" | "logs" | "find" | "selection"
             )
         })
         .unwrap_or(false)
@@ -1407,6 +1407,8 @@ mod tests {
         assert!(!is_tool_result_payload(
             r#"{"action":"selected","label":"hero"}"#
         ));
+        // The human's selection read for the composer (#377): a reply, not an annotation.
+        assert!(is_tool_result_payload(r#"{"action":"selection","requestId":"r","text":"x"}"#));
         assert!(!is_tool_result_payload(r#"{"action":"error"}"#));
         assert!(!is_tool_result_payload("not json"));
     }

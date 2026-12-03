@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from "react-dom";
 
 import { useLotusSettings } from "@/modules/lotus-settings/lotus-settings-context";
-import { listenBrowserAgentOpen, type BrowserAnnotationPayload } from "@/lib/tauri/browser-preview";
+import { listenBrowserAgentOpen, readBrowserPageSelection, type BrowserAnnotationPayload } from "@/lib/tauri/browser-preview";
 import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 
 import { changesRefreshKey, fileEdits } from "../domain/changes";
@@ -19,6 +19,7 @@ import { shuffled } from "@/lib/agent-catalog";
 import { currentNamePool } from "@/lib/agent-naming";
 import { AgentNameControl } from "@/modules/workspace-shell/components/AgentNameControl";
 import { addPick, detectedServer, withPicks, type Pick } from "../domain/preview";
+import { pageChip, selectionToAdd, withPage, type PageChipState, type ShownPage } from "../domain/page-context";
 import { pruneQuotes, QUOTES_CHANGED, readQuotes, reviewNoteText, withQuotes, writeQuotes, type Quote } from "../domain/quotes";
 import { folderName, railGroups, sinceLabel, startOfDay, statsLine, statusLabel } from "../domain/rail";
 import { permissionLabel } from "../domain/permissions";
@@ -273,6 +274,13 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
   // Preview (#284): each chat's address, and its picks.
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [picks, setPicks] = useState<Record<string, Pick[]>>({});
+  // "Ask about this page" (#377): the page each chat's Preview shows, and its chip's state.
+  const [shownPages, setShownPages] = useState<Record<string, ShownPage | null>>({});
+  const [pageStates, setPageStates] = useState<Record<string, PageChipState & { selection: string | null; sentSelection?: string | null }>>({});
+  const lastShownUrl = useRef<Record<string, string>>({});
+  const pageStateOf = (threadId: string) => pageStates[threadId] ?? { dismissed: null, sent: null, selection: null };
+  const patchPageState = (threadId: string, patch: Partial<PageChipState & { selection: string | null; sentSelection?: string | null }>) =>
+    setPageStates((all) => ({ ...all, [threadId]: { ...(all[threadId] ?? { dismissed: null, sent: null, selection: null }), ...patch } }));
   // Passages quoted from the chat, per chat; they go with the next message as `> ` lines.
   const [quotes, setQuotes] = useState<Record<string, Quote[]>>({});
   // Stored per thread, so a reload keeps a review in progress. Read before anything here writes,
@@ -627,10 +635,14 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
     const threadId = active.id;
     const picked = picks[threadId] ?? [];
     const quoted = quotes[threadId] ?? [];
-    const text = withPicks(withQuotes(typed, quoted), picked);
+    const { selection } = pageStateOf(threadId);
+    const onPage = pageChip(shownPages[threadId] ?? null, pageStateOf(threadId));
+    const text = withPage(withPicks(withQuotes(typed, quoted), picked), onPage, selection);
     const attachments = [...typedAttachments, ...picked.flatMap((p) => p.attachments)];
-    const shown = typed || quoted.map((q) => q.text).join(" · ") || picked.map((p) => p.tag).join(", ") || attachments.map((a) => a.name).join(", ");
+    const shown = typed || selection || quoted.map((q) => q.text).join(" · ") || picked.map((p) => p.tag).join(", ") || attachments.map((a) => a.name).join(", ");
     const taken = () => {
+      // The agent knows the page now: its chip stays away until the page changes.
+      if (onPage || selection) patchPageState(threadId, { sent: onPage?.url ?? pageStateOf(threadId).sent, selection: null, sentSelection: selection ?? pageStateOf(threadId).sentSelection });
       if (picked.length > 0) setPicks((all) => ({ ...all, [threadId]: [] }));
       if (quoted.length > 0) setQuotes((all) => ({ ...all, [threadId]: [] }));
     };
@@ -1069,6 +1081,25 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
               details={api ? ["Text only · can’t read or change files"] : []}
               picks={picks[active.id]}
               onRemovePick={(id) => setPicks((all) => ({ ...all, [active.id]: (all[active.id] ?? []).filter((p) => p.id !== id) }))}
+              page={pageChip(shownPages[active.id] ?? null, pageStateOf(active.id))}
+              onRemovePage={() => patchPageState(active.id, { dismissed: shownPages[active.id]?.url ?? null })}
+              selection={pageStateOf(active.id).selection}
+              onRemoveSelection={() => patchPageState(active.id, { selection: null })}
+              onEditorFocus={() => {
+                // Text selected on the page joins the message; a new selection replaces the last.
+                const threadId = active.id;
+                if (!shownPages[threadId]) return;
+                readBrowserPageSelection(threadId)
+                  .then((text) =>
+                    // Checked against the newest state: the focus right after a send must see `sentSelection`.
+                    setPageStates((all) => {
+                      const now = all[threadId] ?? { dismissed: null, sent: null, selection: null };
+                      const fresh = selectionToAdd(text, now.sentSelection ?? null);
+                      return fresh && fresh !== now.selection ? { ...all, [threadId]: { ...now, selection: fresh } } : all;
+                    }),
+                  )
+                  .catch(() => {});
+              }}
               quotes={quotes[active.id]}
               onRemoveQuote={(id) => setQuotes((all) => ({ ...all, [active.id]: (all[active.id] ?? []).filter((q) => q.id !== id) }))}
               onEditQuote={!cwd || api || inPane ? undefined : (id) => {
@@ -1258,6 +1289,14 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
                 detected={detected}
                 onNavigate={(url) => setUrls((u) => ({ ...u, [active.id]: url }))}
                 onPick={(payload) => void pick(active.id, payload)}
+                onShown={(page) => {
+                  setShownPages((all) => ({ ...all, [active.id]: page }));
+                  // Another page (not the same one reloaded) brings the chip back.
+                  if (page && page.url !== lastShownUrl.current[active.id]) {
+                    if (lastShownUrl.current[active.id] !== undefined) patchPageState(active.id, { dismissed: null, sent: null, sentSelection: null });
+                    lastShownUrl.current[active.id] = page.url;
+                  }
+                }}
               />
             )
           }

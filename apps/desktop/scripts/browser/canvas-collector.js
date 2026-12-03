@@ -205,5 +205,25 @@
     };
   };
 
-  globalThis.__lotusCollector = { drain, record };
+  // The human's selection (#377). WebKit clears it when the page loses focus, which happens on the
+  // very click into Lotus's composer that asks for it. So the last one is kept, and only the
+  // human's own click or typing in the page replaces it (not a page script, not an agent's click).
+  const selectedNow = () => String((globalThis.getSelection && globalThis.getSelection()) || "").replace(/\s+/g, " ").trim();
+  let lastSelection = "";
+  if (typeof document !== "undefined") {
+    document.addEventListener("selectionchange", () => {
+      const text = selectedNow();
+      if (text) lastSelection = text;
+    });
+    // After the human's click or key has done its work (a button may select text in its click
+    // handler, which runs after mouseup), what is selected then is what they meant: often nothing.
+    const settle = (event) => {
+      if (event.isTrusted && !event.metaKey && !event.ctrlKey) setTimeout(() => (lastSelection = selectedNow()), 0);
+    };
+    document.addEventListener("mouseup", settle, true);
+    document.addEventListener("keyup", settle, true);
+  }
+  const selection = () => selectedNow() || lastSelection;
+
+  globalThis.__lotusCollector = { drain, record, selection };
 })();

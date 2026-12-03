@@ -46,6 +46,11 @@ describe("titleIsWorthShortening", () => {
 });
 
 describe("paneTitleSeed", () => {
+  it("names a pane after what was asked, not the page line before it (#377)", () => {
+    const prompt = '<on-page url="http://localhost:8765/problems.html" title="Problems test" selected="ready" /> what is this status?';
+    expect(paneTitleSeed({ cell: terminal, prompt, now })?.title).toBe(firstPromptTitle("what is this status?"));
+  });
+
   const now = 1_700_000_000_000;
 
   it("names an unnamed terminal from its first prompt", () => {
