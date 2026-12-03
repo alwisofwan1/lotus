@@ -110,6 +110,10 @@ export interface ChatRail {
   /** The open thread's sub-agent being watched, in place of the thread; null = the thread itself. */
   agentId?: string | null;
   setAgentId?: Dispatch<SetStateAction<string | null>>;
+  /** "Open database…" picked in a thread menu. Here, not in the menu's hook: the shell's rail and
+   *  this page each hold their own `useThreadActions`, and the page must see the rail's click. */
+  dataOpening?: { id: string; n: number } | null;
+  setDataOpening?: Dispatch<SetStateAction<{ id: string; n: number } | null>>;
 }
 
 /** A Code pane (07d): the conversation alone, born in the workspace's folder. No Workbench
@@ -139,6 +143,7 @@ export function useChatRail(enabled = true): ChatRail {
   const [loaded, setLoaded] = useState(false);
   const [subAgents, setSubAgents] = useState<{ threadId: string; agents: NativeAgent[] } | null>(null);
   const [agentId, setAgentId] = useState<string | null>(null);
+  const [dataOpening, setDataOpening] = useState<{ id: string; n: number } | null>(null);
   // Another thread opened, by any path: stop watching the last one's sub-agent.
   const [watchedIn, setWatchedIn] = useState(activeId);
   if (watchedIn !== activeId) {
@@ -175,7 +180,7 @@ export function useChatRail(enabled = true): ChatRail {
       stop();
     };
   }, [enabled]);
-  return { threads, setThreads, activeId, setActiveId, now, error, loaded, subAgents, setSubAgents, agentId, setAgentId };
+  return { threads, setThreads, activeId, setActiveId, now, error, loaded, subAgents, setSubAgents, agentId, setAgentId, dataOpening, setDataOpening };
 }
 
 /** The new Chat module, beta (plans/chat-runtime/PLAN.md). With `rail`, the caller draws the

@@ -60,11 +60,14 @@ export interface ThreadActions {
 // a hook from render code and flags a direct Date.now() there.
 const pinStamp = () => Date.now();
 
-export function useThreadActions({ threads, setThreads, activeId, setActiveId }: ChatRail): ThreadActions {
+export function useThreadActions({ threads, setThreads, activeId, setActiveId, ...rail }: ChatRail): ThreadActions {
   const [menu, setMenu] = useState<{ id: string; x: number; y: number; from: HTMLElement | null } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [agentEditing, setAgentEditing] = useState<{ id: string; n: number } | null>(null);
-  const [dataOpening, setDataOpening] = useState<{ id: string; n: number } | null>(null);
+  // Shared through the rail when it carries it, so another instance of this hook sees the click.
+  const [ownDataOpening, setOwnDataOpening] = useState<{ id: string; n: number } | null>(null);
+  const dataOpening = rail.setDataOpening ? (rail.dataOpening ?? null) : ownDataOpening;
+  const setDataOpening = rail.setDataOpening ?? setOwnDataOpening;
   const [deleting, setDeleting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Threads whose title is being regenerated: a Codex one takes ~10 s, and the menu says so meanwhile.
