@@ -48,6 +48,8 @@
     }
   };
 
+  const TAURI_REFUSAL = /^[\w-]+\.[\w-]+ not allowed on window "/;
+
   const buffer = [];
   let seq = 0;
   const record = (entry) => {
@@ -93,6 +95,9 @@
     });
     addEventListener("unhandledrejection", (event) => {
       const reason = event && event.reason;
+      // Tauri refusing a plugin call: a plugin's own init script asked (the notification plugin's
+      // runs in every webview), never the page.
+      if (TAURI_REFUSAL.test(String((reason && reason.message) || reason))) return;
       record({
         kind: "error",
         message: clip("Unhandled rejection: " + ((reason && reason.message) || reason), MAX_TEXT),
@@ -104,12 +109,16 @@
   // ── network: fetch ──────────────────────────────────────────────────────────
   const urlOf = (input) =>
     typeof input === "string" ? input : (input && (input.url || input.href)) || String(input);
+  // Tauri's IPC transport (ipc:// on macOS, http://ipc.localhost on Windows): Lotus answering its
+  // own reads, not the page's traffic. Recorded, it pushed the page's entries out of the last CAP.
+  const isTauriIpc = (url) => /^(ipc:|https?:\/\/ipc\.localhost\/)/i.test(url);
   if (typeof globalThis.fetch === "function") {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = function (input, init) {
       const start = now();
       const method = ((init && init.method) || (input && input.method) || "GET").toUpperCase();
       const url = clip(urlOf(input), MAX_URL);
+      if (isTauriIpc(url)) return originalFetch.apply(this, arguments);
       return originalFetch.apply(this, arguments).then(
         (res) => {
           record({
@@ -152,6 +161,7 @@
       OrigXHR.prototype.send = function () {
         const start = now();
         this.addEventListener("loadend", () => {
+          if (isTauriIpc(this.__lotusUrl || "")) return;
           record({
             kind: "network",
             method: this.__lotusMethod || "GET",

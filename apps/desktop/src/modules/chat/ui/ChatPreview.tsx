@@ -42,6 +42,8 @@ import { BrowserCommandList, commandOptionId, COMMAND_LIST_ID } from "./BrowserC
 import { BrowserFindField } from "./BrowserFindField";
 import { commandItems, type CommandItem } from "../domain/command-bar";
 import { BrowserDialogCard } from "./BrowserDialogCard";
+import { ProblemsChip, ProblemsPanel, usePageLogs } from "./BrowserProblems";
+import { readQuotes, writeQuotes } from "../domain/quotes";
 import { BrowserViewStrip, DEFAULT_VIEW, MODE_ICON, STRIP_INLINE_MIN_WIDTH, type BrowserView } from "./BrowserViewStrip";
 import { applyViewChange, stepZoom, viewportCssSize, viewportFrame, zoomLabel, type ViewportFrame } from "@/lib/browser-viewport";
 
@@ -160,10 +162,12 @@ interface BrowserSurfaceProps {
   agentName?: string;
   /** Code panes: open this page in a second Browser pane beside this one. Absent: no button. */
   onOpenBeside?: (url: string) => void;
+  /** "Ask agent" on a page problem (#375): hands its text to the agent's input. Absent: no button. */
+  onAsk?: (text: string) => void;
 }
 
 /** The Chat Preview's browser, reused by Code mode's Browser pane (plans/code-browser-redesign). */
-export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, active: asked = true, pinned = false, barSlot, barExtra, shortcut = true, reader, agentName = "Agent", onOpenBeside }: BrowserSurfaceProps) {
+export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, active: asked = true, pinned = false, barSlot, barExtra, shortcut = true, reader, agentName = "Agent", onOpenBeside, onAsk }: BrowserSurfaceProps) {
   // A hidden mode or parked shell keeps this mounted at opacity 0; the native browser must park too.
   const surfaceVisible = useSurfaceVisible();
   const active = asked && surfaceVisible;
@@ -245,6 +249,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   const [device, setDevice] = useState<ViewportFrame | null>(null);
   /** ⋯ is open: the bar shows the view strip instead of the address. */
   const [tuning, setTuning] = useState(false);
+  const [problemsOpen, setProblemsOpen] = useState(false);
   if (tuning && (!url || slot !== viewSlot)) setTuning(false);
   /** ⌘F is open: the address is the find field. `findTurn` grows on each ⌘F, to select its text. */
   const [finding, setFinding] = useState(false);
@@ -280,6 +285,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   const goRef = useRef<(value: string) => void>(() => {});
   const agentGo = useCallback((value: string) => goRef.current(value), []);
   const agent = useBrowserAgent(slot, reader, Boolean(url), agentName, here ?? url ?? null, agentGo);
+  const logs = usePageLogs(slot, Boolean(url) && active && !waiting && !error);
   const agentStep = agent.doing?.verb;
   // Parked (another folder, focus mode): a pick mode left on would catch the next page's clicks.
   if (!active && picking) setPicking(false);
@@ -589,6 +595,10 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
         // `code`: ⌥ turns the I into another character on a Mac.
         event.preventDefault();
         tried("open the inspector", () => inspectEmbeddedBrowserPreview(slot));
+      } else if (event.code === "KeyJ" && ((event.metaKey && event.altKey && !event.ctrlKey) || (event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey))) {
+        // The page's problems (#375), the same chord family as the inspector.
+        event.preventDefault();
+        setProblemsOpen((on) => !on);
       } else if (event.key === "Escape") setPicking(false);
     };
     window.addEventListener("keydown", onKey);
@@ -870,6 +880,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
         >
           <MousePointerClick size={14} aria-hidden />
         </button>
+        <ProblemsChip entries={logs.entries} page={logs.page} open={problemsOpen} onToggle={() => setProblemsOpen((on) => !on)} />
         {reader && agent.enabled && <BrowserAgentEye agent={agent} reader={reader} ready={!waiting && !error} />}
         {barExtra}
         <button
@@ -948,6 +959,9 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
         )}
         {dialog && <BrowserDialogCard dialog={dialog} value={dialogText} onValue={setDialogText} onAnswer={answerDialog} />}
       </div>
+      {problemsOpen && url && !waiting && !error && (
+        <ProblemsPanel slot={slot} entries={logs.entries} page={logs.page} onAsk={onAsk} onClear={logs.clear} onClose={() => setProblemsOpen(false)} />
+      )}
     </section>
   );
 }
@@ -958,7 +972,9 @@ interface ChatStageProps extends Omit<BrowserSurfaceProps, "slot" | "pinned" | "
 
 /** Chat's Preview: one browser per chat, the last three kept loaded. */
 export function ChatStage({ threadId, ...rest }: ChatStageProps) {
-  return <BrowserSurface slot={threadId} reader={{ kind: "chat", id: threadId }} {...rest} />;
+  // Ask agent: the problem waits as a quote in this chat's composer, as a Review note does.
+  const ask = (text: string) => writeQuotes(threadId, [...readQuotes(threadId), { id: crypto.randomUUID(), text, at: Date.now() }]);
+  return <BrowserSurface slot={threadId} reader={{ kind: "chat", id: threadId }} onAsk={ask} {...rest} />;
 }
 
 /** How often a covered Preview looks again for its popup having gone. */

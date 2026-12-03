@@ -172,6 +172,24 @@ fn with(mut base: Value, key: &str, value: Value) -> Value {
 
 /// Runs one in-page script and waits for its reply, which comes back through the Preview's
 /// navigation hook keyed by this webview's label.
+// ─── The human's side: the Preview's problems panel (#375) ──────────────────────
+
+/// The page's console, errors and requests after `since`, for the human's own panel. Not an agent
+/// read: no grant is asked, and no "reading" mark is shown.
+pub async fn human_page_logs<R: Runtime>(app: &AppHandle<R>, window: &Window<R>, slot: Option<&str>, since: Option<i64>) -> Result<Value, AppError> {
+    let label = embedded_browser_preview_slot_label(window.label(), slot);
+    let webview = app.get_webview(&label).ok_or_else(|| AppError::Other("No page is open".into()))?;
+    let rpc = app
+        .try_state::<PageRpc>()
+        .map(|rpc| rpc.inner().clone())
+        .ok_or_else(|| AppError::Other("Page replies are not set up.".into()))?;
+    ask_page(&webview, &rpc, Duration::from_millis(1500), |id| {
+        crate::canvas_browser_snapshot::logs_script(id, &[], since, &label)
+    }, crate::canvas_browser_snapshot::logs_from_payload)
+    .await
+    .map_err(|(_, message)| AppError::Other(message))
+}
+
 async fn ask_page<R: Runtime>(
     webview: &Webview<R>,
     rpc: &PageRpc,

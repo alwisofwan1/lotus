@@ -69,6 +69,31 @@ describe("canvas-collector", () => {
     expect(entries[1].errorText).toContain("network down");
   });
 
+  it("does not record Lotus's own IPC calls: they are not the page's traffic", async () => {
+    // Every read of the logs answers over Tauri IPC (ipc:// on macOS, http://ipc.localhost on
+    // Windows); recorded, they pushed the page's own entries out of the last 200 within minutes.
+    const before = globalThis.__lotusCollector.drain("b").maxSeq;
+    fetchImpl = async () => ({ status: 200, ok: true });
+    await globalThis.fetch("ipc://localhost/emit_canvas_browser_tool_result", { method: "POST" });
+    await globalThis.fetch("http://ipc.localhost/emit_canvas_browser_tool_result", { method: "POST" });
+    await globalThis.fetch("/api/orders", { method: "GET" });
+    const { entries } = drainSince(before, { kinds: ["network"] });
+    expect(entries.map((e) => e.url)).toEqual(["/api/orders"]);
+  });
+
+  it("does not record a Tauri plugin refusing the page: Lotus's script asked, not the page", () => {
+    // The notification plugin's init script runs in every webview and is refused in the browser.
+    const before = globalThis.__lotusCollector.drain("b").maxSeq;
+    const refused = new Event("unhandledrejection");
+    refused.reason = 'notification.is_permission_granted not allowed on window "main", webview "lotus-browser-embed-main--x", URL: http://localhost:8765/\n\nallowed on: [windows: "main", URL: local]\n\nreferenced by: capability: default, permission: allow-is-permission-granted';
+    window.dispatchEvent(refused);
+    const real = new Event("unhandledrejection");
+    real.reason = new Error("orders failed");
+    window.dispatchEvent(real);
+    const { entries } = drainSince(before, { kinds: ["error"] });
+    expect(entries.map((e) => e.message)).toEqual(["Unhandled rejection: orders failed"]);
+  });
+
   it("filters by kind and reports counts", () => {
     const before = globalThis.__lotusCollector.drain("b").maxSeq;
     console.error("bad thing");

@@ -2950,6 +2950,17 @@ pub mod commands {
         crate::browser_preview::inspect_embedded_browser_preview(&app, &window, slot.as_deref())
     }
 
+    /// The page's console, errors and requests after `since`, for the Preview's problems panel (#375).
+    #[tauri::command]
+    pub async fn browser_preview_page_logs(
+        app: tauri::AppHandle,
+        window: tauri::Window,
+        slot: Option<String>,
+        since: Option<i64>,
+    ) -> Result<serde_json::Value, AppError> {
+        crate::browser_read::human_page_logs(&app, &window, slot.as_deref(), since).await
+    }
+
     /// "Show" on a download chip: the file Lotus saved, selected in Finder.
     #[tauri::command]
     pub fn browser_preview_show_download(
@@ -7460,6 +7471,7 @@ pub fn run() {
             commands::browser_preview_find,
             commands::browser_preview_find_clear,
             commands::browser_preview_inspect,
+            commands::browser_preview_page_logs,
             commands::browser_preview_show_download,
             commands::browser_preview_answer_dialog,
             commands::browser_preview_open_dialogs,

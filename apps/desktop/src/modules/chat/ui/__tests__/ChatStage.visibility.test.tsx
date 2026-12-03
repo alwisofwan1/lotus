@@ -15,6 +15,8 @@ const downloadListeners: ((download: Download) => void)[] = [];
 const zoomKeyListeners: ((label: string, step: 1 | -1 | 0) => void)[] = [];
 type DialogNote = { label: string; id: string; phase: "open" | "closed"; kind?: string; message?: string; value?: string | null; origin?: string; agent?: string | null; still?: string };
 const dialogListeners: ((note: DialogNote) => void)[] = [];
+// What the page's collector holds: the problems panel reads it (#375).
+let pageLogs: Record<string, unknown>[] = [];
 vi.mock("@/lib/tauri/browser-preview", () => ({
   openEmbeddedBrowserPreview: vi.fn(async (_url: string, _b: unknown, slot: string) => {
     calls.push(`open ${slot}`);
@@ -76,6 +78,7 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
     return true;
   }),
   inspectEmbeddedBrowserPreview: vi.fn(async () => {}),
+  readBrowserPageLogs: vi.fn(async () => ({ url: "http://localhost:3000/orders", entries: pageLogs, maxSeq: pageLogs.length })),
   listenBrowserAgentStatus: vi.fn(async () => () => {}),
   bindBrowserAgent: vi.fn(async () => {}),
   getBrowserAgentState: vi.fn(async () => null),
@@ -88,7 +91,8 @@ vi.mock("@/lib/tauri-api", () => ({ openExternalLink: vi.fn(), openPathReference
 
 import { ChatStage, STALL_MS } from "../ChatPreview";
 import { SurfaceVisible } from "@/lib/surface-visible";
-import { answerBrowserDialog, goBackEmbeddedBrowserPreview, openBrowserDialogs, showBrowserDownload } from "@/lib/tauri/browser-preview";
+import { answerBrowserDialog, goBackEmbeddedBrowserPreview, inspectEmbeddedBrowserPreview, openBrowserDialogs, showBrowserDownload } from "@/lib/tauri/browser-preview";
+import { readQuotes } from "../../domain/quotes";
 
 // jsdom has no layout: the page box and any popup report the rect they are given here.
 const rect = (x: number, y: number, width: number, height: number) =>
@@ -104,6 +108,7 @@ beforeEach(() => {
   zoomKeyListeners.length = 0;
   downloadListeners.length = 0;
   dialogListeners.length = 0;
+  pageLogs = [];
   viewAnswers.length = 0;
   const original = Element.prototype.getBoundingClientRect;
   Element.prototype.getBoundingClientRect = function (this: Element) {
@@ -540,5 +545,67 @@ describe("ChatStage loading", () => {
     fireEvent.keyDown(address, { key: "ArrowUp" });
     fireEvent.submit(address.closest("form")!);
     expect(onNavigate).toHaveBeenCalledWith("https://example.com");
+  });
+});
+
+describe("ChatStage page problems", () => {
+  const loaded = (slot: string, phase: Load["phase"] = "finished") =>
+    act(() => loadListeners.forEach((l) => l({ label: `lotus-browser-embed-main--${slot}`, phase, url: "http://localhost:3000/orders" })));
+  const typeError = { seq: 2, ts: 900, kind: "error", message: "TypeError: Cannot read properties of undefined (reading 'map')", stack: "TypeError: x\n    at OrdersTable (http://localhost:3000/src/orders-table.tsx:42:18)" };
+  const failed = { seq: 3, ts: 1000, kind: "network", method: "GET", url: "http://localhost:3000/api/orders?page=1", status: 500, ok: false, durationMs: 312 };
+
+  it("adds nothing to the bar for a page that only logs", async () => {
+    pageLogs = [{ seq: 1, ts: 1, kind: "console", level: "log", text: "booted" }];
+    stage("t-quiet");
+    await flush();
+    await loaded("t-quiet");
+    await flush();
+    expect(screen.queryByRole("button", { name: /problem|warning/ })).toBeNull();
+  });
+
+  it("shows a chip once the page breaks; it opens the panel, and Ask agent puts the problem in this chat's composer", async () => {
+    localStorage.clear();
+    pageLogs = [{ seq: 1, ts: 1, kind: "console", level: "log", text: "booted" }, typeError, failed];
+    stage("t-broke");
+    await flush();
+    await loaded("t-broke");
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "2 problems" }));
+    const panel = screen.getByRole("region", { name: "Page problems" });
+    expect(panel.textContent).toContain("TypeError: Cannot read properties of undefined (reading 'map')");
+    expect(panel.textContent).toContain("orders-table.tsx:42");
+    expect(panel.textContent).toContain("GET /api/orders?page=1");
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Ask agent" })[1]);
+    const [quote] = readQuotes("t-broke");
+    expect(quote.text).toMatch(/^A problem on the page localhost:3000\/orders:\nError: TypeError/);
+    expect(quote.text).toContain("Requests that failed near it: GET /api/orders?page=1 → 500 (312 ms)");
+
+    fireEvent.click(screen.getByRole("button", { name: /Web Inspector/ }));
+    expect(inspectEmbeddedBrowserPreview).toHaveBeenCalledWith("t-broke");
+  });
+
+  it("opens and closes the panel with ⌥⌘J, also on a page with no problem", async () => {
+    stage("t-keys");
+    await flush();
+    await loaded("t-keys");
+    // `code`: ⌥ turns the J into "∆" on a Mac.
+    const press = () => fireEvent.keyDown(window, { key: "∆", code: "KeyJ", metaKey: true, altKey: true });
+    press();
+    expect(screen.getByRole("region", { name: "Page problems" }).textContent).toContain("No problems on this page.");
+    press();
+    expect(screen.queryByRole("region", { name: "Page problems" })).toBeNull();
+  });
+
+  it("drops the chip when the next page starts", async () => {
+    pageLogs = [typeError];
+    stage("t-next");
+    await flush();
+    await loaded("t-next");
+    await flush();
+    expect(screen.getByRole("button", { name: "1 problem" })).toBeTruthy();
+    pageLogs = [];
+    await loaded("t-next", "started");
+    expect(screen.queryByRole("button", { name: "1 problem" })).toBeNull();
   });
 });

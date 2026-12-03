@@ -1,6 +1,7 @@
 import { isTauri, tauriInvoke } from "@/lib/tauri/runtime";
 import { toWindowRect } from "@/lib/ui-zoom";
 import type { ViewChange } from "@/lib/browser-viewport";
+import type { PageEntry } from "@/modules/chat/domain/page-problems";
 
 // The Lotus browser engine behind Preview, the Chat and Code browsers and Canvas annotation.
 // Labels start `lotus-browser-embed-`: the capability glob matches them (browser_preview.rs).
@@ -113,6 +114,12 @@ export async function clearEmbeddedBrowserPreviewFind(slot?: string): Promise<vo
 export async function inspectEmbeddedBrowserPreview(slot?: string): Promise<void> {
   if (!isTauri()) return;
   return tauriInvoke("browser_preview_inspect", { slot });
+}
+
+/** The page's console, errors and requests after `since` (#375): its collector, read for the human. */
+export async function readBrowserPageLogs(slot: string | undefined, since: number): Promise<{ url: string; entries: PageEntry[]; maxSeq: number } | null> {
+  if (!isTauri()) return null;
+  return tauriInvoke("browser_preview_page_logs", { slot, since });
 }
 
 export const BROWSER_PREVIEW_TITLE_EVENT = "browser-preview-title";
