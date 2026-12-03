@@ -5,6 +5,8 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useAriaKeyShortcuts, useFormatShortcut } from "@/lib/hooks/useShortcutLabel";
 
+import { isFocusComposerShortcut } from "../domain/composer-focus";
+
 /** The composer text for selected lines: a `path:L3-5` reference and the lines themselves. */
 export function selectionMention(path: string, from: number, to: number, text: string): string {
   const fence = text.includes("```") ? "````" : "```";
@@ -131,7 +133,7 @@ export function SelectionToChat({
   useEffect(() => {
     if (!picked) return;
     const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "l") {
+      if (isFocusComposerShortcut(event)) {
         event.preventDefault();
         addRef.current();
       }

@@ -24,7 +24,7 @@ import type { ChatFolderFiles } from "../view-model/useChatFiles";
 import { useChatVoice } from "../view-model/useChatVoice";
 import { readComposerDraft, writeComposerDraft } from "../domain/composer-draft";
 import { ChatMicButton, ChatVoiceBar, ChatVoiceHeard, ChatVoicePolished, ChatVoiceUnder, micTitle } from "./ChatVoice";
-import { useFormatShortcut } from "@/lib/hooks/useShortcutLabel";
+import { useAriaKeyShortcuts, useFormatShortcut } from "@/lib/hooks/useShortcutLabel";
 
 const NO_FILES: readonly string[] = [];
 const noop = () => {};
@@ -113,6 +113,9 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
   // What was typed here before another chat was opened (or the app reloaded); read once per mount.
   const [saved] = useState(() => readComposerDraft(threadId));
   const shortcut = useFormatShortcut();
+  const ariaShortcut = useAriaKeyShortcuts();
+  // Whether the caret is here: the ⌘L hint shows only while it is not (mockups/chat-composer-focus-hint.html).
+  const [focused, setFocused] = useState(false);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -226,6 +229,8 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
     },
     onCreate: ({ editor: e }) => setText(e.getText({ blockSeparator: "\n" })),
     onUpdate: ({ editor: e }) => setText(e.getText({ blockSeparator: "\n" })),
+    onFocus: () => setFocused(true),
+    onBlur: () => setFocused(false),
     onTransaction: ({ editor: e }) => {
       const beforeCaret = textBeforeCaret(e);
       slashRef.current.track(beforeCaret);
@@ -264,11 +269,12 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
     if (!editor || editor.isDestroyed) return;
     const dom = editor.view.dom;
     dom.setAttribute("aria-autocomplete", "list");
+    dom.setAttribute("aria-keyshortcuts", ariaShortcut("⌘L"));
     for (const [name, value] of [["aria-controls", controls], ["aria-activedescendant", activeOption]] as const) {
       if (value) dom.setAttribute(name, value);
       else dom.removeAttribute(name);
     }
-  }, [editor, controls, activeOption]);
+  }, [editor, controls, activeOption, ariaShortcut]);
 
   // The placeholder is a decoration; an empty transaction redraws it when the state changes.
   useEffect(() => {
@@ -491,6 +497,11 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
         <div className="chat-composer-line" hidden={request?.kind === "question"} data-voice-over={voice.capturing && !text.trim() ? true : undefined}>
           <SkillChip slash={slash} />
           <EditorContent editor={editor} className="chat-composer-editor" />
+          {/* How to get back here, while the caret is elsewhere. Empty only: a draft is its own
+              reminder. Always mounted and out of the flow, so its fade moves nothing. */}
+          <span className="chat-composer-focus-hint" aria-hidden data-shown={!focused && text.trim() === "" && !slash.skill && !request && !voice.capturing ? true : undefined}>
+            <kbd>{shortcut("⌘L")}</kbd> to type
+          </span>
         </div>
         {voiceOn && <ChatVoiceHeard voice={voice} />}
         {voiceOn && voice.capturing ? (

@@ -57,6 +57,45 @@ describe("ChatComposer", () => {
     other.remove();
   });
 
+  // ProseMirror reads the platform once, at import: put the real value back so later keys still match.
+  const realPlatform = navigator.platform;
+  const pretendPlatform = (value: string) => Object.defineProperty(window.navigator, "platform", { value, configurable: true });
+
+  it("shows the ⌘L hint only while the caret is elsewhere and the composer is empty", async () => {
+    pretendPlatform("MacIntel");
+    const other = document.body.appendChild(document.createElement("input"));
+    const view = render(<ChatComposer {...base} status={{ mode: "send", activity: null }} unread={[]} />);
+    const editor = await screen.findByRole("textbox", { name: "Message" });
+    const hint = view.container.querySelector(".chat-composer-focus-hint") as HTMLElement;
+    expect(hint.textContent).toBe("⌘L to type");
+    expect(editor.getAttribute("aria-keyshortcuts")).toBe("Meta+L");
+    await waitFor(() => expect(editor.contains(document.activeElement)).toBe(true));
+    expect(hint.hasAttribute("data-shown")).toBe(false);
+    other.focus();
+    await waitFor(() => expect(hint.hasAttribute("data-shown")).toBe(true));
+    view.unmount();
+    // A draft is its own reminder: no hint beside it.
+    render(<ChatComposer {...base} status={{ mode: "send", activity: null }} unread={[]} fill={{ text: "half typed", n: 1 }} />);
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" }).textContent).toContain("half typed"));
+    other.focus();
+    const drafted = document.querySelector(".chat-composer-focus-hint") as HTMLElement;
+    await waitFor(() => expect(drafted.hasAttribute("data-shown")).toBe(false));
+    other.remove();
+    pretendPlatform(realPlatform);
+  });
+
+  it("prints the hint as Ctrl+L on Windows", async () => {
+    pretendPlatform("Win32");
+    try {
+      const view = render(<ChatComposer {...base} status={{ mode: "send", activity: null }} unread={[]} />);
+      const editor = await screen.findByRole("textbox", { name: "Message" });
+      expect(view.container.querySelector(".chat-composer-focus-hint")?.textContent).toBe("Ctrl+L to type");
+      await waitFor(() => expect(editor.getAttribute("aria-keyshortcuts")).toBe("Control+L"));
+    } finally {
+      pretendPlatform(realPlatform);
+    }
+  });
+
   it("takes a fill into the editor without sending it", async () => {
     const onSend = vi.fn();
     render(<ChatComposer {...base} onSend={onSend} status={{ mode: "send", activity: null }} unread={[]} fill={{ text: "`bun test` failed\n\nFix it", n: 1 }} />);
