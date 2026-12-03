@@ -1851,6 +1851,13 @@ export function CodeMode({
           onRelaunch={(paneId) => relaunchTerminal(paneWorkspace.id, paneId)}
           busy={paneActivities.get(cell.id)?.activity === "working"}
           onBrowserUrlChange={(paneId, url) => updateBrowserCellUrl(paneWorkspace.id, paneId, url)}
+          onBrowserOpenBeside={(paneId, url) => {
+            // ⋯ › Open beside (mockups/lotus-browser-chrome.html, Lotus Task #373): always a new
+            // pane, split from this one, so the two pages sit side by side.
+            const besideId = addCellPane(paneWorkspace.id, "browser", paneId, "horizontal");
+            updateBrowserCellUrl(paneWorkspace.id, besideId, url);
+            if (isWorkspaceZoomed(paneWorkspace)) moveFocusToPane(besideId);
+          }}
           onBrowserPick={(_, payload) => {
             if (cell.type === "browser") pickInBrowser(paneWorkspace, cell, payload);
           }}

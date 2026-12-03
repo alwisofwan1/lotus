@@ -44,6 +44,8 @@ interface PaneBodyProps {
   /** The pane's agent is working now: "Buka lagi" on a plain SSH pane would stop it. */
   busy?: boolean;
   onBrowserUrlChange: (paneId: string, url: string) => void;
+  /** A Browser pane's ⋯ › Open beside: this page in a new Browser pane next to it. */
+  onBrowserOpenBeside?: (paneId: string, url: string) => void;
   /** An element picked on a Browser pane's page. */
   onBrowserPick?: (paneId: string, payload: BrowserAnnotationPayload) => void;
   /** A Browser pane's agent: who its picks go to, and the chip that shows and changes it. */
@@ -80,6 +82,7 @@ export function PaneBody({
   onRelaunch,
   busy = false,
   onBrowserUrlChange,
+  onBrowserOpenBeside,
   onBrowserPick,
   browserLink,
   onUpdateWorkbenchCell,
@@ -163,6 +166,7 @@ export function PaneBody({
         barExtra={browserLink ? <BrowserLinkChip {...browserLink} /> : null}
         shortcut={focused}
         reader={{ kind: "workspace", id: workspace.id }}
+        onOpenBeside={onBrowserOpenBeside ? (url) => onBrowserOpenBeside(cell.id, url) : undefined}
       />
     );
   }

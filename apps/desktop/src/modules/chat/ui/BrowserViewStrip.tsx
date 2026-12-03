@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Code, Maximize2, Minus, Monitor, Pin, Plus, RotateCw, Smartphone, Tablet, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Code, Columns2, Maximize2, Minus, Monitor, Pin, Plus, RotateCw, Smartphone, Tablet, type LucideIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { VIEWPORT_MODES, VIEWPORT_PRESETS, ZOOM_STEPS, stepZoom, zoomLabel, type ViewportMode } from "@/lib/browser-viewport";
@@ -43,11 +43,13 @@ interface BrowserViewStripProps {
   onInspect?: () => void;
   /** How the inspect keys read on this platform. */
   inspectKeys?: string;
+  /** Code panes only: undefined hides the button, null shows it off (no page yet). */
+  onOpenBeside?: (() => void) | null;
   /** Done, or Escape: the bar comes back. */
   onDone: () => void;
 }
 
-export function BrowserViewStrip({ view, onView, onMakeHome, onOpenOutside, onInspect, inspectKeys = "⌥⌘I", onDone }: BrowserViewStripProps) {
+export function BrowserViewStrip({ view, onView, onMakeHome, onOpenOutside, onInspect, inspectKeys = "⌥⌘I", onOpenBeside, onDone }: BrowserViewStripProps) {
   const strip = useRef<HTMLDivElement>(null);
   const doneRef = useRef(onDone);
   useEffect(() => {
@@ -109,6 +111,11 @@ export function BrowserViewStrip({ view, onView, onMakeHome, onOpenOutside, onIn
       <button type="button" className="chat-stage-nav" aria-label="Inspect element" title={`Inspect element · ${inspectKeys}`} disabled={!onInspect} onClick={onInspect}>
         <Code size={14} aria-hidden />
       </button>
+      {onOpenBeside !== undefined && (
+        <button type="button" className="chat-stage-nav" aria-label="Open beside" title="Open beside · this page in a second browser pane" disabled={!onOpenBeside} onClick={onOpenBeside ?? undefined}>
+          <Columns2 size={14} aria-hidden />
+        </button>
+      )}
       <button type="button" className="chat-stage-nav" aria-label="Open in default browser" title="Open in default browser" disabled={!onOpenOutside} onClick={onOpenOutside}>
         <ArrowUpRight size={14} aria-hidden />
       </button>

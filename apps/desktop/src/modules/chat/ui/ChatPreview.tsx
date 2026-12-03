@@ -140,10 +140,12 @@ interface BrowserSurfaceProps {
   reader?: BrowserReader;
   /** The name the agent's cursor shows in the page when no pane names it ("Claude"). */
   agentName?: string;
+  /** Code panes: open this page in a second Browser pane beside this one. Absent: no button. */
+  onOpenBeside?: (url: string) => void;
 }
 
 /** The Chat Preview's browser, reused by Code mode's Browser pane (plans/code-browser-redesign). */
-export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, active: asked = true, pinned = false, barSlot, barExtra, shortcut = true, reader, agentName = "Agent" }: BrowserSurfaceProps) {
+export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, active: asked = true, pinned = false, barSlot, barExtra, shortcut = true, reader, agentName = "Agent", onOpenBeside }: BrowserSurfaceProps) {
   // A hidden mode or parked shell keeps this mounted at opacity 0; the native browser must park too.
   const surfaceVisible = useSurfaceVisible();
   const active = asked && surfaceVisible;
@@ -568,6 +570,16 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
       onOpenOutside={url && externalTarget(here ?? url) ? openOutside : undefined}
       onInspect={url && !waiting && !error ? () => quietly(inspectEmbeddedBrowserPreview(slot)) : undefined}
       inspectKeys={inspectKeys}
+      onOpenBeside={
+        onOpenBeside
+          ? (here ?? url)
+            ? () => {
+                closeStrip();
+                onOpenBeside((here ?? url)!);
+              }
+            : null
+          : undefined
+      }
     />
   );
 
@@ -794,7 +806,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   );
 }
 
-interface ChatStageProps extends Omit<BrowserSurfaceProps, "slot" | "pinned" | "barSlot" | "barExtra" | "shortcut"> {
+interface ChatStageProps extends Omit<BrowserSurfaceProps, "slot" | "pinned" | "barSlot" | "barExtra" | "shortcut" | "onOpenBeside"> {
   threadId: string;
 }
 

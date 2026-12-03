@@ -57,6 +57,21 @@ describe("BrowserViewStrip", () => {
     expect(screen.getByRole("button", { name: "Inspect element" })).toBeDisabled();
   });
 
+  it("shows Open beside only in a Code pane, and off without a page", () => {
+    strip();
+    expect(screen.queryByRole("button", { name: "Open beside" })).toBeNull();
+  });
+
+  it("opens the page beside when a Code pane offers it", () => {
+    const onOpenBeside = vi.fn();
+    const { unmount } = render(<BrowserViewStrip view={DEFAULT_VIEW} onView={vi.fn()} onDone={vi.fn()} onOpenBeside={null} />);
+    expect(screen.getByRole("button", { name: "Open beside" })).toBeDisabled();
+    unmount();
+    strip({ onOpenBeside });
+    fireEvent.click(screen.getByRole("button", { name: "Open beside" }));
+    expect(onOpenBeside).toHaveBeenCalledOnce();
+  });
+
   it("ends on Done and on Escape", () => {
     const { onDone } = strip();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
