@@ -52,6 +52,8 @@ export interface ThreadActions {
   renameAgent: (threadId: string, name: string) => string | null;
   /** The chat whose header name field the menu's "Rename agent…" opened, with a count to reopen it. */
   agentEditing: { id: string; n: number } | null;
+  /** The chat whose "Open database…" was picked, with a count to ask again (Data tab). */
+  dataOpening: { id: string; n: number } | null;
 }
 
 // togglePin runs only from a click, but the React Compiler lint cannot tell a handler returned from
@@ -62,6 +64,7 @@ export function useThreadActions({ threads, setThreads, activeId, setActiveId }:
   const [menu, setMenu] = useState<{ id: string; x: number; y: number; from: HTMLElement | null } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [agentEditing, setAgentEditing] = useState<{ id: string; n: number } | null>(null);
+  const [dataOpening, setDataOpening] = useState<{ id: string; n: number } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Threads whose title is being regenerated: a Codex one takes ~10 s, and the menu says so meanwhile.
@@ -138,6 +141,10 @@ export function useThreadActions({ threads, setThreads, activeId, setActiveId }:
       setActiveId(menuThread.id);
       setAgentEditing((was) => ({ id: menuThread.id, n: (was?.n ?? 0) + 1 }));
     }
+    else if (action === "open-db") {
+      setActiveId(menuThread.id);
+      setDataOpening((was) => ({ id: menuThread.id, n: (was?.n ?? 0) + 1 }));
+    }
     else if (action === "retitle") regenerate(menuThread.id);
     else if (action === "delete") setDeleting(menuThread.id);
     else if (action === "pin") togglePin(menuThread.id);
@@ -149,6 +156,7 @@ export function useThreadActions({ threads, setThreads, activeId, setActiveId }:
     togglePin,
     renameAgent,
     agentEditing,
+    dataOpening,
     openMenu,
     menuOpenFor: menu?.id ?? null,
     renaming,
@@ -206,7 +214,7 @@ export function useThreadActions({ threads, setThreads, activeId, setActiveId }:
 }
 
 
-type MenuAction = "pin" | "rename" | "rename-agent" | "retitle" | "archive" | "delete";
+type MenuAction = "pin" | "rename" | "rename-agent" | "retitle" | "open-db" | "archive" | "delete";
 
 function ThreadMenu({
   thread,
@@ -238,6 +246,8 @@ function ThreadMenu({
     return () => document.removeEventListener("pointerdown", outside, true);
   }, [at, onClose]);
 
+  // The Data tab reads files on this Mac only, and an API chat has no Workbench.
+  const canOpenDb = !thread.archived && !thread.machine && thread.runner !== "api";
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const key = event.key.toLowerCase();
     const items = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem]")];
@@ -249,6 +259,7 @@ function ThreadMenu({
     else if (key === "r") onAct("rename");
     else if (key === "n" && !thread.archived && thread.agentName) onAct("rename-agent");
     else if (key === "t" && titledByModel && !regenerating) onAct("retitle");
+    else if (key === "d" && canOpenDb) onAct("open-db");
     else if (key === "e") onAct("archive");
     else if (key === "backspace" || key === "delete") onAct("delete");
     else return;
@@ -277,6 +288,7 @@ function ThreadMenu({
       {titledByModel && (
         <MenuItem label={regenerating ? "Regenerating title…" : "Regenerate title"} keycap="T" disabled={regenerating} onClick={() => onAct("retitle")} />
       )}
+      {canOpenDb && <MenuItem label="Open database…" keycap="D" onClick={() => onAct("open-db")} />}
       <MenuItem label={thread.archived ? "Unarchive" : "Archive"} keycap="E" onClick={() => onAct("archive")} />
       <MenuItem label="Delete…" keycap="⌫" danger onClick={() => onAct("delete")} />
     </div>,

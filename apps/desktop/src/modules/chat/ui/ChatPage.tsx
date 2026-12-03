@@ -54,6 +54,7 @@ import { useWorkbench } from "../view-model/useWorkbench";
 import { dataPathOfChange } from "../domain/data";
 import { clampWorkbenchWidth, WORKBENCH_TABS, type DataPlace, type WorkbenchTab } from "../domain/workbench";
 import { useChatDatabases } from "../view-model/useChatData";
+import { pickChatDatabase } from "../runtime/chat-data-client";
 import { ChatRemoteNotice } from "./ChatMachines";
 import { ChatAccountPicker, ChatLimitBar, nextAccount, useUsageAccounts } from "./ChatAccount";
 import { accountLine } from "./ChatAuth";
@@ -298,6 +299,26 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
   const pane = drawerTabs.includes(savedPane) ? savedPane : "changes";
   const patchWorkbench = workbench.patch;
   const onDataPlace = useCallback((place: DataPlace) => patchWorkbench({ data: place }), [patchWorkbench]);
+  // "Open database…" in the thread menu: the dialog opens once that thread is the active one, so
+  // the file lands in its own Workbench.
+  const dataOpening = actions.dataOpening;
+  const showWorkbench = workbench.show;
+  const addPickedDb = databases.addPicked;
+  const opened = useRef(0);
+  useEffect(() => {
+    if (!dataOpening || dataOpening.n === opened.current || dataOpening.id !== active?.id) return;
+    opened.current = dataOpening.n;
+    const threadId = dataOpening.id;
+    pickChatDatabase(threadId).then(
+      (file) => {
+        if (!file) return;
+        addPickedDb(file);
+        patchWorkbench({ data: { path: file.path, table: null } });
+        showWorkbench("data");
+      },
+      (reason: unknown) => setError(message(reason)),
+    );
+  }, [dataOpening, active?.id, addPickedDb, patchWorkbench, showWorkbench]);
   const cwd = view.state?.session.cwd ?? active?.cwd ?? null;
   // Only where the drawer exists: a remembered "open" must not leave an empty column in an API chat or a pane.
   const review = active !== null && cwd !== null && !api && !inPane && wbOpen;
