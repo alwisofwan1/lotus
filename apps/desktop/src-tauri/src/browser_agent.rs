@@ -356,6 +356,10 @@ pub async fn admit<R: Runtime>(
         .collect();
     let label = choose_target(&shared, asked)?;
     let webview = app.get_webview(&label).ok_or((StatusCode::NOT_FOUND, "That browser is closed.".to_string()))?;
+    // A page that asks waits for the human (#374); any script now would hang until they answer.
+    if let Some(dialog) = app.try_state::<crate::browser_dialog::PageDialogs>().and_then(|d| d.open_on(&label)) {
+        return Err((StatusCode::CONFLICT, crate::browser_dialog::agent_note(&dialog)));
+    }
     let bound = agents(app).bound(&label).ok_or((StatusCode::FORBIDDEN, NOT_SHARED.to_string()))?;
     let agent = agent_name(pane_name, &bound);
     let page = current_page(&webview)?;
@@ -526,6 +530,13 @@ pub async fn act<R: Runtime>(
     let moved = started.notified();
     tokio::pin!(moved);
     moved.as_mut().enable();
+    // A step that makes the page ask ends there: only the human answers (#374).
+    let dialogs = app.try_state::<crate::browser_dialog::PageDialogs>();
+    let _acting = dialogs.as_ref().map(|d| d.acting(&label, &agent));
+    let asking = dialogs.as_ref().map(|d| d.signal(&label)).unwrap_or_default();
+    let asked = asking.notified();
+    tokio::pin!(asked);
+    asked.as_mut().enable();
     let call = rpc.call(&label);
     let id = call.id().to_string();
     let request = serde_json::to_string(&id).unwrap_or_default();
@@ -542,6 +553,14 @@ pub async fn act<R: Runtime>(
             out["target"] = base["target"].clone();
             out["url"] = base["url"].clone();
             Ok(out)
+        }
+        _ = &mut asked => {
+            let note = dialogs
+                .as_ref()
+                .and_then(|d| d.open_on(&label))
+                .map(|dialog| crate::browser_dialog::agent_note(&dialog))
+                .unwrap_or_else(|| "The page asked the human a question.".into());
+            Ok(json!({ "ok": true, "target": label, "url": page.to_string(), "asking": true, "note": note }))
         }
         _ = &mut moved => Ok(json!({
             "ok": true,

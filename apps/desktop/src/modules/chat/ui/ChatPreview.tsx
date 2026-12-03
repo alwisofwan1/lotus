@@ -18,6 +18,9 @@ import {
   listenBrowserDownload,
   showBrowserDownload,
   type BrowserDownload,
+  listenBrowserDialog,
+  answerBrowserDialog,
+  type BrowserDialog,
   listenBrowserPreviewLoad,
   listenBrowserPreviewTitle,
   openEmbeddedBrowserPreview,
@@ -37,6 +40,7 @@ import { BrowserAgentAskBar, BrowserAgentChip, BrowserAgentEye, useBrowserAgent 
 import { BrowserCommandList, commandOptionId, COMMAND_LIST_ID } from "./BrowserCommandList";
 import { BrowserFindField } from "./BrowserFindField";
 import { commandItems, type CommandItem } from "../domain/command-bar";
+import { BrowserDialogMore, BrowserDialogStrip, dialogIsLong } from "./BrowserDialogStrip";
 import { BrowserViewStrip, DEFAULT_VIEW, MODE_ICON, STRIP_INLINE_MIN_WIDTH, type BrowserView } from "./BrowserViewStrip";
 import { applyViewChange, stepZoom, viewportCssSize, viewportFrame, zoomLabel, type ViewportFrame } from "@/lib/browser-viewport";
 
@@ -191,6 +195,9 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   const [failed, setFailed] = useState<Failed | null>(null);
   /** The last download in this page (#374); it stays until the next page loads. */
   const [download, setDownload] = useState<BrowserDownload | null>(null);
+  /** The page's alert, confirm or prompt (#374): the bar asks it until the human answers. */
+  const [dialog, setDialog] = useState<BrowserDialog | null>(null);
+  const [dialogText, setDialogText] = useState("");
   /** Runs a step the person asked for; a failure shows as the red chip, with Retry. */
   const tried = useCallback((what: string, step: () => Promise<unknown>) => {
     const run = () => {
@@ -202,6 +209,13 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     };
     run();
   }, []);
+  const answerDialog = (ok: boolean) => {
+    if (!dialog) return;
+    const { id, kind } = dialog;
+    // Gone at once; the page's next question, if any, arrives as a new one.
+    setDialog(null);
+    tried("answer the page", () => answerBrowserDialog(id, ok, kind === "prompt" ? dialogText : undefined));
+  };
   const covered = useCovered(page);
   const [view, setViewState] = useState<BrowserView>(() => viewOf.get(slot) ?? DEFAULT_VIEW);
   const [home, setHome] = useState<string | null>(() => homeOf.get(slot) ?? null);
@@ -421,6 +435,17 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     void listenBrowserDownload((saved) => {
       if (saved.label.endsWith(suffix)) setDownload(saved);
     }).then((un) => (live ? (unlistenDownload = un) : safeTauriUnlisten(un)));
+    let unlistenDialog: (() => void) | undefined;
+    void listenBrowserDialog((note) => {
+      if (!note.label.endsWith(suffix)) return;
+      if (note.phase === "open") {
+        const asked: BrowserDialog = { label: note.label, id: note.id, kind: note.kind, message: note.message, value: note.value, origin: note.origin, agent: note.agent };
+        setDialog(asked);
+        setDialogText(asked.value ?? "");
+      } else {
+        setDialog((was) => (was && was.id === note.id ? null : was));
+      }
+    }).then((un) => (live ? (unlistenDialog = un) : safeTauriUnlisten(un)));
     let unlistenTitle: (() => void) | undefined;
     void listenBrowserPreviewTitle((label, named) => {
       if (label.endsWith(suffix)) setTitle(named);
@@ -430,6 +455,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
       safeTauriUnlisten(unlisten);
       safeTauriUnlisten(unlistenTitle);
       safeTauriUnlisten(unlistenDownload);
+      safeTauriUnlisten(unlistenDialog);
     };
   }, [slot, url]);
 
@@ -648,11 +674,15 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
         aria-label="Preview address"
         onSubmit={(event) => {
           event.preventDefault();
+          // The question's own keys answer it; the address is not there.
+          if (dialog) return;
           if (current) runCommand(current);
           else go(typed);
         }}
       >
-        {tuning && stripInline ? strip : (
+        {dialog ? (
+          <BrowserDialogStrip dialog={dialog} value={dialogText} onValue={setDialogText} onAnswer={answerDialog} />
+        ) : tuning && stripInline ? strip : (
         <>
         <button type="button" className="chat-stage-nav" aria-label="Back" disabled={!url} data-agent={agentStep === "back" || undefined} style={agentTone(agent.doing)} onClick={() => tried("go back", () => goBackEmbeddedBrowserPreview(slot))}>
           <ChevronLeft size={15} aria-hidden />
@@ -840,7 +870,8 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   return (
     <section ref={findSlot} className="chat-stage" aria-label="Preview">
       {barTarget ? createPortal(bar, barTarget) : bar}
-      {tuning && !stripInline && <div className="chat-stage-tray">{strip}</div>}
+      {dialog && dialogIsLong(dialog) && <BrowserDialogMore dialog={dialog} value={dialogText} onValue={setDialogText} onAnswer={answerDialog} />}
+      {tuning && !stripInline && !dialog && <div className="chat-stage-tray">{strip}</div>}
       <BrowserAgentAskBar agent={agent} />
       <div ref={page} className="chat-stage-page" data-empty={!url || undefined} data-device={(url && device && !waiting && !error) || undefined}>
         {url && device && !waiting && !error && (

@@ -13,6 +13,8 @@ const viewAnswers: [string, Record<string, unknown>][] = [];
 type Download = { label: string; id: string; name: string; phase: "started" | "finished" | "failed" };
 const downloadListeners: ((download: Download) => void)[] = [];
 const zoomKeyListeners: ((label: string, step: 1 | -1 | 0) => void)[] = [];
+type DialogNote = { label: string; id: string; phase: "open" | "closed"; kind?: string; message?: string; value?: string | null; origin?: string; agent?: string | null };
+const dialogListeners: ((note: DialogNote) => void)[] = [];
 vi.mock("@/lib/tauri/browser-preview", () => ({
   openEmbeddedBrowserPreview: vi.fn(async (_url: string, _b: unknown, slot: string) => {
     calls.push(`open ${slot}`);
@@ -33,6 +35,11 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
     return () => {};
   }),
   showBrowserDownload: vi.fn(async () => {}),
+  listenBrowserDialog: vi.fn(async (fn: (note: DialogNote) => void) => {
+    dialogListeners.push(fn);
+    return () => {};
+  }),
+  answerBrowserDialog: vi.fn(async () => {}),
   listenBrowserPreviewZoomKey: vi.fn(async (fn: (label: string, step: 1 | -1 | 0) => void) => {
     zoomKeyListeners.push(fn);
     return () => {};
@@ -80,7 +87,7 @@ vi.mock("@/lib/tauri-api", () => ({ openExternalLink: vi.fn(), openPathReference
 
 import { ChatStage, STALL_MS } from "../ChatPreview";
 import { SurfaceVisible } from "@/lib/surface-visible";
-import { goBackEmbeddedBrowserPreview, showBrowserDownload } from "@/lib/tauri/browser-preview";
+import { answerBrowserDialog, goBackEmbeddedBrowserPreview, showBrowserDownload } from "@/lib/tauri/browser-preview";
 
 // jsdom has no layout: the page box and any popup report the rect they are given here.
 const rect = (x: number, y: number, width: number, height: number) =>
@@ -95,6 +102,7 @@ beforeEach(() => {
   viewListeners.length = 0;
   zoomKeyListeners.length = 0;
   downloadListeners.length = 0;
+  dialogListeners.length = 0;
   viewAnswers.length = 0;
   const original = Element.prototype.getBoundingClientRect;
   Element.prototype.getBoundingClientRect = function (this: Element) {
@@ -359,6 +367,51 @@ describe("ChatStage loading", () => {
     expect(showBrowserDownload).toHaveBeenCalledWith("d1");
     emit("t-dl", "started");
     expect(screen.queryByText("report.pdf")).toBeNull();
+  });
+
+  it("asks the page's confirm in the bar; ↩ answers OK and the address comes back", async () => {
+    stage("t-ask");
+    await flush();
+    const ask = (note: Partial<DialogNote>) =>
+      act(() =>
+        dialogListeners.forEach((l) =>
+          l({ label: "lotus-browser-embed-main--t-ask", id: "q1", phase: "open", kind: "confirm", message: "Delete “Orbit”?", value: null, origin: "localhost:3000", agent: null, ...note }),
+        ),
+      );
+    ask({ label: "lotus-browser-embed-main--t-other" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    ask({});
+    const strip = screen.getByRole("dialog", { name: "localhost:3000 asks" });
+    expect(strip.textContent).toContain("asks: Delete “Orbit”?");
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("button", { name: "OK" }), { key: "Enter" });
+    await flush();
+    expect(answerBrowserDialog).toHaveBeenCalledWith("q1", true, undefined);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument();
+  });
+
+  it("asks a prompt with its text, shows a long question under the bar, and names the agent that caused it", async () => {
+    stage("t-prompt");
+    await flush();
+    const long = "Deploy notes for acme-web 2.14. ".repeat(5);
+    act(() =>
+      dialogListeners.forEach((l) =>
+        l({ label: "lotus-browser-embed-main--t-prompt", id: "p1", phase: "open", kind: "prompt", message: long, value: "Orbit", origin: "localhost:3000", agent: "Nia" }),
+      ),
+    );
+    expect(screen.getByRole("document").textContent).toContain("Deploy notes for acme-web 2.14.");
+    expect(screen.getByText("Nia waits for you")).toBeInTheDocument();
+    const field = screen.getByRole("textbox", { name: "Answer" });
+    fireEvent.change(field, { target: { value: "Fix login (TKT-123)" } });
+    fireEvent.keyDown(field, { key: "Escape" });
+    await flush();
+    expect(answerBrowserDialog).toHaveBeenCalledWith("p1", false, "Fix login (TKT-123)");
+    // The page's own end of the dialog also clears it.
+    act(() => dialogListeners.forEach((l) => l({ label: "lotus-browser-embed-main--t-prompt", id: "p2", phase: "open", kind: "alert", message: "Saved.", value: null, origin: "", agent: null })));
+    expect(screen.getByRole("alertdialog").textContent).toContain("Saved.");
+    act(() => dialogListeners.forEach((l) => l({ label: "lotus-browser-embed-main--t-prompt", id: "p2", phase: "closed" })));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("shows a failed Back as one red chip, and Retry goes back again", async () => {

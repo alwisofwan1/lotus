@@ -4445,6 +4445,59 @@ button.chat-run-more:hover { color: var(--ds-text); }
 .chat-stage-find-count[data-none] { color: var(--ds-warning); }
 /* A narrow bar: the strip is a row of its own, and the page moves down while it is open. */
 .chat-stage-tray { display: flex; flex: none; padding: 0 0 6px; }
+/* The page asks (#374): its alert, confirm or prompt takes the bar's place, like ⋯; nothing covers
+   the page, which waits under it. A long question's text is a block under the bar. */
+.chat-stage-ask {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 3px 0 10px;
+  border-radius: 9px;
+  background: var(--ds-surface);
+  box-shadow: inset 0 0 0 1.5px var(--ds-text);
+  animation: chat-stage-strip-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.chat-stage-ask-icon { flex: none; color: var(--ds-text); }
+.chat-stage-ask-agent { display: grid; flex: none; place-items: center; width: 16px; height: 16px; border-radius: 4px; background: var(--ds-text); color: var(--ds-bg); font-size: 9.5px; font-weight: 600; }
+.chat-stage-ask-who { flex: none; color: var(--ds-text-quiet); font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px; }
+.chat-stage-ask-q { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--ds-text); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.chat-stage-ask-q[data-muted] { color: var(--ds-text-quiet); }
+.chat-stage-ask-grow { flex: 1 1 auto; }
+.chat-stage-ask-input { flex: 1 1 120px; min-width: 60px; height: 22px; padding: 0 7px; border: 0; border-radius: 6px; outline: 0; background: var(--ds-bg-soft); color: var(--ds-text); font: 12px var(--font-mono, ui-monospace, monospace); }
+.chat-stage-ask-hint { flex: none; color: var(--ds-text-quiet); font-size: 11px; white-space: nowrap; }
+.chat-stage-ask-btn { flex: none; height: 24px; padding: 0 10px; border: 0; border-radius: 7px; background: var(--ds-bg-soft); color: var(--ds-text-secondary); font: inherit; font-size: 12px; cursor: pointer; }
+.chat-stage-ask-btn:hover { background: color-mix(in oklab, var(--ds-text) 9%, transparent); color: var(--ds-text); }
+.chat-stage-ask-btn[data-primary],
+.chat-stage-ask-btn[data-primary]:hover { background: var(--ds-text); color: var(--ds-bg); }
+.chat-stage-ask-btn[data-primary]:hover { opacity: 0.88; }
+.chat-stage-ask :focus-visible,
+.chat-stage-ask-more :focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: 1px; }
+.chat-stage-ask-more {
+  flex: none;
+  max-height: 132px;
+  margin: 0 0 6px;
+  padding: 9px 12px;
+  overflow: auto;
+  border-radius: 9px;
+  background: var(--ds-surface);
+  box-shadow: inset 0 0 0 1.5px var(--ds-text);
+  color: var(--ds-text);
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  animation: chat-stage-strip-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.chat-stage-ask-more .chat-stage-ask-input { display: block; width: 100%; height: 26px; margin-top: 8px; padding: 0 8px; }
+@container (max-width: 520px) {
+  .chat-stage-ask-who, .chat-stage-ask-hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-stage-ask, .chat-stage-ask-more { animation: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .chat-stage-strip { animation: none; }
 }

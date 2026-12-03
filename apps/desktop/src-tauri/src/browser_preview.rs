@@ -198,7 +198,8 @@ pub fn open_embedded_browser_preview<R: Runtime>(
     let lock_window = window.clone();
     let mut builder = with_jar(WebviewBuilder::new(&label, WebviewUrl::External(url.clone())), Owner::Preview.jar())
         .initialization_script(POINTER_LOCK_SCRIPT)
-        .initialization_script(crate::browser_page_guard::DIALOG_RESET_SCRIPT)
+        // The page's own alert/confirm/prompt reach the bar (#374); see browser_dialog.
+        .initialization_script(crate::browser_dialog::PLUGIN_DIALOG_FALLBACK_SCRIPT)
         .initialization_script(crate::browser_find::FIND_KEY_SCRIPT)
         // The page's name for the address (#373), the same reporter as a Canvas browser's.
         .initialization_script(crate::canvas_browser::canvas_browser_title_script())
@@ -297,6 +298,7 @@ pub fn open_embedded_browser_preview<R: Runtime>(
     crate::browser_page_guard::deny_media_capture(&webview);
     crate::browser_download::save_attachments(&webview);
     crate::browser_popup::watch(&webview);
+    crate::browser_dialog::watch(&webview);
     targets(app).opened(&label, Owner::Preview, bounds, url);
 
     Ok(BrowserPreview {
@@ -519,6 +521,7 @@ pub(crate) fn close_webview<R: Runtime>(webview: &Webview<R>) -> Result<(), AppE
             crate::browser_page_guard::forget(wk);
             crate::browser_download::forget(wk);
             crate::browser_popup::forget(wk);
+            crate::browser_dialog::forget(wk);
             // SAFETY: `inner()` is the live WKWebView, and this runs on the main thread.
             unsafe {
                 let _: () = msg_send![wk, stopLoading];

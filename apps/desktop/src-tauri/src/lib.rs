@@ -56,6 +56,7 @@ mod agent_cli;
 mod browser_page_guard;
 mod browser_find;
 mod browser_download;
+mod browser_dialog;
 mod browser_popup;
 mod browser_preview;
 mod browser_action_ledger;
@@ -2956,6 +2957,16 @@ pub mod commands {
         id: String,
     ) -> Result<(), String> {
         crate::browser_download::show(&saved, &id)
+    }
+
+    /// The human's answer to a page's alert, confirm or prompt (#374): OK with a prompt's text,
+    /// or Cancel. The page waits until this arrives.
+    #[tauri::command]
+    pub fn browser_preview_answer_dialog(app: tauri::AppHandle, id: String, ok: bool, text: Option<String>) -> Result<(), String> {
+        app.run_on_main_thread(move || {
+            crate::browser_dialog::answer(&id, ok, text);
+        })
+        .map_err(|err| err.to_string())
     }
 
     #[tauri::command]
@@ -6940,6 +6951,7 @@ pub fn run() {
             app.manage(crate::browser_agent::BrowserAgents::default());
             app.manage(crate::browser_agent_view::ViewReplies::default());
             app.manage(crate::browser_download::SavedDownloads::default());
+            app.manage(crate::browser_dialog::PageDialogs::default());
             let canvas_browser_policies =
                 crate::canvas_browser_policy::CanvasBrowserPolicyStore::default();
             app.manage(canvas_browser_policies.clone());
@@ -7444,6 +7456,7 @@ pub fn run() {
             commands::browser_preview_find_clear,
             commands::browser_preview_inspect,
             commands::browser_preview_show_download,
+            commands::browser_preview_answer_dialog,
             commands::browser_preview_close,
             commands::browser_preview_set_visible,
             commands::browser_preview_capture,

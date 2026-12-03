@@ -156,6 +156,36 @@ export async function showBrowserDownload(id: string): Promise<void> {
   return tauriInvoke("browser_preview_show_download", { id });
 }
 
+export const BROWSER_DIALOG_EVENT = "browser-preview-dialog";
+
+/** A page's alert, confirm or prompt (#374). The page waits until the human answers. */
+export interface BrowserDialog {
+  label: string;
+  id: string;
+  kind: "alert" | "confirm" | "prompt";
+  message: string;
+  /** A prompt's starting text. */
+  value: string | null;
+  /** Who asks: "localhost:3000". */
+  origin: string;
+  /** The agent whose step made the page ask, if one did. */
+  agent: string | null;
+}
+
+export type BrowserDialogNote = (BrowserDialog & { phase: "open" }) | { label: string; id: string; phase: "closed" };
+
+export async function listenBrowserDialog(onNote: (note: BrowserDialogNote) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<BrowserDialogNote>(BROWSER_DIALOG_EVENT, (event) => onNote(event.payload));
+}
+
+/** The human's answer: OK (with a prompt's text) or Cancel. */
+export async function answerBrowserDialog(id: string, ok: boolean, text?: string): Promise<void> {
+  if (!isTauri()) return;
+  return tauriInvoke("browser_preview_answer_dialog", { id, ok, text: text ?? null });
+}
+
 export const BROWSER_ZOOM_KEY_EVENT = "browser-preview-zoom-key";
 
 /** ⌘+ / ⌘− / ⌘0 pressed inside a page: 1 in, -1 out, 0 back to 100%. */
