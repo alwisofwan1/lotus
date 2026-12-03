@@ -43,6 +43,20 @@ describe("ChatComposer", () => {
     other.remove();
   });
 
+  it("hands the page a ⌘L focuser that puts the caret at the end, and drops it on unmount", async () => {
+    const focusRef: { current: (() => boolean) | null } = { current: null };
+    const other = document.body.appendChild(document.createElement("input"));
+    const view = render(<ChatComposer {...base} status={{ mode: "send", activity: null }} unread={[]} focusRef={focusRef} />);
+    const editor = await screen.findByRole("textbox", { name: "Message" });
+    await waitFor(() => expect(focusRef.current).not.toBeNull());
+    other.focus();
+    expect(focusRef.current?.()).toBe(true);
+    await waitFor(() => expect(editor.contains(document.activeElement)).toBe(true));
+    view.unmount();
+    expect(focusRef.current).toBeNull();
+    other.remove();
+  });
+
   it("takes a fill into the editor without sending it", async () => {
     const onSend = vi.fn();
     render(<ChatComposer {...base} onSend={onSend} status={{ mode: "send", activity: null }} unread={[]} fill={{ text: "`bun test` failed\n\nFix it", n: 1 }} />);

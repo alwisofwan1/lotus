@@ -13,7 +13,7 @@ import { clearComposerDraft, readComposerDraft, writeComposerDraft } from "../do
 import { AGENT_NAMES, ChatModelPicker, useChatModels, useDismiss } from "./ChatModel";
 import { useChatFiles } from "../view-model/useChatFiles";
 import { MentionPopover, useMentionPicker } from "./ChatMention";
-import { chatEditorExtensions, insertAtCaret, paragraphs, textBeforeCaret } from "./chat-editor";
+import { chatEditorExtensions, composerFocuser, insertAtCaret, paragraphs, textBeforeCaret } from "./chat-editor";
 import { ChatMicButton, ChatVoiceBar, ChatVoiceHeard, ChatVoicePolished, ChatVoiceUnder } from "./ChatVoice";
 import { useChatVoice } from "../view-model/useChatVoice";
 import { SkillChip, SlashPopover, useSlashPicker } from "./ChatSlash";
@@ -172,6 +172,8 @@ interface ChatStartProps {
   chats?: readonly ChatThread[];
   /** Chat is the mode on screen (not a pane in Code): the voice keys are this box's. */
   voiceLive?: boolean;
+  /** Filled with "put the caret here" while mounted, for the page's ⌘L (composer-focus.ts). */
+  focusRef?: { current: (() => boolean) | null };
 }
 
 const noSubscribe = () => () => {};
@@ -181,7 +183,7 @@ export const TEXT_ONLY = "API chats take text only";
 /** Only these runners run in a Lotus Host. */
 const runsRemote = (runner: Runner) => runner === "claude" || runner === "codex";
 
-export function ChatStart({ recent, stats, onStart, cwd: fixedCwd, fill, onFilled, chats, voiceLive = false }: ChatStartProps) {
+export function ChatStart({ recent, stats, onStart, cwd: fixedCwd, fill, onFilled, chats, voiceLive = false, focusRef }: ChatStartProps) {
   // The server cannot know the random quote or the saved picks; rendering them in the hydration
   // pass would mismatch and make React re-render the whole page on the client. They show right after.
   const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
@@ -293,6 +295,15 @@ export function ChatStart({ recent, stats, onStart, cwd: fixedCwd, fill, onFille
     if (!editor || editor.isDestroyed || busy) return;
     writeComposerDraft(draftKey, { doc: editor.isEmpty ? null : editor.getJSON(), attachments: attached.map((d) => d.attachment), skill: slash.skill });
   }, [editor, draftKey, text, attached, busy, slash.skill]);
+
+  useEffect(() => {
+    if (!focusRef || !editor) return;
+    const focus = composerFocuser(editor);
+    focusRef.current = focus;
+    return () => {
+      if (focusRef.current === focus) focusRef.current = null;
+    };
+  }, [editor, focusRef]);
 
   focusAfterDrop.current = () => {
     if (editor && !editor.isDestroyed && !busy) editor.commands.focus("end");

@@ -17,7 +17,7 @@ import type { Quote } from "../domain/quotes";
 import { ChatRequest } from "./ChatRequest";
 import { ChatQueue, type QueueView } from "./ChatQueue";
 import { MentionPopover, useMentionPicker, type MentionChip } from "./ChatMention";
-import { chatEditorExtensions, insertAtCaret as insertInto, paragraphs, textBeforeCaret } from "./chat-editor";
+import { chatEditorExtensions, composerFocuser, insertAtCaret as insertInto, paragraphs, textBeforeCaret } from "./chat-editor";
 import { SkillChip, SlashPopover, useSlashPicker } from "./ChatSlash";
 import { pastedFiles, useChatAttachments } from "./useChatAttachments";
 import type { ChatFolderFiles } from "../view-model/useChatFiles";
@@ -98,6 +98,8 @@ interface ChatComposerProps {
   offline?: boolean;
   /** Why attachments cannot go with this chat; null = they can. */
   refuse?: string | null;
+  /** Filled with "put the caret here" while mounted, for the page's ⌘L (composer-focus.ts). */
+  focusRef?: { current: (() => boolean) | null };
   /** The chat runs on another machine; attachments are copied there as they are added (ADR-0069). */
   remote?: boolean;
 }
@@ -107,7 +109,7 @@ interface ChatComposerProps {
  * turn waits on a request, the request takes the top of the composer and sending is off: the text
  * becomes the note sent with Deny, or the user's own answer to a question.
  */
-export function ChatComposer({ threadId, runner = "claude", status, unread, model, details, onSend, onStop, waiting, cwd, onDecide, fill, onFilled, picks = [], onRemovePick, quotes = [], onRemoveQuote, onEditQuote, plan, agentName = "Claude", folder, changed, chats, voiceLive = false, offline = false, refuse = null, remote = false, queue }: ChatComposerProps) {
+export function ChatComposer({ threadId, runner = "claude", status, unread, model, details, onSend, onStop, waiting, cwd, onDecide, fill, onFilled, picks = [], onRemovePick, quotes = [], onRemoveQuote, onEditQuote, plan, agentName = "Claude", folder, changed, chats, voiceLive = false, offline = false, refuse = null, remote = false, queue, focusRef }: ChatComposerProps) {
   // What was typed here before another chat was opened (or the app reloaded); read once per mount.
   const [saved] = useState(() => readComposerDraft(threadId));
   const shortcut = useFormatShortcut();
@@ -246,6 +248,15 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
   const reclaimRef = useRef(reclaimFocus);
   reclaimRef.current = reclaimFocus;
   useEffect(() => reclaimRef.current(), [editor]);
+
+  useEffect(() => {
+    if (!focusRef || !editor) return;
+    const focus = composerFocuser(editor);
+    focusRef.current = focus;
+    return () => {
+      if (focusRef.current === focus) focusRef.current = null;
+    };
+  }, [editor, focusRef]);
 
   // The editor is a textbox that owns the picker's listbox; ProseMirror leaves these attributes alone.
   const { "aria-controls": controls, "aria-activedescendant": activeOption } = mention.open ? mention.inputAria : slash.inputAria;

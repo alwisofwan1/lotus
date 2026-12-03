@@ -12,6 +12,8 @@ import { changesRefreshKey, fileEdits } from "../domain/changes";
 import { absPath, changedInFolder, resolveFile } from "../domain/files";
 import { composerStatus, settleSent, unreadMessages, type SendMode, type SentMessage } from "../domain/composer";
 import { clearComposerDraft } from "../domain/composer-draft";
+import { isFocusComposerShortcut } from "../domain/composer-focus";
+import { focusedSurfaceOwnsChord } from "@/lib/hotkeys/platform-chords";
 import { pickAgentName } from "../domain/agent-handle";
 import { shuffled } from "@/lib/agent-catalog";
 import { currentNamePool } from "@/lib/agent-naming";
@@ -513,6 +515,22 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
     return () => window.removeEventListener("keydown", onKey);
   }, [active, shown, paneFocused]);
 
+  // ⌘L: the caret back in the composer (or the Start box), from anywhere on this page. The page on
+  // screen takes it; a pane only while it has focus. With a selection, SelectionToChat quotes it
+  // and the caret follows it here.
+  const composerFocus = useRef<(() => boolean) | null>(null);
+  useEffect(() => {
+    if (!shown || (inPane && !paneFocused)) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.isComposing || !isFocusComposerShortcut(event) || focusedSurfaceOwnsChord(event)) return;
+      // A dialog on top (Jump, image viewer, settings) keeps the keyboard.
+      if (document.querySelector("[aria-modal='true']")) return;
+      if (composerFocus.current?.()) event.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [shown, inPane, paneFocused]);
+
   useEffect(() => {
     if (!receipt) return;
     const timer = setTimeout(() => setReceipt(null), 4000);
@@ -959,6 +977,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
               offline={active.link === "down"}
               remote={Boolean(active.machine)}
               key={`composer:${active.id}`}
+              focusRef={composerFocus}
               threadId={active.id}
               voiceLive={shown && !inPane}
               runner={active.runner}
@@ -1050,7 +1069,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
         ) : (
           <>
           {deletedNote && <p className="chat-pane-deleted" role="status">Chat deleted · its folder was not touched</p>}
-          <ChatStart recent={[...new Set(threads.filter((t) => !t.machine).map((t) => t.cwd))]} stats={statsLine(stats)} onStart={start} cwd={inPane?.cwd} fill={startFill} onFilled={dropStartFill} chats={threads} voiceLive={shown && !inPane} />
+          <ChatStart recent={[...new Set(threads.filter((t) => !t.machine).map((t) => t.cwd))]} stats={statsLine(stats)} onStart={start} cwd={inPane?.cwd} fill={startFill} onFilled={dropStartFill} chats={threads} voiceLive={shown && !inPane} focusRef={composerFocus} />
           </>
         )}
       </main>

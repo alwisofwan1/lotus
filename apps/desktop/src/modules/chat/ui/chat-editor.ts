@@ -73,3 +73,21 @@ export function insertAtCaret(editor: Editor | null, text: string, typed: number
 export function paragraphs(text: string) {
   return text.split("\n").map((line) => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] }));
 }
+
+type Checkable = Element & { checkVisibility?: (options: Record<string, boolean>) => boolean };
+
+/** The page's ⌘L handler for one editor (composer-focus.ts). Answers synchronously whether this
+ *  editor takes the key — only one drawn for the user does: Code mode keeps its chat panes mounted
+ *  at opacity 0 behind Chat mode — and puts the caret at the end a tick later, after
+ *  SelectionToChat has read the selection the focus would clear. */
+export function composerFocuser(editor: Editor): () => boolean {
+  return () => {
+    if (editor.isDestroyed) return false;
+    const dom = editor.view.dom as Checkable;
+    if (dom.checkVisibility && !dom.checkVisibility({ opacityProperty: true, visibilityProperty: true, checkOpacity: true, checkVisibilityCSS: true })) return false;
+    setTimeout(() => {
+      if (!editor.isDestroyed && !editor.isFocused) editor.commands.focus("end");
+    }, 0);
+    return true;
+  };
+}
