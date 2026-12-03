@@ -296,6 +296,7 @@ pub fn open_embedded_browser_preview<R: Runtime>(
         .map_err(|err| AppError::Other(err.to_string()))?;
     crate::browser_page_guard::deny_media_capture(&webview);
     crate::browser_download::save_attachments(&webview);
+    crate::browser_popup::watch(&webview);
     targets(app).opened(&label, Owner::Preview, bounds, url);
 
     Ok(BrowserPreview {
@@ -517,6 +518,7 @@ pub(crate) fn close_webview<R: Runtime>(webview: &Webview<R>) -> Result<(), AppE
             }
             crate::browser_page_guard::forget(wk);
             crate::browser_download::forget(wk);
+            crate::browser_popup::forget(wk);
             // SAFETY: `inner()` is the live WKWebView, and this runs on the main thread.
             unsafe {
                 let _: () = msg_send![wk, stopLoading];

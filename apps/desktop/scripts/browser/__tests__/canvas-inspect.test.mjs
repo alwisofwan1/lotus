@@ -166,6 +166,34 @@ describe("canvas-inspect builder", () => {
     expect(res.snapshot.requestId).toBe("a1");
   });
 
+  it("click opens a target=_blank link in this page, then puts the target back", () => {
+    document.body.innerHTML = `<a id="l" href="#two" target="_blank">Docs</a><iframe name="side"></iframe><a id="f" href="#three" target="side">Side</a>`;
+    const seen = [];
+    for (const id of ["l", "f"]) {
+      document.getElementById(id).addEventListener("click", (e) => {
+        seen.push(e.currentTarget.getAttribute("target"));
+        e.preventDefault();
+      });
+    }
+    globalThis.__lotusInspect.performAction("p1", { type: "click", ref: snapshotRef("link", "Docs") });
+    globalThis.__lotusInspect.performAction("p2", { type: "click", ref: snapshotRef("link", "Side") });
+    // _blank becomes _self only while clicked; a named frame that exists is left alone.
+    expect(seen).toEqual(["_self", "side"]);
+    expect(document.getElementById("l").getAttribute("target")).toBe("_blank");
+  });
+
+  it("click submits a target=_blank form in this page", () => {
+    document.body.innerHTML = `<form id="f" target="_blank" action="#x"><button>Send</button></form>`;
+    let target = null;
+    document.getElementById("f").addEventListener("submit", (e) => {
+      target = e.currentTarget.getAttribute("target");
+      e.preventDefault();
+    });
+    globalThis.__lotusInspect.performAction("p3", { type: "click", ref: snapshotRef("button", "Send") });
+    expect(target).toBe("_self");
+    expect(document.getElementById("f").getAttribute("target")).toBe("_blank");
+  });
+
   it("type sets the value and fires input/change; submit triggers form submit", () => {
     document.body.innerHTML = `<form id="f"><input id="q" type="text" aria-label="Cari paket" /></form>`;
     const input = document.getElementById("q");

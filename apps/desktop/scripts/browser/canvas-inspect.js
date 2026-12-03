@@ -358,6 +358,40 @@
   // to the CURRENT snapshot epoch and still lives in the document. A ref from a
   // pre-navigation snapshot is rejected so the agent can never act on a stale
   // element (which in a real page could be a different, unexpected target).
+  // A script's click() opens no new window: WebKit blocks a popup no person clicked for. So a
+  // link or form that would open one (target="_blank", or a name no frame has) opens in this
+  // browser for an agent, as it does for a person's click (Lotus Task #374).
+  const newWindowHolder = (el) => {
+    const link = el.closest ? el.closest("a[href][target]") : null;
+    if (link) return { node: link, attr: "target" };
+    const form = el.form || null;
+    if (!form) return null;
+    if (el.hasAttribute("formtarget")) return { node: el, attr: "formtarget" };
+    return form.hasAttribute("target") ? { node: form, attr: "target" } : null;
+  };
+
+  const opensNewWindow = (target) => {
+    const name = String(target || "").trim();
+    if (!name || /^_(self|parent|top)$/i.test(name)) return false;
+    if (/^_blank$/i.test(name)) return true;
+    return !Array.from(document.querySelectorAll("iframe[name], frame[name]")).some((f) => f.getAttribute("name") === name);
+  };
+
+  const clickInPlace = (el) => {
+    const holder = newWindowHolder(el);
+    const before = holder ? holder.node.getAttribute(holder.attr) : null;
+    if (!holder || !opensNewWindow(before)) {
+      el.click();
+      return;
+    }
+    holder.node.setAttribute(holder.attr, "_self");
+    try {
+      el.click();
+    } finally {
+      holder.node.setAttribute(holder.attr, before);
+    }
+  };
+
   const resolveRef = (ref) => {
     const registry = globalThis.__lotusRefs;
     // Ref ids are monotonic and the registry is rebuilt each snapshot, so a ref
@@ -461,7 +495,7 @@
           switch (kind) {
             case "click":
               if (typeof el.focus === "function") el.focus();
-              el.click();
+              clickInPlace(el);
               result.ok = true;
               break;
             case "type":

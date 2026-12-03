@@ -56,6 +56,7 @@ mod agent_cli;
 mod browser_page_guard;
 mod browser_find;
 mod browser_download;
+mod browser_popup;
 mod browser_preview;
 mod browser_action_ledger;
 mod browser_page_rpc;
