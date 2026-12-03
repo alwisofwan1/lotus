@@ -63,8 +63,10 @@ const pinStamp = () => Date.now();
 export function useThreadActions({ threads, setThreads, activeId, setActiveId, ...rail }: ChatRail): ThreadActions {
   const [menu, setMenu] = useState<{ id: string; x: number; y: number; from: HTMLElement | null } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [agentEditing, setAgentEditing] = useState<{ id: string; n: number } | null>(null);
   // Shared through the rail when it carries it, so another instance of this hook sees the click.
+  const [ownAgentEditing, setOwnAgentEditing] = useState<{ id: string; n: number } | null>(null);
+  const agentEditing = rail.setAgentEditing ? (rail.agentEditing ?? null) : ownAgentEditing;
+  const setAgentEditing = rail.setAgentEditing ?? setOwnAgentEditing;
   const [ownDataOpening, setOwnDataOpening] = useState<{ id: string; n: number } | null>(null);
   const dataOpening = rail.setDataOpening ? (rail.dataOpening ?? null) : ownDataOpening;
   const setDataOpening = rail.setDataOpening ?? setOwnDataOpening;

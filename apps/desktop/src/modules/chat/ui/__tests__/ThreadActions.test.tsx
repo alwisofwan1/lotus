@@ -64,12 +64,14 @@ function Rail({ initial }: { initial: ChatThread[] }) {
 function TwoCopies({ initial }: { initial: ChatThread[] }) {
   const [threads, setThreads] = useState(initial);
   const [activeId, setActiveId] = useState<string | null>(initial[0]?.id ?? null);
+  const [agentEditing, setAgentEditing] = useState<{ id: string; n: number } | null>(null);
   const [dataOpening, setDataOpening] = useState<{ id: string; n: number } | null>(null);
-  const rail = { threads, setThreads, activeId, setActiveId, now: 0, error: null, dataOpening, setDataOpening };
+  const rail = { threads, setThreads, activeId, setActiveId, now: 0, error: null, agentEditing, setAgentEditing, dataOpening, setDataOpening };
   const menu = useThreadActions(rail);
   const page = useThreadActions(rail);
   return (
     <>
+      <p data-testid="page-edits">{page.agentEditing ? `${page.agentEditing.id}:${page.agentEditing.n}` : "none"}</p>
       <p data-testid="page-sees">{page.dataOpening ? `${page.dataOpening.id}:${page.dataOpening.n}` : "none"}</p>
       <button type="button" aria-label="More" onClick={(e) => menu.openMenu(threads[0].id, e.currentTarget)} />
       {menu.layer}
@@ -120,6 +122,13 @@ describe("thread actions", () => {
     fireEvent.click(screen.getByLabelText("More"));
     fireEvent.click(screen.getByRole("menuitem", { name: /Open database/ }));
     expect(screen.getByTestId("page-sees").textContent).toBe("t1:1");
+  });
+
+  it("Rename agent… from the rail's menu reaches the page's copy of the hook", () => {
+    render(<TwoCopies initial={[{ ...thread("t1", "Fix login"), agentName: "Taro" }]} />);
+    fireEvent.click(screen.getByLabelText("More"));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Rename agent/ }));
+    expect(screen.getByTestId("page-edits").textContent).toBe("t1:1");
   });
 
   it("an API chat has no Regenerate title", () => {

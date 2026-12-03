@@ -110,8 +110,11 @@ export interface ChatRail {
   /** The open thread's sub-agent being watched, in place of the thread; null = the thread itself. */
   agentId?: string | null;
   setAgentId?: Dispatch<SetStateAction<string | null>>;
-  /** "Open database…" picked in a thread menu. Here, not in the menu's hook: the shell's rail and
-   *  this page each hold their own `useThreadActions`, and the page must see the rail's click. */
+  /** "Rename agent…" and "Open database…" picked in a thread menu. Here, not in the menu's hook:
+   *  the shell's rail and this page each hold their own `useThreadActions`, and the page must see
+   *  the rail's click. */
+  agentEditing?: { id: string; n: number } | null;
+  setAgentEditing?: Dispatch<SetStateAction<{ id: string; n: number } | null>>;
   dataOpening?: { id: string; n: number } | null;
   setDataOpening?: Dispatch<SetStateAction<{ id: string; n: number } | null>>;
 }
@@ -143,6 +146,7 @@ export function useChatRail(enabled = true): ChatRail {
   const [loaded, setLoaded] = useState(false);
   const [subAgents, setSubAgents] = useState<{ threadId: string; agents: NativeAgent[] } | null>(null);
   const [agentId, setAgentId] = useState<string | null>(null);
+  const [agentEditing, setAgentEditing] = useState<{ id: string; n: number } | null>(null);
   const [dataOpening, setDataOpening] = useState<{ id: string; n: number } | null>(null);
   // Another thread opened, by any path: stop watching the last one's sub-agent.
   const [watchedIn, setWatchedIn] = useState(activeId);
@@ -180,7 +184,7 @@ export function useChatRail(enabled = true): ChatRail {
       stop();
     };
   }, [enabled]);
-  return { threads, setThreads, activeId, setActiveId, now, error, loaded, subAgents, setSubAgents, agentId, setAgentId, dataOpening, setDataOpening };
+  return { threads, setThreads, activeId, setActiveId, now, error, loaded, subAgents, setSubAgents, agentId, setAgentId, agentEditing, setAgentEditing, dataOpening, setDataOpening };
 }
 
 /** The new Chat module, beta (plans/chat-runtime/PLAN.md). With `rail`, the caller draws the
