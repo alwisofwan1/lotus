@@ -4,8 +4,14 @@
  * See plans/chat-right-sidebar/PLAN.md (M1).
  */
 
-export type WorkbenchTab = "changes" | "files" | "runs" | "preview" | "context";
-export const WORKBENCH_TABS: readonly WorkbenchTab[] = ["changes", "files", "runs", "preview", "context"];
+export type WorkbenchTab = "changes" | "files" | "runs" | "preview" | "data" | "context";
+export const WORKBENCH_TABS: readonly WorkbenchTab[] = ["changes", "files", "runs", "preview", "data", "context"];
+
+/** The Data tab's place in a thread: which database, and which table was open. */
+export interface DataPlace {
+  path: string;
+  table: string | null;
+}
 
 export interface WorkbenchState {
   open: boolean;
@@ -16,6 +22,8 @@ export interface WorkbenchState {
   wide: boolean;
   /** Preview was opened here before: only the first time does it widen the panel by itself. */
   previewSeen: boolean;
+  /** The Data tab's last database and table here, so a return shows the same view. */
+  data?: DataPlace | null;
   /** When this thread's entry was last written, for the TTL. */
   at: number;
 }
@@ -67,10 +75,18 @@ export function parseWorkbenches(raw: string | null, now: number): Workbenches {
       width: typeof e.width === "number" && Number.isFinite(e.width) ? e.width : null,
       wide: e.wide === true,
       previewSeen: e.previewSeen === true,
+      data: parseDataPlace(e.data),
       at: e.at,
     };
   }
   return out;
+}
+
+function parseDataPlace(v: unknown): DataPlace | null {
+  if (!v || typeof v !== "object") return null;
+  const d = v as Partial<DataPlace>;
+  if (typeof d.path !== "string" || !d.path) return null;
+  return { path: d.path, table: typeof d.table === "string" ? d.table : null };
 }
 
 /** A dragged width kept between the panel's minimum and what leaves the chat its minimum. */

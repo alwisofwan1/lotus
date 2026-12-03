@@ -154,7 +154,7 @@ describe("ChatDrawer", () => {
   it("has Preview as a tab beside the others", () => {
     const onPane = vi.fn();
     panel({ onPane });
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Changes", "Files", "Runs", "Preview", "Context"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Changes", "Files", "Runs", "Preview", "Data", "Context"]);
     fireEvent.click(screen.getByRole("tab", { name: "Preview" }));
     expect(onPane).toHaveBeenCalledWith("preview");
   });

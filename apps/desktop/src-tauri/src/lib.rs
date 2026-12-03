@@ -50,6 +50,7 @@ mod codecanvas_sessions;
 mod codecanvas_store;
 #[cfg(test)]
 mod codecanvas_store_tests;
+mod chat_data;
 mod chat_runtime;
 mod agent_cli;
 mod browser_page_guard;
@@ -2238,6 +2239,82 @@ pub mod commands {
         tauri::async_runtime::spawn_blocking(move || runtime.changes(&thread_id))
             .await
             .map_err(|e| e.to_string())?
+    }
+
+    // ----- Data tab (chat_data.rs): every command resolves the path against the thread's folder.
+
+    #[tauri::command]
+    pub async fn chat_data_list(runtime: State<'_, crate::chat_runtime::ChatRuntime>, thread_id: String) -> Result<Vec<crate::chat_data::DbFile>, String> {
+        let runtime = runtime.inner().clone();
+        tauri::async_runtime::spawn_blocking(move || crate::chat_data::cmd_list(&runtime, &thread_id)).await.map_err(|e| e.to_string())?
+    }
+
+    #[tauri::command]
+    pub async fn chat_data_pick(
+        app: tauri::AppHandle,
+        runtime: State<'_, crate::chat_runtime::ChatRuntime>,
+        data: State<'_, crate::chat_data::Shared>,
+        thread_id: String,
+    ) -> Result<Option<crate::chat_data::DbFile>, String> {
+        let (runtime, data) = (runtime.inner().clone(), data.inner().clone());
+        tauri::async_runtime::spawn_blocking(move || crate::chat_data::cmd_pick(&app, &runtime, &data, &thread_id)).await.map_err(|e| e.to_string())?
+    }
+
+    #[tauri::command]
+    pub async fn chat_data_tables(
+        runtime: State<'_, crate::chat_runtime::ChatRuntime>,
+        data: State<'_, crate::chat_data::Shared>,
+        thread_id: String,
+        path: String,
+    ) -> Result<Vec<crate::chat_data::TableInfo>, String> {
+        let (runtime, data) = (runtime.inner().clone(), data.inner().clone());
+        tauri::async_runtime::spawn_blocking(move || crate::chat_data::cmd_tables(&runtime, &data, &thread_id, &path)).await.map_err(|e| e.to_string())?
+    }
+
+    #[tauri::command]
+    pub async fn chat_data_page(
+        runtime: State<'_, crate::chat_runtime::ChatRuntime>,
+        data: State<'_, crate::chat_data::Shared>,
+        thread_id: String,
+        path: String,
+        request: crate::chat_data::PageRequest,
+    ) -> Result<crate::chat_data::Rows, String> {
+        let (runtime, data) = (runtime.inner().clone(), data.inner().clone());
+        tauri::async_runtime::spawn_blocking(move || crate::chat_data::cmd_page(&runtime, &data, &thread_id, &path, &request)).await.map_err(|e| e.to_string())?
+    }
+
+    #[tauri::command]
+    pub async fn chat_data_query(
+        runtime: State<'_, crate::chat_runtime::ChatRuntime>,
+        data: State<'_, crate::chat_data::Shared>,
+        thread_id: String,
+        path: String,
+        sql: String,
+    ) -> Result<crate::chat_data::Rows, String> {
+        let (runtime, data) = (runtime.inner().clone(), data.inner().clone());
+        tauri::async_runtime::spawn_blocking(move || crate::chat_data::cmd_query(&runtime, &data, &thread_id, &path, &sql)).await.map_err(|e| e.to_string())?
+    }
+
+    #[tauri::command]
+    pub async fn chat_data_probe(
+        runtime: State<'_, crate::chat_runtime::ChatRuntime>,
+        data: State<'_, crate::chat_data::Shared>,
+        thread_id: String,
+        path: String,
+    ) -> Result<crate::chat_data::Probe, String> {
+        let (runtime, data) = (runtime.inner().clone(), data.inner().clone());
+        tauri::async_runtime::spawn_blocking(move || crate::chat_data::cmd_probe(&runtime, &data, &thread_id, &path)).await.map_err(|e| e.to_string())?
+    }
+
+    #[tauri::command]
+    pub async fn chat_data_close(
+        runtime: State<'_, crate::chat_runtime::ChatRuntime>,
+        data: State<'_, crate::chat_data::Shared>,
+        thread_id: String,
+        path: String,
+    ) -> Result<(), String> {
+        let (runtime, data) = (runtime.inner().clone(), data.inner().clone());
+        tauri::async_runtime::spawn_blocking(move || crate::chat_data::cmd_close(&runtime, &data, &thread_id, &path)).await.map_err(|e| e.to_string())
     }
 
     #[tauri::command]
@@ -6412,6 +6489,7 @@ pub fn run() {
             session_diagnostics::spawn_pty_sampler(pty_state.clone());
             app.manage(pty_state);
             app.manage(remote_transport::RemoteTransport::new());
+            app.manage(std::sync::Arc::new(chat_data::DataState::default()) as chat_data::Shared);
             std::thread::spawn(remote_transport::reap_orphans);
             let host_links = std::sync::Arc::new(remote_host_link::HostLinks::new(std::sync::Arc::new(
                 remote_host_link::SshAccess::new(app.handle().clone()),
@@ -7296,6 +7374,13 @@ pub fn run() {
             commands::chat_attachment_preview,
             commands::chat_attachment_upload,
             commands::chat_changes,
+            commands::chat_data_list,
+            commands::chat_data_pick,
+            commands::chat_data_tables,
+            commands::chat_data_page,
+            commands::chat_data_query,
+            commands::chat_data_probe,
+            commands::chat_data_close,
             commands::chat_change_diff,
             commands::chat_changes_commit,
             commands::chat_changes_undo,

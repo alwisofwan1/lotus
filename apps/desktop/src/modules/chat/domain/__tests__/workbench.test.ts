@@ -50,3 +50,16 @@ describe("workbench", () => {
     expect(clampWorkbenchWidth(1200, 1400)).toBe(980);
   });
 });
+
+describe("the Data tab's place", () => {
+  it("is kept per thread, and a malformed one is dropped", () => {
+    const now = 1_000;
+    const raw = JSON.stringify({
+      a: { open: true, tab: "data", at: now, data: { path: "prisma/dev.db", table: "orders" } },
+      b: { open: true, tab: "data", at: now, data: { path: 7 } },
+    });
+    const all = parseWorkbenches(raw, now);
+    expect(all.a).toMatchObject({ tab: "data", data: { path: "prisma/dev.db", table: "orders" } });
+    expect(all.b?.data).toBeNull();
+  });
+});

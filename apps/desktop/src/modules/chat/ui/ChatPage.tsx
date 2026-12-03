@@ -51,7 +51,9 @@ import { useChatChanges } from "../view-model/useChatChanges";
 import { useChatFiles } from "../view-model/useChatFiles";
 import { useChatThread } from "../view-model/useChatThread";
 import { useWorkbench } from "../view-model/useWorkbench";
-import { clampWorkbenchWidth, type WorkbenchTab } from "../domain/workbench";
+import { dataPathOfChange } from "../domain/data";
+import { clampWorkbenchWidth, WORKBENCH_TABS, type DataPlace, type WorkbenchTab } from "../domain/workbench";
+import { useChatDatabases } from "../view-model/useChatData";
 import { ChatRemoteNotice } from "./ChatMachines";
 import { ChatAccountPicker, ChatLimitBar, nextAccount, useUsageAccounts } from "./ChatAccount";
 import { accountLine } from "./ChatAuth";
@@ -65,6 +67,7 @@ import { ChatComposer } from "./ChatComposer";
 import { ChatPlan } from "./ChatPlan";
 import { FileLinksContext, FilesPane, type FileTarget } from "./ChatFiles";
 import { AGENT_NAMES, ChatModelPicker, currentOption, modelName, modelOptions, RunnerMark, useChatModels, type HandoffPick } from "./ChatModel";
+import { ChatData } from "./ChatData";
 import { ChatStage, pruneChatBrowsers } from "./ChatPreview";
 import { usePickCapture } from "./usePickCapture";
 import { fixPrompt, RunBadge, RunLinksContext, RunsPane } from "./ChatRuns";
@@ -177,6 +180,7 @@ export function useChatRail(enabled = true): ChatRail {
 /** The new Chat module, beta (plans/chat-runtime/PLAN.md). With `rail`, the caller draws the
  *  thread list and this page is the conversation only (workspace Chat mode, #289). */
 const REMOTE_TABS: readonly WorkbenchTab[] = ["changes", "files"];
+const NO_DATA_TABS: readonly WorkbenchTab[] = WORKBENCH_TABS.filter((t) => t !== "data");
 
 export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail; shown?: boolean; pane?: ChatPaneMode } = {}) {
   const own = useChatRail(!rail);
@@ -247,7 +251,6 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
   const { open: wbOpen, tab: savedPane, wide, width } = workbench.state;
   // A remote chat has Changes and Files only (mockups/chat-remote-machine.html, decision 9).
   const remoteTabs = active?.machine ? REMOTE_TABS : undefined;
-  const pane = remoteTabs && !remoteTabs.includes(savedPane) ? "changes" : savedPane;
   const [target, setTarget] = useState<(FileTarget & { threadId: string }) | null>(null);
   const [find, setFind] = useState(0);
   const [runTarget, setRunTarget] = useState<{ threadId: string; id: string; n: number } | null>(null);
@@ -289,6 +292,12 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
   const [receipt, setReceipt] = useState<{ threadId: string; text: string; hint?: string } | null>(null);
   const refreshKey = changesRefreshKey(view.state);
   const changes = useChatChanges(active?.id ?? null, refreshKey);
+  // The Data tab shows only when this local chat's folder has a database, or one was opened.
+  const databases = useChatDatabases(active?.id ?? null, !!active && !active.machine && !api && !inPane, refreshKey);
+  const drawerTabs = remoteTabs ?? (databases.files.length > 0 ? WORKBENCH_TABS : NO_DATA_TABS);
+  const pane = drawerTabs.includes(savedPane) ? savedPane : "changes";
+  const patchWorkbench = workbench.patch;
+  const onDataPlace = useCallback((place: DataPlace) => patchWorkbench({ data: place }), [patchWorkbench]);
   const cwd = view.state?.session.cwd ?? active?.cwd ?? null;
   // Only where the drawer exists: a remembered "open" must not leave an empty column in an API chat or a pane.
   const review = active !== null && cwd !== null && !api && !inPane && wbOpen;
@@ -1080,7 +1089,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
           pane={pane}
           onPane={workbench.show}
           counts={{ changes: changes.changes?.files.length ?? 0, runs: runs.length }}
-          tabs={remoteTabs}
+          tabs={drawerTabs}
           onClose={() => workbench.patch({ open: false })}
           wide={wide}
           onWide={() => workbench.patch({ wide: !wide })}
@@ -1095,6 +1104,16 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
                 setTarget((t) => ({ threadId: active.id, path, line: null, n: (t?.n ?? 0) + 1 }));
                 workbench.show("files");
               }}
+              onOpenData={
+                active.machine
+                  ? undefined
+                  : (path) => {
+                      const data = dataPathOfChange(path, changes.changes?.prefix ?? "");
+                      if (!data) return;
+                      workbench.patch({ data: { path: data, table: null } });
+                      workbench.show("data");
+                    }
+              }
               changes={changes.changes}
               agentName={agentName}
               onChanged={changes.reload}
@@ -1151,6 +1170,25 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
               // Appended: a half-typed draft is the user's, a fix must not replace it.
               onFix={(run) => setFill((f) => ({ threadId: active.id, text: fixPrompt(run), n: (f?.n ?? 0) + 1, append: true }))}
             />
+          }
+          data={
+            !active.machine && (
+              <ChatData
+                threadId={active.id}
+                shown={review && pane === "data"}
+                files={databases.files}
+                place={workbench.state.data ?? null}
+                onPlace={onDataPlace}
+                onPicked={databases.addPicked}
+                onAsk={(text) =>
+                  setQuotes((all) => {
+                    const list = all[active.id] ?? [];
+                    if (list.some((q) => q.text === text)) return all;
+                    return { ...all, [active.id]: [...list, { id: crypto.randomUUID(), text, at: Date.now() }] };
+                  })
+                }
+              />
+            )
           }
           context={
             review &&

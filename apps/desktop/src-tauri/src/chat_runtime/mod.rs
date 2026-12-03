@@ -734,6 +734,15 @@ impl ChatRuntime {
         Ok((cwd, store.events_after(thread_id, 0)?, store.snapshots(thread_id)?))
     }
 
+    /// The thread's folder on this Mac, for the Data tab. A remote thread has none here.
+    pub fn local_folder(&self, thread_id: &str) -> Result<String, String> {
+        if self.machine_of(thread_id)?.is_some() {
+            return Err(crate::chat_data::REMOTE.into());
+        }
+        let mut core = self.inner.core.lock();
+        Ok(core.store()?.thread(thread_id)?.ok_or_else(|| format!("unknown thread {thread_id}"))?.cwd)
+    }
+
     pub fn changes(&self, thread_id: &str) -> Result<Changes, String> {
         let (cwd, events, snapshots) = self.changes_context(thread_id)?;
         if self.machine_of(thread_id)?.is_some() {

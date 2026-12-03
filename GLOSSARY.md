@@ -36,6 +36,10 @@ _Avoid_: Preview (that is only its place beside a Chat), webview, embedded brows
 The place beside a Chat where that Chat's **Lotus Browser** is shown.
 _Avoid_: Preview browser, Chat browser
 
+**Data tab**:
+The place beside a Chat where a person reads a SQLite database from that Chat's project, read-only, as the agents change it.
+_Avoid_: DB monitor, SQLite viewer, database browser
+
 **Browser Pane Runtime**:
 The CodeSpace module that owns native browser pane lifecycle: URL normalization, host bounds sync, visibility, navigation commands, and disposal policy.
 _Avoid_: Webview hook, resize hook

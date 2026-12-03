@@ -18,6 +18,7 @@ import {
   type Delegated,
   type DiffRow,
 } from "../domain/changes";
+import { isDatabasePath } from "../domain/data";
 import { reviewNote, reviewNoteRef, type Quote, type ReviewNote } from "../domain/quotes";
 import { WORKBENCH_TABS, type WorkbenchTab } from "../domain/workbench";
 import { commitChatChanges, discardChildChat, getChatChangeDiff, mergeChildChat, undoChatChanges } from "../runtime/chat-runtime-client";
@@ -101,7 +102,7 @@ export function ChangesBar({ changes, agentName, touched, receipt, receiptHint =
 export type DrawerPane = WorkbenchTab;
 
 const PANES = WORKBENCH_TABS;
-const PANE_LABEL: Record<DrawerPane, string> = { changes: "Changes", files: "Files", runs: "Runs", preview: "Preview", context: "Context" };
+const PANE_LABEL: Record<DrawerPane, string> = { changes: "Changes", files: "Files", runs: "Runs", preview: "Preview", data: "Data", context: "Context" };
 
 interface ChatDrawerProps {
   /** Closed, it stays mounted off-screen, so ticks, the message and an open file survive a hide. */
@@ -122,6 +123,7 @@ interface ChatDrawerProps {
   files: ReactNode;
   runs: ReactNode;
   preview?: ReactNode;
+  data?: ReactNode;
   context?: ReactNode;
   /** The tabs to offer; all of them when absent. A remote chat has Changes and Files only. */
   tabs?: readonly DrawerPane[];
@@ -129,7 +131,7 @@ interface ChatDrawerProps {
 
 /** The Workbench drawer: Changes (#281), Files (#282) and Runs (#283) behind one switch. */
 export function ChatDrawer({ open, pane, onPane, counts, onClose, wide = false, onWide, onResize, onResetWidth, tabs = PANES, ...content }: ChatDrawerProps) {
-  const panes = useRef<Record<DrawerPane, HTMLDivElement | null>>({ changes: null, files: null, runs: null, preview: null, context: null });
+  const panes = useRef<Record<DrawerPane, HTMLDivElement | null>>({ changes: null, files: null, runs: null, preview: null, data: null, context: null });
   const shortcut = useFormatShortcut();
   const ariaShortcut = useAriaKeyShortcuts();
 
@@ -312,6 +314,8 @@ interface ChangesPaneProps {
   onReviewNote?: (change: ReviewNoteChange) => void;
   /** Open this Review note's editor (its file is opened through `target`); a new `n` asks again. */
   editNote?: { id: string; n: number } | null;
+  /** A database file has no diff: its row offers the Data tab instead. */
+  onOpenData?: (path: string) => void;
 }
 
 export type ReviewNoteChange = { kind: "add"; note: ReviewNote } | { kind: "edit"; id: string; note: string } | { kind: "remove"; id: string };
@@ -329,6 +333,7 @@ interface DiffView {
   reviewNotes?: readonly Quote[];
   onReviewNote?: (change: ReviewNoteChange) => void;
   editNote?: { id: string; n: number } | null;
+  onOpenData?: (path: string) => void;
 }
 
 export function ChangesPane({ changes, ...rest }: ChangesPaneProps) {
@@ -353,7 +358,7 @@ function RemoteChanges({ host, files, onOpen }: { host: string; files: Changes["
   );
 }
 
-function ChangesList({ shown, threadId, changes, agentName, onChanged, onCommitted, onMention, target, working = false, onDiscarded, reviewNotes, onReviewNote, editNote }: ChangesPaneProps & { changes: Changes }) {
+function ChangesList({ shown, threadId, changes, agentName, onChanged, onCommitted, onMention, target, working = false, onDiscarded, reviewNotes, onReviewNote, editNote, onOpenData }: ChangesPaneProps & { changes: Changes }) {
   const files = changes.files;
   const [picks, setPicks] = useState(() => defaultPicks(files));
   const shortcut = useFormatShortcut();
@@ -421,7 +426,7 @@ function ChangesList({ shown, threadId, changes, agentName, onChanged, onCommitt
   const others = visible.filter((f) => !f.agent);
   const othersShown = folded && !query.trim() ? [] : others;
   const viewedCount = files.filter((f) => viewed.get(f.path) === fileRevision(f)).length;
-  const view: DiffView = { split, ignoreWhitespace, onMention, reviewNotes, onReviewNote, editNote };
+  const view: DiffView = { split, ignoreWhitespace, onMention, reviewNotes, onReviewNote, editNote, onOpenData };
   const mixed = files.filter((f) => f.agent && (f.yoursBefore || f.yoursAfter)).length;
 
   const commit = async () => {
@@ -954,6 +959,11 @@ function FileSection({ threadId, shown, file, picked, open, viewed, view, onPick
             <DiffStat added={file.added} removed={file.removed} />
           </span>
         </button>
+        {view.onOpenData && isDatabasePath(file.path) && (
+          <button type="button" className="chat-changes-open-data" onClick={() => view.onOpenData?.(file.path)} title="A database has no diff. Read it in the Data tab.">
+            Open in Data
+          </button>
+        )}
         <button
           type="button"
           className="chat-changes-viewed"

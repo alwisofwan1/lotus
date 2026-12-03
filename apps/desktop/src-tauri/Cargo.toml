@@ -42,7 +42,7 @@ base64 = "0.22"
 encoding_rs = "0.8"
 ignore = "0.4"
 regex = "1"
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.32", features = ["bundled", "hooks"] }
 lotus-automation = { path = "crates/lotus-automation" }
 lotus-pty = { path = "crates/lotus-pty" }
 lotus-sessiond = { path = "crates/lotus-sessiond" }
