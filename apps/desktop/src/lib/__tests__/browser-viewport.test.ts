@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deviceSize, stepZoom, viewportFrame, zoomLabel } from "../browser-viewport";
+import { deviceSize, stepZoom, viewportFrame, zoomLabel, applyViewChange, viewportCssSize } from "../browser-viewport";
 import { BROWSER_VIEWPORT_PRESETS } from "@/modules/codecanvas/services/browser-node-responsive";
 
 const box = { x: 100, y: 50, width: 800, height: 700 };
@@ -45,5 +45,31 @@ describe("one table of devices", () => {
   it("Canvas reads the same presets", () => {
     expect(BROWSER_VIEWPORT_PRESETS.mobile).toEqual({ width: 390, height: 844, label: "Mobile" });
     expect(BROWSER_VIEWPORT_PRESETS.desktop.width).toBe(1440);
+  });
+});
+
+describe("applyViewChange", () => {
+  const auto = { mode: "auto" as const, rotated: false, zoom: 1.25 };
+  it("starts a new device size upright and keeps the zoom for Auto", () => {
+    expect(applyViewChange(auto, { mode: "mobile" })).toEqual({ mode: "mobile", rotated: false, zoom: 1.25 });
+    expect(applyViewChange({ ...auto, mode: "tablet", rotated: true }, { mode: "mobile" })).toMatchObject({ rotated: false });
+  });
+  it("turns the current device, keeps a turn on the same size, and never turns Auto", () => {
+    const tablet = { ...auto, mode: "tablet" as const };
+    expect(applyViewChange(tablet, { rotated: true })).toMatchObject({ mode: "tablet", rotated: true });
+    expect(applyViewChange({ ...tablet, rotated: true }, { mode: "tablet" })).toMatchObject({ rotated: true });
+    expect(applyViewChange(auto, { rotated: true })).toMatchObject({ rotated: false });
+  });
+  it("leaves out what was not asked", () => {
+    expect(applyViewChange(auto, { zoom: 0.5, mode: null })).toEqual({ mode: "auto", rotated: false, zoom: 0.5 });
+  });
+});
+
+describe("viewportCssSize", () => {
+  it("is the device size, turned when rotated", () => {
+    expect(viewportCssSize({ mode: "mobile", rotated: true, zoom: 1 }, { width: 900, height: 700 })).toEqual({ width: 844, height: 390 });
+  });
+  it("is the page box over the zoom in Auto", () => {
+    expect(viewportCssSize({ mode: "auto", rotated: false, zoom: 2 }, { width: 1000, height: 701 })).toEqual({ width: 500, height: 351 });
   });
 });

@@ -107,6 +107,8 @@ const IPC_ROUTE_TIMEOUTS_MS = {
   // A site question (up to 120 s) and then the page load.
   "/v1/browser/navigate": 160_000,
   "/v1/browser/wait": 40_000,
+  // The bar has 4 s to take the new view.
+  "/v1/browser/view": 15_000,
 };
 const IPC_DEFAULT_TIMEOUT_MS = 8_000;
 const TASK_STATUSES = ["todo", "in-progress", "blocked", "in-review", "complete", "cancelled"];
@@ -810,6 +812,23 @@ const TOOLS = [
     name: "lotus_browser_reload",
     description: "Reload the page in the Lotus browser next to your Chat or Code pane. Waits for the page.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "lotus_browser_viewport",
+    description:
+      "Change how the Lotus browser next to your Chat or Code pane shows the page, as its View strip does: " +
+      "`mode` desktop (1440×900), tablet (820×1180), mobile (390×844) or auto (fills the panel); `rotated` turns a device on its side; " +
+      "`zoom` 0.5–2 (1 is 100%) in auto only. Fields you leave out stay as they are. Use it to check a responsive layout, " +
+      "then take a snapshot. The human sees the change and can undo it from the bar.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        mode: { type: "string", enum: ["auto", "desktop", "tablet", "mobile"] },
+        rotated: { type: "boolean", description: "A device size on its side (landscape). Not in auto." },
+        zoom: { type: "number", description: "Page zoom in auto, 0.5 to 2. 1 is 100%." },
+      },
+      additionalProperties: false,
+    },
   },
   {
     name: "lotus_browser_wait_for",
@@ -2305,7 +2324,7 @@ function hasCanvasBrowserEnv(env = process.env) {
 /** Browser tools only an agent in a Chat or a Code pane has: a Canvas terminal never lists them. */
 const SHARED_ONLY_BROWSER_TOOLS = new Set([
   "lotus_browser_back", "lotus_browser_forward", "lotus_browser_reload", "lotus_browser_wait_for",
-  "lotus_browser_scroll", "lotus_browser_hover",
+  "lotus_browser_scroll", "lotus_browser_hover", "lotus_browser_viewport",
 ]);
 
 /** The browser tools an agent in a Chat or a Code pane has, on the browser next to it (steps 7, 7b). */
@@ -2403,6 +2422,17 @@ const sharedBrowserHandlers = {
   },
   async lotus_browser_reload(args) {
     return sharedBrowserNavigate(args, { history: "reload" });
+  },
+  async lotus_browser_viewport(args) {
+    const body = { ...sharedBrowserCaller() };
+    if (typeof args?.target === "string" && args.target.trim()) body.target = args.target.trim();
+    if (typeof args?.mode === "string" && args.mode.trim()) body.mode = args.mode.trim();
+    if (typeof args?.rotated === "boolean") body.rotated = args.rotated;
+    if (typeof args?.zoom === "number" && Number.isFinite(args.zoom)) body.zoom = args.zoom;
+    if (body.mode === undefined && body.rotated === undefined && body.zoom === undefined) {
+      throw new Error("Give mode, rotated or zoom.");
+    }
+    return textResult(await callLotus("/v1/browser/view", body));
   },
   async lotus_browser_wait_for(args) {
     const body = { ...sharedBrowserCaller() };

@@ -7,6 +7,9 @@ const calls: string[] = [];
 type Load = { label: string; phase: "started" | "finished"; url?: string };
 const loadListeners: ((load: Load) => void)[] = [];
 const titleListeners: ((label: string, title: string) => void)[] = [];
+type AgentView = { label: string; id: string; view: Record<string, unknown> };
+const viewListeners: ((request: AgentView) => void)[] = [];
+const viewAnswers: [string, Record<string, unknown>][] = [];
 vi.mock("@/lib/tauri/browser-preview", () => ({
   openEmbeddedBrowserPreview: vi.fn(async (_url: string, _b: unknown, slot: string) => {
     calls.push(`open ${slot}`);
@@ -44,6 +47,15 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
   listenBrowserReadGrant: vi.fn(async () => () => {}),
   listenBrowserReading: vi.fn(async () => () => {}),
   listenBrowserAgentNavigate: vi.fn(async () => () => {}),
+  listenBrowserAgentView: vi.fn(async (onView: (request: AgentView) => void) => {
+    viewListeners.push(onView);
+    return () => viewListeners.splice(viewListeners.indexOf(onView), 1);
+  }),
+  answerBrowserAgentView: vi.fn(async (id: string, view: Record<string, unknown>) => {
+    viewAnswers.push([id, view]);
+    return true;
+  }),
+  inspectEmbeddedBrowserPreview: vi.fn(async () => {}),
   listenBrowserAgentStatus: vi.fn(async () => () => {}),
   bindBrowserAgent: vi.fn(async () => {}),
   getBrowserAgentState: vi.fn(async () => null),
@@ -67,6 +79,8 @@ beforeEach(() => {
   calls.length = 0;
   loadListeners.length = 0;
   titleListeners.length = 0;
+  viewListeners.length = 0;
+  viewAnswers.length = 0;
   const original = Element.prototype.getBoundingClientRect;
   Element.prototype.getBoundingClientRect = function (this: Element) {
     if (this.classList.contains("chat-stage-page")) return rect(600, 40, 600, 600);
@@ -316,6 +330,23 @@ describe("ChatStage loading", () => {
     act(() => loadListeners.forEach((l) => l({ label: "lotus-browser-embed-main--t-title", phase: "started", url: "http://localhost:3000/settings" })));
     expect(document.querySelector(".chat-stage-where")).toBeNull();
     expect(screen.getByRole("combobox", { name: "Address" })).not.toHaveAttribute("data-under");
+  });
+
+  it("takes an agent's view change for its own browser only, and says what it now shows", async () => {
+    stage("t-view");
+    await flush();
+    const ask = (label: string, id: string, view: Record<string, unknown>) => act(() => viewListeners.forEach((l) => l({ label, id, view })));
+    ask("lotus-browser-embed-main--t-other", "x", { mode: "mobile" });
+    expect(viewAnswers).toEqual([]);
+
+    ask("lotus-browser-embed-main--t-view", "v1", { mode: "mobile", rotated: true });
+    expect(viewAnswers).toEqual([["v1", { mode: "mobile", rotated: true, zoom: "fit", width: 844, height: 390 }]]);
+    // The bar shows the same chip as when the human picks it, and one click undoes it.
+    fireEvent.click(screen.getByTitle("Back to Auto"));
+
+    ask("lotus-browser-embed-main--t-view", "v2", { zoom: 1.5 });
+    expect(viewAnswers[1]).toEqual(["v2", { mode: "auto", rotated: false, zoom: 1.5, width: 400, height: 400 }]);
+    expect(screen.getByTitle("Back to 100%")).toHaveTextContent("150%");
   });
 
   it("turns the address into a command bar: typing offers search first, Enter runs the pick", async () => {

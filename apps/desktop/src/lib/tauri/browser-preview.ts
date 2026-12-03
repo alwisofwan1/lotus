@@ -1,5 +1,6 @@
 import { isTauri, tauriInvoke } from "@/lib/tauri/runtime";
 import { toWindowRect } from "@/lib/ui-zoom";
+import type { ViewChange } from "@/lib/browser-viewport";
 
 // The Lotus browser engine behind Preview, the Chat and Code browsers and Canvas annotation.
 // Labels start `lotus-browser-embed-`: the capability glob matches them (browser_preview.rs).
@@ -410,6 +411,27 @@ export async function listenBrowserAgentNavigate(onNavigate: (go: { label: strin
   if (!isTauri()) return () => {};
   const { listen } = await import("@tauri-apps/api/event");
   return listen<{ label: string; url: string }>(BROWSER_AGENT_NAVIGATE_EVENT, (event) => onNavigate(event.payload));
+}
+
+export const BROWSER_AGENT_VIEW_EVENT = "browser-preview-agent-view";
+
+/** An agent's `lotus_browser_viewport`: browser `label` should show `view`; answer `id`. */
+export interface BrowserAgentViewRequest {
+  label: string;
+  id: string;
+  view: ViewChange;
+}
+
+export async function listenBrowserAgentView(onView: (request: BrowserAgentViewRequest) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<BrowserAgentViewRequest>(BROWSER_AGENT_VIEW_EVENT, (event) => onView(event.payload));
+}
+
+/** What the bar shows now, for the agent that asked; `{ error }` when it could not. */
+export async function answerBrowserAgentView(id: string, view: Record<string, unknown>): Promise<boolean> {
+  if (!isTauri()) return false;
+  return tauriInvoke("browser_preview_agent_view_done", { id, view });
 }
 
 export async function listenBrowserAgentStatus(onStatus: (status: BrowserAgentStatus) => void): Promise<() => void> {

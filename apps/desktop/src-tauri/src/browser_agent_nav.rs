@@ -103,13 +103,13 @@ pub struct NavRequest {
 }
 
 /// The chip in the bar ("Nami · opening"), on while the guard lives.
-struct Status<'a, R: Runtime> {
+pub(crate) struct Status<'a, R: Runtime> {
     app: &'a AppHandle<R>,
     label: String,
 }
 
 impl<'a, R: Runtime> Status<'a, R> {
-    fn start(app: &'a AppHandle<R>, label: &str, agent: &str, verb: &str) -> Self {
+    pub(crate) fn start(app: &'a AppHandle<R>, label: &str, agent: &str, verb: &str) -> Self {
         let _ = app.emit(
             STATUS_EVENT,
             json!({ "label": label, "agent": agent, "color": agent_color(agent), "verb": verb, "active": true }),

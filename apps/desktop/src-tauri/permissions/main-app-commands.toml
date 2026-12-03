@@ -252,6 +252,7 @@ commands.allow = [
   "browser_preview_agent_state",
   "browser_preview_agent_pause",
   "browser_preview_agent_answer",
+  "browser_preview_agent_view_done",
   "browser_preview_reload",
   "browser_preview_go_back",
   "browser_preview_go_forward",

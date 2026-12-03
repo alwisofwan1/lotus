@@ -59,6 +59,7 @@ mod browser_action_ledger;
 mod browser_page_rpc;
 mod browser_agent;
 mod browser_agent_nav;
+mod browser_agent_view;
 mod browser_agent_policy;
 mod browser_read;
 mod browser_targets;
@@ -2954,6 +2955,13 @@ pub mod commands {
         paused: bool,
     ) -> Result<(), AppError> {
         crate::browser_agent::pause(&app, &window, slot.as_deref(), paused)
+    }
+
+    /// The bar's answer to an agent's view change (`browser_agent_view`).
+    #[tauri::command]
+    pub fn browser_preview_agent_view_done(app: tauri::AppHandle, id: String, view: serde_json::Value) -> bool {
+        use tauri::Manager;
+        app.state::<crate::browser_agent_view::ViewReplies>().deliver(&id, view)
     }
 
     #[tauri::command]
@@ -6841,6 +6849,7 @@ pub fn run() {
             app.manage(crate::canvas_browser::CanvasBrowserPickGate::default());
             app.manage(crate::browser_targets::BrowserTargetRegistry::default());
             app.manage(crate::browser_agent::BrowserAgents::default());
+            app.manage(crate::browser_agent_view::ViewReplies::default());
             let canvas_browser_policies =
                 crate::canvas_browser_policy::CanvasBrowserPolicyStore::default();
             app.manage(canvas_browser_policies.clone());
@@ -7346,6 +7355,7 @@ pub fn run() {
             commands::browser_preview_agent_state,
             commands::browser_preview_agent_pause,
             commands::browser_preview_agent_answer,
+            commands::browser_preview_agent_view_done,
             commands::browser_preview_reload,
             commands::browser_preview_go_back,
             commands::browser_preview_go_forward,

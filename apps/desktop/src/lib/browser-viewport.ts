@@ -81,3 +81,31 @@ export function stepZoom(zoom: number, direction: "in" | "out"): number {
 export function zoomLabel(zoom: number): string {
   return `${Math.round(zoom * 100)}%`;
 }
+
+/** What an agent asks to change (`lotus_browser_viewport`); a missing or null field stays. */
+export interface ViewChange {
+  mode?: ViewportMode | null;
+  rotated?: boolean | null;
+  zoom?: number | null;
+}
+
+interface ViewLike {
+  mode: ViewportMode;
+  rotated: boolean;
+  zoom: number;
+}
+
+/** The view after `change`, as the strip would make it: a new size starts upright, Auto never turns. */
+export function applyViewChange<T extends ViewLike>(current: T, change: ViewChange): T {
+  const mode = change.mode ?? current.mode;
+  const rotated = mode === "auto" ? false : (change.rotated ?? (mode === current.mode ? current.rotated : false));
+  const zoom = change.zoom ?? current.zoom;
+  return { ...current, mode, rotated, zoom };
+}
+
+/** The CSS size the page lays out at: the device's, or the page box at this zoom in Auto. */
+export function viewportCssSize(view: ViewLike, box: { width: number; height: number }): { width: number; height: number } {
+  if (view.mode !== "auto") return deviceSize(view.mode, view.rotated);
+  const zoom = view.zoom > 0 ? view.zoom : 1;
+  return { width: Math.round(box.width / zoom), height: Math.round(box.height / zoom) };
+}

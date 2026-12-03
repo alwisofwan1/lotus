@@ -17,7 +17,9 @@ import {
   listenBrowserPreviewLoad,
   listenBrowserPreviewTitle,
   openEmbeddedBrowserPreview,
+  answerBrowserAgentView,
   inspectEmbeddedBrowserPreview,
+  listenBrowserAgentView,
   reloadEmbeddedBrowserPreview,
   setEmbeddedBrowserPreviewZoom,
   setEmbeddedBrowserPreviewVisible,
@@ -32,7 +34,7 @@ import { BrowserCommandList, commandOptionId, COMMAND_LIST_ID } from "./BrowserC
 import { BrowserFindField } from "./BrowserFindField";
 import { commandItems, type CommandItem } from "../domain/command-bar";
 import { BrowserViewStrip, DEFAULT_VIEW, MODE_ICON, STRIP_INLINE_MIN_WIDTH, type BrowserView } from "./BrowserViewStrip";
-import { viewportFrame, zoomLabel, type ViewportFrame } from "@/lib/browser-viewport";
+import { applyViewChange, viewportCssSize, viewportFrame, zoomLabel, type ViewportFrame } from "@/lib/browser-viewport";
 
 import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 import { useSurfaceVisible } from "@/lib/surface-visible";
@@ -189,6 +191,10 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     viewRef.current = next;
     setViewState(next);
   };
+  const setViewLatest = useRef(setView);
+  useLayoutEffect(() => {
+    setViewLatest.current = setView;
+  });
   /** The device frame inside the page box, relative to it; null in Auto. */
   const [device, setDevice] = useState<ViewportFrame | null>(null);
   /** ⋯ is open: the bar shows the view strip instead of the address. */
@@ -388,6 +394,25 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
       safeTauriUnlisten(unlistenTitle);
     };
   }, [slot, url]);
+
+  // An agent's lotus_browser_viewport: the same change the view strip makes, then what it shows.
+  useEffect(() => {
+    const suffix = browserPreviewSlotSuffix(slot);
+    let unlisten: (() => void) | undefined;
+    let live = true;
+    void listenBrowserAgentView(({ label, id, view: change }) => {
+      if (!label.endsWith(suffix)) return;
+      const next = applyViewChange(viewRef.current, change);
+      setViewLatest.current(next);
+      const box = page.current?.getBoundingClientRect() ?? { width: 0, height: 0 };
+      const size = viewportCssSize(next, box);
+      quietly(answerBrowserAgentView(id, { mode: next.mode, rotated: next.rotated, zoom: next.mode === "auto" ? next.zoom : "fit", ...size }));
+    }).then((un) => (live ? (unlisten = un) : safeTauriUnlisten(un)));
+    return () => {
+      live = false;
+      safeTauriUnlisten(unlisten);
+    };
+  }, [slot]);
 
   useEffect(() => {
     if (!loading) return;

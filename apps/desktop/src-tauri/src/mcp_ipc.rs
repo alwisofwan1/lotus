@@ -1342,6 +1342,7 @@ fn router(state: SharedState) -> Router {
         .route("/v1/browser/act", post(crate::mcp_browser_read::act))
         .route("/v1/browser/navigate", post(crate::mcp_browser_read::navigate))
         .route("/v1/browser/wait", post(crate::mcp_browser_read::wait))
+        .route("/v1/browser/view", post(crate::mcp_browser_read::view))
         .route("/v1/factory/save-spec", post(crate::mcp_factory::save_spec))
         .route("/v1/wait-cell-idle", post(wait_cell_idle))
         .route("/v1/ensure-fleet", post(ensure_fleet))
