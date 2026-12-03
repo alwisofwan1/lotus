@@ -27,8 +27,16 @@ document.addEventListener('keydown',function(e){\
 if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&!e.altKey&&(e.key==='f'||e.key==='F')){\
 e.preventDefault();e.stopPropagation();location.href='lotus-browser-annotation://find';return;}\
 if(e.code==='KeyI'&&((e.metaKey&&e.altKey&&!e.ctrlKey)||(e.ctrlKey&&e.shiftKey&&!e.metaKey&&!e.altKey))){\
-e.preventDefault();e.stopPropagation();location.href='lotus-browser-annotation://inspect';}},true);\
+e.preventDefault();e.stopPropagation();location.href='lotus-browser-annotation://inspect';return;}\
+var mac=/Mac|iP(hone|ad|od)/.test(navigator.platform||'');\
+if((mac?e.metaKey:e.ctrlKey)&&!e.altKey){\
+var z=(e.key==='='||e.key==='+'||e.code==='NumpadAdd')?'in':(e.key==='-'||e.key==='_'||e.code==='NumpadSubtract')?'out':(e.key==='0'||e.code==='Numpad0')?'reset':null;\
+if(z){e.preventDefault();e.stopPropagation();location.href='lotus-browser-annotation://zoom/'+z;}}},true);\
 }catch(e){}})();";
+
+/// The event the app gets for ⌘+ / ⌘− / ⌘0 in the page: `{ "label", "step": 1 | -1 | 0 }`.
+/// The page has the keyboard, so Lotus's own ⌘+ (Interface size) never sees these.
+pub const BROWSER_ZOOM_KEY_EVENT: &str = "browser-preview-zoom-key";
 
 /// The event the app gets when the page asks for Find: `{ "label": <webview label> }`.
 pub const BROWSER_FIND_KEY_EVENT: &str = "browser-preview-find-key";
@@ -53,6 +61,19 @@ pub(crate) fn is_find_key(url: &tauri::Url) -> bool {
 /// True for the address the page's ⌥⌘I handler goes to.
 pub(crate) fn is_inspect_key(url: &tauri::Url) -> bool {
     url.scheme() == crate::browser_preview::BROWSER_ANNOTATION_SCHEME && url.host_str() == Some("inspect")
+}
+
+/// The step the page's ⌘+ / ⌘− / ⌘0 handler asks for: 1 in, -1 out, 0 back to 100%.
+pub(crate) fn zoom_key(url: &tauri::Url) -> Option<i8> {
+    if url.scheme() != crate::browser_preview::BROWSER_ANNOTATION_SCHEME || url.host_str() != Some("zoom") {
+        return None;
+    }
+    match url.path() {
+        "/in" => Some(1),
+        "/out" => Some(-1),
+        "/reset" => Some(0),
+        _ => None,
+    }
 }
 
 fn trimmed_query(query: &str) -> String {
@@ -164,5 +185,11 @@ mod tests {
         assert!(is_inspect_key(&tauri::Url::parse("lotus-browser-annotation://inspect").unwrap()));
         assert!(!is_inspect_key(&tauri::Url::parse("lotus-browser-annotation://find").unwrap()));
         assert!(!is_inspect_key(&tauri::Url::parse("https://inspect.example.com").unwrap()));
+        let zoom = |u: &str| zoom_key(&tauri::Url::parse(u).unwrap());
+        assert_eq!(zoom("lotus-browser-annotation://zoom/in"), Some(1));
+        assert_eq!(zoom("lotus-browser-annotation://zoom/out"), Some(-1));
+        assert_eq!(zoom("lotus-browser-annotation://zoom/reset"), Some(0));
+        assert_eq!(zoom("lotus-browser-annotation://zoom/sideways"), None);
+        assert_eq!(zoom("https://zoom.example.com/in"), None);
     }
 }

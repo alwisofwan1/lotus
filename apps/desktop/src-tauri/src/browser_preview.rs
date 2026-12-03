@@ -229,6 +229,15 @@ pub fn open_embedded_browser_preview<R: Runtime>(
                 }
                 return false;
             }
+            if let Some(step) = crate::browser_find::zoom_key(url) {
+                // ⌘+ / ⌘− / ⌘0 in the page zoom this page; the keyboard stays in the page.
+                let _ = annotation_app.emit_to(
+                    &annotation_window_label,
+                    crate::browser_find::BROWSER_ZOOM_KEY_EVENT,
+                    serde_json::json!({ "label": annotation_webview_label, "step": step }),
+                );
+                return false;
+            }
             if crate::browser_find::is_find_key(url) {
                 // The keyboard goes to the app, where the find field opens.
                 if let Some(main) = annotation_app.get_webview(&annotation_window_label) {

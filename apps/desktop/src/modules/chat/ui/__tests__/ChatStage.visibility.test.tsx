@@ -10,6 +10,7 @@ const titleListeners: ((label: string, title: string) => void)[] = [];
 type AgentView = { label: string; id: string; view: Record<string, unknown> };
 const viewListeners: ((request: AgentView) => void)[] = [];
 const viewAnswers: [string, Record<string, unknown>][] = [];
+const zoomKeyListeners: ((label: string, step: 1 | -1 | 0) => void)[] = [];
 vi.mock("@/lib/tauri/browser-preview", () => ({
   openEmbeddedBrowserPreview: vi.fn(async (_url: string, _b: unknown, slot: string) => {
     calls.push(`open ${slot}`);
@@ -25,6 +26,10 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
     calls.push(`reload ${slot}`);
   }),
   listenBrowserPreviewFindKey: vi.fn(async () => () => {}),
+  listenBrowserPreviewZoomKey: vi.fn(async (fn: (label: string, step: 1 | -1 | 0) => void) => {
+    zoomKeyListeners.push(fn);
+    return () => {};
+  }),
   listenBrowserPreviewTitle: vi.fn(async (onTitle: (label: string, title: string) => void) => {
     titleListeners.push(onTitle);
     return () => titleListeners.splice(titleListeners.indexOf(onTitle), 1);
@@ -81,6 +86,7 @@ beforeEach(() => {
   loadListeners.length = 0;
   titleListeners.length = 0;
   viewListeners.length = 0;
+  zoomKeyListeners.length = 0;
   viewAnswers.length = 0;
   const original = Element.prototype.getBoundingClientRect;
   Element.prototype.getBoundingClientRect = function (this: Element) {
@@ -315,6 +321,21 @@ describe("ChatStage loading", () => {
     }
   });
 
+  it("zooms only its own page on ⌘+ / ⌘− / ⌘0 pressed inside the page", async () => {
+    stage("t-zoomkey");
+    await flush();
+    const press = (label: string, step: 1 | -1 | 0) => act(() => zoomKeyListeners.forEach((l) => l(label, step)));
+    press("lotus-browser-embed-main--t-other", 1);
+    expect(screen.queryByTitle(/Back to 100%/)).toBeNull();
+    press("lotus-browser-embed-main--t-zoomkey", 1);
+    expect(screen.getByTitle(/Back to 100%/).textContent).toBe("110%");
+    press("lotus-browser-embed-main--t-zoomkey", -1);
+    press("lotus-browser-embed-main--t-zoomkey", -1);
+    expect(screen.getByTitle(/Back to 100%/).textContent).toBe("90%");
+    press("lotus-browser-embed-main--t-zoomkey", 0);
+    expect(screen.queryByTitle(/Back to 100%/)).toBeNull();
+  });
+
   it("shows a failed Back as one red chip, and Retry goes back again", async () => {
     const back = vi.mocked(goBackEmbeddedBrowserPreview);
     stage("t-fail");
@@ -361,7 +382,7 @@ describe("ChatStage loading", () => {
 
     ask("lotus-browser-embed-main--t-view", "v2", { zoom: 1.5 });
     expect(viewAnswers[1]).toEqual(["v2", { mode: "auto", rotated: false, zoom: 1.5, width: 400, height: 400 }]);
-    expect(screen.getByTitle("Back to 100%")).toHaveTextContent("150%");
+    expect(screen.getByTitle(/Back to 100%/)).toHaveTextContent("150%");
   });
 
   it("turns the address into a command bar: typing offers search first, Enter runs the pick", async () => {

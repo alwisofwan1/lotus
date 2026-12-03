@@ -14,6 +14,7 @@ import {
   goForwardEmbeddedBrowserPreview,
   listenBrowserAnnotationEvents,
   listenBrowserPreviewFindKey,
+  listenBrowserPreviewZoomKey,
   listenBrowserPreviewLoad,
   listenBrowserPreviewTitle,
   openEmbeddedBrowserPreview,
@@ -34,7 +35,7 @@ import { BrowserCommandList, commandOptionId, COMMAND_LIST_ID } from "./BrowserC
 import { BrowserFindField } from "./BrowserFindField";
 import { commandItems, type CommandItem } from "../domain/command-bar";
 import { BrowserViewStrip, DEFAULT_VIEW, MODE_ICON, STRIP_INLINE_MIN_WIDTH, type BrowserView } from "./BrowserViewStrip";
-import { applyViewChange, viewportCssSize, viewportFrame, zoomLabel, type ViewportFrame } from "@/lib/browser-viewport";
+import { applyViewChange, stepZoom, viewportCssSize, viewportFrame, zoomLabel, type ViewportFrame } from "@/lib/browser-viewport";
 
 import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 import { useSurfaceVisible } from "@/lib/surface-visible";
@@ -419,6 +420,23 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     };
   }, [slot, url]);
 
+  // ⌘+ / ⌘− / ⌘0 while the page has the keyboard zoom this page, as in other browsers. Elsewhere
+  // they stay Lotus's Interface size. A device frame fits itself, so there they do nothing.
+  useEffect(() => {
+    const suffix = browserPreviewSlotSuffix(slot);
+    let unlisten: (() => void) | undefined;
+    let live = true;
+    void listenBrowserPreviewZoomKey((label, step) => {
+      const now = viewRef.current;
+      if (!label.endsWith(suffix) || now.mode !== "auto") return;
+      setViewLatest.current({ ...now, zoom: step === 0 ? 1 : stepZoom(now.zoom, step === 1 ? "in" : "out") });
+    }).then((un) => (live ? (unlisten = un) : safeTauriUnlisten(un)));
+    return () => {
+      live = false;
+      safeTauriUnlisten(unlisten);
+    };
+  }, [slot]);
+
   // An agent's lotus_browser_viewport: the same change the view strip makes, then what it shows.
   useEffect(() => {
     const suffix = browserPreviewSlotSuffix(slot);
@@ -721,7 +739,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
             </button>
           )}
           {!editing && url && view.mode === "auto" && view.zoom !== 1 && (
-            <button type="button" className="chat-stage-chip" title="Back to 100%" onClick={() => setView({ ...view, zoom: 1 })}>
+            <button type="button" className="chat-stage-chip" title={`Back to 100% · ${keyLabel("⌘0")}`} onClick={() => setView({ ...view, zoom: 1 })}>
               {zoomLabel(view.zoom)}
               <X className="chat-stage-chip-x" size={10} aria-hidden />
             </button>
