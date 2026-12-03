@@ -17,7 +17,9 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["unstable", "protocol-asset", "macos-private-api", "image-png"] }
+# `devtools`: the Web Inspector for pages in a Lotus Browser (⌥⌘I) in a release build. Lotus's own
+# windows turn it off: `devtools: false` in tauri.conf.json, and `create_app_window`.
+tauri = { version = "2", features = ["unstable", "protocol-asset", "macos-private-api", "image-png", "devtools"] }
 tauri-plugin-shell = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-clipboard-manager = "2"

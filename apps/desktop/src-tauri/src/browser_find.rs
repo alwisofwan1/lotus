@@ -20,10 +20,14 @@ const MAX_QUERY_CHARS: usize = 200;
 
 /// ⌘F (Ctrl+F off macOS) pressed while the page has the keyboard: the page cannot reach the
 /// app's own key handler, so it says so through the navigation hook, which cancels the load.
+/// ⌥⌘I (Ctrl+Shift+I off macOS) asks for the Web Inspector the same way. `code`, not `key`:
+/// ⌥ turns the I into another character on a Mac.
 pub(crate) const FIND_KEY_SCRIPT: &str = "(function(){try{if(window.top!==window)return;\
 document.addEventListener('keydown',function(e){\
 if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&!e.altKey&&(e.key==='f'||e.key==='F')){\
-e.preventDefault();e.stopPropagation();location.href='lotus-browser-annotation://find';}},true);\
+e.preventDefault();e.stopPropagation();location.href='lotus-browser-annotation://find';return;}\
+if(e.code==='KeyI'&&((e.metaKey&&e.altKey&&!e.ctrlKey)||(e.ctrlKey&&e.shiftKey&&!e.metaKey&&!e.altKey))){\
+e.preventDefault();e.stopPropagation();location.href='lotus-browser-annotation://inspect';}},true);\
 }catch(e){}})();";
 
 /// The event the app gets when the page asks for Find: `{ "label": <webview label> }`.
@@ -44,6 +48,11 @@ pub struct FindResult {
 /// True for the address the page's ⌘F handler goes to.
 pub(crate) fn is_find_key(url: &tauri::Url) -> bool {
     url.scheme() == crate::browser_preview::BROWSER_ANNOTATION_SCHEME && url.host_str() == Some("find")
+}
+
+/// True for the address the page's ⌥⌘I handler goes to.
+pub(crate) fn is_inspect_key(url: &tauri::Url) -> bool {
+    url.scheme() == crate::browser_preview::BROWSER_ANNOTATION_SCHEME && url.host_str() == Some("inspect")
 }
 
 fn trimmed_query(query: &str) -> String {
@@ -152,5 +161,8 @@ mod tests {
         assert!(is_find_key(&tauri::Url::parse("lotus-browser-annotation://find").unwrap()));
         assert!(!is_find_key(&tauri::Url::parse("lotus-browser-annotation://selected?payload=x").unwrap()));
         assert!(!is_find_key(&tauri::Url::parse("https://find.example.com").unwrap()));
+        assert!(is_inspect_key(&tauri::Url::parse("lotus-browser-annotation://inspect").unwrap()));
+        assert!(!is_inspect_key(&tauri::Url::parse("lotus-browser-annotation://find").unwrap()));
+        assert!(!is_inspect_key(&tauri::Url::parse("https://inspect.example.com").unwrap()));
     }
 }

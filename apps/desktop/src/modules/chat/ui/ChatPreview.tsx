@@ -17,6 +17,7 @@ import {
   listenBrowserPreviewLoad,
   listenBrowserPreviewTitle,
   openEmbeddedBrowserPreview,
+  inspectEmbeddedBrowserPreview,
   reloadEmbeddedBrowserPreview,
   setEmbeddedBrowserPreviewZoom,
   setEmbeddedBrowserPreviewVisible,
@@ -146,6 +147,8 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   const active = asked && surfaceVisible;
   const keyLabel = useFormatShortcut();
   const ariaKeys = useAriaKeyShortcuts();
+  // ⌥⌘I on a Mac; Ctrl+Shift+I elsewhere, as in other browsers (Ctrl+Alt is AltGr there).
+  const inspectKeys = keyLabel("⌘") === "⌘" ? "⌥⌘I" : keyLabel("⇧⌘I");
   const page = useRef<HTMLDivElement>(null);
   const [typed, setTyped] = useState(url ?? "");
   const [seenUrl, setSeenUrl] = useState(url);
@@ -446,11 +449,15 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
       } else if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "f") {
         event.preventDefault();
         openFind();
+      } else if (event.code === "KeyI" && ((event.metaKey && event.altKey && !event.ctrlKey) || (event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey))) {
+        // `code`: ⌥ turns the I into another character on a Mac.
+        event.preventDefault();
+        quietly(inspectEmbeddedBrowserPreview(slot));
       } else if (event.key === "Escape") setPicking(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [url, active, shortcut, openFind]);
+  }, [url, active, shortcut, openFind, slot]);
 
   // ⌘F pressed inside the page: the page has the keyboard, so it tells Rust, which tells us.
   useEffect(() => {
@@ -534,6 +541,8 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
           : undefined
       }
       onOpenOutside={url && externalTarget(here ?? url) ? openOutside : undefined}
+      onInspect={url && !waiting && !error ? () => quietly(inspectEmbeddedBrowserPreview(slot)) : undefined}
+      inspectKeys={inspectKeys}
     />
   );
 

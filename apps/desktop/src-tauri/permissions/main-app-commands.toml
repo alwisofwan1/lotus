@@ -242,6 +242,7 @@ commands.allow = [
   "browser_preview_set_zoom",
   "browser_preview_find",
   "browser_preview_find_clear",
+  "browser_preview_inspect",
   "browser_preview_close",
   "browser_preview_set_visible",
   "browser_preview_capture",

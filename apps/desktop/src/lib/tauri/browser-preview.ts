@@ -108,6 +108,12 @@ export async function clearEmbeddedBrowserPreviewFind(slot?: string): Promise<vo
   return tauriInvoke("browser_preview_find_clear", { slot });
 }
 
+/** Opens the Web Inspector on the page in this slot (⌥⌘I). */
+export async function inspectEmbeddedBrowserPreview(slot?: string): Promise<void> {
+  if (!isTauri()) return;
+  return tauriInvoke("browser_preview_inspect", { slot });
+}
+
 export const BROWSER_PREVIEW_TITLE_EVENT = "browser-preview-title";
 
 /** A page's `document.title`, on load and when it changes. */

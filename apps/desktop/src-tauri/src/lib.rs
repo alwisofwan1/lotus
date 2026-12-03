@@ -2861,6 +2861,15 @@ pub mod commands {
     }
 
     #[tauri::command]
+    pub fn browser_preview_inspect(
+        app: tauri::AppHandle,
+        window: tauri::Window,
+        slot: Option<String>,
+    ) -> Result<(), AppError> {
+        crate::browser_preview::inspect_embedded_browser_preview(&app, &window, slot.as_deref())
+    }
+
+    #[tauri::command]
     pub fn browser_preview_close(
         app: tauri::AppHandle,
         window: tauri::Window,
@@ -7327,6 +7336,7 @@ pub fn run() {
             commands::browser_preview_set_zoom,
             commands::browser_preview_find,
             commands::browser_preview_find_clear,
+            commands::browser_preview_inspect,
             commands::browser_preview_close,
             commands::browser_preview_set_visible,
             commands::browser_preview_capture,

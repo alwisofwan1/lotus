@@ -4,6 +4,7 @@
     "windows": [
       {
         "label": "main",
+        "devtools": false,
         "title": "Lotus",
         "decorations": false,
         "transparent": false,

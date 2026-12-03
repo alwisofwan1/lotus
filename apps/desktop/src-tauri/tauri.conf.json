@@ -14,6 +14,7 @@
     "windows": [
       {
         "label": "main",
+        "devtools": false,
         "title": "Lotus",
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,

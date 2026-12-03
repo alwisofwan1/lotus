@@ -30,7 +30,9 @@ pub fn create_app_window<R: Runtime>(
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(route.into()))
         .title("Lotus")
         .inner_size(1400.0, 900.0)
-        .min_inner_size(900.0, 600.0);
+        .min_inner_size(900.0, 600.0)
+        // Lotus's own UI is inspectable only in a debug build; pages stay inspectable (⌥⌘I).
+        .devtools(cfg!(debug_assertions));
 
     #[cfg(target_os = "macos")]
     let builder = builder
@@ -287,6 +289,23 @@ pub fn handle_menu_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
 #[cfg(test)]
 mod tests {
     use super::{is_app_window_label, normalize_route};
+
+    /// The `devtools` feature makes every webview inspectable in a release build; only pages in a
+    /// Lotus Browser should be. Lotus's main window turns it off in each release config.
+    #[test]
+    fn release_main_window_is_not_inspectable() {
+        for (name, config) in [
+            ("tauri.conf.json", include_str!("../tauri.conf.json")),
+            ("tauri.windows.conf.json", include_str!("../tauri.windows.conf.json")),
+        ] {
+            let config: serde_json::Value = serde_json::from_str(config).unwrap();
+            let main = config["app"]["windows"]
+                .as_array()
+                .and_then(|windows| windows.iter().find(|window| window["label"] == "main"))
+                .unwrap_or_else(|| panic!("{name} has no main window"));
+            assert_eq!(main["devtools"], serde_json::Value::Bool(false), "{name}: main window must set devtools: false");
+        }
+    }
     use tauri::{Manager, WebviewBuilder, WebviewUrl, WindowBuilder};
 
     #[test]

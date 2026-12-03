@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Maximize2, Minus, Monitor, Pin, Plus, RotateCw, Smartphone, Tablet, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Code, Maximize2, Minus, Monitor, Pin, Plus, RotateCw, Smartphone, Tablet, type LucideIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { VIEWPORT_MODES, VIEWPORT_PRESETS, ZOOM_STEPS, stepZoom, zoomLabel, type ViewportMode } from "@/lib/browser-viewport";
@@ -39,11 +39,15 @@ interface BrowserViewStripProps {
   onMakeHome?: () => void;
   /** Absent: the page cannot open outside (no page, or an address the system browser cannot take). */
   onOpenOutside?: () => void;
+  /** Absent: no page to inspect. */
+  onInspect?: () => void;
+  /** How the inspect keys read on this platform. */
+  inspectKeys?: string;
   /** Done, or Escape: the bar comes back. */
   onDone: () => void;
 }
 
-export function BrowserViewStrip({ view, onView, onMakeHome, onOpenOutside, onDone }: BrowserViewStripProps) {
+export function BrowserViewStrip({ view, onView, onMakeHome, onOpenOutside, onInspect, inspectKeys = "⌥⌘I", onDone }: BrowserViewStripProps) {
   const strip = useRef<HTMLDivElement>(null);
   const doneRef = useRef(onDone);
   useEffect(() => {
@@ -101,6 +105,9 @@ export function BrowserViewStrip({ view, onView, onMakeHome, onOpenOutside, onDo
       <span className="chat-stage-strip-hair" aria-hidden />
       <button type="button" className="chat-stage-nav" aria-label="Make this home" title="Make this home" disabled={!onMakeHome} onClick={onMakeHome}>
         <Pin size={14} aria-hidden />
+      </button>
+      <button type="button" className="chat-stage-nav" aria-label="Inspect element" title={`Inspect element · ${inspectKeys}`} disabled={!onInspect} onClick={onInspect}>
+        <Code size={14} aria-hidden />
       </button>
       <button type="button" className="chat-stage-nav" aria-label="Open in default browser" title="Open in default browser" disabled={!onOpenOutside} onClick={onOpenOutside}>
         <ArrowUpRight size={14} aria-hidden />

@@ -43,6 +43,20 @@ describe("BrowserViewStrip", () => {
     expect(makeHome).toHaveBeenCalledOnce();
   });
 
+  it("opens the inspector, with the keys this platform uses", () => {
+    const onInspect = vi.fn();
+    strip({ onInspect, inspectKeys: "Ctrl+Shift+I" });
+    const inspect = screen.getByRole("button", { name: "Inspect element" });
+    expect(inspect).toHaveAttribute("title", "Inspect element · Ctrl+Shift+I");
+    fireEvent.click(inspect);
+    expect(onInspect).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables Inspect when there is no page", () => {
+    strip();
+    expect(screen.getByRole("button", { name: "Inspect element" })).toBeDisabled();
+  });
+
   it("ends on Done and on Escape", () => {
     const { onDone } = strip();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
