@@ -158,8 +158,8 @@ export function PaneBody({
 
   if (cell.type === "browser") {
     return (
-      // Chat's Preview browser (plans/code-browser-redesign): its bar in the pane header, pinned
-      // because several stay on screen, ⌘⇧C only on the focused one.
+      // Chat's Preview browser (plans/code-browser-redesign): its bar in the pane header, ⌘⇧C only
+      // on the focused one. It shares the live-page budget with Chat (live-browsers.ts).
       <BrowserSurface
         slot={codeBrowserSlot(cell.id)}
         url={addressOf(cell.url)}
@@ -168,7 +168,6 @@ export function PaneBody({
         onNavigate={(url) => onBrowserUrlChange(cell.id, url)}
         onPick={(payload) => onBrowserPick?.(cell.id, payload)}
         active={active}
-        pinned
         barSlot={headerSlot}
         barExtra={browserLink ? <BrowserLinkChip {...browserLink} /> : null}
         shortcut={focused}

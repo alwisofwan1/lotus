@@ -34,9 +34,18 @@ describe("addressOf", () => {
 });
 
 describe("touchBrowser", () => {
-  it("keeps the three used last and closes the oldest", () => {
+  it("keeps the five seen last and closes the oldest", () => {
     expect(touchBrowser(["a", "b"], "a")).toEqual({ loaded: ["b", "a"], evicted: [] });
-    expect(touchBrowser(["a", "b", "c"], "d")).toEqual({ loaded: ["b", "c", "d"], evicted: ["a"] });
+    expect(touchBrowser(["a", "b", "c", "d"], "e")).toEqual({ loaded: ["a", "b", "c", "d", "e"], evicted: [] });
+    expect(touchBrowser(["a", "b", "c", "d", "e"], "f")).toEqual({ loaded: ["b", "c", "d", "e", "f"], evicted: ["a"] });
+  });
+
+  it("never closes a page on screen; the oldest hidden one goes instead", () => {
+    expect(touchBrowser(["a", "b", "c", "d", "e"], "f", new Set(["a", "b"]))).toEqual({ loaded: ["a", "b", "d", "e", "f"], evicted: ["c"] });
+  });
+
+  it("stays over the cap when every other page is on screen", () => {
+    expect(touchBrowser(["a", "b"], "c", new Set(["a", "b"]), 2)).toEqual({ loaded: ["a", "b", "c"], evicted: [] });
   });
 });
 

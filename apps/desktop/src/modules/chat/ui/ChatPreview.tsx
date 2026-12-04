@@ -53,7 +53,8 @@ import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 import { useSurfaceVisible } from "@/lib/surface-visible";
 import { openExternalLink, openPathReference } from "@/lib/tauri-api";
 import { useAriaKeyShortcuts, useFormatShortcut } from "@/lib/hooks/useShortcutLabel";
-import { addressHint, addressOf, awayFromHome, externalTarget, pickPlace, touchBrowser, type Pick, type SentPick } from "../domain/preview";
+import { addressHint, addressOf, awayFromHome, externalTarget, pickPlace, type Pick, type SentPick } from "../domain/preview";
+import { dropLiveBrowsers, forgetLiveBrowser, isLiveBrowser, markBrowserShown, touchLiveBrowser } from "./live-browsers";
 
 // Mockup: mockups/lotus-chat.fig, pages "05d Preview" and "05e Preview · Compare", option C (#284).
 // The page is a native browser drawn over the window: it is placed, never animated, and hidden
@@ -99,28 +100,23 @@ function quietly(action: Promise<unknown>): void {
   action.catch((reason: unknown) => console.warn("[Preview]", reason));
 }
 
-// Browsers stay loaded per chat across stage toggles and chat switches, the last three used,
-// with the address each was opened at. A pinned slot (a Code pane's browser) is on screen beside
-// others, so it is never evicted; its owner closes it.
-let loaded: string[] = [];
-const pinnedSlots = new Set<string>();
+// Browsers stay loaded across stage toggles, chat switches and Code panes, within one shared
+// budget (live-browsers.ts), with the address each was opened at.
 const openedAt = new Map<string, string>();
 /** Each browser's home (#372): the first page it opened, until "Make this home" moves it. */
 const homeOf = new Map<string, string>();
 /** Each browser's viewport and zoom (#371), kept across hides like its page. */
 const viewOf = new Map<string, BrowserView>();
-const isLoaded = (slot: string) => loaded.includes(slot) || pinnedSlots.has(slot);
+const isLoaded = isLiveBrowser;
 
 /**
  * Closes the kept browser of every chat no longer in `liveThreadIds` (deleted, or archived): a
- * hidden browser still holds its memory, and it would wait for three newer ones to be evicted.
- * Only chat browsers are in `loaded`; a Code pane's pinned browser is closed by its pane.
+ * hidden browser still holds its memory, and it would wait for newer ones to evict it. A Code
+ * pane's browser (`code-…`) is not a chat's; its pane closes it.
  */
 export function pruneChatBrowsers(liveThreadIds: readonly string[]): void {
   const live = new Set(liveThreadIds);
-  const gone = loaded.filter((slot) => !live.has(slot));
-  if (gone.length === 0) return;
-  loaded = loaded.filter((slot) => live.has(slot));
+  const gone = dropLiveBrowsers((slot) => slot.startsWith("code-") || live.has(slot));
   for (const slot of gone) {
     openedAt.delete(slot);
     homeOf.delete(slot);
@@ -150,8 +146,6 @@ interface BrowserSurfaceProps {
   onPick: (payload: BrowserAnnotationPayload) => void;
   /** On screen: false parks the native browser (it draws above the page, so CSS cannot hide it). */
   active?: boolean;
-  /** Never evicted by the three-browser cap; for browsers shown side by side. */
-  pinned?: boolean;
   /** Where the address bar draws; absent = the Workbench header's slot, or above the page. */
   barSlot?: Element | null;
   /** Drawn in the bar before Pick (a Code pane's link chip). */
@@ -171,7 +165,7 @@ interface BrowserSurfaceProps {
 }
 
 /** The Chat Preview's browser, reused by Code mode's Browser pane (plans/code-browser-redesign). */
-export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, active: asked = true, pinned = false, barSlot, barExtra, shortcut = true, reader, agentName = "Agent", onOpenBeside, onAsk, onShown }: BrowserSurfaceProps) {
+export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, active: asked = true, barSlot, barExtra, shortcut = true, reader, agentName = "Agent", onOpenBeside, onAsk, onShown }: BrowserSurfaceProps) {
   // A hidden mode or parked shell keeps this mounted at opacity 0; the native browser must park too.
   const surfaceVisible = useSurfaceVisible();
   const active = asked && surfaceVisible;
@@ -353,14 +347,11 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     let live = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const kept = isLoaded(slot) && openedAt.get(slot) === url;
-    if (pinned) pinnedSlots.add(slot);
-    else {
-      const { loaded: next, evicted } = touchBrowser(loaded, slot);
-      loaded = next;
-      for (const id of evicted) {
-        openedAt.delete(id);
-        quietly(closeEmbeddedBrowserPreview(id));
-      }
+    // On screen now, so never the one closed to make room; a closed page reloads when seen again.
+    markBrowserShown(slot, true);
+    for (const id of touchLiveBrowser(slot)) {
+      openedAt.delete(id);
+      quietly(closeEmbeddedBrowserPreview(id));
     }
     if (kept) {
       // Back to a loaded page: show it as it was, logins and form input included.
@@ -393,8 +384,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
           quietly(place());
           if (live) setLoading(true);
         } catch (reason) {
-          loaded = loaded.filter((id) => id !== slot);
-          pinnedSlots.delete(slot);
+          forgetLiveBrowser(slot);
           openedAt.delete(slot);
           if (live) setError(reason instanceof Error ? reason.message : String(reason));
         }
@@ -404,8 +394,9 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     return () => {
       live = false;
       clearTimeout(retry);
+      markBrowserShown(slot, false);
     };
-  }, [slot, url, root, bounds, place, attempt, active, pinned]);
+  }, [slot, url, root, bounds, place, attempt, active]);
 
   // A new viewport or zoom: the page moves into its frame (or back to the box) without a reload.
   useEffect(() => {
@@ -982,7 +973,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   );
 }
 
-interface ChatStageProps extends Omit<BrowserSurfaceProps, "slot" | "pinned" | "barSlot" | "barExtra" | "shortcut" | "onOpenBeside"> {
+interface ChatStageProps extends Omit<BrowserSurfaceProps, "slot" | "barSlot" | "barExtra" | "shortcut" | "onOpenBeside"> {
   threadId: string;
 }
 

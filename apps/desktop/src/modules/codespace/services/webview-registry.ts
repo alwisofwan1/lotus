@@ -1,6 +1,6 @@
 "use client";
 
-import { closeEmbeddedBrowserPreview } from "@/lib/tauri/browser-preview";
+import { closeLiveBrowser } from "@/modules/chat/ui/live-browsers";
 import type { GridCell } from "@/modules/codespace/components/types";
 
 /** The Chat Preview browser slot a Code Browser pane runs in: one per pane, pane ids are unique. */
@@ -12,6 +12,6 @@ export function codeBrowserSlot(paneId: string): string {
 export function destroyCodeSpaceWorkspaceWebviews(cells: readonly GridCell[]): void {
   for (const cell of cells) {
     if (cell.type !== "browser") continue;
-    void closeEmbeddedBrowserPreview(codeBrowserSlot(cell.id)).catch(() => {});
+    void closeLiveBrowser(codeBrowserSlot(cell.id)).catch(() => {});
   }
 }

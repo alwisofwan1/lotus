@@ -52,13 +52,21 @@ export function externalTarget(url: string): { kind: "web"; url: string } | { ki
   }
 }
 
-/** Browsers loaded at once; opening one more closes the one used longest ago. */
-export const LOADED_BROWSERS = 3;
+/** Lotus Browser pages kept alive at once, Chat and Code together (#366); one more closes the one seen longest ago. */
+export const LIVE_PAGES = 5;
 
-/** `id` used now: it moves to the end, and what falls past the cap is returned to close. */
-export function touchBrowser(loaded: readonly string[], id: string, cap = LOADED_BROWSERS): { loaded: string[]; evicted: string[] } {
+/**
+ * `id` seen now: it moves to the end, and the oldest past the cap are returned to close. A `shown`
+ * page is on screen and is skipped, so with every page on screen the list may stay over the cap.
+ */
+export function touchBrowser(loaded: readonly string[], id: string, shown: ReadonlySet<string> = new Set(), cap = LIVE_PAGES): { loaded: string[]; evicted: string[] } {
   const next = [...loaded.filter((x) => x !== id), id];
-  return { loaded: next.slice(-cap), evicted: next.slice(0, Math.max(0, next.length - cap)) };
+  const evicted: string[] = [];
+  for (const x of next) {
+    if (next.length - evicted.length <= cap) break;
+    if (x !== id && !shown.has(x)) evicted.push(x);
+  }
+  return { loaded: next.filter((x) => !evicted.includes(x)), evicted };
 }
 
 /** What the page's pick overlay reports for one element. */
