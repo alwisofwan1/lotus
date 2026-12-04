@@ -1,6 +1,7 @@
 # 0065 — Lead adalah lawan bicara, bukan foreman
 
-- **Status:** Accepted
+- **Status:** Accepted; §3 diganti oleh [ADR-0070](0070-lotusbot-soul-and-approval-gate.md)
+  (nama: LotusBot, dari Soul)
 - **Date:** 2026-11-06
 - **Deciders:** Alwi
 - **Memperkuat:** ADR-0051 §5 dan ADR-0056 — aksi engine tetap milik aturan di kode dan klik

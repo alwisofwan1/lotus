@@ -656,6 +656,28 @@ _Avoid_: git log, history view, commit tree
 - An inline blame line opens its commit in the **Git graph**'s commit view.
 - A branch that an agent's worktree has checked out is marked in the **Git graph**.
 
+## LotusBot
+
+**LotusBot**:
+The user's one personal assistant: a single Chat thread, shared by all workspaces and pinned at the top of the rail, that the user talks with and that works Lotus for them by delegating to agents and using Tasks, Automations and the browser. It is called by its **Soul**'s name, which is "LotusBot" until the user changes it.
+_Avoid_: Lead, master agent, Lotus (the app's name), orchestrator, foreman
+
+**Soul**:
+Who **LotusBot** is: its name, avatar, tone, language and character. The user writes it; LotusBot may propose a change, and the change applies only after the user says yes. A Soul cannot loosen a safety rule.
+_Avoid_: persona, system prompt, personality
+
+**User Profile**:
+Who the user is, as **LotusBot** should know them: role, preferences and working hours. The user owns it; LotusBot may propose additions.
+_Avoid_: about me, user memory
+
+**LotusBot Memory**:
+What **LotusBot** has learned over time, kept as notes the user can read and edit. LotusBot tells the user each time it writes one.
+_Avoid_: memory (alone, it also means canvas memory), knowledge base
+
+### Relationships
+
+- A user has exactly one **LotusBot**, with one **Soul**, one **User Profile** and one **LotusBot Memory**.
+- The **Soul** says how LotusBot speaks; the **User Profile** says who it speaks to; **LotusBot Memory** says what it has learned. None of the three can turn off a confirmation.
 ## Flagged ambiguities
 
 - "slash command" was used to mean both all `/...` entries and skill-only entries — resolved: use **Bridge Command** for all slash entries and **Bridge Skill** for skill-backed entries.
@@ -666,4 +688,5 @@ _Avoid_: git log, history view, commit tree
 - "automation" was used both for **Graph Run** (durable graph execution) and for trigger-started agent work — resolved: **Automation** means only the Trigger → Action → Output rule of ADR-0038; a **Graph Run** is never called an automation.
 - "vault" was used for any ticket source — resolved: a vault is one kind of **Ticket Source** (`obsidian`); a Notion database is another. Say **Ticket Source** when either is meant.
 - "Space" (mockup) and "group" (Cmd+G, shape-only) named two grouping ideas — resolved: one concept, **Frame**. "Space" is avoided because it sits next to **CodeSpace** and **Task Workspace**.
+- "Lead" (ADR-0065, internal) and "Lotus" (its spoken name) named the user's one assistant — resolved 2026-12-04: **LotusBot**; its shown name comes from its **Soul**. "Lotus" alone means the app.
 - "swarm" named both the removed CodeSwarm module (Swarm Task, Swarm Workflow, Director Panel, …) and Chat `/swarm` — resolved: **Swarm** means only the Chat concept; terms of the removed module were retired on 2026-11-11 (Task → **Task**, Swarm Intake Gate → **Task Intake**, Workflow Run → **Graph Run**, Swarm Agent → **Agent Definition**).
