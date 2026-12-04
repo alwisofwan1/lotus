@@ -126,3 +126,27 @@ export function problemNote(problem: Problem, page: string, entries: readonly Pa
   if (items.length) lines.push(`Requests that failed near it: ${items.join("; ")}`);
   return lines.join("\n");
 }
+
+/**
+ * A page the human builds, where its problems are worth a chip: localhost, a loopback or private
+ * address, a `.localhost` / `.local` / `.test` name, or a file. A public site's errors are not the
+ * human's to fix, and a red "2 problems" on YouTube only confused (2026-12-04).
+ */
+export function isDevAddress(url: string | null | undefined): boolean {
+  if (!url) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol === "file:") return true;
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host === "0.0.0.0" || host === "::1") return true;
+  if (/\.(localhost|local|test)$/.test(host)) return true;
+  const ip = host.match(/^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
+  if (!ip) return false;
+  const [a, b] = [Number(ip[1]), Number(ip[2])];
+  return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+}

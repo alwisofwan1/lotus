@@ -541,7 +541,7 @@ pub async fn act<R: Runtime>(
     let id = call.id().to_string();
     let request = serde_json::to_string(&id).unwrap_or_default();
     webview
-        .eval(page_script(&id, &format!("globalThis.__lotusAgent.perform({request}, {action_json}, {who})")))
+        .eval(page_script(&id, &format!("globalThis.__lotusAgent.perform({request}, {action_json}, {who}, {budget_ms})", budget_ms = budget.as_millis())))
         .map_err(|err| (StatusCode::SERVICE_UNAVAILABLE, err.to_string()))?;
     let base = json!({ "target": label, "url": page.to_string() });
     tokio::select! {

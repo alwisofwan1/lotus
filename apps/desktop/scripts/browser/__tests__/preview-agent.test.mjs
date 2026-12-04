@@ -212,6 +212,21 @@ describe("preview-agent", () => {
     expect(out.snapshot).toBeTruthy();
   });
 
+  it("answers within the reply budget on a page still drawing (#380: YouTube took 2.3 s, Lotus waited 1.8)", async () => {
+    document.body.innerHTML = `<button id="b">Go</button><p id="t">0</p>`;
+    let spin;
+    document.querySelector("#b").addEventListener("click", () => {
+      let n = 0;
+      spin = setInterval(() => (document.querySelector("#t").textContent = String((n += 1))), 100);
+    });
+    const began = performance.now();
+    const out = await globalThis.__lotusAgent.perform("7", { type: "click", ref: refOf("#b") }, WHO, 1000);
+    clearInterval(spin);
+    expect(performance.now() - began).toBeLessThan(1000);
+    expect(out.note).toContain("still changing");
+    expect(out.snapshot).toBeTruthy();
+  });
+
   it("reports how long the page has been still, and whether it shows any text", async () => {
     document.body.innerHTML = `<div class="skeleton"></div>`;
     const empty = globalThis.__lotusAgent.check("q", { settle: true });

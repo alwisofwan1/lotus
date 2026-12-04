@@ -28,6 +28,11 @@ export function usePageLogs(slot: string, ready: boolean) {
   const [entries, setEntries] = useState<PageEntry[]>([]);
   const [page, setPage] = useState<string | null>(null);
   const since = useRef(-1);
+  // A page load reads too, but only while the page is one worth reading (a dev address).
+  const readyRef = useRef(ready);
+  useEffect(() => {
+    readyRef.current = ready;
+  });
   const read = useCallback(async () => {
     const got = await readBrowserPageLogs(slot, since.current).catch(() => null);
     if (!got) return;
@@ -50,7 +55,7 @@ export function usePageLogs(slot: string, ready: boolean) {
       if (phase === "started") {
         since.current = -1;
         setEntries([]);
-      } else void read();
+      } else if (readyRef.current) void read();
     }).then((un) => (live ? (off = un) : safeTauriUnlisten(un)));
     return () => {
       live = false;

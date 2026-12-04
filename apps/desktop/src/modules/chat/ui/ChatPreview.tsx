@@ -43,6 +43,7 @@ import { BrowserFindField } from "./BrowserFindField";
 import { commandItems, type CommandItem } from "../domain/command-bar";
 import { BrowserDialogCard } from "./BrowserDialogCard";
 import { ProblemsChip, ProblemsPanel, usePageLogs } from "./BrowserProblems";
+import { isDevAddress } from "@/modules/chat/domain/page-problems";
 import type { ShownPage } from "../domain/page-context";
 import { readQuotes, writeQuotes } from "../domain/quotes";
 import { BrowserViewStrip, DEFAULT_VIEW, MODE_ICON, STRIP_INLINE_MIN_WIDTH, type BrowserView } from "./BrowserViewStrip";
@@ -288,7 +289,9 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   const goRef = useRef<(value: string) => void>(() => {});
   const agentGo = useCallback((value: string) => goRef.current(value), []);
   const agent = useBrowserAgent(slot, reader, Boolean(url), agentName, here ?? url ?? null, agentGo);
-  const logs = usePageLogs(slot, Boolean(url) && active && !waiting && !error);
+  // Problems are for a page the human builds: a public site gets no chip, no panel and no reads.
+  const devPage = isDevAddress(here ?? url);
+  const logs = usePageLogs(slot, devPage && active && !waiting && !error);
   // The page chip (#377) follows what is really on screen: the page's own address and name.
   const shownUrl = url && active && !waiting && !error && title ? (here ?? url) : null;
   const shownRef = useRef(onShown);
@@ -893,7 +896,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
         >
           <MousePointerClick size={14} aria-hidden />
         </button>
-        <ProblemsChip entries={logs.entries} page={logs.page} open={problemsOpen} onToggle={() => setProblemsOpen((on) => !on)} />
+        {devPage && <ProblemsChip entries={logs.entries} page={logs.page} open={problemsOpen} onToggle={() => setProblemsOpen((on) => !on)} />}
         {reader && agent.enabled && <BrowserAgentEye agent={agent} reader={reader} ready={!waiting && !error} />}
         {barExtra}
         <button
@@ -972,7 +975,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
         )}
         {dialog && <BrowserDialogCard dialog={dialog} value={dialogText} onValue={setDialogText} onAnswer={answerDialog} />}
       </div>
-      {problemsOpen && url && !waiting && !error && (
+      {problemsOpen && devPage && url && !waiting && !error && (
         <ProblemsPanel slot={slot} entries={logs.entries} page={logs.page} onAsk={onAsk} onClear={logs.clear} onClose={() => setProblemsOpen(false)} />
       )}
     </section>

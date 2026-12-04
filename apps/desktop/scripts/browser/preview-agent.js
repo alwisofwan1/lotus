@@ -3,7 +3,8 @@
 //
 //   prepare(requestId, action, who): finds the element, glides a named cursor to it, and says
 //     whether it is a password, payment or file step (those always ask the human first).
-//   perform(requestId, action, who): runs the action, leaves a short trace, rests the cursor.
+//   perform(requestId, action, who, budgetMs): runs the action, leaves a short trace, rests the
+//   cursor. `budgetMs` is how long Lotus waits for the reply: the page answers within it.
 //   check(requestId, cond): the page's readyState, and whether a text shows (`text`) or has gone
 //     (`textGone`); a found text is marked for a moment. For `lotus_browser_wait_for`.
 //   send(payload): the reply, through a hidden frame, so it never cancels a navigation the action
@@ -26,6 +27,10 @@
   // feed) is given up on after QUIET_CAP_MS.
   const QUIET_MS = 400;
   const QUIET_CAP_MS = 2500;
+  // Measured 2026-12-04 (#380): YouTube draws a watch page for 0.3–2.3 s after a click, and Lotus
+  // gave up at 1.8 s while the page was fine. So the wait ends in time to answer: this much is kept
+  // for the snapshot and the trip back to Lotus (both measured under 100 ms).
+  const REPLY_RESERVE_MS = 250;
 
   // ── When the page last changed ───────────────────────────────────────────
   // Our own nodes (the cursor host, the reply iframe) carry __lotusOwn and do not count.
@@ -337,7 +342,8 @@
     return { ...base, ok: true, sensitive, what };
   };
 
-  const perform = (requestId, action, who) => {
+  const perform = (requestId, action, who, budgetMs) => {
+    const answerBy = performance.now() + (Number(budgetMs) > 0 ? Number(budgetMs) : Infinity) - REPLY_RESERVE_MS;
     const kind = action && action.type;
     if (kind === "scroll") return scroll(requestId, action, who);
     if (kind === "hover") return hover(requestId, action, who);
@@ -368,7 +374,7 @@
     }
     rest();
     if (!result.ok || !mayMove(kind, action)) return result;
-    return afterMove(requestId, result, before, leaving);
+    return afterMove(requestId, result, before, leaving, answerBy);
   };
 
   /** A click, a key, a pick or a submit can start a new page: the reply waits a moment to see. */
@@ -378,7 +384,7 @@
   /** Seen 2026-12-02: a click on a link replied with the old page's snapshot, so the agent said
    *  "the link did not navigate" and opened the address by hand. The snapshot is taken after the
    *  page had a moment to move, and a page that is leaving says so instead of describing itself. */
-  const afterMove = async (requestId, result, before, leaving) => {
+  const afterMove = async (requestId, result, before, leaving, answerBy = Infinity) => {
     await settle(MOVE_SETTLE_MS);
     const rest = { ...result };
     delete rest.snapshot; // taken before the page could move
@@ -388,7 +394,9 @@
     }
     // Seen 2026-12-02 on YouTube: after a search the address had changed but the results were not
     // drawn yet, so the snapshot showed the old page. Wait until the DOM stops changing.
-    const quiet = await waitQuiet();
+    // A live page always answers: past the budget the snapshot goes back as "still changing", so
+    // only a page that does not answer at all times out.
+    const quiet = await waitQuiet(QUIET_MS, Math.max(0, Math.min(QUIET_CAP_MS, answerBy - performance.now())));
     leaving.stop();
     if (leaving.now) {
       return { ...rest, navigated: true, note: "The page started loading another address. Take a new snapshot before the next step." };

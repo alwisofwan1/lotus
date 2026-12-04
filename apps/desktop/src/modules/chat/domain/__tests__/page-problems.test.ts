@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { barChip, problemNote, problemsOf, type PageEntry } from "../page-problems";
+import { barChip, isDevAddress, problemNote, problemsOf, type PageEntry } from "../page-problems";
 
 const PAGE = "http://localhost:3000/orders";
 
@@ -90,5 +90,16 @@ describe("problemNote", () => {
   it("says what a failed request was, without a stack", () => {
     const [problem] = problemsOf([{ seq: 1, ts: 1, kind: "network", method: "POST", url: "http://localhost:3000/api/pay", status: 0, ok: false, durationMs: 40, errorText: "Load failed" }], PAGE);
     expect(problemNote(problem, PAGE, [])).toBe("A problem on the page localhost:3000/orders:\nRequest: POST /api/pay → no answer: Load failed (40 ms)");
+  });
+});
+
+describe("isDevAddress", () => {
+  it("is true for a page the human builds", () => {
+    for (const url of ["http://localhost:3000/orders", "http://127.0.0.1:8765/a", "http://[::1]:5173/", "http://0.0.0.0:8080", "https://app.localhost/", "http://acme-web.local:3000", "http://orbit.test", "http://192.168.1.20:3000", "http://10.0.0.5", "http://172.20.1.1:8000", "file:///tmp/a.html"])
+      expect(isDevAddress(url), url).toBe(true);
+  });
+  it("is false for a public site, an odd scheme or nothing", () => {
+    for (const url of ["https://www.youtube.com/watch?v=x", "https://example.com", "http://172.32.0.1", "http://8.8.8.8", "about:blank", "not a url", null, undefined])
+      expect(isDevAddress(url), String(url)).toBe(false);
   });
 });
