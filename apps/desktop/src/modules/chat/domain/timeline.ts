@@ -481,6 +481,16 @@ export function toolParts(name: string): { tool: string; source: string | null }
   return { tool, source };
 }
 
+/**
+ * The picture a finished `lotus_browser_screenshot` saved (#376), for the transcript's thumbnail:
+ * the `path` in its reply, which may arrive as plain JSON or JSON inside JSON.
+ */
+export function screenshotOf(item: ThreadItem): string | null {
+  if (item.kind !== "tool" || item.status !== "completed" || !item.output) return null;
+  if (toolParts(item.name).tool !== "lotus browser screenshot") return null;
+  return /\\?"path\\?"\s*:\s*\\?"([^"\\]+\.png)\\?"/.exec(item.output)?.[1] ?? null;
+}
+
 // "Read 1 file, ran 1 command, edited 2 files". Declined steps count as "declined N".
 export function summarizeSteps(steps: readonly WorkStep[]): string {
   const counts = new Map<string, number>();

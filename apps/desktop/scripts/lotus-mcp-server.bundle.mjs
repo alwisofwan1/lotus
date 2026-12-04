@@ -19991,7 +19991,8 @@ var IPC_ROUTE_TIMEOUTS_MS = {
   "/v1/browser/act": 150000,
   "/v1/browser/navigate": 160000,
   "/v1/browser/wait": 40000,
-  "/v1/browser/view": 15000
+  "/v1/browser/view": 15000,
+  "/v1/browser/screenshot": 150000
 };
 var IPC_DEFAULT_TIMEOUT_MS = 8000;
 var TASK_STATUSES = ["todo", "in-progress", "blocked", "in-review", "complete", "cancelled"];
@@ -20573,6 +20574,17 @@ var TOOLS = [
         mode: { type: "string", enum: ["auto", "desktop", "tablet", "mobile"] },
         rotated: { type: "boolean", description: "A device size on its side (landscape). Not in auto." },
         zoom: { type: "number", description: "Page zoom in auto, 0.5 to 2. 1 is 100%." }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: "lotus_browser_screenshot",
+    description: "See the page in the Lotus browser next to your Chat or Code pane as a picture: the whole view, or one element by its `ref` " + "from lotus_browser_snapshot. Use it when how the page LOOKS matters \u2014 layout, spacing, colours, overlap, an image or a chart \u2014 " + "which a snapshot (text only) cannot show. Returns the image and the file path; the human sees it in the chat too. " + "Take a snapshot for text and refs; it is cheaper.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ref: { type: "string", description: "One element, e.g. e12, from the last snapshot. Leave out for the whole view." }
       },
       additionalProperties: false
     }
@@ -21725,7 +21737,8 @@ var SHARED_ONLY_BROWSER_TOOLS = new Set([
   "lotus_browser_wait_for",
   "lotus_browser_scroll",
   "lotus_browser_hover",
-  "lotus_browser_viewport"
+  "lotus_browser_viewport",
+  "lotus_browser_screenshot"
 ]);
 var SHARED_BROWSER_TOOLS = new Set([
   "lotus_browser_targets",
@@ -21841,6 +21854,19 @@ var sharedBrowserHandlers = {
       throw new Error("Give mode, rotated or zoom.");
     }
     return textResult(await callLotus("/v1/browser/view", body));
+  },
+  async lotus_browser_screenshot(args) {
+    const body = { ...sharedBrowserCaller() };
+    if (typeof args?.target === "string" && args.target.trim())
+      body.target = args.target.trim();
+    if (typeof args?.ref === "string" && args.ref.trim())
+      body.ref = args.ref.trim();
+    const shot = await callLotus("/v1/browser/screenshot", body);
+    const { imageBase64, ...about } = shot ?? {};
+    const content = [{ type: "text", text: JSON.stringify(about, null, 2) }];
+    if (typeof imageBase64 === "string" && imageBase64)
+      content.push({ type: "image", data: imageBase64, mimeType: "image/png" });
+    return { content };
   },
   async lotus_browser_wait_for(args) {
     const body = { ...sharedBrowserCaller() };

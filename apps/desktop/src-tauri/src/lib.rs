@@ -63,6 +63,7 @@ mod browser_action_ledger;
 mod browser_page_rpc;
 mod browser_agent;
 mod browser_agent_nav;
+mod browser_agent_shot;
 mod browser_agent_view;
 mod browser_agent_policy;
 mod browser_read;

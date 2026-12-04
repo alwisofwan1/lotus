@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ThreadEvent, ThreadEventEnvelope } from "../thread-event";
 import { applyThreadEvents, emptyThreadState } from "../thread-state";
-import { buildTimelineRows, displayPath, lastLine, GAP_MS, gapDuration, sameTimelineRow, shownText, stepTitle, summarizeSteps, toolParts, type WorkStep } from "../timeline";
+import { buildTimelineRows, displayPath, lastLine, GAP_MS, gapDuration, sameTimelineRow, screenshotOf, shownText, stepTitle, summarizeSteps, toolParts, type WorkStep } from "../timeline";
 
 function envelopes(events: ThreadEvent[]): ThreadEventEnvelope[] {
   return events.map((event, i) => ({ threadId: "t", seq: i + 1, at: 1000 + i, event }));
@@ -429,5 +429,19 @@ describe("lastLine", () => {
     const user = { kind: "user" as const, id: "u", turnId: "t", text: "hi", clientRequestId: "c", attachments: [] };
     expect(lastLine([reply("answer"), reply("  "), user])).toBe("answer");
     expect(lastLine([])).toBe("");
+  });
+});
+
+describe("screenshotOf", () => {
+  const tool = (output: string | null, status: "completed" | "running" = "completed", name = "mcp__lotus__lotus_browser_screenshot") =>
+    ({ id: "t", kind: "tool", status, name, input: {}, output }) as const;
+  it("finds the saved picture in the reply, as JSON or JSON inside JSON", () => {
+    expect(screenshotOf(tool('{\n  "ok": true,\n  "path": "/Users/dev/.lotus/browser-screenshots/c1/1-ab.png"\n}'))).toBe("/Users/dev/.lotus/browser-screenshots/c1/1-ab.png");
+    expect(screenshotOf(tool('[{"type":"text","text":"{\\"path\\": \\"/tmp/s.png\\"}"}]'))).toBe("/tmp/s.png");
+  });
+  it("is nothing for another tool, a running one or a failed reply", () => {
+    expect(screenshotOf(tool('{"path": "/tmp/s.png"}', "completed", "mcp__lotus__lotus_browser_snapshot"))).toBeNull();
+    expect(screenshotOf(tool('{"path": "/tmp/s.png"}', "running"))).toBeNull();
+    expect(screenshotOf(tool("The page did not answer within 1500ms."))).toBeNull();
   });
 });

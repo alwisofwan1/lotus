@@ -13,7 +13,7 @@ import { decisionRecord, requestTitle } from "../../domain/requests";
 import { itemRun } from "../../domain/runs";
 import type { ThreadItem } from "../../domain/thread-event";
 import type { InteractionState } from "../../domain/thread-state";
-import { gapDuration, sameTimelineRow, subAgent, toolParts, type TimelineRow, type WorkStatus, type WorkStep } from "../../domain/timeline";
+import { gapDuration, sameTimelineRow, screenshotOf, subAgent, toolParts, type TimelineRow, type WorkStatus, type WorkStep } from "../../domain/timeline";
 import { AttachmentChip, ImageGallery } from "../ChatAttachments";
 import { BubbleQuotes } from "../ChatQuotes";
 import { Dither } from "../Dither";
@@ -259,6 +259,8 @@ function StepLine({ step }: { step: WorkStep }) {
   // A finished thought or command opens to its text; a running one shows its newest lines.
   const foldable = !running && detail !== "";
   const label = <StepTitle text={title} source={item.kind === "tool" ? toolParts(item.name).source : null} />;
+  // The human sees what the agent saw (#376): a browser screenshot as a thumbnail that opens.
+  const shot = screenshotOf(item);
   return (
     <li
       className="chat-step"
@@ -300,6 +302,7 @@ function StepLine({ step }: { step: WorkStep }) {
           <pre className="chat-step-out">{detail.split("\n").slice(running ? -4 : -40).join("\n")}</pre>
         )
       )}
+      {shot && <ImageGallery images={[{ kind: "image", path: shot, name: "Screenshot of the page", mimeType: "image/png", sizeBytes: null }]} />}
     </li>
   );
 }

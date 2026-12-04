@@ -985,7 +985,7 @@ describe("lotus-mcp-server handlers", () => {
     expect(browser.sort()).toEqual(
       [
         "annotation", "back", "click", "fill_form", "forward", "hover", "logs", "navigate", "open", "press_key", "reload",
-        "scroll", "search", "select_option", "snapshot", "targets", "type", "viewport", "wait_for",
+        "screenshot", "scroll", "search", "select_option", "snapshot", "targets", "type", "viewport", "wait_for",
       ].map((name) => `lotus_browser_${name}`),
     );
     // The old names still answer, but are no longer listed.
@@ -1031,6 +1031,32 @@ describe("lotus-mcp-server handlers", () => {
     expect(calls[2].body.action).toEqual({ type: "click", ref: "e5" });
     expect(calls[2].body.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
     expect(calls[2].body.terminalId).toBeUndefined();
+  });
+
+  it("a screenshot comes back as an image for the agent, its text without the base64", async () => {
+    for (const key of ["AGENT_CANVAS_API", "AGENT_CANVAS_API_KEY", "AGENT_CANVAS_TERMINAL_ID"]) delete process.env[key];
+    const before = { chat: process.env.LOTUS_CHAT_THREAD_ID, pane: process.env.LOTUS_PANE_ID };
+    process.env.LOTUS_CHAT_THREAD_ID = "chat-7";
+    delete process.env.LOTUS_PANE_ID;
+    await writeFile(IPC_PATH, JSON.stringify({ version: 1, port: 51234, secret: "tok", pid: 1 }));
+    const calls = [];
+    globalThis.fetch = vi.fn(async (url, init) => {
+      calls.push({ url, body: JSON.parse(init.body) });
+      return new Response(JSON.stringify({ ok: true, target: "b1", path: "/tmp/s.png", width: 2, height: 1, imageBase64: "iVBORw0KGgo=" }), { status: 200 });
+    });
+    try {
+      const mod = await import("../lotus-mcp-server.mjs");
+      const out = await mod.handlers.lotus_browser_screenshot({ ref: " e12 " });
+      expect(calls[0].url).toBe("http://127.0.0.1:51234/v1/browser/screenshot");
+      expect(calls[0].body).toEqual({ callerChatId: "chat-7", ref: "e12" });
+      expect(out.content[1]).toEqual({ type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" });
+      expect(out.content[0].text).toContain("/tmp/s.png");
+      expect(out.content[0].text).not.toContain("iVBORw0KGgo=");
+    } finally {
+      if (before.chat === undefined) delete process.env.LOTUS_CHAT_THREAD_ID;
+      else process.env.LOTUS_CHAT_THREAD_ID = before.chat;
+      if (before.pane !== undefined) process.env.LOTUS_PANE_ID = before.pane;
+    }
   });
 
   it("in a Chat, the browser tools ask Lotus for the browser next to the chat", async () => {
@@ -1745,7 +1771,7 @@ describe("tools/list is shaped by the caller's env", () => {
       "lotus_browser_targets", "lotus_browser_snapshot", "lotus_browser_search", "lotus_browser_logs",
       "lotus_browser_click", "lotus_browser_type", "lotus_browser_fill_form", "lotus_browser_select_option", "lotus_browser_press_key",
       "lotus_browser_navigate", "lotus_browser_back", "lotus_browser_forward", "lotus_browser_reload",
-      "lotus_browser_wait_for", "lotus_browser_scroll", "lotus_browser_hover", "lotus_browser_viewport",
+      "lotus_browser_wait_for", "lotus_browser_scroll", "lotus_browser_hover", "lotus_browser_viewport", "lotus_browser_screenshot",
     ];
     for (const env of [{ LOTUS_CHAT_THREAD_ID: "c1" }, { LOTUS_PANE_ID: "p1" }]) {
       const list = (await names(env)).filter((n) => n.startsWith("lotus_browser_") || n.startsWith("lotus_canvas_browser_"));
@@ -1759,7 +1785,7 @@ describe("tools/list is shaped by the caller's env", () => {
     const inCanvas = await names({ LOTUS_PANE_ID: "p1", ...canvas });
     expect(inCanvas).toContain("lotus_browser_open");
     // Chat/Code-only browser tools: the Canvas Browser Node has no route for them.
-    for (const name of ["lotus_browser_back", "lotus_browser_wait_for", "lotus_browser_scroll", "lotus_browser_hover", "lotus_browser_viewport"]) {
+    for (const name of ["lotus_browser_back", "lotus_browser_wait_for", "lotus_browser_scroll", "lotus_browser_hover", "lotus_browser_viewport", "lotus_browser_screenshot"]) {
       expect(inCanvas).not.toContain(name);
     }
     expect(inCanvas).not.toContain("lotus_chat_delegate");

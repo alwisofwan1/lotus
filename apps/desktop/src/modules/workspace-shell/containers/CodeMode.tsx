@@ -27,7 +27,7 @@ import { addPick, addressOf, type Pick } from "@/modules/chat/domain/preview";
 import { codeBrowserSlot } from "@/modules/codespace/services/webview-registry";
 import { browserOwner, browserPaneForLink, shortAddress, withBrowserPicks, type LinkAgent } from "@/modules/workspace-shell/services/browser-link";
 import { listenBrowserAgentOpen, readBrowserPageSelection, type BrowserAnnotationPayload } from "@/lib/tauri/browser-preview";
-import { pageChip, selectionToAdd, withPage, type PageChipState, type ShownPage } from "@/modules/chat/domain/page-context";
+import { selectionToAdd, withPage, type PageChipState, type ShownPage } from "@/modules/chat/domain/page-context";
 import { PageChips } from "@/modules/chat/ui/PageChips";
 import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 import { RailEmptyState } from "@/modules/workspace-shell/components/RailEmptyState";
@@ -1436,10 +1436,11 @@ export function CodeMode({
     const target = lockCell ? routeForPane(lockCell.id) : route;
     const targetId = lockCell?.id ?? focusedPane?.id;
     const picks = browserPicks && browserPicks.owner === targetId ? browserPicks.list : [];
-    // "Ask about this page" (#377): a focused Browser pane's page and selection go to its agent.
+    // "Ask about this page" (#377): text selected on the agent's browser goes to it, with the
+    // page's address so it knows where. No page chip on its own here (see `pageChipNow`).
     const pageFrom = pageBrowser?.id ?? null;
-    const onPage = pageFrom ? pageChipNow : null;
     const selected = pageFrom ? pageSelection : null;
+    const onPage = selected && pageFrom ? (shownPages[pageFrom] ?? null) : null;
     setKeptFor(null);
     if (target.kind === "blocked") return;
     const oneLine = target.kind === "terminal";
@@ -1453,9 +1454,8 @@ export function CodeMode({
     if (!outcome.ok) setComposerError(outcome.reason);
     else {
       if (picks.length > 0) setBrowserPicks(null);
-      // Sent: the page chip stays away until the page changes; this selection does not come back.
-      if (pageFrom && (onPage || selected))
-        patchPageState(pageFrom, (now) => ({ sent: onPage?.url ?? now.sent, selection: null, sentSelection: selected ?? now.sentSelection }));
+      // Sent: this selection does not come back, though it is still selected on the page.
+      if (pageFrom && selected) patchPageState(pageFrom, () => ({ selection: null, sentSelection: selected }));
     }
   }
 
@@ -1593,7 +1593,6 @@ export function CodeMode({
           return browsersOwnedBy(activeWorkspace, agent).find((browser) => shownPages[browser.id]) ?? null;
         })();
   const pageState = (pageBrowser && pageStates[pageBrowser.id]) || NO_PAGE_STATE;
-  const pageChipNow = pageBrowser ? pageChip(shownPages[pageBrowser.id] ?? null, pageState) : null;
   const pageSelection = pageBrowser ? pageState.selection : null;
   function readPageSelection() {
     // Text selected on the page joins the message; a new selection replaces the last.
@@ -2375,16 +2374,17 @@ export function CodeMode({
                   : composerError ?? undefined
           }
           extras={
-            shownPicks.length > 0 || pageChipNow || pageSelection
+            shownPicks.length > 0 || pageSelection
               ? {
                   node: (
                     <>
+                      {/* No page chip by itself: the browser beside an agent is always open in the
+                          Code view, so it sat in the composer from the first moment (2026-12-04). */}
                       {pageBrowser && (
                         <PageChips
                           className="ws-composer-picks"
-                          page={pageChipNow}
+                          page={null}
                           selected={pageSelection}
-                          onRemovePage={() => patchPageState(pageBrowser.id, () => ({ dismissed: pageChipNow?.url ?? null }))}
                           onRemoveSelection={() => patchPageState(pageBrowser.id, () => ({ selection: null }))}
                         />
                       )}
