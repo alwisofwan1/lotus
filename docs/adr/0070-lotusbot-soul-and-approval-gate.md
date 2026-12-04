@@ -36,7 +36,10 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
    setelah user **mengklik** kartu approval, di desktop atau Pocket. "Ya" yang diketik tidak dihitung.
    Tanpa UI yang bisa menjawab, hasilnya tolak.
 5. **Gate berlaku untuk LotusBot dan semua thread turunannya**, supaya delegasi bukan jalan memutar.
-   Thread Chat biasa tidak berubah.
+   Thread Chat biasa tidak berubah. "Turunan" berarti thread yang dimulai LotusBot (atau dimulai oleh
+   turunannya), dicatat sebagai garis keturunan, **bukan** posisi di rail: thread yang didelegasikan
+   tampil datar di section project-nya, dengan satu baris "Started by LotusBot" di header thread
+   (ditambahkan 2026-12-05).
 6. **Proaktif lewat Automation**, dengan output baru "→ LotusBot". Isi ringkasan dirakit aturan tetap;
    LLM dipanggil hanya bila ada hal baru (ADR-0056).
 7. **MVP: mode Chat, runner Claude saja.** Codex menyusul.
@@ -44,6 +47,41 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
    computer use bawaan Claude Code tidak jalan di mode SDK. Mulai dengan probe izin macOS (Screen
    Recording, Accessibility) untuk proses anak Lotus.app. Membaca layar bebas; klik dan ketik hanya di
    app pada allowlist, app lain lewat gate keputusan 4; satu sesi computer use sekaligus.
+
+9. **Gate juga menutup jalur terminal** (ditambahkan 2026-12-05). Tool bawaan agen (Bash) bisa
+   menjalankan `gh pr merge`, `git push` atau `rm` tanpa lewat tool Lotus, dan allow rule user atau
+   mode bypass melewati `canUseTool`. Karena itu:
+   - LotusBot sendiri **tidak punya Bash**; Write/Edit hanya di folder LotusBot, dan file Soul serta
+     User Profile hanya bisa diubah lewat kartu usulan.
+   - Thread turunannya tetap punya Bash dan berperilaku seperti thread biasa: mode dan allow rule
+     milik user tetap berlaku, jadi test dan build tidak bertanya. Satu tambahan: sebuah PreToolUse
+     hook yang mengirim perintah berisiko ke kartu gate yang sama. Hook jalan **sebelum** allow rule
+     dan juga di mode bypass (probe `claude -p` 2026-12-05: hook menolak perintah yang cocok dengan
+     allow rule, di mode `default` maupun `bypassPermissions`), jadi `strictPermissions` tidak dipakai;
+     ia hanya membuat anak bertanya di setiap perintah (revisi 2026-12-05, menggantikan versi awal
+     keputusan ini).
+   - Mode `bypassPermissions` ditolak untuk LotusBot dan seluruh turunannya, supaya perintah di luar
+     allow list tetap bertanya seperti di thread biasa.
+   - **Sisa risiko yang disadari:** pencocokan perintah berisiko bersifat best-effort; perintah yang
+     disamarkan bisa lolos. Daftar polanya dites dan bisa ditambah.
+
+10. **Huddle, bukan Board** (ditambahkan 2026-12-05, belum masuk MVP). Diskusi dengan beberapa agent
+    yang sudah ada dijalankan LotusBot sebagai moderator: ia bertanya ke tiap agent lewat `tell`,
+    meneruskan pendapat yang relevan, dan melapor perbedaan pendapat ke user. Agent tidak melihat
+    pesan satu sama lain secara langsung, sesuai temuan ADR-0066 bahwa Board tidak menambah apa-apa.
+    Hanya agent yang sedang ikut Huddle yang tampil bersarang di bawah LotusBot. Apakah gate berlaku
+    untuk agent biasa selama ikut Huddle diputuskan saat slice Huddle.
+
+11. **Tangan GitHub sebagai tool Lotus bawaan** (ditambahkan 2026-12-05). LotusBot memakai tool
+    `lotus_github_*` di Rust, bukan `gh` lewat anak dan bukan MCP server pihak ketiga, supaya tiap aksi
+    punya kelas risiko yang pasti dan kartu bisa menyebut target persisnya ("Merge acme-web#412 as
+    dev-acme"). Akunnya login `gh` milik user. **Baca** (antrian review, PR/issue/diff, checks,
+    pencarian, notifikasi) aman dan masuk MVP, karena ringkasan pagi membutuhkannya. **Tulis**
+    (komentar, buat issue, minta reviewer, label/assign, rerun checks, merge, close) selalu lewat kartu
+    dan dibangun setelah gate lengkap. Push kode tetap tugas thread di project-nya.
+12. **LotusBot hanya memuat MCP Lotus di MVP** (ditambahkan 2026-12-05). Tool tulis dari MCP server
+    lain milik user (GitHub, Slack, dan sebagainya) tidak melewati gate Rust. Server lain baru dibuka
+    nanti, bersama hook yang meng-gate tool tulisnya.
 
 ## Alternatif yang ditolak
 
@@ -57,6 +95,11 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - **Vector store / ekstraksi fakta otomatis untuk memory**: lebih mahal dan tidak bisa dilihat user.
 - **Mode Code (TUI di PTY)**: tool delegate hanya ada di Chat, approval TUI rapuh, dan suntikan teks
   per giliran terbaca sebagai paste. Satu kelebihannya (computer use bawaan) ditutup oleh keputusan 8.
+- **Anak delegasi bersarang di bawah LotusBot**: rail LotusBot jadi daftar kerja kedua; Alwi ingin
+  kerja yang didelegasikan tampil di rail biasa.
+- **Diskusi sebagai ruang bersama (Board)**: sudah ditolak di ADR-0066.
+- **GitHub lewat anak dengan `gh`**: lambat, sekitar 4× token, dan gate-nya hanya pencocokan pola.
+- **GitHub MCP server pihak ketiga**: tool tulisnya di luar registry risiko Lotus.
 - **Nama tetap "Lotus"**: bentrok dengan nama app; Alwi memilih nama yang bisa diganti user.
 
 ## Konsekuensi
@@ -65,5 +108,8 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - Registry kelas risiko tool di Rust, dan kartu approval yang menahan eksekusi tool MCP, bukan hanya
   `canUseTool`.
 - Automation butuh target output Chat thread.
+- Chat-bridge butuh PreToolUse hook dan daftar tool yang dibatasi per thread untuk pohon LotusBot.
+- Anak LotusBot yang sedang coding tidak berhenti di setiap perintah, hanya di perintah berisiko.
+  Memperketat semua Bash ditolak karena membuat anak terus berhenti minta izin.
 - Keamanan computer use bergantung pada hasil probe izin macOS; kalau proses anak tidak mewarisi izin,
   MCP computer use harus dijalankan dari proses Lotus sendiri.

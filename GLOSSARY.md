@@ -674,10 +674,16 @@ _Avoid_: about me, user memory
 What **LotusBot** has learned over time, kept as notes the user can read and edit. LotusBot tells the user each time it writes one.
 _Avoid_: memory (alone, it also means canvas memory), knowledge base
 
+**Huddle**:
+A short discussion **LotusBot** runs on one topic with several agents that already exist: it asks each of them, relays what the others said when useful, and brings the user the agreement and the disagreements. The agents never see each other's messages directly. Not yet built.
+_Avoid_: team, crew, swarm, board, group chat
+
 ### Relationships
 
 - A user has exactly one **LotusBot**, with one **Soul**, one **User Profile** and one **LotusBot Memory**.
 - The **Soul** says how LotusBot speaks; the **User Profile** says who it speaks to; **LotusBot Memory** says what it has learned. None of the three can turn off a confirmation.
+- A thread **LotusBot** delegates to sits in the rail like any other thread, but remembers that LotusBot started it, and LotusBot's confirmations apply to it.
+- Agents appear under **LotusBot** in the rail only while they take part in one of its **Huddles**.
 ## Flagged ambiguities
 
 - "slash command" was used to mean both all `/...` entries and skill-only entries — resolved: use **Bridge Command** for all slash entries and **Bridge Skill** for skill-backed entries.
