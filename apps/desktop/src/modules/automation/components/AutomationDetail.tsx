@@ -1,10 +1,27 @@
 "use client";
 
-import { ChevronDown, CircleAlert, Folder, Hash, Inbox, Lock, MessagesSquare, Pause, Pencil, Play, Settings2, SquareTerminal, Trash2, UserRound, Wrench } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  Folder,
+  Hash,
+  Inbox,
+  Lock,
+  MessagesSquare,
+  Pause,
+  Pencil,
+  Play,
+  Settings2,
+  SquareTerminal,
+  Trash2,
+  UserRound,
+  Wrench,
+} from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import {
-  DetailHeader,
   DetailSection,
   EmptyState,
   IconButton,
@@ -27,9 +44,14 @@ import type {
   AutomationDraft,
   AutomationProject,
   AutomationRun,
+  GhAccount,
   SlackChannel,
   SlackStatus,
 } from "../services/automation-api";
+import { parseAgentRef } from "../services/agent-ref";
+import { latestReviewRounds, previewLine, reviewRoomKey, rowStatus } from "../services/inbox-model";
+import { PrReviewForm, ScheduledPromptForm } from "./AutomationForms";
+import { SentReviews } from "./SentReviews";
 import { lastRunOf, triggerOf } from "../services/automation-list";
 import { describeCron, formatDuration, formatWhen } from "../services/format";
 import { AskCard, isAsk } from "./AskCard";
@@ -47,63 +69,79 @@ import { useFormatShortcut } from "@/lib/hooks/useShortcutLabel";
 const RECENT_STEP = 3;
 
 /**
- * One automation: what it does, when it runs, where results go, and what it did. The layout is
- * bb's detail page — header with the switch and "…", then sections split by hairlines — with the
- * parts Lotus adds: the review box for PR reviews and this automation's own Inbox.
+ * One automation, on one page (mockup `automations-redesign.html` › 07b, decided 2026-12-05). There
+ * is no Settings pane and no separate Edit page: the setup sits beside the activity and is edited
+ * where it is read.
+ *
+ * - Head: back, name, one line of meta, the switch, and "…" (Run now, Delete).
+ * - A PR reviewer's "Review a pull request" box, once, right under the head.
+ * - Activity (left): what runs now, what waits for you (each a row that opens in place), what was
+ *   sent or delivered, and the runs.
+ * - Setup (right): the automation as one sentence, then the prompt or instructions, what starts it,
+ *   where results go, and "All settings" (the full form, inline). Its foot says what no setting can
+ *   change, and holds Pause and Delete.
+ *
+ * The two columns stack on a narrow surface (container query on `.au-page`).
  */
 export function AutomationDetail({
   automation: a,
   runs,
   drafts,
   results,
+  sent = [],
   presets,
+  accounts = [],
   slack,
   client,
-  onEdit,
+  onBack,
   onDeleted,
   onOpenConnectors,
   projects = [],
-  variant = "page",
 }: {
   automation: Automation;
   runs: AutomationRun[];
   drafts: AutomationDraft[];
   results: AutomationDraft[];
+  /** Reviews already sent (every automation's; this page keeps its own). */
+  sent?: AutomationDraft[];
   presets: AgentPreset[];
+  /** GitHub accounts, for All settings. */
+  accounts?: GhAccount[];
   slack: SlackStatus | null;
   client: AutomationClient;
-  onEdit: () => void;
+  onBack?: () => void;
   onDeleted: () => void;
   onOpenConnectors: () => void;
   /** The window's workspaces, to name the project this automation runs in. */
   projects?: AutomationProject[];
-  /**
-   * `pane` is the Settings pane beside a channel: the channel already shows what is running, what
-   * waits, and the review box, so the pane keeps only how it is set up and its runs.
-   */
-  variant?: "page" | "pane";
 }) {
-  const inPane = variant === "pane";
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [notice, setNotice] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const isPrompt = a.actionKind === "agent_prompt";
   const own = runs.filter((r) => r.automationId === a.id);
   const last = lastRunOf(a, runs);
   const pausedByFailures = !a.enabled && (last?.status === "failed" || last?.status === "interrupted");
   const waiting = [...drafts, ...results.filter((r) => !drafts.some((d) => d.id === r.id))]
     .filter((d) => d.automationId === a.id && waitsForYou(d))
-    // An Ask blocks this automation's agent: it comes first, as in the Inbox.
+    // An Ask blocks this automation's agent: it comes first, as in Today.
     .sort((x, y) => Number(isAsk(y)) - Number(isAsk(x)));
-  const channels = useSlackChannelNames(client, waiting.some((d) => d.slack));
+  const ownSent = latestReviewRounds(sent.filter((d) => d.automationId === a.id)).filter((d) => !waiting.some((w) => reviewRoomKey(w) === reviewRoomKey(d)));
+  const channels = useSlackChannelNames(
+    client,
+    a.triggerKind === "slack" || Boolean(a.prompt?.slackChannel) || waiting.some((d) => d.slack) || ownSent.some((d) => d.slack),
+  );
+  const channelName = (id: string) => channels.get(id) ?? id;
   const delivered = results.filter((r) => r.automationId === a.id && wasDelivered(r));
   const [deliveredShown, setDeliveredShown] = useState(RECENT_STEP);
+  const slackConnected = slack?.state === "connected" || slack?.state === "standby";
 
   const act = (work: Promise<unknown>, done?: string) => {
     setNotice(null);
     work.then(() => done && setNotice({ tone: "info", text: done })).catch((e: unknown) => setNotice({ tone: "error", text: String(e) }));
   };
 
-  const runNow = () => act(client.runScheduledNow(a.id), "Run started. It shows under Runs, and the result in Inbox.");
+  const runNow = () => act(client.runScheduledNow(a.id), "Run started. It shows under Runs, and the result in Today.");
   const toggle = (on: boolean) => act(client.setEnabled(a.id, on));
   const remove = () => {
     setNotice(null);
@@ -112,58 +150,74 @@ export function AutomationDetail({
       .then(onDeleted)
       .catch((e: unknown) => setNotice({ tone: "error", text: String(e) }));
   };
-  const focusReview = () => document.getElementById("au-review-url")?.focus();
+  /** A word of the sentence takes you to where it is set. */
+  const jump = (target: RecipeTarget) => {
+    if (target === "settings") setSettingsOpen(true);
+    const id = { trigger: "au-trigger", agent: "au-prompt", delivery: "au-delivery", settings: "au-all-settings" }[target];
+    requestAnimationFrame(() => {
+      const el = document.getElementById(id);
+      el?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+      (el?.querySelector<HTMLElement>("button, input, select, textarea") ?? el)?.focus?.({ preventScroll: true });
+    });
+  };
 
   const confirmBox = (
-        <div className="au-callout au-callout--danger" role="alertdialog" aria-label="Delete automation">
-          <p>
-            Delete “{a.name}”? Its runs, drafts and results are removed too. This cannot be undone.
-          </p>
-          <span className="au-draft-actions">
-            <button type="button" className="rs-button rs-button--ghost" onClick={() => setConfirmDelete(false)}>
-              Cancel
-            </button>
-            <button type="button" className="rs-button rs-button--danger" onClick={remove}>
-              Delete
-            </button>
-          </span>
-        </div>
+    <div className="au-callout au-callout--danger" role="alertdialog" aria-label="Delete automation">
+      <p>Delete “{a.name}”? Its runs, drafts and results are removed too. This cannot be undone.</p>
+      <span className="au-draft-actions">
+        <button type="button" className="rs-button rs-button--ghost" onClick={() => setConfirmDelete(false)}>
+          Cancel
+        </button>
+        <button type="button" className="rs-button rs-button--danger" onClick={remove}>
+          Delete
+        </button>
+      </span>
+    </div>
   );
 
   return (
-    <>
-      <DetailHeader
-        icon={<TriggerIcon kind={triggerOf(a).kind} />}
-        // In the pane, its bar already says "Settings"; the body names what is being set.
-        title={a.name}
-        level={inPane ? 3 : 1}
-        meta={<ResourceMeta items={metaOf(a, 12)} />}
-        actions={
-          <>
-            <Switch checked={a.enabled} onChange={toggle} label={a.enabled ? "Turn off" : "Turn on"} />
-            <OverflowMenu label="More actions">
-              {isPrompt ? (
-                <MenuItem icon={<Play size={14} />} onSelect={runNow}>
-                  Run now
-                </MenuItem>
-              ) : (
-                <MenuItem icon={<Play size={14} />} onSelect={focusReview}>
-                  Review a pull request
-                </MenuItem>
-              )}
-              <MenuItem icon={<Settings2 size={14} />} onSelect={onEdit}>
-                Edit settings
+    <div className="au-page">
+      <header className="au-page-head">
+        {onBack ? (
+          <button type="button" className="rs-icon-button au-page-back" aria-label="Back to automations" title="Automations" onClick={onBack}>
+            <ChevronLeft size={15} strokeWidth={1.75} aria-hidden />
+          </button>
+        ) : null}
+        <span className="au-page-glyph" aria-hidden>
+          <TriggerIcon kind={triggerOf(a).kind} size={16} />
+        </span>
+        <div className="au-page-id">
+          <h1 className="au-page-name">{a.name}</h1>
+          <ResourceMeta items={metaOf(a, 12)} />
+        </div>
+        <span className="au-page-actions">
+          {isPrompt ? (
+            <button type="button" className="rs-button" onClick={runNow}>
+              <Play size={12} aria-hidden />
+              Run now
+            </button>
+          ) : null}
+          <Switch checked={a.enabled} onChange={toggle} label={a.enabled ? "Turn off" : "Turn on"} />
+          <OverflowMenu label="More actions">
+            {isPrompt ? (
+              <MenuItem icon={<Play size={14} />} onSelect={runNow}>
+                Run now
               </MenuItem>
-              <MenuSeparator />
-              <MenuItem icon={<Trash2 size={14} />} tone="danger" onSelect={() => setConfirmDelete(true)}>
-                Delete
+            ) : (
+              <MenuItem icon={<Play size={14} />} onSelect={() => document.getElementById("au-review-url")?.focus()}>
+                Review a pull request
               </MenuItem>
-            </OverflowMenu>
-          </>
-        }
-      />
-
-      {confirmDelete && !inPane ? confirmBox : null}
+            )}
+            <MenuItem icon={<Settings2 size={14} />} onSelect={() => jump("settings")}>
+              All settings
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem icon={<Trash2 size={14} />} tone="danger" onSelect={() => setConfirmDelete(true)}>
+              Delete
+            </MenuItem>
+          </OverflowMenu>
+        </span>
+      </header>
 
       {!a.enabled && !confirmDelete ? (
         pausedByFailures ? (
@@ -180,7 +234,7 @@ export function AutomationDetail({
           </div>
         ) : (
           <div className="au-callout">
-            <p>Off. It runs only after you turn it on. Check the prompt, schedule and delivery below first.</p>
+            <p>Off. It runs only after you turn it on. Read the setup first.</p>
             <button type="button" className="rs-button rs-button--primary" onClick={() => toggle(true)}>
               Turn on
             </button>
@@ -194,96 +248,243 @@ export function AutomationDetail({
         </p>
       ) : null}
 
-      <PromptSection automation={a} presets={presets} client={client} projects={projects} />
-      <TriggerSection automation={a} slack={slack} client={client} onOpenConnectors={onOpenConnectors} />
-      {isPrompt ? <DeliverySection automation={a} /> : inPane ? null : <ReviewNowSection automation={a} client={client} runs={runs} />}
+      {isPrompt ? null : <ReviewNowSection automation={a} client={client} runs={runs} />}
 
-      {inPane ? null : <RunningNow runs={own} automations={[a]} client={client} projects={projects} showAutomation={false} />}
+      <div className="au-page-cols">
+        <div className="au-page-activity">
+          <RunningNow runs={own} automations={[a]} client={client} projects={projects} showAutomation={false} />
 
-      {!inPane && waiting.length > 0 ? (
-        <DetailSection title="Waiting for you" id="au-own-inbox">
-          <div className="au-stack">
-            {waiting.map((d) =>
-              isAsk(d) ? (
-                <AskCard key={d.id} ask={d} client={client} />
-              ) : d.kind === "pr_review" ? (
-                <DraftCard
-                  key={d.id}
-                  draft={d}
-                  client={client}
-                  account={a.config?.account}
-                  channelName={d.slack ? channels.get(d.slack.channel) : undefined}
-                />
-              ) : (
-                <ResultCard key={d.id} result={d} client={client} />
-              ),
+          <DetailSection title={waiting.length ? `Waiting for you · ${waiting.length}` : "Waiting for you"} id="au-own-inbox">
+            {waiting.length === 0 ? (
+              <p className="au-page-quiet">Nothing waiting.</p>
+            ) : (
+              <WaitingRows items={waiting} client={client} account={a.config?.account} channelName={channelName} />
             )}
-          </div>
-        </DetailSection>
-      ) : null}
+          </DetailSection>
 
-      {!inPane && delivered.length > 0 ? (
-        <DetailSection title="Recent results" id="au-own-results">
-          <div className="au-stack">
-            {delivered.slice(0, deliveredShown).map((r) => (
-              <ResultCard key={r.id} result={r} client={client} />
-            ))}
-          </div>
-          <ShowMore shown={deliveredShown} total={delivered.length} onMore={() => setDeliveredShown(delivered.length)} />
-        </DetailSection>
-      ) : null}
+          {ownSent.length > 0 ? (
+            <DetailSection title="Sent" id="au-own-sent">
+              <SentReviews sent={ownSent} channelName={channelName} client={client} />
+            </DetailSection>
+          ) : null}
 
-      <DetailSection title="Runs" id="au-runs">
-        {own.length === 0 ? (
-          <EmptyState
-            action={
-              isPrompt ? (
-                <button type="button" className="rs-button" onClick={runNow}>
-                  <Play size={13} aria-hidden />
-                  Run now
+          {delivered.length > 0 ? (
+            <DetailSection title="Recent results" id="au-own-results">
+              <div className="au-stack">
+                {delivered.slice(0, deliveredShown).map((r) => (
+                  <ResultCard key={r.id} result={r} client={client} />
+                ))}
+              </div>
+              <ShowMore shown={deliveredShown} total={delivered.length} onMore={() => setDeliveredShown(delivered.length)} />
+            </DetailSection>
+          ) : null}
+
+          <DetailSection title="Runs" id="au-runs">
+            {own.length === 0 ? (
+              <EmptyState
+                action={
+                  isPrompt ? (
+                    <button type="button" className="rs-button" onClick={runNow}>
+                      <Play size={13} aria-hidden />
+                      Run now
+                    </button>
+                  ) : undefined
+                }
+              >
+                {isPrompt ? "No runs yet." : "No runs yet. Review a pull request above, or let Slack start one."}
+              </EmptyState>
+            ) : (
+              <ul className="au-runs" aria-label="Runs">
+                {own.slice(0, 50).map((run) => (
+                  <RunRow key={run.id} run={run} client={client} kind={a.actionKind} />
+                ))}
+              </ul>
+            )}
+          </DetailSection>
+        </div>
+
+        <aside className="au-page-setup" aria-label="Setup">
+          <Recipe automation={a} presets={presets} channelName={channelName} onJump={jump} />
+          <PromptSection automation={a} presets={presets} client={client} projects={projects} />
+          <TriggerSection automation={a} slack={slack} client={client} onOpenConnectors={onOpenConnectors} />
+          {isPrompt ? <DeliverySection automation={a} /> : null}
+
+          <section className="au-allset" id="au-all-settings" aria-label="All settings">
+            <button type="button" className="au-allset-toggle" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((open) => !open)}>
+              <ChevronDown size={14} aria-hidden className="au-allset-caret" />
+              All settings
+              <span className="au-allset-hint">{isPrompt ? "schedule, delivery, project, account" : "repos, account, project, limits, tools"}</span>
+            </button>
+            {settingsOpen ? (
+              <div className="au-allset-body">
+                {isPrompt ? (
+                  <ScheduledPromptForm
+                    client={client}
+                    presets={presets}
+                    accounts={accounts}
+                    projects={projects}
+                    slackConnected={slackConnected}
+                    initial={a}
+                    onSaved={() => {
+                      setSettingsOpen(false);
+                      setNotice({ tone: "info", text: "Saved." });
+                    }}
+                    onCancel={() => setSettingsOpen(false)}
+                  />
+                ) : (
+                  <PrReviewForm
+                    client={client}
+                    presets={presets}
+                    accounts={accounts}
+                    projects={projects}
+                    initial={a}
+                    onSaved={() => {
+                      setSettingsOpen(false);
+                      setNotice({ tone: "info", text: "Saved." });
+                    }}
+                    onCancel={() => setSettingsOpen(false)}
+                  />
+                )}
+              </div>
+            ) : null}
+          </section>
+
+          <footer className="au-pane-foot" aria-label="Automation controls">
+            <p className="au-pane-rules">
+              <Lock size={12} aria-hidden />
+              {isPrompt
+                ? "Results wait in Today. Nothing posts to a channel until you press Send."
+                : "Drafts wait in Today. Nothing posts until you press Send. Reviews post as Comment; Approve is a separate step."}
+            </p>
+            {confirmDelete ? (
+              confirmBox
+            ) : (
+              <span className="au-draft-actions">
+                {/* When off, the callout at the top already offers Turn on. */}
+                {a.enabled ? (
+                  <button type="button" className="rs-button" onClick={() => toggle(false)}>
+                    <Pause size={13} aria-hidden />
+                    Pause
+                  </button>
+                ) : null}
+                <button type="button" className="rs-button rs-button--danger" onClick={() => setConfirmDelete(true)}>
+                  <Trash2 size={13} aria-hidden />
+                  Delete…
                 </button>
-              ) : undefined
-            }
-          >
-            {isPrompt ? "No runs yet." : "No runs yet. Review a pull request above, or let Slack start one."}
-          </EmptyState>
-        ) : (
-          <ul className="au-runs" aria-label="Runs">
-            {own.slice(0, 50).map((run) => (
-              <RunRow key={run.id} run={run} client={client} kind={a.actionKind} />
-            ))}
-          </ul>
-        )}
-      </DetailSection>
+              </span>
+            )}
+          </footer>
+        </aside>
+      </div>
+    </div>
+  );
+}
 
-      {inPane ? (
-        <footer className="au-pane-foot" aria-label="Automation controls">
-          <p className="au-pane-rules">
-            <Lock size={12} aria-hidden />
-            {isPrompt
-              ? "Results wait in Inbox. Nothing posts to a channel until you press Send."
-              : "Drafts wait in Inbox. Nothing posts until you press Send. Reviews post as Comment; Approve is a separate step."}
-          </p>
-          {confirmDelete ? (
-            confirmBox
-          ) : (
-            <span className="au-draft-actions">
-              {/* When off, the callout at the top already offers Turn on. */}
-              {a.enabled ? (
-                <button type="button" className="rs-button" onClick={() => toggle(false)}>
-                  <Pause size={13} aria-hidden />
-                  Pause
-                </button>
-              ) : null}
-              <button type="button" className="rs-button rs-button--danger" onClick={() => setConfirmDelete(true)}>
-                <Trash2 size={13} aria-hidden />
-                Delete…
-              </button>
-            </span>
-          )}
-        </footer>
-      ) : null}
-    </>
+type RecipeTarget = "trigger" | "agent" | "delivery" | "settings";
+
+/**
+ * The automation as one sentence. Each underlined word is a button that takes you to where that
+ * part is set, on this page.
+ */
+export function Recipe({
+  automation: a,
+  presets,
+  channelName,
+  onJump,
+}: {
+  automation: Automation;
+  presets: AgentPreset[];
+  channelName: (id: string) => string;
+  onJump: (target: RecipeTarget) => void;
+}) {
+  const word = (text: string, target: RecipeTarget, label: string) => (
+    <button type="button" className="au-recipe-word" aria-label={label} onClick={() => onJump(target)}>
+      {text}
+    </button>
+  );
+  const presetId = a.prompt?.presetId ?? a.config?.presetId ?? "";
+  const agent = presets.find((p) => p.id === parseAgentRef(presetId).presetId)?.name ?? (presetId ? "a missing agent" : "no agent");
+  const hashes = (ids: string[]) => ids.map((id) => `#${channelName(id).replace(/^#/, "")}`).join(", ");
+
+  if (a.actionKind === "agent_prompt") {
+    const p = a.prompt;
+    const when = a.schedule ? describeCron(a.schedule.cron) : "When you press Run now";
+    const where = ["Today", p?.dmSelf ? "your Slack DM" : null].filter(Boolean).join(" and ");
+    return (
+      <p className="au-recipe" aria-label="What it does">
+        {word(when, "settings", "Change when it runs")}, run {word(agent, "agent", "Change the agent")} with the prompt below, and put the result in{" "}
+        {word(where, "delivery", "Change where results go")}
+        {p?.slackChannel ? <>, then post to {word(hashes([p.slackChannel]), "settings", "Change the channel it posts to")} after you press Send</> : null}.
+      </p>
+    );
+  }
+
+  const slackIn = a.triggerKind === "slack" && a.slack?.channels.length ? a.slack : null;
+  const starts = [
+    slackIn ? `someone asks ${slackIn.team ? "you or your team" : "you"} in ${hashes(slackIn.channels)}` : null,
+    a.github ? "GitHub asks you to review" : null,
+  ].filter(Boolean) as string[];
+  const account = a.config?.account;
+  return (
+    <p className="au-recipe" aria-label="What it does">
+      When {word(starts.length ? starts.join(" or ") : "you paste a pull request link", "trigger", "Change what starts it")}, review it with{" "}
+      {word(agent, "agent", "Change the agent")}
+      {account ? <>, comment on GitHub as {word(account, "settings", "Change the GitHub account")}</> : null}, and wait in Today until you press Send.
+    </p>
+  );
+}
+
+/**
+ * What waits for you from one automation, one row each; a row opens its card in place, so the
+ * page never needs a second pane.
+ */
+export function WaitingRows({
+  items,
+  client,
+  account,
+  channelName,
+  quiet = false,
+}: {
+  items: AutomationDraft[];
+  client: AutomationClient;
+  account?: string;
+  channelName: (id: string) => string;
+  quiet?: boolean;
+}) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  return (
+    <ul className="au-dwait" aria-label="Waiting for you">
+      {items.map((d) => {
+        const status = rowStatus(d, { channelName });
+        const open = openId === d.id;
+        const title = isAsk(d) ? previewLine(d.ask?.question ?? "", 120) || d.subject : d.subject;
+        return (
+          <li key={d.id} className="au-dwait-item" data-tone={status.tone} data-open={open || undefined}>
+            <button type="button" className="au-dwait-row" aria-expanded={open} onClick={() => setOpenId(open ? null : d.id)}>
+              <span className="au-qrow-dot" aria-hidden />
+              <span className="au-dwait-text">
+                <span className="au-dwait-title">{title}</span>
+                <span className="au-dwait-status">
+                  {status.text} · {formatWhen(d.createdAtMs)}
+                </span>
+              </span>
+              <ChevronRight size={13} className="au-dwait-go" aria-hidden />
+            </button>
+            {open ? (
+              <div className="au-dwait-card">
+                {isAsk(d) ? (
+                  <AskCard ask={d} client={client} />
+                ) : d.kind === "pr_review" ? (
+                  <DraftCard draft={d} client={client} account={account} channelName={d.slack ? channelName(d.slack.channel) : undefined} quiet={quiet} />
+                ) : (
+                  <ResultCard result={d} client={client} />
+                )}
+              </div>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -371,12 +572,7 @@ function FocusChips({ value, onChange }: { value: string; onChange: (next: strin
   return (
     <span className="au-focus-chips" role="group" aria-label="Add a review focus">
       {left.map((f) => (
-        <button
-          key={f.label}
-          type="button"
-          className="au-focus-chip"
-          onClick={() => onChange(value.trim() ? `${value.trimEnd()}\n${f.line}` : f.line)}
-        >
+        <button key={f.label} type="button" className="au-focus-chip" onClick={() => onChange(value.trim() ? `${value.trimEnd()}\n${f.line}` : f.line)}>
           + {f.label}
         </button>
       ))}
@@ -552,8 +748,7 @@ function TriggerSection({
 }) {
   const [editing, setEditing] = useState(false);
   const [channelNames, setChannelNames] = useState<Map<string, SlackChannel>>(new Map());
-  const slackUp =
-    slack?.state === "connected" || slack?.state === "standby" || slack?.state === "retrying" || slack?.state === "connecting";
+  const slackUp = slack?.state === "connected" || slack?.state === "standby" || slack?.state === "retrying" || slack?.state === "connecting";
   const listensInSlack = a.triggerKind === "slack" && a.slack;
 
   useEffect(() => {
@@ -701,11 +896,7 @@ export function ReviewNowSection({ automation: a, client, runs }: { automation: 
   const [started, setStarted] = useState<{ runId: string; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const run = started ? runs.find((r) => r.id === started.runId) : undefined;
-  const message = error
-    ? { tone: "error" as const, text: error }
-    : started
-      ? ((run && outcomeOf(run)) ?? { tone: "info" as const, text: started.text })
-      : null;
+  const message = error ? { tone: "error" as const, text: error } : started ? ((run && outcomeOf(run)) ?? { tone: "info" as const, text: started.text }) : null;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -715,7 +906,10 @@ export function ReviewNowSection({ automation: a, client, runs }: { automation: 
       const result = await client.runNow(a.id, url.trim());
       setStarted({
         runId: result.runId,
-        text: result.status === "started" ? "Reviewing. Its steps show under Running now, and the draft appears in Inbox when it is ready." : "This commit is already being reviewed, or has a draft. Its run is below.",
+        text:
+          result.status === "started"
+            ? "Reviewing. Its steps show under Running now, and the draft appears in Inbox when it is ready."
+            : "This commit is already being reviewed, or has a draft. Its run is below.",
       });
       if (result.status === "started") setUrl("");
     } catch (e) {

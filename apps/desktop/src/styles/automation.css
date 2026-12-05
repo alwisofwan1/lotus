@@ -1145,21 +1145,27 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
 .au-main-inner { display: flex; flex-direction: column; gap: 14px; padding: 16px 20px 28px; }
 .au-main-inner--form { max-width: 720px; padding-top: 24px; }
 
-/* A channel's header: identity on the left (name, state pill, one line of meta), actions right. */
-.au-chead {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px 12px 20px;
-  border-bottom: 1px solid var(--ws-line);
+/* ── One automation, one page (AutomationDetail, decided 2026-12-05) ─────────
+   Head, the review box, then activity | setup. No Settings pane, no Edit page: the setup is
+   edited where it is read. The columns stack below 860px of the page's own width. */
+.au-main-inner--page { width: 100%; max-width: 1180px; margin: 0 auto; padding: 18px 24px 40px; }
+.au-page { container-type: inline-size; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.au-page-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.au-page-back { flex: 0 0 auto; }
+.au-page-glyph {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--ws-surface-raised, var(--ws-hover));
+  box-shadow: 0 0 0 1px var(--ws-line);
+  color: var(--text-secondary);
 }
-.au-chead-id { display: flex; flex: 1 1 auto; flex-direction: column; gap: 4px; min-width: 0; }
-.au-chead-titleline { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.au-chead-icon { display: inline-flex; color: var(--text-secondary); }
-.au-chead-title {
+.au-page-id { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.au-page-name {
   margin: 0;
-  min-width: 0;
   overflow: hidden;
   color: var(--fg);
   font-size: var(--ds-t-lede);
@@ -1168,35 +1174,75 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.au-chead-meta { padding-left: 23px; color: var(--text-secondary); font-size: var(--ds-t-meta); }
-.au-chead-meta .rs-meta { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
-.au-chead-id > .au-note,
-.au-chead-id > .au-error { padding-left: 23px; }
-.au-chead-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
-.au-chead-settings[aria-pressed="true"] { background: var(--ws-surface-raised); color: var(--fg); }
-
-.au-state-pill {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-  height: 22px;
-  padding: 0 9px;
-  border: 1px solid var(--ws-line-strong);
-  border-radius: 999px;
-  background: var(--ws-surface-quiet);
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: var(--ds-t-micro);
-  font-weight: 600;
-  cursor: pointer;
-  transition: border-color var(--ws-dur) var(--ws-ease), color var(--ws-dur) var(--ws-ease);
+.au-page-id .rs-meta { flex-wrap: nowrap; overflow: hidden; color: var(--text-muted); white-space: nowrap; }
+.au-page-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
+.au-page > .rs-section { padding-top: 0; border-top: 0; }
+.au-page-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+@container (min-width: 860px) {
+  .au-page-cols { grid-template-columns: minmax(0, 1.3fr) minmax(320px, 1fr); gap: 28px; }
 }
-.au-state-pill:hover { border-color: var(--text-muted); color: var(--fg); }
-.au-state-pill:focus-visible { outline: 2px solid var(--ws-focus-line); outline-offset: 2px; }
-.au-state-pill[data-on] { border-color: color-mix(in srgb, var(--rs-ok) 35%, transparent); color: var(--rs-ok); }
-.au-state-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.au-state-pill:not([data-on]) .au-state-dot { background: var(--text-muted); }
+.au-page-activity,
+.au-page-setup { display: flex; flex-direction: column; min-width: 0; }
+.au-page-activity > .rs-section:first-child,
+.au-page-activity > :first-child + .rs-section { border-top: 0; }
+.au-page-setup {
+  padding: 2px 18px 14px;
+  border-radius: 12px;
+  background: var(--ws-surface);
+  box-shadow: 0 0 0 1px var(--ws-line);
+}
+.au-page-quiet { margin: 0; color: var(--text-muted); font-size: var(--ds-t-meta); }
+
+/* The automation as one sentence; each dotted word goes to where it is set. */
+.au-recipe { margin: 14px 0 6px; color: var(--text-secondary); font-size: 15px; line-height: 1.7; text-wrap: pretty; }
+.au-recipe-word {
+  padding: 0 2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--text-muted);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+  transition: background var(--ws-dur) var(--ws-ease), text-decoration-color var(--ws-dur) var(--ws-ease);
+}
+.au-recipe-word:hover { background: var(--ws-hover); text-decoration-color: var(--fg); }
+.au-recipe-word:focus-visible { outline: 2px solid var(--ws-focus-line); outline-offset: 1px; }
+
+/* All settings: the full form, inline, under one quiet row. */
+.au-allset { padding: 8px 0; border-top: 1px solid var(--ws-line); }
+.au-allset-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--ds-t-body);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.au-allset-toggle:focus-visible { outline: 2px solid var(--ws-focus-line); outline-offset: 2px; border-radius: 4px; }
+.au-allset-caret { flex: 0 0 auto; color: var(--text-muted); transform: rotate(-90deg); transition: transform var(--ws-dur) var(--ws-ease); }
+.au-allset-toggle[aria-expanded="true"] .au-allset-caret { transform: none; }
+.au-allset-hint { margin-left: auto; overflow: hidden; color: var(--text-muted); font-size: var(--ds-t-micro); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.au-allset-body { padding-top: 8px; }
+/* The form in a narrow column: tighter sections, and the legend keeps its own line. */
+.au-allset-body .au-fsection { padding: 16px 0; }
+.au-allset-body .au-fsection:first-child { padding-top: 4px; }
+.au-allset-body .au-fsection-title { float: none; width: 100%; margin-bottom: 2px; }
+.au-allset-body .au-fsection-hint { margin-top: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .au-allset-caret, .au-recipe-word { transition: none; }
+}
 
 .au-composer { flex: 0 0 auto; padding: 0 20px 12px; border-top: 1px solid var(--ws-line); background: var(--bg); }
 .au-composer .rs-section { padding: 12px 0 0; border-top: 0; }
@@ -1244,44 +1290,6 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
 /* With a pane to read in, the waiting list is the whole feed width. */
 .au-triage[data-reader="pane"] { display: block; }
 .au-triage[data-reader="pane"] .au-triage-list { position: static; max-height: none; }
-
-/* Channel tabs: Open · Waiting on you · Done, right under the header. Underlined, not pills:
-   they sit on the header's rule, start on its gutter, and read at the meta size. */
-.au-ctabs { display: flex; align-items: stretch; height: 40px; padding: 0 20px; border-bottom: 1px solid var(--ws-line); }
-.au-ctabs > .rs-tabs { align-items: stretch; gap: 20px; }
-.au-ctabs .rs-tab {
-  position: relative;
-  height: auto;
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: var(--ds-t-meta);
-}
-.au-ctabs .rs-tab:hover { background: transparent; color: var(--text-secondary); }
-.au-ctabs .rs-tab[aria-selected="true"] { background: transparent; color: var(--fg); }
-.au-ctabs .rs-tab[aria-selected="true"]::after {
-  content: "";
-  position: absolute;
-  right: 0;
-  bottom: -1px;
-  left: 0;
-  height: 2px;
-  border-radius: 2px 2px 0 0;
-  background: var(--fg);
-}
-.au-ctabs .rs-tab:focus-visible { box-shadow: none; outline: 2px solid var(--ws-focus-line); outline-offset: -2px; border-radius: 4px; }
-.au-ctabs .rs-tab-count {
-  min-width: 16px;
-  height: 16px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--ws-activity-ask);
-  color: var(--ds-bg);
-  font-weight: 600;
-  line-height: 16px;
-  text-align: center;
-}
 
 /* ── Narrow hosts (services/surface-fit.ts) ─────────────────────────────────
    The surface sizes from its own width. Pane `overlay`: the pane slides over the list while

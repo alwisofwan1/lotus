@@ -204,12 +204,10 @@ async function openChannel(name: string) {
   return screen.findByRole("heading", { level: 1, name });
 }
 
-/** Opens an automation's page, with its Settings in the right pane. */
+/** Opens an automation's page: activity and setup on one page, no Settings pane. */
 async function openAutomation(name: string) {
   const heading = await openChannel(name);
-  const settings = screen.getByRole("button", { name: "Settings" });
-  if (settings.getAttribute("aria-pressed") !== "true") fireEvent.click(settings);
-  await screen.findByRole("heading", { level: 2, name: "Settings" });
+  await screen.findByRole("complementary", { name: "Setup" });
   return heading;
 }
 
@@ -305,11 +303,11 @@ describe("Installed", () => {
     expect(within(tabs).getByRole("tab", { name: "History" })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("turns a channel on or off from the state pill in its header", async () => {
+  it("turns an automation on or off from the switch on its page", async () => {
     const client = fakeClient();
     renderSurface(client);
     await openChannel("Morning brief");
-    fireEvent.click(await screen.findByRole("button", { name: "Off. Turn on Morning brief" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "Turn on" }));
     await waitFor(() => expect(client.setEnabled).toHaveBeenCalledWith("a2", true));
   });
 });
@@ -489,7 +487,7 @@ describe("Scheduled prompt form", () => {
     const client = fakeClient();
     renderSurface(client);
     await openAutomation("Morning brief");
-    fireEvent.click(screen.getByRole("menuitem", { name: "Edit settings" }));
+    fireEvent.click(screen.getByRole("button", { name: /^All settings/ }));
     const form = await screen.findByRole("form", { name: "Edit scheduled prompt" });
     expect(within(form).getByLabelText("Prompt")).toHaveValue("Summarize the PRs waiting for me.");
     expect(within(form).getByRole("button", { name: "Sat" })).toHaveAttribute("aria-pressed", "false");
@@ -628,7 +626,7 @@ describe("Scheduled prompt form: Google outputs", () => {
     const client = fakeClient({ googleStatus: googleOn, list: vi.fn(async () => [withSheet]) });
     renderSurface(client);
     await openAutomation("Morning brief");
-    fireEvent.click(screen.getByRole("menuitem", { name: "Edit settings" }));
+    fireEvent.click(screen.getByRole("button", { name: /^All settings/ }));
     const form = await screen.findByRole("form", { name: "Edit scheduled prompt" });
     expect(within(form).getByRole("link", { name: /Open the sheet/ })).toHaveAttribute("href", "https://docs.google.com/spreadsheets/d/SHEET1/edit");
     expect(within(form).getByRole("button", { name: "Pick another sheet" })).toBeEnabled();
@@ -794,7 +792,7 @@ describe("A PR review's page", () => {
     const client = fakeClient({ list: vi.fn(async () => [withMcp, brief]) });
     renderSurface(client);
     await openAutomation("Review orbit PRs");
-    fireEvent.click(screen.getByRole("menuitem", { name: "Edit settings" }));
+    fireEvent.click(screen.getByRole("button", { name: /^All settings/ }));
     const form = await screen.findByRole("form", { name: "Edit PR review" });
     const field = within(form).getByLabelText("MCP tools");
     expect(field).toHaveValue("mcp__context7");
@@ -814,7 +812,7 @@ describe("A PR review's page", () => {
     const client = fakeClient({ list: vi.fn(async () => [tuned, brief]) });
     renderSurface(client);
     await openAutomation("Review orbit PRs");
-    fireEvent.click(screen.getByRole("menuitem", { name: "Edit settings" }));
+    fireEvent.click(screen.getByRole("button", { name: /^All settings/ }));
     const form = await screen.findByRole("form", { name: "Edit PR review" });
     expect(within(form).getByLabelText("Skill")).toHaveValue("code-review");
     expect(within(form).getByLabelText("Max files")).toHaveValue("800");
@@ -840,7 +838,7 @@ describe("A PR review's page", () => {
     const client = fakeClient({ list: vi.fn(async () => [reviewer, brief]) });
     renderSurface(client);
     await openAutomation("Review orbit PRs");
-    fireEvent.click(screen.getByRole("menuitem", { name: "Edit settings" }));
+    fireEvent.click(screen.getByRole("button", { name: /^All settings/ }));
     const form = await screen.findByRole("form", { name: "Edit PR review" });
     const toggle = within(form).getByLabelText("Run the PR's tests");
     expect(toggle).not.toBeChecked();
@@ -1974,9 +1972,10 @@ describe("Inbox", () => {
       ask: { question: "Which repo first?", choices: ["orbit", "lotus"], actionKind: "agent_prompt" },
     };
     renderSurface(fakeClient({ drafts: vi.fn(async () => [ask]) }));
-    // Something waits in this channel: its row opens the question in the pane.
+    // Something waits from this automation: its row opens the question in place.
     await openChannel("Morning brief");
-    await openSelectedRow();
+    const waiting = await screen.findByRole("list", { name: "Waiting for you" });
+    fireEvent.click(within(waiting).getByRole("button", { expanded: false }));
     const card = await screen.findByRole("article", { name: "Morning brief question" });
     expect(within(card).getByText("Which repo first?")).toBeInTheDocument();
     expect(screen.queryByRole("article", { name: "Morning brief result" })).not.toBeInTheDocument();
@@ -2210,16 +2209,31 @@ describe("Shell", () => {
     expect(within(screen.getByRole("listbox", { name: "Waiting items" })).getAllByRole("option")).toHaveLength(1);
   });
 
-  it("splits a channel into Open, Waiting on you and Done", async () => {
+  it("shows one automation on one page: activity beside setup, no Settings pane or channel tabs", async () => {
     renderSurface(fakeClient());
-    await openChannel("Review orbit PRs");
-    const tabs = screen.getByRole("tablist", { name: "Channel views" });
-    expect(within(tabs).getByRole("tab", { name: /Waiting on you/ })).toHaveTextContent("1");
-    fireEvent.click(within(tabs).getByRole("tab", { name: "Done" }));
-    expect(await screen.findByText("Nothing finished yet")).toBeInTheDocument();
-    expect(screen.queryByRole("listbox", { name: "Waiting items" })).toBeNull();
-    fireEvent.click(within(tabs).getByRole("tab", { name: /Waiting on you/ }));
-    expect(await screen.findByRole("listbox", { name: "Waiting items" })).toBeInTheDocument();
+    await openAutomation("Review orbit PRs");
+    expect(screen.queryByRole("tablist", { name: "Channel views" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Automation pane" })).toBeNull();
+    expect(screen.getAllByRole("textbox", { name: "Pull request URL" })).toHaveLength(1);
+    const waiting = screen.getByRole("list", { name: "Waiting for you" });
+    expect(within(waiting).getAllByRole("button")).toHaveLength(1);
+    const setup = screen.getByRole("complementary", { name: "Setup" });
+    expect(within(setup).getByLabelText("What it does")).toHaveTextContent(/review it with .+, and wait in Today until you press Send\./);
+  });
+
+  it("opens All settings in place from a word of the sentence, and stays on the page after Save", async () => {
+    const client = fakeClient();
+    renderSurface(client);
+    await openAutomation("Morning brief");
+    const setup = screen.getByRole("complementary", { name: "Setup" });
+    fireEvent.click(within(setup).getByRole("button", { name: "Change when it runs" }));
+    const form = await within(setup).findByRole("form", { name: "Edit scheduled prompt" });
+    fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(client.edit).toHaveBeenCalledWith("a2", "agent_prompt", expect.anything()));
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Morning brief" })).toBeInTheDocument();
+    expect(within(setup).queryByRole("form", { name: "Edit scheduled prompt" })).toBeNull();
   });
 
   it("shows what runs now on top of Today, and nothing when nothing does", async () => {
@@ -2352,17 +2366,6 @@ describe("Right pane, as a Slack thread", () => {
     fireEvent.keyDown(within(list).getAllByRole("option")[0], { key: "j" });
     expect(within(list).getAllByRole("option")[1]).toHaveAttribute("aria-selected", "true");
     expect(pane()).toBeNull();
-  });
-
-  it("toggles Settings from the channel header", async () => {
-    renderSurface(fakeClient());
-    await openChannel("Morning brief");
-    expect(pane()).toBeNull();
-    const settings = screen.getByRole("button", { name: "Settings" });
-    fireEvent.click(settings);
-    expect(await screen.findByRole("heading", { level: 2, name: "Settings" })).toBeInTheDocument();
-    fireEvent.click(settings);
-    await waitFor(() => expect(pane()).toBeNull());
   });
 });
 

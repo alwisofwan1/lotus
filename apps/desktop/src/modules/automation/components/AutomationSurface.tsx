@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, ChevronLeft, GitPullRequest, MessageCirclePlus, Plug, Plus, Sparkles, X } from "lucide-react";
+import { CalendarClock, GitPullRequest, MessageCirclePlus, Plug, Plus, Sparkles, X } from "lucide-react";
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { MenuItem, MenuLabel, MenuSeparator, ResourceMenu, ResourceTabs, SkeletonDetail, SplitButton } from "@/components/resource/resource-kit";
@@ -14,18 +14,17 @@ import "@/styles/automation.css";
 import { useAutomation } from "../hooks/useAutomation";
 import { useAutomationLayout, type AutomationWidths } from "../hooks/useAutomationLayout";
 import type { AutomationClient, AutomationDraft, AutomationProject, Subscribe } from "../services/automation-api";
-import { needsAttention, pendingByAutomation, waitingItems } from "../services/inbox-model";
+import { needsAttention, waitingItems } from "../services/inbox-model";
 import type { OpenAskRequest } from "../services/open-ask-request";
 import { FEED_MIN, surfaceFit } from "../services/surface-fit";
 import { agentPromptFor, TEMPLATES, type AutomationTemplate } from "../services/templates";
 import { AutomationBoundary } from "./AutomationBoundary";
-import { AutomationDetail, ReviewNowSection } from "./AutomationDetail";
+import { AutomationDetail } from "./AutomationDetail";
 import { DockAutomation } from "./DockAutomation";
 import { DockNew } from "./DockNew";
 import type { AgentWatchHost, Watch } from "../services/agent-watch";
 import { PrReviewForm, ScheduledPromptForm } from "./AutomationForms";
 import { BrowseTab, TemplateIconView } from "./BrowseTab";
-import { ChannelHeader } from "./ChannelHeader";
 import { CreateWithAgent } from "./CreateWithAgent";
 import { InboxTab } from "./InboxTab";
 import { InstalledTab } from "./InstalledTab";
@@ -95,16 +94,12 @@ export interface WaitingElsewhere {
 export type SurfaceView = { kind: "inbox" } | { kind: "sent" } | { kind: "all" } | { kind: "browse" } | { kind: "channel"; id: string };
 type Route = { page: "view"; view: SurfaceView } | { page: "new"; kind: "agent_prompt" | "pr_review" } | { page: "edit"; id: string };
 /** What the right pane shows in Inbox and in a channel: the open item, or the channel's Settings. */
-type PaneMode = "reader" | "settings";
-type ChannelTab = "open" | "waiting" | "done";
 
 const PANE = LAYOUT_BOUNDS.automationPaneWidth;
 
 /** The three tabs of the top bar; every view and page belongs to one of them. */
 type Tab = "inbox" | "all" | "sent";
 const TAB_KEYS: Record<string, Tab> = { "1": "inbox", "2": "all", "3": "sent" };
-
-const CHANNEL_SHOW = { open: "all", waiting: "waiting", done: "done" } as const;
 
 export function AutomationSurface({
   client,
@@ -125,8 +120,6 @@ export function AutomationSurface({
   const [route, setRoute] = useState<Route>(() =>
     initialChannel ? { page: "view", view: { kind: "channel", id: initialChannel } } : { page: "view", view: { kind: "inbox" } },
   );
-  const [paneMode, setPaneMode] = useState<PaneMode>(() => (initialChannel ? "settings" : "reader"));
-  const [channelTab, setChannelTab] = useState<ChannelTab>("open");
   /** A Dock reopened while its agent still runs lands back on New, where the watch is. */
   const [composing, setComposing] = useState(() => variant === "dock" && Boolean(agentWatch?.kept));
   /**
@@ -139,11 +132,11 @@ export function AutomationSurface({
     agentWatch?.keep?.(next);
   };
   /**
-   * The right pane opens on a user action (a row, Settings, the composer, a Browse preview) and
+   * The right pane opens on a user action (a row, the composer, a Browse preview) and
    * closes with its X or Esc. Today is the one exception: on a wide surface it opens its first item
    * on its own (`readerDismissed` remembers an X/Esc until the next tab change).
    */
-  const [paneOpen, setPaneOpen] = useState(() => Boolean(initialChannel));
+  const [paneOpen, setPaneOpen] = useState(false);
   const [readerDismissed, setReaderDismissed] = useState(false);
   const [templateError, setTemplateError] = useState<string | null>(null);
   const [readerEl, setReaderEl] = useState<HTMLDivElement | null>(null);
@@ -155,7 +148,6 @@ export function AutomationSurface({
     setShownSeq(askSeq);
     if (askSeq !== undefined) {
       setRoute({ page: "view", view: { kind: "inbox" } });
-      setPaneMode("reader");
       setPaneOpen(true);
     }
   }
@@ -168,7 +160,6 @@ export function AutomationSurface({
 
   // One reading of "waiting" for every count and list (services/inbox-model).
   const waiting = waitingItems(state.drafts, state.results);
-  const pending = pendingByAutomation(waiting);
   const attention = needsAttention(state.automations, state.runs);
   const inboxCount = waiting.length + waitingElsewhere.length + attention.length;
   // A dev build's `standby` session still posts DMs and lists channels.
@@ -183,31 +174,16 @@ export function AutomationSurface({
   const go = (next: SurfaceView) => {
     setTemplateError(null);
     setRoute({ page: "view", view: next });
-    setChannelTab("open");
     setPaneOpen(false);
     setReaderDismissed(false);
     setComposing(false);
-    setPaneMode("reader");
   };
-  const toChannel = (id: string, mode: PaneMode = "settings") => {
-    setRoute({ page: "view", view: { kind: "channel", id } });
-    setChannelTab("open");
-    setPaneMode(mode);
-    setPaneOpen(mode === "settings");
-  };
-  /** The header's Settings button toggles: pressed again, it closes the pane. */
-  const openSettings = () => {
-    setComposing(false);
-    if (paneOpen && paneMode === "settings") return closePane();
-    setPaneMode("settings");
-    setPaneOpen(true);
-  };
+  const toChannel = (id: string) => go({ kind: "channel", id });
   /** The composer opens over whatever the pane shows; closing it goes back to that. */
   const compose = () => setComposing(true);
   /** Closes the pane, whatever it shows. The open row stays selected, so opening it again is one press. */
   function closePane() {
     setComposing(false);
-    setPaneMode("reader");
     setPaneOpen(false);
     setReaderDismissed(true);
   }
@@ -221,10 +197,9 @@ export function AutomationSurface({
     void onCreateWithAgent(agentPromptFor(template.request)).then((error) => error && setTemplateError(error));
   };
 
-  // The right pane: the composer over anything; otherwise Inbox's and a channel's reader or Settings.
-  // In the Dock, one automation is its own page (16d), with no Settings pane beside it.
-  const reads = view?.kind === "inbox" || view?.kind === "browse" || (!dock && Boolean(channel) && (channelTab !== "done" || paneMode === "settings"));
-  const settingsShown = !dock && Boolean(channel) && paneMode === "settings" && !composing;
+  // The right pane: the composer over anything; otherwise Today's reader or a Browse preview.
+  // One automation is its own page (setup beside activity), so it never uses the pane.
+  const reads = view?.kind === "inbox" || view?.kind === "browse";
   // Closed until the user opens something into it; on a narrow host it then covers the feed.
   // In the Dock, New is its own page (16e), not the pane.
   // Today on a wide surface reads its first item without being asked (decided 2026-12-05).
@@ -324,10 +299,10 @@ export function AutomationSurface({
       runs={only(state.runs, id)}
       projects={projects}
       readerTarget={readerEl}
-      hideReader={composing || settingsShown}
+      hideReader={composing}
       show={show}
       onOpenItem={() => setPaneOpen(true)}
-      readerOpen={paneShown && !composing && !settingsShown}
+      readerOpen={paneShown && !composing}
       quiet={dock}
       onOpenAutomation={(id) => go({ kind: "channel", id })}
     />
@@ -351,9 +326,9 @@ export function AutomationSurface({
     </>
   );
 
-  const scroll = (children: ReactNode, form = false) => (
+  const scroll = (children: ReactNode, width: boolean | "page" = false) => (
     <div className="au-main-scroll">
-      <div className={form ? "au-main-inner au-main-inner--form" : "au-main-inner"}>{children}</div>
+      <div className={width === "page" ? "au-main-inner au-main-inner--page" : width ? "au-main-inner au-main-inner--form" : "au-main-inner"}>{children}</div>
     </div>
   );
 
@@ -407,6 +382,7 @@ export function AutomationSurface({
     if (route.page === "edit") {
       if (!editing)
         return scroll(state.loaded ? <p className="au-note">This automation no longer exists.</p> : <SkeletonDetail label="Loading automation" />, true);
+      // Only the Dock still edits on a page of its own; the full surface edits on the automation's page.
       const back = () => toChannel(editing.id);
       return scroll(
         <>
@@ -467,50 +443,26 @@ export function AutomationSurface({
           />
         );
       }
-      const waitingCount = pending.get(channel.id) ?? 0;
-      return (
+      return scroll(
         <>
-          <ChannelHeader
+          {notices}
+          <AutomationDetail
             automation={channel}
+            runs={state.runs}
+            drafts={state.drafts}
+            results={state.results}
+            sent={state.sent}
+            presets={state.presets}
+            accounts={state.ghAccounts}
+            slack={state.slack}
             client={client}
-            settingsOpen={settingsShown}
-            onOpenSettings={openSettings}
-            leading={
-              <button
-                type="button"
-                className="rs-icon-button au-dock-back"
-                aria-label="Back to automations"
-                title="Automations"
-                onClick={() => go({ kind: "all" })}
-              >
-                <ChevronLeft size={15} strokeWidth={1.75} aria-hidden />
-              </button>
-            }
+            onBack={() => go({ kind: "all" })}
+            onDeleted={() => go({ kind: "all" })}
+            onOpenConnectors={openConnectors}
+            projects={projects}
           />
-          <div className="au-ctabs">
-            <ResourceTabs
-              label="Channel views"
-              value={channelTab}
-              onChange={setChannelTab}
-              tabs={[
-                { id: "open", label: "Open" },
-                { id: "waiting", label: "Waiting on you", count: waitingCount },
-                { id: "done", label: "Done" },
-              ]}
-            />
-          </div>
-          {scroll(
-            <>
-              {notices}
-              {feed(channel.id, CHANNEL_SHOW[channelTab])}
-            </>,
-          )}
-          {channel.actionKind === "pr_review" ? (
-            <div className="au-composer">
-              <ReviewNowSection automation={channel} client={client} runs={state.runs} />
-            </div>
-          ) : null}
-        </>
+        </>,
+        "page",
       );
     }
     const kind = view?.kind === "channel" || !view ? "inbox" : view.kind;
@@ -570,32 +522,12 @@ export function AutomationSurface({
         </div>
       );
     }
-    if (channel && settingsShown) {
-      return (
-        <div className="au-pane-scroll">
-          <AutomationDetail
-            variant="pane"
-            automation={channel}
-            runs={state.runs}
-            drafts={state.drafts}
-            results={state.results}
-            presets={state.presets}
-            slack={state.slack}
-            client={client}
-            onEdit={() => setRoute({ page: "edit", id: channel.id })}
-            onDeleted={() => go({ kind: "all" })}
-            onOpenConnectors={openConnectors}
-            projects={projects}
-          />
-        </div>
-      );
-    }
     return null;
   };
   const paneContent = pane();
-  const paneTitle = composing ? "New automation" : settingsShown ? "Settings" : view?.kind === "browse" ? "Preview" : "Thread";
-  const paneSub = composing || settingsShown ? null : channel ? `#${channel.name}` : view?.kind === "inbox" ? "Today" : null;
-  const routeKey = route.page === "view" ? `${route.view.kind}:${channelId ?? ""}:${channelTab}` : `${route.page}`;
+  const paneTitle = composing ? "New automation" : view?.kind === "browse" ? "Preview" : "Thread";
+  const paneSub = composing ? null : view?.kind === "inbox" ? "Today" : null;
+  const routeKey = route.page === "view" ? `${route.view.kind}:${channelId ?? ""}` : `${route.page}`;
 
   const tab: Tab = route.page !== "view" ? "all" : view?.kind === "sent" ? "sent" : view?.kind === "inbox" ? "inbox" : "all";
   // The Dock's own page (one automation, New) brings its own back header in place of the tabs.
@@ -679,7 +611,7 @@ export function AutomationSurface({
                     <X size={15} strokeWidth={1.75} aria-hidden />
                   </button>
                 </header>
-                <AutomationBoundary region="pane" resetKey={`${routeKey}:${paneMode}:${composing}`}>
+                <AutomationBoundary region="pane" resetKey={`${routeKey}:${composing}`}>
                   {paneContent}
                 </AutomationBoundary>
                 {/* Inbox reads its open item into this node; it stays mounted so the item keeps its state. */}

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Play, Settings2, Trash2 } from "lucide-react";
+import { ChevronLeft, Play, Settings2, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { EmptyState, MenuItem, MenuSeparator, OverflowMenu, Switch } from "@/components/resource/resource-kit";
@@ -10,12 +10,9 @@ import type { AgentPreset, Automation, AutomationClient, AutomationDraft, Automa
 import { lastRunOf, rowNext } from "../services/automation-list";
 import { parseAgentRef } from "../services/agent-ref";
 import { describeCron, formatWhen } from "../services/format";
-import { previewLine, rowStatus } from "../services/inbox-model";
-import { AskCard, isAsk } from "./AskCard";
-import { ReviewNowSection, RunRow } from "./AutomationDetail";
-import { DraftCard } from "./DraftCard";
+import { isAsk } from "./AskCard";
+import { ReviewNowSection, RunRow, WaitingRows } from "./AutomationDetail";
 import { waitsForYou } from "./InboxTab";
-import { ResultCard } from "./ResultCard";
 
 /**
  * One automation in the Dock (`.pen` 16d v2). It replaces the list it was opened from: its title and
@@ -47,7 +44,6 @@ export function DockAutomation({
 }) {
   const [notice, setNotice] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
   const isPrompt = a.actionKind === "agent_prompt";
   const own = runs.filter((r) => r.automationId === a.id);
   const last = lastRunOf(a, runs);
@@ -149,44 +145,7 @@ export function DockAutomation({
 
           {waiting.length > 0 ? (
             <Section title={`Waiting for you · ${waiting.length}`}>
-              <ul className="au-dwait" aria-label="Waiting for you">
-                {waiting.map((d) => {
-                  const status = rowStatus(d, { channelName });
-                  const open = openId === d.id;
-                  const title = isAsk(d) ? previewLine(d.ask?.question ?? "", 120) || d.subject : d.subject;
-                  return (
-                    <li key={d.id} className="au-dwait-item" data-tone={status.tone} data-open={open || undefined}>
-                      <button type="button" className="au-dwait-row" aria-expanded={open} onClick={() => setOpenId(open ? null : d.id)}>
-                        <span className="au-qrow-dot" aria-hidden />
-                        <span className="au-dwait-text">
-                          <span className="au-dwait-title">{title}</span>
-                          <span className="au-dwait-status">
-                            {status.text} · {formatWhen(d.createdAtMs)}
-                          </span>
-                        </span>
-                        <ChevronRight size={13} className="au-dwait-go" aria-hidden />
-                      </button>
-                      {open ? (
-                        <div className="au-dwait-card">
-                          {isAsk(d) ? (
-                            <AskCard ask={d} client={client} />
-                          ) : d.kind === "pr_review" ? (
-                            <DraftCard
-                              draft={d}
-                              client={client}
-                              account={a.config?.account}
-                              channelName={d.slack ? channels.get(d.slack.channel) : undefined}
-                              quiet
-                            />
-                          ) : (
-                            <ResultCard result={d} client={client} />
-                          )}
-                        </div>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
+              <WaitingRows items={waiting} client={client} account={a.config?.account} channelName={channelName} quiet />
             </Section>
           ) : null}
 

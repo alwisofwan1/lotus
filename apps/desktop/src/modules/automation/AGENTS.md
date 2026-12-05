@@ -38,7 +38,11 @@ Components and API projections live here; native review/dispatch invariants belo
 - `services/reply-style.ts` mirrors crate `lotus-automation` › `pr_review/reply_style.rs` (and the
   default values in `slack/reply.rs`) for the editor's preview only. Rust checks on save and renders
   the sent reply. Change one, change the other, and keep `reply-style.test.ts` in step with Rust's.
-- The right pane opens on a user action (a row's click/Enter, Settings, the composer, a Browse
+- One automation is one page (`AutomationDetail`): activity (running, waiting rows that open in
+  place, sent, runs) beside its setup (a sentence whose words jump to where each part is set, the
+  prompt or instructions, what starts it, delivery, and "All settings": the full form, inline).
+  No Settings pane and no Edit page on the full surface; the Dock still edits on a page of its own.
+- The right pane opens on a user action (a row's click/Enter, the composer, a Browse
   card) and closes with its X or Esc. One exception (decided 2026-12-05): Today on a surface wide
   enough for both columns opens its first waiting item on its own; an X/Esc keeps it closed until
   the next tab change, and j/k then move the selection without opening it. Overlay widths and the
