@@ -20,7 +20,7 @@ export function ChannelHeader({
   onOpenSettings,
   leading,
 }: {
-  /** Before the name: the sidebar toggle, when the sidebar is a drawer. */
+  /** Before the name: the way back to the Automations list. */
   leading?: ReactNode;
   automation: Automation;
   client: AutomationClient;

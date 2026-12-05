@@ -1099,91 +1099,51 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
 .au-chip-input { flex: 1 1 90px; min-width: 90px; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: var(--ds-t-meta); outline: none; }
 .au-day:disabled { cursor: not-allowed; opacity: 0.45; }
 
-/* ── Shell: sidebar | feed | pane ─────────────────────────────────────────
-   Slack's three columns. The sidebar and the pane are sized by their seams; the feed takes the
-   rest and never drops below FEED_MIN (AutomationSurface), so the panes give way first. */
+/* ── Shell: top bar, then list | pane ─────────────────────────────────────
+   Three tabs in one bar (Today · Automations · History), no sidebar (decided 2026-12-05). Below
+   it the list takes the room and never drops below FEED_MIN; the pane is sized by its seam. */
 
-.au-shell { flex-direction: row; }
-.au-shell > .ws-split { flex: 0 0 auto; }
-.au-shell-slot { display: flex; flex: 0 0 auto; flex-direction: column; min-width: 0; min-height: 0; }
-
-.au-side {
+.au-shell { flex-direction: column; }
+.au-stage { position: relative; display: flex; flex: 1 1 auto; flex-direction: row; min-width: 0; min-height: 0; }
+.au-stage > .ws-split { flex: 0 0 auto; }
+.au-bar {
   display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 2px;
-  min-height: 0;
-  padding: 10px 8px;
-  overflow-y: auto;
-  /* --ws-surface = --bg-card (#1b1b1b in Dark), so the sidebar sits apart from the feed. */
-  background: var(--ws-surface);
-}
-/* Inside the shell's rail: the rail is the card, so no second background or frame. */
-.au-side[data-variant="rail"] { padding: 8px 8px 10px; background: transparent; }
-.au-side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 8px 8px; }
-.au-side-title { color: var(--fg); font-size: var(--ds-t-body); font-weight: 600; letter-spacing: -0.01em; }
-.au-side-new { padding: 0 2px 10px; }
-.au-side-new .rs-split { width: 100%; }
-.au-side-new .rs-split-main { flex: 1 1 auto; justify-content: flex-start; min-width: 0; }
-.au-side-group { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 0; list-style: none; }
-.au-side-label {
-  padding: 14px 8px 6px;
-  color: var(--text-muted);
-  font-size: var(--ds-t-micro);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.au-side-none { margin: 0; padding: 2px 8px; color: var(--text-muted); font-size: var(--ds-t-micro); line-height: 1.45; }
-.au-side-item {
-  display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 8px;
-  width: 100%;
-  min-height: 28px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--ws-r-control);
-  background: none;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: var(--ds-t-meta);
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--ws-dur) var(--ws-ease), color var(--ws-dur) var(--ws-ease);
+  height: 48px;
+  padding: 0 10px 0 16px;
+  border-bottom: 1px solid var(--ws-line);
 }
-.au-side-item:hover { background: var(--ws-hover); color: var(--fg); }
-.au-side-item:focus-visible { outline: 2px solid var(--ws-focus-line); outline-offset: -2px; }
-.au-side-item[data-active] { background: var(--ws-surface-raised); color: var(--fg); box-shadow: inset 0 0 0 1px var(--ws-line); }
-.au-side-item[data-off] { color: var(--text-muted); }
-.au-side-item[data-off] .au-side-icon { opacity: 0.6; }
-.au-side-icon { display: inline-flex; flex: 0 0 auto; color: var(--text-muted); }
-.au-side-item[data-active] .au-side-icon { color: var(--text-secondary); }
-.au-side-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.au-side-badge {
-  min-width: 18px;
-  padding: 1px 6px;
+.au-bar-title { flex: 0 0 auto; margin-right: 6px; color: var(--fg); font-size: var(--ds-t-body); font-weight: 600; letter-spacing: -0.01em; }
+.au-bar > .rs-tabs { flex: 0 1 auto; min-width: 0; gap: 2px; }
+.au-bar .rs-tab { height: 28px; padding: 0 10px; border-radius: 8px; }
+.au-bar .rs-tab[aria-selected="true"] { background: color-mix(in oklab, var(--fg) 9%, transparent); }
+.au-bar .rs-tab-count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
   border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-fg);
-  font-size: var(--ds-t-micro);
+  /* The rail's ask tone where the shell defines it (Canvas Dock); the monochrome accent elsewhere. */
+  background: var(--ws-activity-ask, var(--accent));
+  color: var(--accent-fg, var(--ds-bg));
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
+  line-height: 16px;
   text-align: center;
 }
-.au-side-total { color: var(--text-muted); font-size: var(--ds-t-micro); font-variant-numeric: tabular-nums; }
-.au-side-foot { display: flex; flex-direction: column; gap: 1px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--ws-line); }
+.au-bar-sp { flex: 1 1 auto; }
+.au-bar .rs-split-main,
+.au-bar .rs-split-menu > .rs-menu-trigger { height: 28px; }
+.au-shell[data-variant="dock"] .au-bar { height: 52px; padding: 0 10px 0 12px; }
+.au-shell[data-variant="dock"] .au-bar > .rs-tabs { flex: 1 1 auto; gap: 0; }
+.au-shell[data-variant="dock"] .au-bar .rs-tab { height: 30px; padding: 0 11px; }
+.au-shell-slot { display: flex; flex: 0 0 auto; flex-direction: column; min-width: 0; min-height: 0; }
 
 /* The feed: a fixed header, a scrolling middle, and (for a reviewer) a composer pinned below. */
 .au-main { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
 .au-main-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .au-main-inner { display: flex; flex-direction: column; gap: 14px; padding: 16px 20px 28px; }
 .au-main-inner--form { max-width: 720px; padding-top: 24px; }
-
-.au-vhead { display: flex; align-items: flex-start; gap: 10px; padding: 16px 20px 12px; border-bottom: 1px solid var(--ws-line); }
-.au-vhead-text { min-width: 0; }
-.au-vhead-title { margin: 0; color: var(--fg); font-size: var(--ds-t-lede); font-weight: 600; letter-spacing: -0.01em; }
-.au-vhead-sub { margin: 4px 0 0; color: var(--text-muted); font-size: var(--ds-t-meta); line-height: 1.45; }
 
 /* A channel's header: identity on the left (name, state pill, one line of meta), actions right. */
 .au-chead {
@@ -1323,31 +1283,10 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
   text-align: center;
 }
 
-.au-side-filter { margin: 0 2px 6px; width: calc(100% - 4px); }
-
 /* ── Narrow hosts (services/surface-fit.ts) ─────────────────────────────────
-   The surface sizes from its own width. Pane `overlay`: the pane slides over the feed while
-   something is open in it. Nav `drawer`: the sidebar opens over everything from the header. */
+   The surface sizes from its own width. Pane `overlay`: the pane slides over the list while
+   something is open in it. */
 .au-shell { position: relative; }
-.au-nav-toggle { flex: 0 0 auto; margin-top: 1px; }
-.au-main-inner > .au-nav-toggle { align-self: flex-start; }
-.au-scrim {
-  position: absolute;
-  inset: 0;
-  z-index: 30;
-  background: color-mix(in srgb, var(--bg) 55%, transparent);
-  animation: au-fade var(--ws-dur) var(--ws-ease);
-}
-.au-drawer {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 31;
-  border-right: 1px solid var(--ws-line-strong);
-  box-shadow: 12px 0 32px -16px color-mix(in srgb, var(--ds-shadow-ink) 60%, transparent);
-  animation: au-slide-in-left calc(var(--ws-dur) * 1.4) var(--ws-ease);
-}
 .au-pane[data-overlay] {
   position: absolute;
   top: 0;
@@ -1359,11 +1298,9 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
   box-shadow: -12px 0 32px -16px color-mix(in srgb, var(--ds-shadow-ink) 60%, transparent);
   animation: au-slide-in-right calc(var(--ws-dur) * 1.4) var(--ws-ease);
 }
-@keyframes au-fade { from { opacity: 0; } }
-@keyframes au-slide-in-left { from { transform: translateX(-12px); opacity: 0; } }
 @keyframes au-slide-in-right { from { transform: translateX(12px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .au-scrim, .au-drawer, .au-pane { animation: none; }
+  .au-pane { animation: none; }
 }
 
 /* A region that crashed: says so in place, with a way to try again. */
@@ -1757,20 +1694,6 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
   height: 52px;
   padding: 0 10px 0 12px;
   border-bottom: 1px solid var(--ws-line);
-}
-.au-dhead > .rs-tabs { flex: 1 1 auto; min-width: 0; gap: 0; }
-.au-dhead .rs-tab { height: 30px; padding: 0 11px; border-radius: 8px; }
-.au-dhead .rs-tab[aria-selected="true"] { background: color-mix(in oklab, var(--fg) 9%, transparent); }
-.au-dhead .rs-tab-count {
-  min-width: 16px;
-  height: 16px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--ws-activity-ask);
-  color: var(--ds-bg);
-  font-weight: 600;
-  line-height: 16px;
-  text-align: center;
 }
 .au-dock-new { flex: 0 0 auto; }
 /* A quiet icon, like the rail's buttons: no outlined box. */
@@ -2295,40 +2218,6 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
    button, loud section titles, a dashed empty box and pills. Each one now borrows what the
    shell's rail and title bar already say. */
 
-/* The open row wears the rail's dither, not a raised box with a hairline. Inside the shell only:
-   the dither tokens live on `.ws-shell`, and the canvas dock keeps its own look. */
-.ws-shell .au-side-item[data-active] {
-  position: relative;
-  isolation: isolate;
-  background: var(--ws-surface-quiet);
-  box-shadow: none;
-}
-.ws-shell .au-side-item[data-active]::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: var(--ws-dither-ink);
-  -webkit-mask: var(--ws-dither-fill);
-  mask: var(--ws-dither-fill);
-  pointer-events: none;
-}
-.ws-shell .au-side-item[data-active] .au-side-icon { color: var(--fg); }
-
-/* "New automation": a raised quiet control, not a slab of ink at the top of the rail. */
-.au-side-new .rs-split-main,
-.au-side-new .rs-split-menu > .rs-menu-trigger {
-  border: 1px solid var(--ws-line);
-  background: var(--ws-surface-raised);
-  color: var(--fg);
-  box-shadow: var(--ds-shadow-soft);
-}
-.au-side-new .rs-split-menu > .rs-menu-trigger { border-left: 0; color: var(--text-muted); }
-.au-side-new .rs-split-main:hover:not(:disabled),
-.au-side-new .rs-split-menu > .rs-menu-trigger:hover,
-.au-side-new .rs-split-menu[open] > .rs-menu-trigger { background: var(--ws-hover); color: var(--fg); }
-
 /* Section titles as the rail labels its groups: quiet capitals. */
 .au-inbox .au-group-title {
   color: var(--ds-text-quiet, var(--text-muted));
@@ -2426,4 +2315,3 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
 .au-attention-text, .au-attention-raw { margin: 0; }
 .au-attention-raw { font-family: var(--ds-font-mono, ui-monospace, monospace); word-break: break-word; }
 .au-attention-actions { flex: none; display: flex; gap: 8px; align-items: center; }
-.au-side-fail { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--rs-fail); }

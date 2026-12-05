@@ -1,7 +1,7 @@
 /**
  * What waits for the user, and what does not: the one place every view counts and orders from.
  *
- * Pure on purpose. The sidebar badge, Inbox, a channel and any other host (Chat, Canvas) must agree
+ * Pure on purpose. The Today tab's badge, Today, a channel and any other host (Chat, Canvas) must agree
  * on what "waiting" means, so none of them derives it on its own.
  */
 
@@ -9,7 +9,7 @@ import type { Automation, AutomationDraft, AutomationRun } from "./automation-ap
 
 /**
  * Automations whose latest finished run failed, with that run: Inbox's "Needs attention" cards and
- * the sidebar's red dot. A later success clears it; a skipped or still-running run says nothing.
+ * the automation's red dot. A later success clears it; a skipped or still-running run says nothing.
  */
 export function needsAttention(automations: Automation[], runs: AutomationRun[]): { automation: Automation; run: AutomationRun }[] {
   return automations.flatMap((automation) => {

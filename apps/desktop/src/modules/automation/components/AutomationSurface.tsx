@@ -1,14 +1,13 @@
 "use client";
 
-import { CalendarClock, ChevronLeft, GitPullRequest, MessageCirclePlus, PanelLeft, Plus, X } from "lucide-react";
+import { CalendarClock, ChevronLeft, GitPullRequest, MessageCirclePlus, Plug, Plus, Sparkles, X } from "lucide-react";
 import { useState, type KeyboardEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 
-import { EmptyState, MenuItem, MenuLabel, MenuSeparator, ResourceMenu, ResourceTabs, SkeletonDetail, SplitButton } from "@/components/resource/resource-kit";
+import { MenuItem, MenuLabel, MenuSeparator, ResourceMenu, ResourceTabs, SkeletonDetail, SplitButton } from "@/components/resource/resource-kit";
 import { SplitHandle } from "@/modules/workspace-shell/components/SplitHandle";
 import { useElementSize } from "@/modules/workspace-shell/hooks/useElementSize";
 import { DEFAULT_LAYOUT, LAYOUT_BOUNDS, type ShellLayoutPreferences } from "@/modules/workspace-shell/services/layout-preferences";
-import { clampSplitSize, computeSplitMax, SPLIT_HANDLE_SIZE } from "@/modules/workspace-shell/services/split-sizing";
+import { clampSplitSize, computeSplitMax } from "@/modules/workspace-shell/services/split-sizing";
 
 import "@/styles/automation.css";
 
@@ -25,17 +24,17 @@ import { DockAutomation } from "./DockAutomation";
 import { DockNew } from "./DockNew";
 import type { AgentWatchHost, Watch } from "../services/agent-watch";
 import { PrReviewForm, ScheduledPromptForm } from "./AutomationForms";
-import { AutomationSidebar, type SidebarView } from "./AutomationSidebar";
 import { BrowseTab, TemplateIconView } from "./BrowseTab";
 import { ChannelHeader } from "./ChannelHeader";
 import { CreateWithAgent } from "./CreateWithAgent";
 import { InboxTab } from "./InboxTab";
 import { InstalledTab } from "./InstalledTab";
-import { isBusy, RunningNow } from "./RunningNow";
 
 /**
- * Automations, laid out like Slack: a sidebar of views and one channel per automation, the feed
- * in the middle, and a right pane that reads the open item (or shows Settings, or the composer).
+ * Automations: three places in one top bar — Today (what waits for you, with what runs now on
+ * top), Automations (the list, and one page per automation) and History (what was sent or
+ * delivered). No sidebar. On a wide surface the open item reads in a right pane beside the list;
+ * Today opens its first item there on its own. On a narrow one the pane covers the list (list → item).
  *
  * Host-agnostic on purpose: everything it needs from where it is mounted comes in through these
  * props (the host contract), and it sizes itself from its own measured width (`surfaceFit`), so the
@@ -68,12 +67,6 @@ export interface AutomationSurfaceProps {
   layout?: AutomationWidths;
   onLayoutChange?: (patch: Partial<ShellLayoutPreferences>) => void;
   /**
-   * The host's own sidebar, to draw the automation sidebar in (the shell's rail), so the window has
-   * one sidebar and not two. Absent: the surface draws its own. `null`: the host has one but has not
-   * mounted it yet, so nothing is drawn for a moment rather than a second sidebar flashing in.
-   */
-  navTarget?: HTMLElement | null;
-  /**
    * Other work that waits for the user, shown at the top of Inbox and counted in its badge — a
    * Factory Run's questions or spec (FI2). The host knows what each is; Inbox only lists and opens.
    */
@@ -81,9 +74,9 @@ export interface AutomationSurfaceProps {
   /** Opens on this automation's channel, with its settings, instead of Inbox (from Connectors › Used by). */
   initialChannel?: string | null;
   /**
-   * `dock`: the Canvas Dock's quiet list (`.pen` 16 v2). No sidebar: the tabs are the header
-   * (Inbox · Automations · Sent), Running is one live line on top of Inbox, finished work lives in
-   * Sent only, and New is an icon. The Dock's own rail closes and widens it.
+   * `dock`: the Canvas Dock's quiet list (`.pen` 16 v2). The same three tabs (Today · Automations ·
+   * History), Running is one live line on top of Today, and New is an icon. Never opens an item on
+   * its own: list → item. The Dock's own rail closes and widens it.
    */
   variant?: "full" | "dock";
 }
@@ -98,22 +91,18 @@ export interface WaitingElsewhere {
   onOpen: () => void;
 }
 
-type Route = { page: "view"; view: SidebarView } | { page: "new"; kind: "agent_prompt" | "pr_review" } | { page: "edit"; id: string };
+/** A place in the surface: a tab's view, or one automation's page (`channel`). */
+export type SurfaceView = { kind: "inbox" } | { kind: "sent" } | { kind: "all" } | { kind: "browse" } | { kind: "channel"; id: string };
+type Route = { page: "view"; view: SurfaceView } | { page: "new"; kind: "agent_prompt" | "pr_review" } | { page: "edit"; id: string };
 /** What the right pane shows in Inbox and in a channel: the open item, or the channel's Settings. */
 type PaneMode = "reader" | "settings";
 type ChannelTab = "open" | "waiting" | "done";
 
-const NAV = LAYOUT_BOUNDS.automationNavWidth;
 const PANE = LAYOUT_BOUNDS.automationPaneWidth;
-const SEAM = SPLIT_HANDLE_SIZE;
 
-const VIEW_COPY = {
-  inbox: ["Inbox", "Everything automations made that needs you. Nothing reaches other people until you send it."],
-  running: ["Running now", "Runs working right now, with what each agent is doing."],
-  sent: ["Sent", "Reviews you sent, questions you answered, and results already delivered."],
-  all: ["All automations", "Work Lotus runs on its own: on a schedule, or when someone asks for a review in Slack."],
-  browse: ["Browse examples", "Start from an example, or build one yourself."],
-} as const;
+/** The three tabs of the top bar; every view and page belongs to one of them. */
+type Tab = "inbox" | "all" | "sent";
+const TAB_KEYS: Record<string, Tab> = { "1": "inbox", "2": "all", "3": "sent" };
 
 const CHANNEL_SHOW = { open: "all", waiting: "waiting", done: "done" } as const;
 
@@ -128,7 +117,6 @@ export function AutomationSurface({
   openAsk = null,
   layout,
   onLayoutChange,
-  navTarget,
   waitingElsewhere = [],
   variant = "full",
   initialChannel = null,
@@ -151,13 +139,12 @@ export function AutomationSurface({
     agentWatch?.keep?.(next);
   };
   /**
-   * The right pane is closed until the user opens something into it (a row, Settings, the
-   * composer, a Browse preview), as a thread opens in Slack, and closes again with its X or Esc.
-   * The feed takes the full width while it is closed.
+   * The right pane opens on a user action (a row, Settings, the composer, a Browse preview) and
+   * closes with its X or Esc. Today is the one exception: on a wide surface it opens its first item
+   * on its own (`readerDismissed` remembers an X/Esc until the next tab change).
    */
   const [paneOpen, setPaneOpen] = useState(() => Boolean(initialChannel));
-  /** Narrow hosts only: the sidebar drawer is open. */
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [readerDismissed, setReaderDismissed] = useState(false);
   const [templateError, setTemplateError] = useState<string | null>(null);
   const [readerEl, setReaderEl] = useState<HTMLDivElement | null>(null);
 
@@ -176,18 +163,14 @@ export function AutomationSurface({
   const [widths, setWidths] = useAutomationLayout(layout, onLayoutChange);
   const [bodyRef, body] = useElementSize<HTMLDivElement>();
   const dock = variant === "dock";
-  // The Dock draws no sidebar at all: like a hosted one, it never takes this surface's width.
-  const hostedNav = dock || navTarget !== undefined;
-  const fit = surfaceFit(body.width, { hostedNav });
+  const fit = surfaceFit(body.width);
   const overlay = fit.pane === "overlay";
-  const drawer = fit.nav === "drawer";
 
   // One reading of "waiting" for every count and list (services/inbox-model).
   const waiting = waitingItems(state.drafts, state.results);
   const pending = pendingByAutomation(waiting);
   const attention = needsAttention(state.automations, state.runs);
   const inboxCount = waiting.length + waitingElsewhere.length + attention.length;
-  const runningCount = state.runs.filter(isBusy).length;
   // A dev build's `standby` session still posts DMs and lists channels.
   const slackConnected = state.slack?.state === "connected" || state.slack?.state === "standby";
   const openConnectors = onOpenConnectors ?? (() => undefined);
@@ -197,12 +180,12 @@ export function AutomationSurface({
   const channel = channelId ? state.automations.find((a) => a.id === channelId) : undefined;
   const editing = route.page === "edit" ? state.automations.find((a) => a.id === route.id) : undefined;
 
-  const go = (next: SidebarView) => {
+  const go = (next: SurfaceView) => {
     setTemplateError(null);
     setRoute({ page: "view", view: next });
     setChannelTab("open");
     setPaneOpen(false);
-    setDrawerOpen(false);
+    setReaderDismissed(false);
     setComposing(false);
     setPaneMode("reader");
   };
@@ -220,15 +203,13 @@ export function AutomationSurface({
     setPaneOpen(true);
   };
   /** The composer opens over whatever the pane shows; closing it goes back to that. */
-  const compose = () => {
-    setComposing(true);
-    setDrawerOpen(false);
-  };
+  const compose = () => setComposing(true);
   /** Closes the pane, whatever it shows. The open row stays selected, so opening it again is one press. */
   function closePane() {
     setComposing(false);
     setPaneMode("reader");
     setPaneOpen(false);
+    setReaderDismissed(true);
   }
 
   const startTemplate = (template: AutomationTemplate) => {
@@ -246,23 +227,32 @@ export function AutomationSurface({
   const settingsShown = !dock && Boolean(channel) && paneMode === "settings" && !composing;
   // Closed until the user opens something into it; on a narrow host it then covers the feed.
   // In the Dock, New is its own page (16e), not the pane.
-  const paneShown = (composing && !dock) || (paneOpen && reads);
+  // Today on a wide surface reads its first item without being asked (decided 2026-12-05).
+  const autoRead = view?.kind === "inbox" && !dock && !overlay && !readerDismissed && waiting.length > 0;
+  const paneShown = (composing && !dock) || ((paneOpen || autoRead) && reads);
 
-  const navInline = fit.nav === "inline";
-  const navMax = Math.min(NAV.max, computeSplitMax(body.width - (paneShown && !overlay ? widths.automationPaneWidth + SEAM : 0), FEED_MIN, NAV.min));
-  const navSize = clampSplitSize(widths.automationNavWidth, { min: NAV.min, max: navMax });
-  const paneRoom = body.width - (navInline ? navSize + SEAM : 0);
+  const paneRoom = body.width;
   const paneMax = overlay ? Math.max(PANE.min, paneRoom) : Math.min(PANE.max, computeSplitMax(paneRoom, FEED_MIN, PANE.min));
-  const paneSize = clampSplitSize(widths.automationPaneWidth, { min: PANE.min, max: paneMax });
+  const paneSize = clampSplitSize(widths.automationPaneWidth, {
+    min: PANE.min,
+    max: paneMax,
+  });
 
   // Escape steps back one level; with nothing to step back from it is the host's (closing the panel).
+  // 1 2 3 switch tabs while no text field has focus.
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (event.defaultPrevented) return;
     const target = event.target as HTMLElement;
+    const tabKey = TAB_KEYS[event.key];
+    if (tabKey && !event.metaKey && !event.ctrlKey && !event.altKey && !target.closest("input, textarea, select, [contenteditable='true']")) {
+      event.preventDefault();
+      go({ kind: tabKey });
+      return;
+    }
+    if (event.key !== "Escape") return;
     if (target.closest("input, textarea, select, details[open]")) return;
     let handled = true;
-    if (drawerOpen) setDrawerOpen(false);
-    else if (composing) setComposing(false);
+    if (composing) setComposing(false);
     else if (paneShown) closePane();
     else if (route.page === "edit") toChannel(route.id);
     else if (route.page === "new") go({ kind: "inbox" });
@@ -287,6 +277,10 @@ export function AutomationSurface({
       </MenuItem>
       <MenuItem icon={<GitPullRequest size={14} />} onSelect={() => setRoute({ page: "new", kind: "pr_review" })}>
         PR review
+      </MenuItem>
+      <MenuSeparator />
+      <MenuItem icon={<Sparkles size={14} />} onSelect={() => go({ kind: "browse" })}>
+        Browse examples
       </MenuItem>
     </SplitButton>
   );
@@ -313,19 +307,6 @@ export function AutomationSurface({
       </MenuItem>
     </ResourceMenu>
   );
-
-  const navToggle = drawer ? (
-    <button
-      type="button"
-      className="rs-icon-button au-nav-toggle"
-      aria-label="Show automations sidebar"
-      aria-expanded={drawerOpen}
-      title="Sidebar"
-      onClick={() => setDrawerOpen((open) => !open)}
-    >
-      <PanelLeft size={15} strokeWidth={1.75} aria-hidden />
-    </button>
-  ) : null;
 
   const only = <T extends { automationId: string }>(items: T[], id: string | null) => (id ? items.filter((d) => d.automationId === id) : items);
   const feed = (id: string | null, show: "all" | "waiting" | "done" = "all") => (
@@ -398,7 +379,6 @@ export function AutomationSurface({
       const prompt = route.kind === "agent_prompt";
       return scroll(
         <>
-          {navToggle}
           <h1 className="au-page-title">{prompt ? "New scheduled prompt" : "New PR review"}</h1>
           {prompt ? (
             <ScheduledPromptForm
@@ -425,11 +405,11 @@ export function AutomationSurface({
       );
     }
     if (route.page === "edit") {
-      if (!editing) return scroll(state.loaded ? <p className="au-note">This automation no longer exists.</p> : <SkeletonDetail label="Loading automation" />, true);
+      if (!editing)
+        return scroll(state.loaded ? <p className="au-note">This automation no longer exists.</p> : <SkeletonDetail label="Loading automation" />, true);
       const back = () => toChannel(editing.id);
       return scroll(
         <>
-          {navToggle}
           <h1 className="au-page-title">Edit “{editing.name}”</h1>
           {editing.actionKind === "agent_prompt" ? (
             <ScheduledPromptForm
@@ -496,13 +476,15 @@ export function AutomationSurface({
             settingsOpen={settingsShown}
             onOpenSettings={openSettings}
             leading={
-              dock ? (
-                <button type="button" className="rs-icon-button au-dock-back" aria-label="Back to automations" title="Automations" onClick={() => go({ kind: "all" })}>
-                  <ChevronLeft size={15} strokeWidth={1.75} aria-hidden />
-                </button>
-              ) : (
-                navToggle
-              )
+              <button
+                type="button"
+                className="rs-icon-button au-dock-back"
+                aria-label="Back to automations"
+                title="Automations"
+                onClick={() => go({ kind: "all" })}
+              >
+                <ChevronLeft size={15} strokeWidth={1.75} aria-hidden />
+              </button>
             }
           />
           <div className="au-ctabs">
@@ -532,7 +514,6 @@ export function AutomationSurface({
       );
     }
     const kind = view?.kind === "channel" || !view ? "inbox" : view.kind;
-    const [title, sub] = VIEW_COPY[kind];
     const body =
       kind === "browse" ? (
         <BrowseTab
@@ -541,15 +522,6 @@ export function AutomationSurface({
           previewTarget={composing ? null : readerEl}
           onOpenPreview={() => setPaneOpen(true)}
         />
-      ) : kind === "running" ? (
-        runningCount === 0 ? (
-          <EmptyState action={<button type="button" className="rs-button" onClick={() => go({ kind: "all" })}>See automations</button>}>
-            <strong>Nothing running</strong>
-            Runs show here while their agent works, step by step.
-          </EmptyState>
-        ) : (
-          <RunningNow runs={state.runs} automations={state.automations} client={client} projects={projects} />
-        )
       ) : kind === "sent" ? (
         feed(null, "done")
       ) : kind === "all" || (state.loaded && state.automations.length === 0 && waitingElsewhere.length === 0) ? (
@@ -582,48 +554,11 @@ export function AutomationSurface({
           {feed(null, dock ? "waiting" : "all")}
         </>
       );
-    if (dock) {
-      const tab = kind === "all" || kind === "browse" ? "all" : kind === "sent" ? "sent" : "inbox";
-      return (
-        <>
-          <header className="au-dhead">
-            <ResourceTabs
-              label="Automation views"
-              value={tab}
-              onChange={(next) => go({ kind: next })}
-              tabs={[
-                { id: "inbox", label: "Inbox", count: inboxCount },
-                { id: "all", label: "Automations" },
-                { id: "sent", label: "Sent" },
-              ]}
-            />
-            {dockNew}
-          </header>
-          {scroll(
-            <>
-              {notices}
-              {body}
-            </>,
-          )}
-        </>
-      );
-    }
-    return (
+    return scroll(
       <>
-        <header className="au-vhead">
-          {navToggle}
-          <div className="au-vhead-text">
-            <h1 className="au-vhead-title">{title}</h1>
-            <p className="au-vhead-sub">{sub}</p>
-          </div>
-        </header>
-        {scroll(
-          <>
-            {notices}
-            {body}
-          </>,
-        )}
-      </>
+        {notices}
+        {body}
+      </>,
     );
   };
 
@@ -659,110 +594,100 @@ export function AutomationSurface({
   };
   const paneContent = pane();
   const paneTitle = composing ? "New automation" : settingsShown ? "Settings" : view?.kind === "browse" ? "Preview" : "Thread";
-  const paneSub = composing || settingsShown ? null : channel ? `#${channel.name}` : view?.kind === "inbox" ? "Inbox" : null;
+  const paneSub = composing || settingsShown ? null : channel ? `#${channel.name}` : view?.kind === "inbox" ? "Today" : null;
   const routeKey = route.page === "view" ? `${route.view.kind}:${channelId ?? ""}:${channelTab}` : `${route.page}`;
 
-  const sidebar = (
-    <AutomationSidebar
-      automations={state.automations}
-      pending={pending}
-      inboxCount={inboxCount}
-      failing={new Set(attention.map((n) => n.automation.id))}
-      runningCount={runningCount}
-      view={view}
-      onSelect={go}
-      newButton={newButton}
-      onClose={onClose}
-      onOpenConnectors={onOpenConnectors}
-      variant={hostedNav ? "rail" : "own"}
-    />
-  );
+  const tab: Tab = route.page !== "view" ? "all" : view?.kind === "sent" ? "sent" : view?.kind === "inbox" ? "inbox" : "all";
+  // The Dock's own page (one automation, New) brings its own back header in place of the tabs.
+  const barShown = !dock || (route.page === "view" && !channelId && !composing);
+  const bar = barShown ? (
+    <header className="au-bar">
+      {dock ? null : <span className="au-bar-title">Automations</span>}
+      <ResourceTabs
+        label="Automation views"
+        value={tab}
+        onChange={(next) => go({ kind: next })}
+        tabs={[
+          { id: "inbox", label: "Today", count: inboxCount },
+          { id: "all", label: "Automations" },
+          { id: "sent", label: "History" },
+        ]}
+      />
+      <span className="au-bar-sp" />
+      {dock ? (
+        dockNew
+      ) : (
+        <>
+          {newButton}
+          {onOpenConnectors ? (
+            <button type="button" className="rs-icon-button" aria-label="Connectors" title="Connectors" onClick={onOpenConnectors}>
+              <Plug size={15} strokeWidth={1.75} aria-hidden />
+            </button>
+          ) : null}
+          <button type="button" className="rs-icon-button" aria-label="Close automations" title="Close" onClick={onClose}>
+            <X size={15} strokeWidth={1.75} aria-hidden />
+          </button>
+        </>
+      )}
+    </header>
+  ) : null;
 
   return (
     <div className="ws-body au-body">
-      <div
-        className="ws-column au-column rs-surface au-shell"
-        ref={bodyRef}
-        onKeyDown={onKeyDown}
-        data-nav={fit.nav}
-        data-pane={fit.pane}
-        data-variant={dock ? "dock" : undefined}
-      >
-        {/* A portal keeps the sidebar in this tree: its keys (Esc) still reach this surface. */}
-        {hostedNav ? (
-          navTarget && !dock ? createPortal(sidebar, navTarget) : null
-        ) : navInline ? (
-          <>
-            <div className="au-shell-slot" style={{ width: navSize }}>
-              {sidebar}
-            </div>
-            <SplitHandle
-              orientation="vertical"
-              size={navSize}
-              min={NAV.min}
-              max={navMax}
-              defaultSize={DEFAULT_LAYOUT.automationNavWidth}
-              label="Resize automations sidebar"
-              onResize={(next) => setWidths({ automationNavWidth: next })}
-            />
-          </>
-        ) : drawerOpen ? (
-          <>
-            <div className="au-scrim" aria-hidden onClick={() => setDrawerOpen(false)} />
-            <div className="au-shell-slot au-drawer" style={{ width: Math.min(navSize, Math.max(NAV.min, body.width - 48)) }}>
-              {sidebar}
-            </div>
-          </>
-        ) : null}
+      <div className="ws-column au-column rs-surface au-shell" onKeyDown={onKeyDown} data-pane={fit.pane} data-variant={dock ? "dock" : undefined}>
+        {bar}
+        <div className="au-stage" ref={bodyRef}>
+          <main className="au-main" aria-label="Automation feed">
+            <AutomationBoundary region="feed" resetKey={routeKey}>
+              {middle()}
+            </AutomationBoundary>
+          </main>
 
-        <main className="au-main" aria-label="Automation feed">
-          <AutomationBoundary region="feed" resetKey={routeKey}>
-            {middle()}
-          </AutomationBoundary>
-        </main>
-
-        {paneShown ? (
-          <>
-            {overlay ? null : (
-              <SplitHandle
-                orientation="vertical"
-                /* The pane is AFTER this seam: pulling left, into the feed, widens it. */
-                sizes="after"
-                size={paneSize}
-                min={PANE.min}
-                max={paneMax}
-                defaultSize={DEFAULT_LAYOUT.automationPaneWidth}
-                label="Resize automation pane"
-                onResize={(next) => setWidths({ automationPaneWidth: next })}
-              />
-            )}
-            <aside
-              className="au-shell-slot au-pane"
-              data-overlay={overlay || undefined}
-              style={{ width: overlay ? Math.min(paneSize, Math.max(0, paneRoom)) || undefined : paneSize }}
-              aria-label="Automation pane"
-            >
-              <header className="au-pane-bar">
-                <h2 className="au-pane-title">{paneTitle}</h2>
-                {paneSub ? <span className="au-pane-sub">{paneSub}</span> : null}
-                <button
-                  type="button"
-                  className="rs-icon-button au-pane-x"
-                  aria-label={composing ? "Close the composer" : "Close pane"}
-                  title="Close (Esc)"
-                  onClick={composing ? () => setComposing(false) : closePane}
-                >
-                  <X size={15} strokeWidth={1.75} aria-hidden />
-                </button>
-              </header>
-              <AutomationBoundary region="pane" resetKey={`${routeKey}:${paneMode}:${composing}`}>
-                {paneContent}
-              </AutomationBoundary>
-              {/* Inbox reads its open item into this node; it stays mounted so the item keeps its state. */}
-              <div className="au-pane-scroll au-pane-reader" ref={setReaderEl} hidden={paneContent !== null} />
-            </aside>
-          </>
-        ) : null}
+          {paneShown ? (
+            <>
+              {overlay ? null : (
+                <SplitHandle
+                  orientation="vertical"
+                  /* The pane is AFTER this seam: pulling left, into the feed, widens it. */
+                  sizes="after"
+                  size={paneSize}
+                  min={PANE.min}
+                  max={paneMax}
+                  defaultSize={DEFAULT_LAYOUT.automationPaneWidth}
+                  label="Resize automation pane"
+                  onResize={(next) => setWidths({ automationPaneWidth: next })}
+                />
+              )}
+              <aside
+                className="au-shell-slot au-pane"
+                data-overlay={overlay || undefined}
+                style={{
+                  width: overlay ? Math.min(paneSize, Math.max(0, paneRoom)) || undefined : paneSize,
+                }}
+                aria-label="Automation pane"
+              >
+                <header className="au-pane-bar">
+                  <h2 className="au-pane-title">{paneTitle}</h2>
+                  {paneSub ? <span className="au-pane-sub">{paneSub}</span> : null}
+                  <button
+                    type="button"
+                    className="rs-icon-button au-pane-x"
+                    aria-label={composing ? "Close the composer" : "Close pane"}
+                    title="Close (Esc)"
+                    onClick={composing ? () => setComposing(false) : closePane}
+                  >
+                    <X size={15} strokeWidth={1.75} aria-hidden />
+                  </button>
+                </header>
+                <AutomationBoundary region="pane" resetKey={`${routeKey}:${paneMode}:${composing}`}>
+                  {paneContent}
+                </AutomationBoundary>
+                {/* Inbox reads its open item into this node; it stays mounted so the item keeps its state. */}
+                <div className="au-pane-scroll au-pane-reader" ref={setReaderEl} hidden={paneContent !== null} />
+              </aside>
+            </>
+          ) : null}
+        </div>
       </div>
     </div>
   );

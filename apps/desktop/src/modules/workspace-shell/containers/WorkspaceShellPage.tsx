@@ -29,7 +29,6 @@ import { onSignInPaneRequest, pickSignInWorkspace } from "@/modules/workspace-sh
 import { useShellLayout } from "@/modules/workspace-shell/hooks/useShellLayout";
 import { CodeMode } from "@/modules/workspace-shell/containers/CodeMode";
 import { TasksSurface } from "@/modules/tasks/containers/TasksSurface";
-import { RailSection } from "@/modules/workspace-shell/components/RailSection";
 import { TasksNavRow } from "@/modules/tasks/components/TasksNavRow";
 import { AutomationNavRow } from "@/modules/automation/components/AutomationNavRow";
 import { AutomationSurface } from "@/modules/automation/components/AutomationSurface";
@@ -437,20 +436,6 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
       }),
     [projects, spawner, update],
   );
-  /*
-    Automations draws its sidebar INTO the window's rail (one sidebar, not two). The node lives in
-    whichever mode is showing; the surface portals into it. With the rail hidden there is no node,
-    and the surface draws its own sidebar again.
-  */
-  const [railSectionEl, setRailSectionEl] = useState<HTMLDivElement | null>(null);
-  const automationNavTarget = railVisible ? railSectionEl : undefined;
-  const railSection = useMemo(
-    () =>
-      automationOpen && railVisible ? (
-        <RailSection backLabel={mode === "chat" ? "Threads" : "Workspaces"} onBack={closePanels} targetRef={setRailSectionEl} />
-      ) : null,
-    [automationOpen, closePanels, mode, railVisible],
-  );
   const { automationNavWidth, automationPaneWidth } = layout;
   const automationPanel = useMemo(
     () =>
@@ -466,7 +451,6 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
           // Only its own two widths: a terminal drag must not re-render the whole panel.
           layout={{ automationNavWidth, automationPaneWidth }}
           onLayoutChange={update}
-          navTarget={automationNavTarget}
           waitingElsewhere={factoryWaiting}
           initialChannel={automationChannel}
         />
@@ -518,7 +502,6 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
       openConnectors,
       projects,
       automationNavWidth,
-      automationNavTarget,
       automationPaneWidth,
       update,
     ],
@@ -787,7 +770,6 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
             <SurfaceVisible visible={mode === "code" && !tasksOpen && !automationOpen && !connectorsOpen && !factoryOpen}>
             <CodeMode
               navSlot={tasksNav}
-              sectionSlot={mode === "code" ? railSection : null}
               onSpawnerChange={publishSpawner}
               onActivitiesChange={publishActivities}
               columnOverlay={mode === "code" ? (tasksPanel ?? automationPanel) : null}
@@ -820,7 +802,6 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
                 rail={chatRail}
                 shown={chatShown}
                 navSlot={tasksNav}
-                sectionSlot={mode === "chat" ? railSection : null}
                 columnOverlay={mode === "chat" ? (tasksPanel ?? automationPanel) : null}
                 onRevealWork={closePanels}
                 railVisible={railVisible}

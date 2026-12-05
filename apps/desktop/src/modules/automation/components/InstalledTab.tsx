@@ -34,7 +34,6 @@ import {
 } from "../services/automation-list";
 import { formatWhen } from "../services/format";
 import { useSlackChannelNames } from "../hooks/useSlackChannelNames";
-import { SIDEBAR_FILTER_FROM } from "./AutomationSidebar";
 
 export function TriggerIcon({ kind, size = 16 }: { kind: TriggerKind; size?: number }) {
   if (kind === "schedule") return <CalendarClock size={size} strokeWidth={1.75} aria-hidden />;
@@ -43,6 +42,8 @@ export function TriggerIcon({ kind, size = 16 }: { kind: TriggerKind; size?: num
   return <GitPullRequest size={size} strokeWidth={1.75} aria-hidden />;
 }
 
+/** From this many automations on, the Dock's list offers search: a long list is found, not scrolled. */
+export const FILTER_FROM = 8;
 /** Where an automation looks: its repositories, or the account it acts as. */
 export function scopeOf(a: Automation): string | null {
   const repos = a.config?.repos ?? a.prompt?.repos ?? [];
@@ -122,7 +123,7 @@ export function InstalledTab({
   const shown = useMemo(() => applyListView(automations, view), [automations, view]);
   const filtering = view.status.length + view.triggers.length > 0;
   const channels = useSlackChannelNames(client, quiet && automations.some((a) => a.triggerKind === "slack"));
-  const tools = !quiet || automations.length >= SIDEBAR_FILTER_FROM;
+  const tools = !quiet || automations.length >= FILTER_FROM;
 
   const pickSort = (by: SortBy) =>
     setView((v) => ({

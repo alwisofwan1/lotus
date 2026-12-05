@@ -862,20 +862,12 @@ body.ws-split-dragging webview { pointer-events: none; }
 
 .ws-rail-nav-label { flex: 1 1 auto; min-width: 0; }
 
-/* A section (Automations) drawn in the rail's place: the back row, then the section's own list. */
+/* A section drawn in the rail's place (sectionSlot). */
 /*
   Entering a section and going back fade the new content in WHERE IT WILL STAY. An earlier slide
   (8px, fast-start curve) was measured frame by frame: the rows appeared offset, then jumped most of
   the way within ~25ms, which reads as a blink, not a motion. Opacity only, so nothing moves.
 */
-.ws-rail-host {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-height: 0;
-  padding-top: 8px;
-  animation: ws-rail-fade-in 200ms var(--ws-ease);
-}
 .ws-rail-main {
   display: flex;
   flex: 1 1 auto;
@@ -890,29 +882,9 @@ body.ws-split-dragging webview { pointer-events: none; }
   from { opacity: 0.35; }
   to { opacity: 1; }
 }
-.ws-rail-back {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 8px;
-  padding: 6px 8px 6px 6px;
-  border-radius: var(--ws-r-panel);
-  color: var(--text-secondary);
-  font-size: var(--ds-t-body);
-  font-weight: 500;
-  text-align: left;
-  transition: background-color var(--ws-dur) var(--ws-ease), color var(--ws-dur) var(--ws-ease);
-}
-.ws-rail-back:hover { background: var(--ws-hover); color: var(--fg); }
-.ws-rail-back:focus-visible { outline: 2px solid var(--ws-focus-line); outline-offset: -2px; }
-.ws-rail-back svg { color: var(--text-muted); transition: transform var(--ws-dur) var(--ws-ease); }
-.ws-rail-back:hover svg { transform: translateX(-2px); color: var(--fg); }
-.ws-rail-host-body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .ws-rail-host,
   .ws-rail-main[data-enter="back"],
   .ws-rail-nav-item[data-active="true"]::after { animation: none; }
-  .ws-rail-back:hover svg { transform: none; }
 }
 
 /*

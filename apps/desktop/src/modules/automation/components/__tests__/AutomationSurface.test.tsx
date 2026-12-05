@@ -184,26 +184,29 @@ function renderSurface(client: AutomationClient, props: Partial<AutomationSurfac
   );
 }
 
-const VIEW_LABEL = { Installed: "All automations", Inbox: "Inbox", Browse: "Browse examples" } as const;
+const TAB_LABEL = { Installed: "Automations", Inbox: "Today", History: "History" } as const;
 
-/** Steps to a view from the surface's own sidebar (it opens on Inbox). */
-async function openTab(name: keyof typeof VIEW_LABEL) {
-  const side = await screen.findByRole("complementary", { name: "Automations sidebar" });
-  fireEvent.click(within(side).getByRole("button", { name: VIEW_LABEL[name] }));
+/** Steps to a view from the surface's top bar (it opens on Today); Browse lives in the New menu. */
+async function openTab(name: keyof typeof TAB_LABEL | "Browse") {
+  if (name === "Browse") {
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Browse examples" }));
+    return;
+  }
+  const tabs = await screen.findByRole("tablist", { name: "Automation views" });
+  fireEvent.click(within(tabs).getByRole("tab", { name: new RegExp(`^${TAB_LABEL[name]}`) }));
 }
 
-/** Opens an automation's channel from the sidebar, as it opens: on what waits, or on Settings. */
+/** Opens an automation's page from the Automations tab, as it opens: on what waits, or on Settings. */
 async function openChannel(name: string) {
-  const channels = await screen.findByRole("list", { name: "Automation channels" });
-  fireEvent.click(await within(channels).findByRole("button", { name }));
+  await openTab("Installed");
+  const row = await screen.findByRole("listitem", { name });
+  fireEvent.click(within(row).getByRole("button", { name }));
   return screen.findByRole("heading", { level: 1, name });
 }
 
-/** Opens an automation's channel from the sidebar, with its Settings in the right pane. */
+/** Opens an automation's page, with its Settings in the right pane. */
 async function openAutomation(name: string) {
-  const channels = await screen.findByRole("list", { name: "Automation channels" });
-  fireEvent.click(await within(channels).findByRole("button", { name }));
-  const heading = await screen.findByRole("heading", { level: 1, name });
+  const heading = await openChannel(name);
   const settings = screen.getByRole("button", { name: "Settings" });
   if (settings.getAttribute("aria-pressed") !== "true") fireEvent.click(settings);
   await screen.findByRole("heading", { level: 2, name: "Settings" });
@@ -277,32 +280,35 @@ describe("Installed", () => {
     expect(screen.getByRole("textbox", { name: "Describe an automation" })).toBeInTheDocument();
   });
 
-  it("opens a row as its channel, marked in the sidebar, and steps back from there", async () => {
+  it("opens a row as its page under the Automations tab, and steps back from there", async () => {
     renderSurface(fakeClient());
     await openTab("Installed");
     const row = await screen.findByRole("listitem", { name: "Review orbit PRs" });
     fireEvent.click(within(row).getByRole("button", { name: "Review orbit PRs" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Review orbit PRs" })).toBeInTheDocument();
-    const channels = screen.getByRole("list", { name: "Automation channels" });
-    expect(within(channels).getByRole("button", { name: "Review orbit PRs" })).toHaveAttribute("aria-current", "page");
-    await openTab("Installed");
+    const tabs = screen.getByRole("tablist", { name: "Automation views" });
+    expect(within(tabs).getByRole("tab", { name: "Automations" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Back to automations" }));
     expect(await screen.findByRole("list", { name: "Automations" })).toBeInTheDocument();
   });
 
-  it("puts what is on first in the sidebar, and counts what waits for you", async () => {
+  it("has three tabs and no sidebar, and 1 2 3 switch them while no field has focus", async () => {
     renderSurface(fakeClient());
-    const channels = await screen.findByRole("list", { name: "Automation channels" });
-    await within(channels).findByRole("button", { name: "Review orbit PRs" });
-    expect(within(channels).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Review orbit PRs", "Morning brief"]);
-    expect(within(channels).getByRole("button", { name: "Morning brief" })).toHaveAttribute("data-off");
-    expect(within(channels).getByRole("button", { name: "Review orbit PRs" })).toHaveTextContent("1");
+    const tabs = await screen.findByRole("tablist", { name: "Automation views" });
+    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent?.replace(/\d+$/, ""))).toEqual(["Today", "Automations", "History"]);
+    expect(screen.queryByRole("complementary", { name: "Automations sidebar" })).toBeNull();
+    fireEvent.keyDown(tabs, { key: "2" });
+    expect(await screen.findByRole("list", { name: "Automations" })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("searchbox", { name: "Search automations" }), { key: "3" });
+    expect(within(tabs).getByRole("tab", { name: "Automations" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(tabs, { key: "3" });
+    expect(within(tabs).getByRole("tab", { name: "History" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("turns a channel on or off from the state pill in its header", async () => {
     const client = fakeClient();
     renderSurface(client);
-    const channels = await screen.findByRole("list", { name: "Automation channels" });
-    fireEvent.click(await within(channels).findByRole("button", { name: "Morning brief" }));
+    await openChannel("Morning brief");
     fireEvent.click(await screen.findByRole("button", { name: "Off. Turn on Morning brief" }));
     await waitFor(() => expect(client.setEnabled).toHaveBeenCalledWith("a2", true));
   });
@@ -867,12 +873,14 @@ describe("A PR review's page", () => {
     const client = fakeClient();
     renderSurface(client);
     await openAutomation("Review orbit PRs");
+    // Today's reader (open on its own) may have read its item's conversation already.
+    const before = vi.mocked(client.runConversation).mock.calls.length;
     const row = within(screen.getByRole("list", { name: "Runs" })).getByRole("button");
     expect(row).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(row);
     expect(row).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText(/no saved conversation: it was skipped before the agent started/)).toBeInTheDocument();
-    expect(client.runConversation).not.toHaveBeenCalled();
+    expect(client.runConversation).toHaveBeenCalledTimes(before);
   });
 
   it("names an earlier run of a commit that was asked for again by its pull request", async () => {
@@ -2099,8 +2107,8 @@ describe("Inbox", () => {
     const client = fakeClient({ drafts: vi.fn(async () => [ask("newer", "Ticket 8?", 2000), ask("older", "Ticket 7?", 1000)]) });
     const { rerender } = renderSurface(client);
     await openTab("Installed");
-    const side = screen.getByRole("complementary", { name: "Automations sidebar" });
-    expect(within(side).getByRole("button", { name: "All automations" })).toHaveAttribute("aria-current", "page");
+    const tabs = screen.getByRole("tablist", { name: "Automation views" });
+    expect(within(tabs).getByRole("tab", { name: "Automations" })).toHaveAttribute("aria-selected", "true");
 
     rerender(
       <AutomationSurface
@@ -2111,7 +2119,7 @@ describe("Inbox", () => {
         openAsk={{ id: "older", seq: 1 }}
       />,
     );
-    expect(within(side).getByRole("button", { name: "Inbox" })).toHaveAttribute("aria-current", "page");
+    expect(within(tabs).getByRole("tab", { name: /^Today/ })).toHaveAttribute("aria-selected", "true");
     const card = await screen.findByRole("article", { name: "Ticket runner question" });
     expect(within(card).getByText("Ticket 7?")).toBeInTheDocument();
   });
@@ -2194,11 +2202,11 @@ describe("A delivered result", () => {
 // ---------- Shell: views, channels, counts ----------
 
 describe("Shell", () => {
-  it("counts one Inbox row per PR: two rounds of the same PR are one thing waiting", async () => {
+  it("counts one Today row per PR: two rounds of the same PR are one thing waiting", async () => {
     const round2 = { ...draft, id: "d2", runId: "r3", createdAtMs: 5 };
     renderSurface(fakeClient({ drafts: vi.fn(async () => [draft, round2]) }));
-    const side = await screen.findByRole("complementary", { name: "Automations sidebar" });
-    await waitFor(() => expect(within(side).getByRole("button", { name: "Inbox" })).toHaveTextContent("1"));
+    const tabs = await screen.findByRole("tablist", { name: "Automation views" });
+    await waitFor(() => expect(within(tabs).getByRole("tab", { name: /^Today/ }).textContent).toBe("Today1"));
     expect(within(screen.getByRole("listbox", { name: "Waiting items" })).getAllByRole("option")).toHaveLength(1);
   });
 
@@ -2214,30 +2222,15 @@ describe("Shell", () => {
     expect(await screen.findByRole("listbox", { name: "Waiting items" })).toBeInTheDocument();
   });
 
-  it("shows what runs now, and says so when nothing does", async () => {
+  it("shows what runs now on top of Today, and nothing when nothing does", async () => {
     const running = { ...run, id: "r7", status: "running" as const, detail: null, finishedAtMs: null };
     const { unmount } = renderSurface(fakeClient({ runs: vi.fn(async () => [running]) }));
-    await openInbox();
-    const side = screen.getByRole("complementary", { name: "Automations sidebar" });
-    await waitFor(() => expect(within(side).getByRole("button", { name: "Running now" })).toHaveTextContent("1"));
-    fireEvent.click(within(side).getByRole("button", { name: "Running now" }));
     expect(await screen.findByRole("region", { name: "Running now" })).toBeInTheDocument();
     unmount();
 
     renderSurface(fakeClient());
-    fireEvent.click(await screen.findByRole("button", { name: "Running now" }));
-    expect(await screen.findByText("Nothing running")).toBeInTheDocument();
-  });
-
-  it("offers a filter once there are many automations", async () => {
-    const many = Array.from({ length: 9 }, (_, i) => ({ ...brief, id: `b${i}`, name: `Brief ${i}` }));
-    renderSurface(fakeClient({ list: vi.fn(async () => many) }));
-    const filter = await screen.findByRole("searchbox", { name: "Find an automation" });
-    fireEvent.change(filter, { target: { value: "brief 3" } });
-    const channels = screen.getByRole("list", { name: "Automation channels" });
-    expect(within(channels).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Brief 3"]);
-    fireEvent.change(filter, { target: { value: "zzz" } });
-    expect(screen.getByText("No automation matches “zzz”.")).toBeInTheDocument();
+    await screen.findByRole("listbox", { name: "Waiting items" });
+    expect(screen.queryByRole("region", { name: "Running now" })).toBeNull();
   });
 
   it("says a channel is gone when its automation was deleted elsewhere", async () => {
@@ -2273,8 +2266,8 @@ describe("Narrow hosts", () => {
   }
   afterEach(() => vi.unstubAllGlobals());
 
-  it("lays the pane over the feed only while something is open in it", async () => {
-    hostWidth(700);
+  it("lays the pane over the list only while something is open in it, and never opens it alone", async () => {
+    hostWidth(600);
     renderSurface(fakeClient());
     const list = await screen.findByRole("listbox", { name: "Waiting items" });
     expect(screen.queryByRole("complementary", { name: "Automation pane" })).toBeNull();
@@ -2286,15 +2279,11 @@ describe("Narrow hosts", () => {
     await waitFor(() => expect(screen.queryByRole("complementary", { name: "Automation pane" })).toBeNull());
   });
 
-  it("folds the sidebar into a drawer when even the list has no room beside it", async () => {
-    hostWidth(500);
+  it("keeps the three tabs in the top bar, however narrow", async () => {
+    hostWidth(420);
     renderSurface(fakeClient());
-    await screen.findByRole("heading", { level: 1, name: "Inbox" });
-    expect(screen.queryByRole("complementary", { name: "Automations sidebar" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Show automations sidebar" }));
-    const side = await screen.findByRole("complementary", { name: "Automations sidebar" });
-    fireEvent.click(within(side).getByRole("button", { name: "All automations" }));
-    await waitFor(() => expect(screen.queryByRole("complementary", { name: "Automations sidebar" })).toBeNull());
+    const tabs = await screen.findByRole("tablist", { name: "Automation views" });
+    fireEvent.click(within(tabs).getByRole("tab", { name: "Automations" }));
     expect(await screen.findByRole("list", { name: "Automations" })).toBeInTheDocument();
   });
 });
@@ -2325,14 +2314,12 @@ describe("Settings pane footer", () => {
 describe("Right pane, as a Slack thread", () => {
   const pane = () => screen.queryByRole("complementary", { name: "Automation pane" });
 
-  it("starts closed, opens on a row, and closes with its X or Esc", async () => {
+  it("opens Today's first item on its own, closes with its X or Esc, and opens again on a row", async () => {
     renderSurface(fakeClient());
     const list = await screen.findByRole("listbox", { name: "Waiting items" });
-    expect(pane()).toBeNull();
-    fireEvent.click(within(list).getAllByRole("option")[0]);
     const open = await screen.findByRole("complementary", { name: "Automation pane" });
     expect(within(open).getByRole("heading", { level: 2, name: "Thread" })).toBeInTheDocument();
-    expect(within(open).getByText("Inbox")).toBeInTheDocument();
+    expect(await within(open).findByRole("article", { name: "initech/orbit-app#42" })).toBeInTheDocument();
     fireEvent.click(within(open).getByRole("button", { name: "Close pane" }));
     expect(pane()).toBeNull();
 
@@ -2340,6 +2327,12 @@ describe("Right pane, as a Slack thread", () => {
     expect(await screen.findByRole("complementary", { name: "Automation pane" })).toBeInTheDocument();
     fireEvent.keyDown(within(list).getAllByRole("option")[0], { key: "Escape" });
     await waitFor(() => expect(pane()).toBeNull());
+  });
+
+  it("does not open on its own when nothing waits", async () => {
+    renderSurface(fakeClient({ drafts: vi.fn(async () => []) }));
+    expect(await screen.findByText(/Nothing waiting/)).toBeInTheDocument();
+    expect(pane()).toBeNull();
   });
 
   it("moves the selection with j while closed, without opening the pane", async () => {
@@ -2355,6 +2348,7 @@ describe("Right pane, as a Slack thread", () => {
     };
     renderSurface(fakeClient({ results: vi.fn(async () => [result]) }));
     const list = await screen.findByRole("listbox", { name: "Waiting items" });
+    fireEvent.click(within(await screen.findByRole("complementary", { name: "Automation pane" })).getByRole("button", { name: "Close pane" }));
     fireEvent.keyDown(within(list).getAllByRole("option")[0], { key: "j" });
     expect(within(list).getAllByRole("option")[1]).toHaveAttribute("aria-selected", "true");
     expect(pane()).toBeNull();
@@ -2372,42 +2366,18 @@ describe("Right pane, as a Slack thread", () => {
   });
 });
 
-describe("Sidebar in the host's rail", () => {
-  function railNode() {
-    const node = document.createElement("div");
-    node.setAttribute("data-testid", "host-rail");
-    document.body.appendChild(node);
-    return node;
-  }
-  afterEach(() => document.querySelectorAll('[data-testid="host-rail"]').forEach((n) => n.remove()));
-
-  it("draws its channels in the host's node, without a second title or close button", async () => {
-    const node = railNode();
-    renderSurface(fakeClient(), { navTarget: node, onOpenConnectors: () => undefined });
-    const side = await within(node).findByRole("complementary", { name: "Automations sidebar" });
-    expect(within(side).getByRole("button", { name: "Inbox" })).toBeInTheDocument();
-    expect(await within(side).findByRole("button", { name: "Review orbit PRs" })).toBeInTheDocument();
-    expect(within(side).queryByRole("button", { name: "Close automations" })).toBeNull();
-    expect(within(side).getByRole("button", { name: "Connectors" })).toBeInTheDocument();
+describe("Top bar", () => {
+  it("holds New, Connectors and Close; no host node is needed", async () => {
+    const onClose = vi.fn();
+    const onOpenConnectors = vi.fn();
+    renderSurface(fakeClient(), { onClose, onOpenConnectors });
+    const bar = (await screen.findByRole("tablist", { name: "Automation views" })).closest("header")!;
+    expect(within(bar).getByRole("button", { name: "New automation" })).toBeInTheDocument();
+    fireEvent.click(within(bar).getByRole("button", { name: "Connectors" }));
+    expect(onOpenConnectors).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(bar).getByRole("button", { name: "Close automations" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("separator", { name: "Resize automations sidebar" })).toBeNull();
-    fireEvent.click(within(side).getByRole("button", { name: "All automations" }));
-    expect(await screen.findByRole("list", { name: "Automations" })).toBeInTheDocument();
-  });
-
-  it("draws no sidebar while the host's node is not mounted yet", async () => {
-    renderSurface(fakeClient(), { navTarget: null });
-    await screen.findByRole("heading", { level: 1, name: "Inbox" });
-    expect(screen.queryByRole("complementary", { name: "Automations sidebar" })).toBeNull();
-  });
-
-  it("still steps back with Esc from inside the host's rail", async () => {
-    const node = railNode();
-    renderSurface(fakeClient(), { navTarget: node });
-    const list = await screen.findByRole("listbox", { name: "Waiting items" });
-    fireEvent.click(within(list).getAllByRole("option")[0]);
-    await screen.findByRole("complementary", { name: "Automation pane" });
-    fireEvent.keyDown(within(node).getByRole("button", { name: "Inbox" }), { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("complementary", { name: "Automation pane" })).toBeNull());
   });
 });
 
@@ -2420,9 +2390,9 @@ describe("AutomationSurface — waiting elsewhere (Factory intake, FI2)", () => 
     const list = await screen.findByRole("list", { name: "Waiting elsewhere" });
     expect(list.textContent).toContain("#7 Copy button");
     expect(list.textContent).toContain("Questions for you");
-    const side = await screen.findByRole("complementary", { name: "Automations sidebar" });
+    const tabs = await screen.findByRole("tablist", { name: "Automation views" });
     // The fake client's one waiting draft, plus this run.
-    expect(within(side).getByRole("button", { name: /Inbox/ }).textContent).toBe("Inbox2");
+    await waitFor(() => expect(within(tabs).getByRole("tab", { name: /^Today/ }).textContent).toBe("Today2"));
     fireEvent.click(within(list).getByRole("button"));
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
@@ -2432,11 +2402,11 @@ describe("AutomationSurface — waiting elsewhere (Factory intake, FI2)", () => 
 describe("Dock variant — the quiet list (.pen 16 v2)", () => {
   const views = () => screen.getByRole("tablist", { name: "Automation views" });
 
-  it("has no sidebar: the tabs are the header, with Inbox counting what waits", async () => {
+  it("has no sidebar: the tabs are the header, with Today counting what waits", async () => {
     renderSurface(fakeClient(), { variant: "dock" });
     const tabs = within(views()).getAllByRole("tab");
-    expect(tabs.map((t) => t.textContent?.replace(/\d+$/, ""))).toEqual(["Inbox", "Automations", "Sent"]);
-    await waitFor(() => expect(tabs[0].textContent).toBe("Inbox1"));
+    expect(tabs.map((t) => t.textContent?.replace(/\d+$/, ""))).toEqual(["Today", "Automations", "History"]);
+    await waitFor(() => expect(tabs[0].textContent).toBe("Today1"));
     expect(tabs[0]).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("complementary", { name: "Automations sidebar" })).toBeNull();
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
@@ -2470,13 +2440,13 @@ describe("Dock variant — the quiet list (.pen 16 v2)", () => {
     expect(await within(now).findByText("Read src/app.ts")).toBeInTheDocument();
   });
 
-  it("keeps finished work in Sent, not under Inbox", async () => {
+  it("keeps finished work in History, not under Today", async () => {
     const client = fakeClient({ drafts: vi.fn(async () => []) });
     renderSurface(client, { variant: "dock" });
-    await screen.findByRole("tab", { name: "Inbox" });
+    await screen.findByRole("tab", { name: "Today" });
     expect(screen.queryByText("Nothing finished yet")).toBeNull();
-    fireEvent.click(within(views()).getByRole("tab", { name: "Sent" }));
-    expect(within(views()).getByRole("tab", { name: "Sent" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(within(views()).getByRole("tab", { name: "History" }));
+    expect(within(views()).getByRole("tab", { name: "History" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("draws each automation as one line with its switch, and no search for a short list", async () => {
@@ -2566,7 +2536,7 @@ describe("Dock variant — the quiet list (.pen 16 v2)", () => {
       alive: vi.fn(() => true),
     };
     render(<AutomationSurface client={client} subscribe={subscribe} onClose={() => undefined} projects={projects} variant="dock" agentWatch={host} />);
-    await screen.findByRole("tab", { name: /Inbox/ });
+    await screen.findByRole("tab", { name: /Today/ });
     fireEvent.click(within(screen.getByRole("menu", { hidden: true })).getAllByRole("menuitem", { hidden: true })[0]);
     const field = await screen.findByRole("textbox", { name: "Describe an automation" });
     fireEvent.change(field, { target: { value: "Every Monday at 08:00, DM me the PRs I owe." } });

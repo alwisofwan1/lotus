@@ -90,11 +90,8 @@ vi.mock("@/modules/tasks/containers/TasksSurface", () => ({
 }));
 
 vi.mock("@/modules/automation/components/AutomationSurface", () => ({
-  AutomationSurface: (props: { onClose: () => void; navTarget?: HTMLElement | null }) => (
-    <div
-      data-testid="automation-surface"
-      data-nav={props.navTarget === undefined ? "own" : props.navTarget ? "rail" : "waiting"}
-    >
+  AutomationSurface: (props: { onClose: () => void } & Record<string, unknown>) => (
+    <div data-testid="automation-surface" data-nav={"navTarget" in props ? "rail" : "own"}>
       <button type="button" onClick={props.onClose}>close automation</button>
     </div>
   ),
@@ -308,35 +305,17 @@ describe("the automation panel", () => {
   });
 });
 
-/** Automations draws its sidebar in the window's rail, so the window has one sidebar, not two. */
-describe("the automation sidebar in the rail", () => {
+/** Automations keeps its views in its own top bar: the rail stays the window's, untouched. */
+describe("Automations beside the rail", () => {
   beforeEach(() => {
     window.localStorage.clear();
   });
 
-  it("takes the rail's place, with a way back to the workspaces", () => {
+  it("leaves the rail's own list in place and passes no node to draw into", () => {
     renderShell();
     fireEvent.click(screen.getByRole("button", { name: /^Automation/ }));
-    expect(screen.getByTestId("automation-surface")).toHaveAttribute("data-nav", "rail");
-    fireEvent.click(screen.getByRole("button", { name: "Back to Workspaces" }));
-    expect(screen.queryByTestId("automation-surface")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Back to Workspaces" })).toBeNull();
-  });
-
-  it("follows the showing mode, and says Threads in Chat", () => {
-    renderShell();
-    fireEvent.click(screen.getByRole("button", { name: /^Automation/ }));
-    fireEvent.click(screen.getByRole("tab", { name: "Chat" }));
-    expect(screen.getByRole("button", { name: "Back to Threads" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Back to Workspaces" })).toBeNull();
-    expect(screen.getByTestId("automation-surface")).toHaveAttribute("data-nav", "rail");
-  });
-
-  it("draws its own sidebar again while the rail is hidden", () => {
-    renderShell();
-    fireEvent.click(screen.getByRole("button", { name: /^Automation/ }));
-    fireEvent.click(screen.getByLabelText("Toggle rail"));
     expect(screen.getByTestId("automation-surface")).toHaveAttribute("data-nav", "own");
+    expect(screen.getByTestId("code-mode").dataset.rail).toBe("true");
     expect(screen.queryByRole("button", { name: "Back to Workspaces" })).toBeNull();
   });
 });

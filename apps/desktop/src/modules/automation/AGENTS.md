@@ -29,25 +29,26 @@ Components and API projections live here; native review/dispatch invariants belo
   opens: the Dock's New page follows it in three steps), `onOpenConnectors`, `projects`,
   `openAsk`, optional `layout` + `onLayoutChange`. Never import a host (workspace-shell, codecanvas,
   codechat) from inside this module, except the shared seam primitives already used.
-- Layout comes from the surface's OWN measured width (`services/surface-fit.ts`): side by side,
-  then the pane overlays the feed, then the sidebar becomes a drawer. Never read the window size.
+- Three places, as tabs in the surface's own top bar: Today (what waits, with what runs now on
+  top), Automations (the list and one page per automation), History (what was sent or delivered).
+  No sidebar, and nothing drawn into a host's rail (decided 2026-12-05). New, Connectors and Close
+  live in the same bar; 1 2 3 switch tabs while no text field has focus.
+- Layout comes from the surface's OWN measured width (`services/surface-fit.ts`): list and pane
+  side by side, then the pane overlays the list. Never read the window size.
 - `services/reply-style.ts` mirrors crate `lotus-automation` › `pr_review/reply_style.rs` (and the
   default values in `slack/reply.rs`) for the editor's preview only. Rust checks on save and renders
   the sent reply. Change one, change the other, and keep `reply-style.test.ts` in step with Rust's.
-- The right pane is closed by default, like a Slack thread. It opens only on a user action (a row's
-  click/Enter, Settings, the composer, a Browse card) and closes with its X or Esc; j/k move the
-  selection without opening it. Do not auto-open it on navigation.
+- The right pane opens on a user action (a row's click/Enter, Settings, the composer, a Browse
+  card) and closes with its X or Esc. One exception (decided 2026-12-05): Today on a surface wide
+  enough for both columns opens its first waiting item on its own; an X/Esc keeps it closed until
+  the next tab change, and j/k then move the selection without opening it. Overlay widths and the
+  Dock never auto-open: list → item.
 - A run's conversation is a chat thread in Lotus (`RunThread`), never a terminal pane: under a
   waiting card in the reader, and in a run's expanded row. It reads `automation_run_conversation`
   (crate `chat.rs` `conversation`) and sends with `automation_send_message`, a Follow-up Run that
   resumes the same session. A message is not an authorization: a review's turn is read-only and
   answers in words only (no draft); a prompt's turn may answer or make a new result that waits for
   Send. One message at a time per conversation; Rust refuses while a run in it works.
-- One sidebar per window: a host with its own sidebar passes `navTarget` (the shell gives its
-  rail's `RailSection` node), and the surface portals `AutomationSidebar variant="rail"` into it,
-  with no title or close button (the host's back row is the way out). The host hides its own nav
-  rows meanwhile, so one context shows at a time. `undefined` = draw its
-  own sidebar (rail hidden, Canvas); `null` = host node not mounted yet, draw none.
 - Without a host layout, seam widths persist under `lotus.automation.layout` (guarded storage).
 - "Waiting" has one definition: `services/inbox-model.ts` (`waitingItems`, `pendingByAutomation`).
   Every count and list uses it; do not re-derive it in a component.
@@ -57,7 +58,7 @@ Components and API projections live here; native review/dispatch invariants belo
   change a step's wording there, change `stepKind` and `run-trace.test.ts` too. The orb and strip
   are Factory's dither grammar in amber (`services/run-dither.ts`); reduced motion holds them.
 - Feed, pane and reader each sit in an `AutomationBoundary`: a card that throws blanks only its
-  own region, and the sidebar stays usable.
+  own region, and the top bar stays usable.
 
 # Work Guidance
 Use existing workbench tokens, visible keyboard focus, accessible control names and explicit

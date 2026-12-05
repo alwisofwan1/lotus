@@ -5,7 +5,7 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
 /**
  * Keeps one broken part of Automations from blanking the rest. A card that throws (a draft from an
  * older engine with a field missing, say) takes down only its own region — the feed or the pane —
- * and says so, with a way to try again. The sidebar stays usable, so the user can step elsewhere.
+ * and says so, with a way to try again. The top bar stays usable, so the user can step elsewhere.
  *
  * `resetKey` clears the error when what the region shows changes (another channel, another item),
  * so moving on is also a retry.

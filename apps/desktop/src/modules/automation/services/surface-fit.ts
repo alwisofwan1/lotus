@@ -2,43 +2,29 @@ import { LAYOUT_BOUNDS } from "@/modules/workspace-shell/services/layout-prefere
 import { SPLIT_HANDLE_SIZE } from "@/modules/workspace-shell/services/split-sizing";
 
 /**
- * How the three columns fit the room the host gives them. Automations is mounted in hosts of very
- * different widths — the whole Code column, a Chat column beside its rail, a Canvas side panel — so
- * it decides from its OWN measured width, never the window's.
+ * How the list and the open item fit the room the host gives them. Automations is mounted in hosts
+ * of very different widths — the whole Code column, a Chat column beside its rail, a Canvas side
+ * panel — so it decides from its OWN measured width, never the window's.
  *
- * - `inline` / `inline`: sidebar | feed | pane, all side by side.
- * - pane `overlay`: no room for all three at their minimums; the pane slides over the feed when
- *   something is opened, and steps back to the list.
- * - nav `drawer`: not even sidebar + feed fit; the sidebar becomes a drawer opened from the header.
+ * There is no sidebar: the views are tabs in the surface's top bar, so only list + pane share it.
  *
- * - nav `host`: the host draws the sidebar in its own sidebar (the shell's rail), so only feed +
- *   pane share this width and the sidebar never becomes a drawer.
+ * - pane `inline`: list | pane side by side. Today opens its first item here on its own.
+ * - pane `overlay`: no room for both at their minimums; the pane slides over the list when
+ *   something is opened, and steps back to the list (list → item, as in the Dock).
  *
- * A width of 0 is "not measured yet" (first paint, tests): everything inline, so nothing jumps.
+ * A width of 0 is "not measured yet" (first paint, tests): inline, so nothing jumps.
  */
 
-/** The feed is never squeezed below this; the panes give way first. */
+/** The list is never squeezed below this; the pane gives way first. */
 export const FEED_MIN = 360;
 
 export interface SurfaceFit {
-  nav: "inline" | "drawer" | "host";
   pane: "inline" | "overlay";
 }
 
-const SEAM = SPLIT_HANDLE_SIZE;
-/** Below this, sidebar + feed + pane cannot all sit at their minimums. */
-export const PANE_OVERLAY_BELOW = LAYOUT_BOUNDS.automationNavWidth.min + FEED_MIN + LAYOUT_BOUNDS.automationPaneWidth.min + 2 * SEAM;
-/** Below this, sidebar + feed cannot both sit at their minimums. */
-export const NAV_DRAWER_BELOW = LAYOUT_BOUNDS.automationNavWidth.min + FEED_MIN + SEAM;
+/** Below this, list + pane cannot both sit at their minimums. */
+export const PANE_OVERLAY_BELOW = FEED_MIN + LAYOUT_BOUNDS.automationPaneWidth.min + SPLIT_HANDLE_SIZE;
 
-/** Below this, feed + pane cannot both sit at their minimums (the sidebar is the host's). */
-export const HOSTED_PANE_OVERLAY_BELOW = FEED_MIN + LAYOUT_BOUNDS.automationPaneWidth.min + SEAM;
-
-export function surfaceFit(width: number, { hostedNav = false }: { hostedNav?: boolean } = {}): SurfaceFit {
-  if (hostedNav) return { nav: "host", pane: width > 0 && width < HOSTED_PANE_OVERLAY_BELOW ? "overlay" : "inline" };
-  if (!(width > 0)) return { nav: "inline", pane: "inline" };
-  return {
-    nav: width < NAV_DRAWER_BELOW ? "drawer" : "inline",
-    pane: width < PANE_OVERLAY_BELOW ? "overlay" : "inline",
-  };
+export function surfaceFit(width: number): SurfaceFit {
+  return { pane: width > 0 && width < PANE_OVERLAY_BELOW ? "overlay" : "inline" };
 }
