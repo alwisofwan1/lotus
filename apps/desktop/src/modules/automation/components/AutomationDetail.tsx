@@ -34,6 +34,7 @@ import {
 } from "@/components/resource/resource-kit";
 import { SlackMark } from "@/components/icons/ServiceMarks";
 
+import { autosaveLabel, useAutosave } from "../hooks/useAutosave";
 import { useSlackChannelNames } from "../hooks/useSlackChannelNames";
 import { GitHubSource } from "./GitHubSource";
 import { ReplyStyleHint, SlackReplyPreview } from "./ReplyStyleHint";
@@ -325,11 +326,9 @@ export function AutomationDetail({
                     projects={projects}
                     slackConnected={slackConnected}
                     initial={a}
-                    onSaved={() => {
-                      setSettingsOpen(false);
-                      setNotice({ tone: "info", text: "Saved." });
-                    }}
+                    onSaved={() => undefined}
                     onCancel={() => setSettingsOpen(false)}
+                    autosave
                   />
                 ) : (
                   <PrReviewForm
@@ -338,11 +337,9 @@ export function AutomationDetail({
                     accounts={accounts}
                     projects={projects}
                     initial={a}
-                    onSaved={() => {
-                      setSettingsOpen(false);
-                      setNotice({ tone: "info", text: "Saved." });
-                    }}
+                    onSaved={() => undefined}
                     onCancel={() => setSettingsOpen(false)}
+                    autosave
                   />
                 )}
               </div>
@@ -591,16 +588,11 @@ function PromptSection({
   client: AutomationClient;
   projects: AutomationProject[];
 }) {
-  const shortcut = useFormatShortcut();
   const isPrompt = a.actionKind === "agent_prompt";
   const text = isPrompt ? (a.prompt?.prompt ?? "") : (a.config?.instructions ?? "");
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(text);
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  useEffect(() => {
-    if (!editing) setDraft(text);
-  }, [editing, text]);
 
   const presetId = a.prompt?.presetId ?? a.config?.presetId ?? "";
   const workspaceId = (isPrompt ? a.prompt?.workspaceId : a.config?.workspaceId) ?? null;
@@ -608,17 +600,16 @@ function PromptSection({
   const projectName = projects.find((p) => p.id === workspaceId)?.name ?? "A project that is not open";
   const tools = (isPrompt ? a.prompt?.tools : a.config?.mcpTools) ?? [];
 
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
-    setSaving(true);
+  /** Saves the text as typed; an empty prompt is refused (an instruction may be empty). */
+  const save = async (): Promise<boolean> => {
+    if (isPrompt && !draft.trim()) return false;
     setError(null);
     try {
       await client.updatePrompt(a.id, draft);
-      setEditing(false);
+      return true;
     } catch (e) {
       setError(String(e));
-    } finally {
-      setSaving(false);
+      return false;
     }
   };
 
@@ -663,50 +654,26 @@ function PromptSection({
       id="au-prompt"
       actions={
         editing ? null : (
-          <IconButton label={isPrompt ? "Edit prompt" : "Edit instructions"} onClick={() => setEditing(true)}>
+          <IconButton label={isPrompt ? "Edit prompt" : "Edit instructions"} onClick={() => {
+              // Opens on what is saved now, not on an older edit.
+              setDraft(text);
+              setEditing(true);
+            }}>
             <Pencil size={14} aria-hidden />
           </IconButton>
         )
       }
     >
       {editing ? (
-        <form className="au-prompt au-prompt--editing" onSubmit={(e) => void save(e)}>
-          <textarea
-            className="au-prompt-input"
-            aria-label={isPrompt ? "Prompt" : "Instructions"}
-            value={draft}
-            rows={6}
-            autoFocus
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                e.stopPropagation();
-                setEditing(false);
-              }
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void save(e);
-            }}
-          />
-          {error ? (
-            <p className="au-error au-prompt-error" role="alert">
-              {error}
-            </p>
-          ) : null}
-          {isPrompt ? null : <FocusChips value={draft} onChange={setDraft} />}
-          {isPrompt ? null : <ReplyStyleHint value={draft} onChange={setDraft} />}
-          {isPrompt ? null : <SlackReplyPreview instructions={draft} />}
-          <div className="au-prompt-actions">
-            <span className="au-hint">{shortcut("⌘↵")} to save · Esc to cancel</span>
-            <span className="au-draft-actions">
-              <button type="button" className="rs-button rs-button--ghost" onClick={() => setEditing(false)}>
-                Cancel
-              </button>
-              <button type="submit" className="rs-button rs-button--primary" disabled={saving || (isPrompt && !draft.trim())}>
-                {saving ? "Saving…" : "Save"}
-              </button>
-            </span>
-          </div>
-        </form>
+        <PromptEditor
+          label={isPrompt ? "Prompt" : "Instructions"}
+          isPrompt={isPrompt}
+          value={draft}
+          onChange={setDraft}
+          save={save}
+          error={error}
+          onDone={() => setEditing(false)}
+        />
       ) : (
         <div className="au-prompt">
           <p className="au-prompt-text" data-empty={text ? undefined : "true"}>
@@ -732,6 +699,71 @@ function PromptSection({
         </div>
       )}
     </DetailSection>
+  );
+}
+
+/**
+ * The prompt or instructions, edited where they are read. Each pause saves (no Save button); Done,
+ * Esc or ⌘↵ close the editor, and what is still unsaved is saved then.
+ */
+function PromptEditor({
+  label,
+  isPrompt,
+  value,
+  onChange,
+  save,
+  error,
+  onDone,
+}: {
+  label: string;
+  isPrompt: boolean;
+  value: string;
+  onChange: (next: string) => void;
+  save: () => Promise<boolean>;
+  error: string | null;
+  onDone: () => void;
+}) {
+  const shortcut = useFormatShortcut();
+  const status = useAutosave(value, save);
+  return (
+    <div className="au-prompt au-prompt--editing">
+      <textarea
+        className="au-prompt-input"
+        aria-label={label}
+        value={value}
+        rows={6}
+        autoFocus
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" || (e.key === "Enter" && (e.metaKey || e.ctrlKey))) {
+            e.preventDefault();
+            e.stopPropagation();
+            onDone();
+          }
+        }}
+      />
+      {error ? (
+        <p className="au-error au-prompt-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {isPrompt ? null : <FocusChips value={value} onChange={onChange} />}
+      {isPrompt ? null : <ReplyStyleHint value={value} onChange={onChange} />}
+      {isPrompt ? null : <SlackReplyPreview instructions={value} />}
+      <div className="au-prompt-actions">
+        <span className="au-hint">
+          Saves as you type · {shortcut("⌘↵")} or Esc to close
+        </span>
+        <span className="au-draft-actions">
+          <span className="au-autosave" role="status" data-status={status}>
+            {isPrompt && !value.trim() ? "A prompt cannot be empty" : autosaveLabel(status)}
+          </span>
+          <button type="button" className="rs-button" onClick={onDone}>
+            Done
+          </button>
+        </span>
+      </div>
+    </div>
   );
 }
 

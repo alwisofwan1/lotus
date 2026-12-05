@@ -41,7 +41,12 @@ Components and API projections live here; native review/dispatch invariants belo
 - One automation is one page (`AutomationDetail`): activity (running, waiting rows that open in
   place, sent, runs) beside its setup (a sentence whose words jump to where each part is set, the
   prompt or instructions, what starts it, delivery, and "All settings": the full form, inline).
-  No Settings pane and no Edit page on the full surface; the Dock still edits on a page of its own.
+  No Settings pane and no Edit page, in the full surface or the Dock (its Edit opens All settings
+  in place).
+- Settings save themselves (`hooks/useAutosave.ts`): the prompt or instructions and All settings save
+  a moment after the last valid change and say Saving… / Saved / Not saved; a refused value keeps
+  the edit and is not retried until it changes. Only a NEW automation's form has a Create button.
+  This is configuration only: drafts and results still publish on an explicit Send.
 - The right pane opens on a user action (a row's click/Enter, the composer, a Browse
   card) and closes with its X or Esc. One exception (decided 2026-12-05): Today on a surface wide
   enough for both columns opens its first waiting item on its own; an X/Esc keeps it closed until

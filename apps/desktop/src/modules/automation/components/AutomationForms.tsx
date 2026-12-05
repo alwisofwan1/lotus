@@ -19,6 +19,7 @@ import { parseAgentRef } from "../services/agent-ref";
 import { AgentField } from "./AgentField";
 import { GoogleOutputFields, googleForm, initialGoogleOutputs } from "./GoogleOutputFields";
 import { ReplyStyleHint, SlackReplyPreview } from "./ReplyStyleHint";
+import { autosaveLabel, useAutosave, type AutosaveStatus } from "../hooks/useAutosave";
 
 /**
  * The two ways to write an automation by hand, for "New …" and for "Edit settings". Each opens
@@ -147,6 +148,7 @@ function FormFoot({
   busy,
   onCancel,
   note,
+  autosave,
 }: {
   error: string | null;
   submitLabel: string;
@@ -154,7 +156,26 @@ function FormFoot({
   busy: boolean;
   onCancel: () => void;
   note?: string;
+  /** Present when the form saves itself: a status word replaces Cancel and Save. */
+  autosave?: AutosaveStatus;
 }) {
+  if (autosave !== undefined) {
+    return (
+      <>
+        {error ? (
+          <p className="au-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="au-form-foot au-form-foot--auto">
+          {note ? <span className="au-note">{note}</span> : <span />}
+          <span className="au-autosave" role="status" data-status={autosave}>
+            {canSubmit || autosave !== "idle" ? autosaveLabel(autosave) : ""}
+          </span>
+        </div>
+      </>
+    );
+  }
   return (
     <>
       {error ? (
@@ -201,6 +222,7 @@ export function ScheduledPromptForm({
   projects = [],
   onSaved,
   onCancel,
+  autosave = false,
 }: {
   client: AutomationClient;
   presets: AgentPreset[];
@@ -212,6 +234,8 @@ export function ScheduledPromptForm({
   projects?: AutomationProject[];
   onSaved: (automation: Automation) => void;
   onCancel: () => void;
+  /** Editing in place (All settings): each valid change saves itself, no Save button. */
+  autosave?: boolean;
 }) {
   const p = initial?.prompt;
   const simple = initial?.schedule ? splitSimpleCron(initial.schedule.cron) : null;
@@ -264,11 +288,8 @@ export function ScheduledPromptForm({
   const runnable = presets.find((x) => x.id === parseAgentRef(chosenPreset).presetId && x.supported);
   const cronText = cron.trim();
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setError(null);
-    setBusy(true);
-    const form: AgentPromptForm = {
+  const canSubmit = Boolean(prompt.trim() && runnable && (cronText || days.length));
+  const buildForm = (): AgentPromptForm => ({
       name: name.trim(),
       prompt: prompt.trim(),
       presetId: chosenPreset,
@@ -289,18 +310,29 @@ export function ScheduledPromptForm({
       dmSelf,
       slackChannel: channel || null,
       ...googleForm(google),
-    };
+  });
+  const save = async (): Promise<boolean> => {
+    setError(null);
+    setBusy(true);
+    const form = buildForm();
     try {
       onSaved(initial ? await client.edit(initial.id, "agent_prompt", form) : await client.createAgentPrompt(form));
+      return true;
     } catch (e) {
       setError(String(e));
+      return false;
     } finally {
       setBusy(false);
     }
   };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void save();
+  };
+  const status = useAutosave(autosave && initial && canSubmit ? JSON.stringify(buildForm()) : null, save);
 
   return (
-    <form className="au-form" aria-label={initial ? "Edit scheduled prompt" : "New scheduled prompt"} onSubmit={(e) => void submit(e)}>
+    <form className="au-form" aria-label={initial ? "Edit scheduled prompt" : "New scheduled prompt"} onSubmit={submit}>
       <FormSection
         title="Prompt"
         hint="Runs like any agent you start: the preset's permissions, every tool, your skills, settings and MCP servers."
@@ -417,9 +449,10 @@ export function ScheduledPromptForm({
         error={error}
         busy={busy}
         onCancel={onCancel}
-        canSubmit={Boolean(prompt.trim() && runnable && (cronText || days.length))}
+        canSubmit={canSubmit}
         submitLabel={initial ? "Save changes" : "Create automation"}
         note={runnable ? `${runnable.name} · ${chosenAccount || "no GitHub account"}` : "Choose an agent that can run here."}
+        autosave={autosave && initial ? status : undefined}
       />
     </form>
   );
@@ -440,6 +473,7 @@ export function PrReviewForm({
   projects = [],
   onSaved,
   onCancel,
+  autosave = false,
 }: {
   client: AutomationClient;
   presets: AgentPreset[];
@@ -449,6 +483,8 @@ export function PrReviewForm({
   projects?: AutomationProject[];
   onSaved: (automation: Automation) => void;
   onCancel: () => void;
+  /** Editing in place (All settings): each valid change saves itself, no Save button. */
+  autosave?: boolean;
 }) {
   const c = initial?.config;
   const [scope, setScope] = useState(scopeText(c?.repos ?? []));
@@ -477,14 +513,7 @@ export function PrReviewForm({
       ? "Choose an agent that can run here (a Claude agent)."
       : null;
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setError(null);
-    for (const [field, text] of [["max files", maxFiles], ["timeout", timeoutMinutes]]) {
-      if (Number.isNaN(wholeNumber(text))) return setError(`${field}: ${JSON.stringify(text.trim())} is not a whole number`);
-    }
-    setBusy(true);
-    const form: PrReviewForm = {
+  const buildForm = (): PrReviewForm => ({
       name: name.trim() || defaultName(repos),
       account: chosenAccount,
       presetId: chosenPreset,
@@ -503,18 +532,37 @@ export function PrReviewForm({
       timeoutMinutes: wholeNumber(timeoutMinutes),
       runTests,
       autoSend,
-    };
+  });
+  const save = async (): Promise<boolean> => {
+    setError(null);
+    for (const [field, text] of [["max files", maxFiles], ["timeout", timeoutMinutes]]) {
+      if (Number.isNaN(wholeNumber(text))) {
+        setError(`${field}: ${JSON.stringify(text.trim())} is not a whole number`);
+        return false;
+      }
+    }
+    setBusy(true);
+    const form = buildForm();
     try {
       onSaved(initial ? await client.edit(initial.id, "pr_review", form) : await client.createPrReview(form));
+      return true;
     } catch (e) {
       setError(String(e));
+      return false;
     } finally {
       setBusy(false);
     }
   };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void save();
+  };
+  const canSubmit = repos.length > 0 && missing === null;
+  // An unparsable limit is part of the key as typed, so fixing it saves again.
+  const status = useAutosave(autosave && initial && canSubmit ? JSON.stringify([buildForm(), maxFiles, timeoutMinutes]) : null, save);
 
   return (
-    <form className="au-form" aria-label={initial ? "Edit PR review" : "New PR review"} onSubmit={(e) => void submit(e)}>
+    <form className="au-form" aria-label={initial ? "Edit PR review" : "New PR review"} onSubmit={submit}>
       <FormSection
         title="Repositories"
         hint="PRs you are asked to review in Slack or on GitHub, or start with Review, are reviewed. Reviews are drafts until you press Send."
@@ -636,9 +684,10 @@ export function PrReviewForm({
         error={error}
         busy={busy}
         onCancel={onCancel}
-        canSubmit={repos.length > 0 && missing === null}
+        canSubmit={canSubmit}
         submitLabel={initial ? "Save changes" : "Create automation"}
         note={missing ?? `as ${chosenAccount} · ${runnable?.name ?? chosenPreset}`}
+        autosave={autosave && initial ? status : undefined}
       />
     </form>
   );

@@ -92,7 +92,7 @@ export interface WaitingElsewhere {
 
 /** A place in the surface: a tab's view, or one automation's page (`channel`). */
 export type SurfaceView = { kind: "inbox" } | { kind: "sent" } | { kind: "all" } | { kind: "browse" } | { kind: "channel"; id: string };
-type Route = { page: "view"; view: SurfaceView } | { page: "new"; kind: "agent_prompt" | "pr_review" } | { page: "edit"; id: string };
+type Route = { page: "view"; view: SurfaceView } | { page: "new"; kind: "agent_prompt" | "pr_review" };
 /** What the right pane shows in Inbox and in a channel: the open item, or the channel's Settings. */
 
 const PANE = LAYOUT_BOUNDS.automationPaneWidth;
@@ -169,7 +169,6 @@ export function AutomationSurface({
   const view = route.page === "view" ? route.view : null;
   const channelId = view?.kind === "channel" ? view.id : null;
   const channel = channelId ? state.automations.find((a) => a.id === channelId) : undefined;
-  const editing = route.page === "edit" ? state.automations.find((a) => a.id === route.id) : undefined;
 
   const go = (next: SurfaceView) => {
     setTemplateError(null);
@@ -229,7 +228,6 @@ export function AutomationSurface({
     let handled = true;
     if (composing) setComposing(false);
     else if (paneShown) closePane();
-    else if (route.page === "edit") toChannel(route.id);
     else if (route.page === "new") go({ kind: "inbox" });
     else handled = false;
     if (!handled) return;
@@ -379,40 +377,6 @@ export function AutomationSurface({
         true,
       );
     }
-    if (route.page === "edit") {
-      if (!editing)
-        return scroll(state.loaded ? <p className="au-note">This automation no longer exists.</p> : <SkeletonDetail label="Loading automation" />, true);
-      // Only the Dock still edits on a page of its own; the full surface edits on the automation's page.
-      const back = () => toChannel(editing.id);
-      return scroll(
-        <>
-          <h1 className="au-page-title">Edit “{editing.name}”</h1>
-          {editing.actionKind === "agent_prompt" ? (
-            <ScheduledPromptForm
-              client={client}
-              presets={state.presets}
-              accounts={state.ghAccounts}
-              projects={projects}
-              slackConnected={slackConnected}
-              initial={editing}
-              onSaved={back}
-              onCancel={back}
-            />
-          ) : (
-            <PrReviewForm
-              client={client}
-              presets={state.presets}
-              accounts={state.ghAccounts}
-              projects={projects}
-              initial={editing}
-              onSaved={back}
-              onCancel={back}
-            />
-          )}
-        </>,
-        true,
-      );
-    }
     if (channelId) {
       // Deleted elsewhere, or not loaded yet: say so instead of showing a stale channel.
       if (!channel) {
@@ -437,8 +401,9 @@ export function AutomationSurface({
             presets={state.presets}
             client={client}
             projects={projects}
+            accounts={state.ghAccounts}
+            slackConnected={slackConnected}
             onBack={() => go({ kind: "all" })}
-            onEdit={() => setRoute({ page: "edit", id: channel.id })}
             onDeleted={() => go({ kind: "all" })}
           />
         );

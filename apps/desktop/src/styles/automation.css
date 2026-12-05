@@ -1235,6 +1235,12 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
 .au-allset-toggle[aria-expanded="true"] .au-allset-caret { transform: none; }
 .au-allset-hint { margin-left: auto; overflow: hidden; color: var(--text-muted); font-size: var(--ds-t-micro); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .au-allset-body { padding-top: 8px; }
+/* A setting that saves itself says so in one quiet word: Saving… · Saved · Not saved. */
+.au-autosave { min-width: 0; color: var(--text-muted); font-size: var(--ds-t-micro); font-variant-numeric: tabular-nums; transition: color var(--ws-dur) var(--ws-ease); }
+.au-autosave[data-status="saved"] { color: var(--rs-ok, var(--text-secondary)); }
+.au-autosave[data-status="error"] { color: var(--rs-fail, var(--ds-danger)); }
+.au-form-foot--auto { position: static; justify-content: space-between; border-top: 0; padding-top: 4px; }
+.au-dsettings-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 /* The form in a narrow column: tighter sections, and the legend keeps its own line. */
 .au-allset-body .au-fsection { padding: 16px 0; }
 .au-allset-body .au-fsection:first-child { padding-top: 4px; }

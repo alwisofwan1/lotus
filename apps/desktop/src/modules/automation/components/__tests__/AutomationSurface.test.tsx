@@ -493,7 +493,6 @@ describe("Scheduled prompt form", () => {
     expect(within(form).getByRole("button", { name: "Sat" })).toHaveAttribute("aria-pressed", "false");
     expect(within(form).getByRole("button", { name: "Mon" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(within(form).getByRole("button", { name: "Sat" }));
-    fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
     await waitFor(() =>
       expect(client.edit).toHaveBeenCalledWith(
         "a2",
@@ -630,7 +629,8 @@ describe("Scheduled prompt form: Google outputs", () => {
     const form = await screen.findByRole("form", { name: "Edit scheduled prompt" });
     expect(within(form).getByRole("link", { name: /Open the sheet/ })).toHaveAttribute("href", "https://docs.google.com/spreadsheets/d/SHEET1/edit");
     expect(within(form).getByRole("button", { name: "Pick another sheet" })).toBeEnabled();
-    fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+    // Any change saves on its own, and keeps the sheet it already writes to.
+    fireEvent.click(within(form).getByRole("button", { name: "Sat" }));
     await waitFor(() =>
       expect(client.edit).toHaveBeenCalledWith(
         "a2",
@@ -797,7 +797,6 @@ describe("A PR review's page", () => {
     const field = within(form).getByLabelText("MCP tools");
     expect(field).toHaveValue("mcp__context7");
     fireEvent.change(field, { target: { value: "mcp__context7, mcp__plugin_claude-mem_mcp-search" } });
-    fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
     await waitFor(() =>
       expect(client.edit).toHaveBeenCalledWith(
         "a1",
@@ -818,13 +817,11 @@ describe("A PR review's page", () => {
     expect(within(form).getByLabelText("Max files")).toHaveValue("800");
 
     fireEvent.change(within(form).getByLabelText("Timeout (minutes)"), { target: { value: "ten" } });
-    fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
-    expect(await within(form).findByText(/timeout: "ten" is not a whole number/)).toBeInTheDocument();
+    expect(await within(form).findByText(/timeout: "ten" is not a whole number/, {}, { timeout: 2000 })).toBeInTheDocument();
     expect(client.edit).not.toHaveBeenCalled();
 
     fireEvent.change(within(form).getByLabelText("Skill"), { target: { value: "/mattpocock-skills:code-review" } });
     fireEvent.change(within(form).getByLabelText("Timeout (minutes)"), { target: { value: "60" } });
-    fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
     await waitFor(() =>
       expect(client.edit).toHaveBeenCalledWith(
         "a1",
@@ -846,7 +843,6 @@ describe("A PR review's page", () => {
 
     fireEvent.click(toggle);
     expect(within(form).getByText(/The PR's code runs on this Mac/)).toBeInTheDocument();
-    fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
     await waitFor(() =>
       expect(client.edit).toHaveBeenCalledWith("a1", "pr_review", expect.objectContaining({ runTests: true })),
     );
@@ -901,11 +897,10 @@ describe("A PR review's page", () => {
     expect(box.value).toContain("```slack-reply-group\n{mention} Review selesai untuk {count} PR:\n\n{reviews}\n```");
     // Once is enough.
     expect(screen.queryByRole("button", { name: "Insert Slack reply template" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(client.updatePrompt).toHaveBeenCalledWith("a1", expect.stringContaining("```slack-reply-lgtm")));
   });
 
-  it("adds a review focus with one press, offers it once, and saves only on Save", async () => {
+  it("adds a review focus with one press, offers it once, and saves it on its own", async () => {
     const client = fakeClient();
     renderSurface(client);
     await openAutomation("Review orbit PRs");
@@ -916,7 +911,6 @@ describe("A PR review's page", () => {
     expect(box.value).toMatch(/^Focus on security\.\nFlag performance problems/);
     expect(within(focuses).queryByRole("button", { name: "+ Performance" })).toBeNull();
     expect(client.updatePrompt).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(client.updatePrompt).toHaveBeenCalledWith("a1", expect.stringContaining("N+1 queries")));
   });
 
@@ -951,7 +945,6 @@ describe("A PR review's page", () => {
     expect(screen.getByText("Focus on security.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Edit instructions" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Instructions" }), { target: { value: "Only SQL." } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(client.updatePrompt).toHaveBeenCalledWith("a1", "Only SQL."));
   });
 
@@ -2222,18 +2215,19 @@ describe("Shell", () => {
     expect(within(setup).getByLabelText("What it does")).toHaveTextContent(/review it with .+, and wait in Today until you press Send\./);
   });
 
-  it("opens All settings in place from a word of the sentence, and stays on the page after Save", async () => {
+  it("opens All settings in place from a word of the sentence, and saves each change on its own", async () => {
     const client = fakeClient();
     renderSurface(client);
     await openAutomation("Morning brief");
     const setup = screen.getByRole("complementary", { name: "Setup" });
     fireEvent.click(within(setup).getByRole("button", { name: "Change when it runs" }));
     const form = await within(setup).findByRole("form", { name: "Edit scheduled prompt" });
-    fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
-    await waitFor(() => expect(client.edit).toHaveBeenCalledWith("a2", "agent_prompt", expect.anything()));
-    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(within(form).queryByRole("button", { name: "Save changes" })).toBeNull();
+    fireEvent.click(within(form).getByRole("button", { name: "Sat" }));
+    expect(client.edit).not.toHaveBeenCalled();
+    await waitFor(() => expect(client.edit).toHaveBeenCalledWith("a2", "agent_prompt", expect.objectContaining({ days: expect.arrayContaining(["sat"]) })), { timeout: 2000 });
+    expect(await within(form).findByText("Saved")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Morning brief" })).toBeInTheDocument();
-    expect(within(setup).queryByRole("form", { name: "Edit scheduled prompt" })).toBeNull();
   });
 
   it("shows what runs now on top of Today, and nothing when nothing does", async () => {
@@ -2510,6 +2504,22 @@ describe("Dock variant — the quiet list (.pen 16 v2)", () => {
     expect(within(delivered).getByText("Inbox, waits for Send")).toBeInTheDocument();
     expect(within(delivered).getAllByRole("button", { name: /^Edit / }).length).toBeGreaterThan(0);
     expect(screen.getByRole("region", { name: "Runs" })).toBeInTheDocument();
+  });
+
+  it("edits every setting in place from a fact's Edit, saving on its own: no page of its own", async () => {
+    const client = fakeClient();
+    renderSurface(client, { variant: "dock" });
+    fireEvent.click(within(views()).getByRole("tab", { name: "Automations" }));
+    const list = await screen.findByRole("list", { name: "Automations" });
+    fireEvent.click(await within(list).findByRole("button", { name: "Morning brief" }));
+    fireEvent.click((await screen.findAllByRole("button", { name: /^Edit / }))[0]);
+    const settings = await screen.findByRole("region", { name: "All settings" });
+    expect(screen.getByRole("heading", { level: 1, name: "Morning brief" })).toBeInTheDocument();
+    const form = within(settings).getByRole("form", { name: "Edit scheduled prompt" });
+    fireEvent.click(within(form).getByRole("button", { name: "Sat" }));
+    await waitFor(() => expect(client.edit).toHaveBeenCalledWith("a2", "agent_prompt", expect.anything()), { timeout: 2000 });
+    fireEvent.click(within(settings).getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("region", { name: "All settings" })).toBeNull();
   });
 
   it("New is one icon menu, the agent first", async () => {

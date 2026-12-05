@@ -6,7 +6,8 @@ import { useState, type ReactNode } from "react";
 import { EmptyState, MenuItem, MenuSeparator, OverflowMenu, Switch } from "@/components/resource/resource-kit";
 
 import { useSlackChannelNames } from "../hooks/useSlackChannelNames";
-import type { AgentPreset, Automation, AutomationClient, AutomationDraft, AutomationProject, AutomationRun } from "../services/automation-api";
+import type { AgentPreset, Automation, AutomationClient, AutomationDraft, AutomationProject, AutomationRun, GhAccount } from "../services/automation-api";
+import { PrReviewForm, ScheduledPromptForm } from "./AutomationForms";
 import { lastRunOf, rowNext } from "../services/automation-list";
 import { parseAgentRef } from "../services/agent-ref";
 import { describeCron, formatWhen } from "../services/format";
@@ -27,8 +28,9 @@ export function DockAutomation({
   presets,
   client,
   projects = [],
+  accounts = [],
+  slackConnected = false,
   onBack,
-  onEdit,
   onDeleted,
 }: {
   automation: Automation;
@@ -38,12 +40,20 @@ export function DockAutomation({
   presets: AgentPreset[];
   client: AutomationClient;
   projects?: AutomationProject[];
+  /** GitHub accounts, for the settings form. */
+  accounts?: GhAccount[];
+  slackConnected?: boolean;
   onBack: () => void;
-  onEdit: () => void;
   onDeleted: () => void;
 }) {
   const [notice, setNotice] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  /** Edit opens every setting here, saving each change on its own: no page of its own. */
+  const [editing, setEditing] = useState(false);
+  const onEdit = () => {
+    setEditing(true);
+    requestAnimationFrame(() => document.getElementById("au-dock-settings")?.scrollIntoView?.({ block: "start", behavior: "smooth" }));
+  };
   const isPrompt = a.actionKind === "agent_prompt";
   const own = runs.filter((r) => r.automationId === a.id);
   const last = lastRunOf(a, runs);
@@ -94,7 +104,7 @@ export function DockAutomation({
             </MenuItem>
           ) : null}
           <MenuItem icon={<Settings2 size={14} />} onSelect={onEdit}>
-            Edit settings
+            All settings
           </MenuItem>
           <MenuSeparator />
           <MenuItem icon={<Trash2 size={14} />} tone="danger" onSelect={() => setConfirmDelete(true)}>
@@ -135,6 +145,41 @@ export function DockAutomation({
                 </button>
               </span>
             </div>
+          ) : null}
+
+          {editing ? (
+            <section className="au-dsec au-dsettings" id="au-dock-settings" aria-label="All settings">
+              <div className="au-dsettings-head">
+                <h2 className="au-dsec-title">All settings</h2>
+                <button type="button" className="rs-button" onClick={() => setEditing(false)}>
+                  Done
+                </button>
+              </div>
+              {isPrompt ? (
+                <ScheduledPromptForm
+                  client={client}
+                  presets={presets}
+                  accounts={accounts}
+                  projects={projects}
+                  slackConnected={slackConnected}
+                  initial={a}
+                  onSaved={() => undefined}
+                  onCancel={() => setEditing(false)}
+                  autosave
+                />
+              ) : (
+                <PrReviewForm
+                  client={client}
+                  presets={presets}
+                  accounts={accounts}
+                  projects={projects}
+                  initial={a}
+                  onSaved={() => undefined}
+                  onCancel={() => setEditing(false)}
+                  autosave
+                />
+              )}
+            </section>
           ) : null}
 
           {notice ? (
