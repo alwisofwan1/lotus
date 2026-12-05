@@ -10,6 +10,7 @@ pub mod agent;
 pub mod agent_prompt;
 pub mod ask;
 pub mod authoring;
+pub mod builder;
 pub mod chat;
 pub mod checkout;
 pub mod failure;

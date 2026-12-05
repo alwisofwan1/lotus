@@ -545,3 +545,33 @@ fn an_agent_ref_carries_model_effort_and_account_and_refuses_shell_text() {
     }
     assert_eq!(set_flag("--effort=low -v", "--effort", "high"), "-v --effort high");
 }
+
+/// A build keeps one agent across turns: the sealed command, reading and writing stream-json.
+#[test]
+fn a_stream_agent_is_the_sealed_command_speaking_stream_json() {
+    use lotus_automation::agent::{build_sealed_agent_command, build_stream_agent_command};
+    let sealed = build_sealed_agent_command(&preset("claude", "--model sonnet"), &json!({}), &[], None).unwrap();
+    let stream = build_stream_agent_command(&preset("claude", "--model sonnet"), &json!({})).unwrap();
+    let joined = stream.args.join(" ");
+    assert!(joined.contains("--input-format stream-json --output-format stream-json --verbose"), "{joined}");
+    assert!(!joined.contains("--output-format json"), "{joined}");
+    for kept in ["--tools", "--strict-mcp-config", "--no-session-persistence", "--json-schema", "--model"] {
+        assert!(stream.args.iter().any(|a| a == kept), "{kept} missing: {joined}");
+    }
+    assert_eq!(stream.args.len(), sealed.args.len() + 3);
+}
+
+/// Live: one `claude` process answers two schema-bound turns and remembers the first. Needs a
+/// signed-in `claude` on PATH; run with `cargo test -p lotus-automation --test agent_command -- --ignored live_stream`.
+#[tokio::test]
+#[ignore]
+async fn live_stream_agent_keeps_its_conversation_across_turns() {
+    use lotus_automation::agent::CliAgentRunner;
+    let runner = CliAgentRunner::new(std::sync::Arc::new(|_: &str| Some(preset("claude", ""))), std::env::vars().collect());
+    let schema = json!({ "type": "object", "additionalProperties": false, "required": ["say"], "properties": { "say": { "type": "string" } } });
+    let mut agent = runner.start_stream("p", &schema).unwrap();
+    let first = agent.turn("Remember the word lantern. Reply with say: ok.").await.unwrap();
+    assert!(first["say"].is_string(), "{first}");
+    let second = agent.turn("Which word did I ask you to remember? Put only that word in say.").await.unwrap();
+    assert!(second["say"].as_str().unwrap().to_lowercase().contains("lantern"), "{second}");
+}

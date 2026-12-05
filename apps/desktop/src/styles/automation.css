@@ -2378,7 +2378,8 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
 .au-card-open:focus-visible { outline: none; }
 .au-card-when { overflow: hidden; color: var(--text-muted); font-size: var(--ds-t-micro); text-overflow: ellipsis; white-space: nowrap; }
 .au-card .au-recipe { margin: 0; font-size: var(--ds-t-small, 13px); line-height: 1.55; }
-.au-card .au-recipe-word[data-plain] { padding: 0; border: 0; background: none; color: var(--fg); font-weight: 500; text-decoration: none; }
+/* A sentence to read only (a card, a build): its words are not buttons, so not underlined. */
+.au-recipe-word[data-plain] { padding: 0; border: 0; background: none; color: var(--fg); font-weight: 500; text-decoration: none; }
 .au-card-foot { display: flex; align-items: center; gap: 10px; min-width: 0; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--ws-line, var(--border)); }
 .au-card-foot > .au-pulse, .au-card-foot .ds-switch, .au-card-foot [role="switch"] { position: relative; z-index: 1; }
 .au-card-tally { overflow: hidden; color: var(--text-muted); font-size: var(--ds-t-micro); text-overflow: ellipsis; white-space: nowrap; }
@@ -2531,3 +2532,93 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
 @keyframes au-toast-drain { to { transform: scaleX(0); } }
 @keyframes au-toast-in { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .au-toast { animation: none; } }
+
+/* New automation, built by saying it (mockup › 08): talk on the left, the sentence on the right. */
+/* Two columns when there is room for both, one below that (the Dock, a narrow window). */
+.au-build { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 28px; align-items: start; width: 100%; }
+.au-build--start { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 680px; margin: 24px auto 0; }
+.au-build-head { display: flex; align-items: center; gap: 10px; width: 100%; }
+.au-build-title { flex: 1; margin: 0; color: var(--fg); font-size: var(--ds-t-lede, 20px); font-weight: 600; letter-spacing: -0.01em; }
+.au-build-talk { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.au-build-box {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 10px 10px 14px;
+  border: 1px solid var(--ws-line, var(--border));
+  border-radius: 14px;
+  background: var(--ds-surface, var(--bg));
+}
+.au-build-box:focus-within { border-color: var(--ws-focus-line); }
+.au-build-input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--fg); font: inherit; font-size: 14.5px; line-height: 1.55; resize: none; }
+.au-build-input::placeholder { color: var(--text-muted); }
+.au-build-send { flex: none; }
+.au-build-tpls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.au-build-tpl {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--ws-line, var(--border));
+  border-radius: 10px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.au-build-tpl:hover { background: var(--ws-hover); }
+.au-build-tpl:focus-visible { outline: 2px solid var(--ws-focus-line); outline-offset: 1px; }
+.au-build-tpl-title { font-size: var(--ds-t-small, 13px); font-weight: 500; }
+.au-build-tpl-when { color: var(--text-muted); font-size: var(--ds-t-micro); }
+.au-build-alt { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; font-size: var(--ds-t-micro); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.au-build-alt:disabled { opacity: 0.5; cursor: default; }
+.au-build-log { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.au-build-msg { max-width: 88%; padding: 8px 12px; border-radius: 12px; font-size: var(--ds-t-small, 13px); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.au-build-msg[data-from="user"] { align-self: flex-end; background: color-mix(in oklab, var(--fg) 9%, transparent); color: var(--fg); }
+.au-build-msg[data-from="agent"] { align-self: flex-start; border: 1px solid var(--ws-line, var(--border)); color: var(--text-secondary); }
+.au-build-typing { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); }
+.au-build-replies { display: flex; flex-wrap: wrap; gap: 6px; }
+.au-build-reply {
+  padding: 5px 10px;
+  border: 1px solid var(--ws-line, var(--border));
+  border-radius: 999px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--ds-t-small, 13px);
+  cursor: pointer;
+}
+.au-build-reply:hover { background: var(--ws-hover); }
+.au-build-reply:focus-visible { outline: 2px solid var(--ws-focus-line); outline-offset: 1px; }
+.au-build-side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 20px;
+  border: 1px solid var(--ws-line, var(--border));
+  border-radius: 14px;
+  background: var(--ds-surface, var(--bg));
+}
+.au-build-kicker { color: var(--text-muted); font-size: var(--ds-t-micro); font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
+.au-build-name { margin: 0; color: var(--fg); font-size: var(--ds-t-body); font-weight: 600; }
+.au-build-side .au-recipe { margin: 2px 0 4px; }
+.au-build-shimmer { display: flex; flex-direction: column; gap: 8px; }
+.au-build-shimmer > span { display: block; height: 12px; border-radius: 6px; background: color-mix(in oklab, var(--fg) 8%, transparent); animation: au-build-shimmer 1.4s ease-in-out infinite; }
+.au-build-shimmer > span:nth-child(2) { width: 82%; }
+.au-build-shimmer > span:nth-child(3) { width: 56%; }
+@keyframes au-build-shimmer { 50% { opacity: 0.45; } }
+.au-build-checks { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 8px 0 0; border-top: 1px solid var(--ws-line, var(--border)); list-style: none; }
+.au-build-checks > li { display: grid; grid-template-columns: 16px auto 1fr; gap: 8px; align-items: center; font-size: var(--ds-t-small, 13px); }
+.au-build-checks > li > svg { color: var(--rs-fail); }
+.au-build-checks > li[data-ok] > svg { color: var(--rs-ok, var(--ws-activity-result)); }
+.au-build-check-label { color: var(--fg); }
+.au-build-check-detail { overflow: hidden; color: var(--text-muted); text-overflow: ellipsis; white-space: nowrap; }
+.au-build-acts { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
+@media (prefers-reduced-motion: reduce) { .au-build-shimmer > span { animation: none; } }

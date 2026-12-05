@@ -5045,6 +5045,34 @@ pub mod commands {
         Ok(automation_runtime(&app)?.outbox())
     }
 
+    /// Starts building an automation by saying it (redesign › 08); resolves after the agent's first turn.
+    #[tauri::command]
+    pub async fn automation_build_start(app: tauri::AppHandle, request: String) -> Result<crate::automation_host::BuildView, AppError> {
+        automation_runtime(&app)?.build_start(&request).await.map_err(crate::error::other)
+    }
+
+    /// The user's next message in a build; resolves after the agent's turn.
+    #[tauri::command]
+    pub async fn automation_build_say(app: tauri::AppHandle, build_id: String, text: String) -> Result<crate::automation_host::BuildView, AppError> {
+        automation_runtime(&app)?.build_say(&build_id, &text).await.map_err(crate::error::other)
+    }
+
+    /// Turn on, or Save keep off: the one way a build is saved. The user's own click, never an agent's.
+    #[tauri::command]
+    pub async fn automation_build_finish(
+        app: tauri::AppHandle,
+        build_id: String,
+        turn_on: bool,
+    ) -> Result<lotus_automation::views::AutomationView, AppError> {
+        automation_runtime(&app)?.build_finish(&build_id, turn_on).await.map_err(crate::error::other)
+    }
+
+    #[tauri::command]
+    pub async fn automation_build_cancel(app: tauri::AppHandle, build_id: String) -> Result<(), AppError> {
+        automation_runtime(&app)?.build_cancel(&build_id);
+        Ok(())
+    }
+
     /// Undo: takes back the action `draft_id` holds. False when it already went.
     #[tauri::command]
     pub async fn automation_undo_held(app: tauri::AppHandle, draft_id: String) -> Result<bool, AppError> {
@@ -7234,6 +7262,10 @@ pub fn run() {
             commands::automation_send_all,
             commands::automation_outbox,
             commands::automation_undo_held,
+            commands::automation_build_start,
+            commands::automation_build_say,
+            commands::automation_build_finish,
+            commands::automation_build_cancel,
             commands::automation_reply_now,
             commands::automation_slack_preview,
             commands::automation_answer_ask,

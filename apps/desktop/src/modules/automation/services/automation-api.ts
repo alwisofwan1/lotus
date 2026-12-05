@@ -291,6 +291,25 @@ export type SendResult =
   /** Nothing was sent: the reviewer pressed Undo while it waited in the outbox. */
   | { status: "undone" };
 
+/** One message of a build's conversation; an agent's question may offer quick replies. */
+export type BuildMessage = { from: "user" | "agent"; text: string; replies: string[] };
+
+/** Something an automation needs, checked on this machine while it is built. */
+export type BuildCheck = { label: string; ok: boolean; detail: string };
+
+/**
+ * An automation being built by saying it (redesign › 08): the conversation, the automation as it
+ * would be saved (`preview`, null until the agent proposed one that validates) and its checks.
+ */
+export type BuildView = {
+  id: string;
+  messages: BuildMessage[];
+  preview: Automation | null;
+  problem: string | null;
+  ready: boolean;
+  checks: BuildCheck[];
+};
+
 /** What an action waiting in the outbox (Undo after Send) is. */
 export type HeldKind = "send" | "send_all" | "approve" | "post_result" | "discard" | "answer";
 
@@ -429,6 +448,14 @@ export interface AutomationClient {
    * Approve, Post result, Discard and Answer all wait there; the surfaces hide what they cover.
    */
   outbox?(): Promise<HeldSend[]>;
+  /** Starts building an automation from what the user described; resolves after the agent's first turn. */
+  buildStart?(request: string): Promise<BuildView>;
+  /** The user's next message in a build (typed, or a quick reply); resolves after the agent's turn. */
+  buildSay?(buildId: string, text: string): Promise<BuildView>;
+  /** Turn on, or Save keep off: the one way a build is saved. */
+  buildFinish?(buildId: string, turnOn: boolean): Promise<Automation>;
+  /** Drops a build; nothing was saved. */
+  buildCancel?(buildId: string): Promise<void>;
   /** Undo: takes back what `draftId` holds; false when it already went. */
   undoHeld?(draftId: string): Promise<boolean>;
   /** Each held action's outcome once it went; returns the unsubscribe. */
@@ -553,6 +580,10 @@ export function createTauriAutomationClient(invokeFn: InvokeFn = tauriInvoke as 
     drafts: () => invokeFn<AutomationDraft[]>("automation_list_drafts"),
     outbox: () => invokeFn<HeldSend[]>("automation_outbox"),
     undoHeld: (draftId) => invokeFn<boolean>("automation_undo_held", { draftId }),
+    buildStart: (request) => invokeFn<BuildView>("automation_build_start", { request }),
+    buildSay: (buildId, text) => invokeFn<BuildView>("automation_build_say", { buildId, text }),
+    buildFinish: (buildId, turnOn) => invokeFn<Automation>("automation_build_finish", { buildId, turnOn }),
+    buildCancel: (buildId) => invokeFn<void>("automation_build_cancel", { buildId }),
     onOutbox: (listener) => {
       const pending = listen<OutboxOutcome>(AUTOMATION_OUTBOX_EVENT, (event) => listener(event.payload)).catch(() => null);
       return () => {

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AutomationSurface, type AutomationSurfaceProps } from "../AutomationSurface";
-import type { Automation, AutomationClient, AutomationDraft, AutomationRun, OutboxOutcome, RunConversation, SendResult } from "../../services/automation-api";
+import type { Automation, AutomationClient, AutomationDraft, AutomationRun, BuildView, OutboxOutcome, RunConversation, SendResult } from "../../services/automation-api";
 
 const { openExternalLink, openLink } = vi.hoisted(() => ({ openExternalLink: vi.fn(async () => {}), openLink: vi.fn(async () => {}) }));
 vi.mock("@/lib/link-router", () => ({ openLink }));
@@ -2726,5 +2726,95 @@ describe("Undo after Send", () => {
 
     act(() => emit({ draftId: "d2", kind: "discard", ok: false, message: "this is sent already", url: null }));
     expect(toast).toHaveTextContent("Not discarded: this is sent already");
+  });
+});
+
+describe("New automation, built by saying it", () => {
+  const asked: BuildView = {
+    id: "b1",
+    messages: [
+      { from: "user", text: "Every weekday at 9, brief me", replies: [] },
+      { from: "agent", text: "Where should it go?", replies: ["Slack DM", "Only in Today"] },
+    ],
+    preview: null,
+    problem: null,
+    ready: false,
+    checks: [],
+  };
+  const proposed: BuildView = {
+    ...asked,
+    messages: [...asked.messages, { from: "user", text: "Only in Today", replies: [] }, { from: "agent", text: "Done. Read it and turn it on.", replies: [] }],
+    preview: { ...brief, id: "draft", enabled: false },
+    ready: true,
+    checks: [{ label: "Agent", ok: true, detail: "Claude · Sonnet" }],
+  };
+  const builder = (over: Partial<AutomationClient> = {}) =>
+    fakeClient({
+      buildStart: vi.fn(async () => asked),
+      buildSay: vi.fn(async () => proposed),
+      buildFinish: vi.fn(async () => brief),
+      buildCancel: vi.fn(async () => undefined),
+      ...over,
+    });
+
+  it("asks, offers quick replies, draws the sentence, and saves only on Turn on", async () => {
+    const client = builder();
+    renderSurface(client);
+    fireEvent.click(await screen.findByRole("button", { name: "New automation" }));
+    const start = screen.getByRole("region", { name: "New automation" });
+    expect(screen.queryByRole("complementary", { name: "Automation pane" })).toBeNull();
+    fireEvent.change(within(start).getByRole("textbox", { name: "Describe an automation" }), { target: { value: "Every weekday at 9, brief me" } });
+    fireEvent.click(within(start).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(client.buildStart).toHaveBeenCalledWith("Every weekday at 9, brief me"));
+
+    const replies = await screen.findByRole("group", { name: "Quick replies" });
+    const side = screen.getByRole("complementary", { name: "The automation" });
+    expect(within(side).getByRole("button", { name: "Turn on" })).toBeDisabled();
+    fireEvent.click(within(replies).getByRole("button", { name: "Only in Today" }));
+    await waitFor(() => expect(client.buildSay).toHaveBeenCalledWith("b1", "Only in Today"));
+
+    expect(await within(side).findByRole("heading", { name: "Morning brief" })).toBeInTheDocument();
+    expect(side.querySelector(".au-recipe")?.textContent).toMatch(/run .+ with the prompt below/);
+    expect(within(side).getByRole("list", { name: "Checks" })).toHaveTextContent("Claude · Sonnet");
+    expect(client.buildFinish).not.toHaveBeenCalled();
+    fireEvent.click(within(side).getByRole("button", { name: "Turn on" }));
+    await waitFor(() => expect(client.buildFinish).toHaveBeenCalledWith("b1", true));
+    expect(await screen.findByRole("heading", { level: 1, name: "Morning brief" })).toBeInTheDocument();
+  });
+
+  it("keeps Turn on off while a check fails, but can still save it off", async () => {
+    const failing = { ...proposed, checks: [{ label: "Slack", ok: false, detail: "connect Slack in Connectors first" }] };
+    const client = builder({ buildStart: vi.fn(async () => failing) });
+    renderSurface(client);
+    fireEvent.click(await screen.findByRole("button", { name: "New automation" }));
+    fireEvent.click(within(screen.getByRole("list", { name: "Templates" })).getAllByRole("button")[0]);
+    const side = await screen.findByRole("complementary", { name: "The automation" });
+    expect(within(side).getByRole("button", { name: "Turn on" })).toBeDisabled();
+    fireEvent.click(within(side).getByRole("button", { name: "Save, keep off" }));
+    await waitFor(() => expect(client.buildFinish).toHaveBeenCalledWith("b1", false));
+  });
+
+  it("drops the build when it is closed, and keeps the message when a turn fails", async () => {
+    const client = builder({ buildSay: vi.fn(async () => Promise.reject(new Error("the agent did not answer: timeout"))) });
+    renderSurface(client);
+    fireEvent.click(await screen.findByRole("button", { name: "New automation" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Describe an automation" }), { target: { value: "brief me" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    const box = await screen.findByRole("textbox", { name: "Message the agent" });
+    fireEvent.change(box, { target: { value: "Slack DM" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await screen.findByRole("alert")).toHaveTextContent("the agent did not answer: timeout");
+    expect(screen.getByRole("textbox", { name: "Message the agent" })).toHaveValue("Slack DM");
+    fireEvent.click(within(screen.getByRole("region", { name: "New automation" })).getAllByRole("button", { name: "Close" })[0]);
+    await waitFor(() => expect(client.buildCancel).toHaveBeenCalledWith("b1"));
+  });
+
+  it("can still hand the request to an agent pane", async () => {
+    const onCreateWithAgent = vi.fn<(prompt: string) => Promise<string | null>>(async () => null);
+    renderSurface(builder(), { onCreateWithAgent });
+    fireEvent.click(await screen.findByRole("button", { name: "New automation" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Describe an automation" }), { target: { value: "brief me" } });
+    fireEvent.click(screen.getByRole("button", { name: "Open in an agent pane instead" }));
+    await waitFor(() => expect(onCreateWithAgent).toHaveBeenCalledWith(expect.stringContaining("brief me")));
   });
 });

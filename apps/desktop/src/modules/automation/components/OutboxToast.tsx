@@ -29,13 +29,15 @@ export function OutboxToast({ client, held, heldItems }: { client: AutomationCli
 
   useEffect(() => {
     if (!client.onOutbox) return;
-    return client.onOutbox((outcome) => {
+    const off = client.onOutbox((outcome) => {
       const key = ++seq.current;
       setShown((list) =>
         [...list.filter((s) => s.draftId !== outcome.draftId), { ...outcome, key, subject: subjects.current.get(outcome.draftId) ?? null }].slice(-3),
       );
       if (outcome.ok) setTimeout(() => setShown((list) => list.filter((s) => s.key !== key)), OUTCOME_MS);
     });
+    // A client without an event bus may hand back something else; only a function unsubscribes.
+    return typeof off === "function" ? off : undefined;
   }, [client]);
 
   const undo = async (draftId: string) => {

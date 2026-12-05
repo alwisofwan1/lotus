@@ -18,7 +18,7 @@ use tauri::Manager;
 use crate::automation_host::AutomationRuntime;
 use crate::mcp_ipc::{check_auth, SharedState};
 
-const SKILL: &str = include_str!("../../scripts/lotus-automation-skill.md");
+pub(crate) const SKILL: &str = include_str!("../../scripts/lotus-automation-skill.md");
 
 /// Writes the `lotus-automation` skill where Claude Code finds it, so any
 /// agent (Bridge, a pane) knows the kinds and the "saved OFF" rule.
@@ -126,7 +126,7 @@ pub async fn automation(
     })
 }
 
-async fn google_ready(runtime: &AutomationRuntime, mut automation: serde_json::Value) -> Result<serde_json::Value, String> {
+pub(crate) async fn google_ready(runtime: &AutomationRuntime, mut automation: serde_json::Value) -> Result<serde_json::Value, String> {
     let kind = automation["kind"].as_str().unwrap_or_default().to_string();
     if let Some(form) = automation.get_mut("form") {
         runtime.google_prepare_form(&kind, form).await?;

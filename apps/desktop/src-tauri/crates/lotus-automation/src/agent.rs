@@ -1107,3 +1107,94 @@ fn tempfile_dir() -> Result<std::path::PathBuf, String> {
     std::fs::create_dir_all(&dir).map_err(|e| format!("could not create a scratch dir: {e}"))?;
     Ok(dir)
 }
+
+/// [`build_sealed_agent_command`] (no tools, no MCP, schema-bound, no session on disk) kept alive
+/// across turns: each turn is one `{"type":"user"}` line on stdin, each answer one `result` line.
+/// Verified live 2026-12-05: `--json-schema` binds every turn's `structured_output`, and the
+/// conversation stays in the process, so later turns send only the new message.
+pub fn build_stream_agent_command(preset: &Preset, schema: &Value) -> Result<AgentCommand, CommandRefusal> {
+    let mut cmd = build_sealed_agent_command(preset, schema, &[], None)?;
+    let at = cmd
+        .args
+        .windows(2)
+        .position(|pair| pair[0] == "--output-format" && pair[1] == "json")
+        .expect("a sealed command sets --output-format json");
+    cmd.args.splice(at..at + 2, ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"].map(String::from));
+    Ok(cmd)
+}
+
+/// How long one turn of a [`StreamAgent`] may take before it is given up on (and killed).
+pub const STREAM_TURN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
+
+/// One sealed agent that keeps its conversation across turns (a build, [`crate::builder`]).
+/// Dropping it kills the agent's process group and removes its scratch folder; closing Lotus
+/// closes its stdin, on which the CLI exits by itself.
+pub struct StreamAgent {
+    stdin: tokio::process::ChildStdin,
+    lines: tokio::io::Lines<tokio::io::BufReader<tokio::process::ChildStdout>>,
+    _child: tokio::process::Child,
+    _group: KillGroupOnDrop,
+    scratch: std::path::PathBuf,
+}
+
+impl CliAgentRunner {
+    /// Starts a [`StreamAgent`] as preset `preset_id`, in a throwaway scratch folder.
+    pub fn start_stream(&self, preset_id: &str, schema: &Value) -> Result<StreamAgent, String> {
+        let preset = (self.presets)(preset_id).ok_or_else(|| format!("no delegation preset with id {preset_id}"))?;
+        let mut cmd = build_stream_agent_command(&preset, schema).map_err(|e| e.to_string())?;
+        cmd.unset.extend(preset.unset.iter().cloned());
+        cmd.env.extend(preset.env.iter().cloned());
+        let scratch = tempfile_dir()?;
+        let inherited = self.env.iter().filter(|(k, _)| !cmd.unset.contains(k));
+        let mut command = tokio::process::Command::new(&cmd.program).no_window();
+        command
+            .args(&cmd.args)
+            .env_clear()
+            .envs(inherited)
+            .envs(cmd.env.iter().cloned())
+            .current_dir(&scratch)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            // Not read: a quiet pipe can never fill and stall the agent.
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true);
+        #[cfg(unix)]
+        command.process_group(0);
+        let mut child = command.spawn().map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => format!("could not start {}: it is not installed on this machine", cmd.program),
+            _ => format!("could not start {}: {e}", cmd.program),
+        })?;
+        let pid = child.id().ok_or("agent process identity unavailable")?;
+        let stdin = child.stdin.take().ok_or("agent stdin unavailable")?;
+        let stdout = child.stdout.take().ok_or("agent stdout unavailable")?;
+        use tokio::io::AsyncBufReadExt;
+        Ok(StreamAgent { stdin, lines: tokio::io::BufReader::new(stdout).lines(), _child: child, _group: KillGroupOnDrop(Some(pid)), scratch })
+    }
+}
+
+impl StreamAgent {
+    /// Sends `text` as the user's next message and returns the turn's schema-bound reply.
+    /// An error leaves the agent unusable: drop it and start another.
+    pub async fn turn(&mut self, text: &str) -> Result<Value, String> {
+        use tokio::io::AsyncWriteExt;
+        let line = serde_json::json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "text", "text": text }] } });
+        self.stdin.write_all(format!("{line}\n").as_bytes()).await.map_err(|e| format!("could not send the message: {e}"))?;
+        self.stdin.flush().await.map_err(|e| format!("could not send the message: {e}"))?;
+        let read = async {
+            while let Some(line) = self.lines.next_line().await.map_err(|e| format!("could not read the agent: {e}"))? {
+                let Ok(event) = serde_json::from_str::<Value>(&line) else { continue };
+                if event["type"] == "result" {
+                    return parse_agent_output(&line);
+                }
+            }
+            Err("the agent stopped before it answered".to_string())
+        };
+        tokio::time::timeout(STREAM_TURN_TIMEOUT, read).await.map_err(|_| "the agent took too long to answer".to_string())?
+    }
+}
+
+impl Drop for StreamAgent {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.scratch);
+    }
+}

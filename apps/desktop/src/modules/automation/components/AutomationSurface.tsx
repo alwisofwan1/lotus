@@ -19,6 +19,7 @@ import type { OpenAskRequest } from "../services/open-ask-request";
 import { FEED_MIN, surfaceFit } from "../services/surface-fit";
 import { agentPromptFor, TEMPLATES, type AutomationTemplate } from "../services/templates";
 import { OutboxToast } from "./OutboxToast";
+import { BuildAutomation } from "./BuildAutomation";
 import { AutomationBoundary } from "./AutomationBoundary";
 import { AutomationDetail } from "./AutomationDetail";
 import { DockAutomation } from "./DockAutomation";
@@ -204,7 +205,10 @@ export function AutomationSurface({
   // In the Dock, New is its own page (16e), not the pane.
   // Today on a wide surface reads its first item without being asked (decided 2026-12-05).
   const autoRead = view?.kind === "inbox" && !dock && !overlay && !readerDismissed && waiting.length > 0;
-  const paneShown = (composing && !dock) || ((paneOpen || autoRead) && reads);
+  // Built by saying it, in the main area (redesign › 08), where the backend offers it; otherwise
+  // the composer in the pane hands the request to an agent pane.
+  const buildsHere = Boolean(client.buildStart) && !dock;
+  const paneShown = (composing && !dock && !buildsHere) || (!composing && (paneOpen || autoRead) && reads);
 
   const paneRoom = body.width;
   const paneMax = overlay ? Math.max(PANE.min, paneRoom) : Math.min(PANE.max, computeSplitMax(paneRoom, FEED_MIN, PANE.min));
@@ -332,6 +336,21 @@ export function AutomationSurface({
   );
 
   const middle = () => {
+    if (composing && buildsHere) {
+      return scroll(
+        <BuildAutomation
+          client={client}
+          presets={state.presets}
+          onClose={() => setComposing(false)}
+          onOpenInPane={onCreateWithAgent ? (request) => onCreateWithAgent(agentPromptFor(request)) : undefined}
+          onSaved={(saved) => {
+            setComposing(false);
+            go({ kind: "channel", id: saved.id });
+          }}
+        />,
+        "page",
+      );
+    }
     if (dock && composing) {
       return (
         <DockNew

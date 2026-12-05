@@ -89,6 +89,46 @@ pub struct AutomationRuntime {
     prefetch: Arc<lotus_automation::pr_review::Prefetch>,
     /// Actions held a moment before they go, for Undo. Memory only: a quit cancels them.
     outbox: lotus_automation::outbox::Outbox,
+    /// Starts each build's agent: sealed, headless, no tools (`lotus_automation::builder`).
+    builder_runner: Arc<CliAgentRunner>,
+    /// Automations being built by saying them, by build id. Memory only.
+    builds: std::sync::Mutex<std::collections::HashMap<String, Build>>,
+    /// Each build's one agent process, alive for the whole build; dropping it kills it.
+    build_agents: std::sync::Mutex<std::collections::HashMap<String, Arc<tokio::sync::Mutex<lotus_automation::agent::StreamAgent>>>>,
+}
+
+/// One automation being built in the Automations surface.
+#[derive(Debug, Clone, Default)]
+struct Build {
+    messages: Vec<lotus_automation::builder::BuildMessage>,
+    /// The agent's last proposal that validated.
+    proposal: Option<serde_json::Value>,
+    name: Option<String>,
+    /// Why the agent's latest proposal was refused, for its next turn.
+    problem: Option<String>,
+    ready: bool,
+}
+
+/// A build as the surface draws it: the conversation, the sentence so far and its checks.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildView {
+    pub id: String,
+    pub messages: Vec<lotus_automation::builder::BuildMessage>,
+    /// The automation as it would be saved; `None` until the agent proposed one that validates.
+    pub preview: Option<AutomationView>,
+    pub problem: Option<String>,
+    pub ready: bool,
+    pub checks: Vec<BuildCheck>,
+}
+
+/// Something that must hold before an automation can work, checked on this machine.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildCheck {
+    pub label: String,
+    pub ok: bool,
+    pub detail: String,
 }
 
 /// The review worktrees on disk now: normally 0, one per review while it runs.
@@ -145,6 +185,7 @@ pub fn start(app: &AppHandle) -> Result<AutomationRuntime, lotus_automation::Err
             .with_steps(steps)
             .with_review_mcp(claude_json, crate::mcp_config::mcp_server_key()),
     );
+    let builder_runner = headless.clone();
     let workspaces = Arc::new(KnownWorkspaces::default());
     let panes = Arc::new(PendingPanes::default());
     // A run of an automation that asks for a pane opens one in its project; any other stays headless.
@@ -205,6 +246,9 @@ pub fn start(app: &AppHandle) -> Result<AutomationRuntime, lotus_automation::Err
         resumable: std::sync::Mutex::new(resumable),
         prefetch,
         outbox: lotus_automation::outbox::Outbox::new(),
+        builder_runner,
+        builds: std::sync::Mutex::new(std::collections::HashMap::new()),
+        build_agents: std::sync::Mutex::new(std::collections::HashMap::new()),
     })
 }
 
@@ -1108,6 +1152,230 @@ impl AutomationRuntime {
         let result = self.answer_ask(ask_id, choice, note).await;
         self.report(ask_id, kind, result.clone().map(|_| None), None);
         result
+    }
+
+    // ── Building an automation by saying it (redesign › 08) ─────────────────────────────────
+    //
+    // The agent replies with words and a proposal; nothing is saved until `build_finish`, which
+    // the user's Turn on or Save keep off calls. A build lives in memory and is dropped on quit.
+
+    /// Starts a build from what the user described; resolves after the agent's first turn.
+    pub async fn build_start(&self, request: &str) -> Result<BuildView, String> {
+        let id = uuid::Uuid::new_v4().to_string();
+        self.builds_lock().insert(id.clone(), Build::default());
+        self.build_say(&id, request).await
+    }
+
+    /// The user's next message (typed, or a quick reply); resolves after the agent's turn.
+    pub async fn build_say(&self, build_id: &str, text: &str) -> Result<BuildView, String> {
+        use lotus_automation::builder::{BuildMessage, BUILD_MESSAGE_CHARS};
+        let text = text.trim();
+        if text.is_empty() || text.chars().count() > BUILD_MESSAGE_CHARS {
+            return Err(format!("a message needs 1 to {BUILD_MESSAGE_CHARS} characters"));
+        }
+        let mut build = self.builds_lock().get(build_id).cloned().ok_or("this build is gone; start again")?;
+        build.messages.push(BuildMessage::user(text));
+        self.builds_lock().insert(build_id.to_string(), build.clone());
+
+        // A refused proposal gets one more turn straight away, with the reason.
+        for attempt in 0..2 {
+            let message = (attempt == 0).then_some(text);
+            let reply = self.build_turn(build_id, &build, message).await;
+            let reply = match reply {
+                Ok(reply) => reply,
+                Err(e) => {
+                    // The user's message stays; they can send again.
+                    return Err(format!("the agent did not answer: {e}"));
+                }
+            };
+            if let Some(name) = reply.name.clone() {
+                build.name = Some(name);
+            }
+            let refused = match reply.proposal.clone().map(|p| self.preview_proposal(&p, build.name.as_deref())) {
+                Some(Ok(_)) => {
+                    build.proposal = reply.proposal.clone();
+                    build.problem = None;
+                    false
+                }
+                Some(Err(why)) => {
+                    build.problem = Some(why);
+                    true
+                }
+                None => false,
+            };
+            if refused && attempt == 0 {
+                continue;
+            }
+            build.ready = reply.ready && build.proposal.is_some() && build.problem.is_none();
+            build.messages.push(lotus_automation::builder::BuildMessage {
+                from: lotus_automation::builder::Speaker::Agent,
+                text: reply.say,
+                replies: reply.replies,
+            });
+            break;
+        }
+        // Cancelled meanwhile: nothing to keep.
+        let mut builds = self.builds_lock();
+        if !builds.contains_key(build_id) {
+            return Err("this build was closed".into());
+        }
+        builds.insert(build_id.to_string(), build.clone());
+        drop(builds);
+        Ok(self.build_view(build_id, &build))
+    }
+
+    /// Saves the build's automation — on, or kept off — and ends the build.
+    pub async fn build_finish(&self, build_id: &str, turn_on: bool) -> Result<AutomationView, String> {
+        let build = self.builds_lock().get(build_id).cloned().ok_or("this build is gone; start again")?;
+        let proposal = build.proposal.clone().ok_or("nothing to save yet: answer the agent first")?;
+        let proposal = with_name(proposal, build.name.as_deref());
+        // A new Google Sheet is made only now, on save, never for a preview.
+        let proposal = crate::mcp_automation::google_ready(self, proposal).await?;
+        let proposal = lotus_automation::authoring::parse_proposal(proposal)?;
+        let created = self.propose(proposal)?;
+        let saved = if turn_on { self.set_enabled(&created.id, true)? } else { created };
+        self.build_cancel(build_id);
+        Ok(saved)
+    }
+
+    /// Drops a build and stops its agent; nothing was saved.
+    pub fn build_cancel(&self, build_id: &str) {
+        self.builds_lock().remove(build_id);
+        self.build_agents_lock().remove(build_id);
+    }
+
+    fn build_agents_lock(
+        &self,
+    ) -> std::sync::MutexGuard<'_, std::collections::HashMap<String, Arc<tokio::sync::Mutex<lotus_automation::agent::StreamAgent>>>> {
+        self.build_agents.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn builds_lock(&self) -> std::sync::MutexGuard<'_, std::collections::HashMap<String, Build>> {
+        self.builds.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// One turn of the build's agent. Its first turn (a new process: the build's first, or after the
+    /// last one died) carries the guide, the options and everything said so far; later turns carry
+    /// only `message` and why the last proposal was refused. A failed turn stops the process, so the
+    /// next one starts fresh with the whole conversation.
+    async fn build_turn(&self, build_id: &str, build: &Build, message: Option<&str>) -> Result<lotus_automation::builder::BuildReply, String> {
+        use lotus_automation::builder;
+        let existing = self.build_agents_lock().get(build_id).cloned();
+        let (agent, prompt) = match existing {
+            Some(agent) => (agent, builder::follow_prompt(message, build.problem.as_deref())),
+            None => {
+                let preset = builder_preset().ok_or("no Claude agent preset can run headless; add one in Settings › Agents")?;
+                let started = self.builder_runner.start_stream(&preset, &builder::reply_schema())?;
+                let agent = Arc::new(tokio::sync::Mutex::new(started));
+                self.build_agents_lock().insert(build_id.to_string(), agent.clone());
+                let options = self.authoring_options().await;
+                let prompt = builder::turn_prompt(crate::mcp_automation::SKILL, &options, &build.messages, build.proposal.as_ref(), build.problem.as_deref());
+                (agent, prompt)
+            }
+        };
+        let reply = agent.lock().await.turn(&prompt).await;
+        match reply {
+            Ok(reply) => builder::parse_reply(&reply),
+            Err(e) => {
+                self.build_agents_lock().remove(build_id);
+                Err(e)
+            }
+        }
+    }
+
+    /// The automation a proposal would save, without saving it.
+    fn preview_proposal(&self, proposal: &serde_json::Value, name: Option<&str>) -> Result<AutomationView, String> {
+        let proposal = lotus_automation::authoring::parse_proposal(with_name(proposal.clone(), name))?;
+        self.check_project(&proposal)?;
+        let new = lotus_automation::authoring::build(proposal)?;
+        let draft = lotus_automation::Automation {
+            id: "draft".into(),
+            name: new.name,
+            trigger: new.trigger,
+            action: new.action,
+            outputs: new.outputs,
+            enabled: false,
+            created_at_ms: SystemClock.now_ms(),
+        };
+        Ok(AutomationView::at(&draft, SystemClock.now_ms()))
+    }
+
+    fn build_view(&self, build_id: &str, build: &Build) -> BuildView {
+        let preview = build.proposal.as_ref().and_then(|p| self.preview_proposal(p, build.name.as_deref()).ok());
+        let checks = build.proposal.as_ref().map(|p| self.build_checks(p)).unwrap_or_default();
+        BuildView { id: build_id.to_string(), messages: build.messages.clone(), preview, problem: build.problem.clone(), ready: build.ready, checks }
+    }
+
+    /// Whether what the automation needs is there: its agent, its GitHub account, Slack, Google.
+    fn build_checks(&self, proposal: &serde_json::Value) -> Vec<BuildCheck> {
+        let form = &proposal["form"];
+        let text = |v: &serde_json::Value| v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+        let mut checks = Vec::new();
+        if let Some(reference) = text(&form["presetId"]) {
+            let id = reference.split('?').next().unwrap_or_default().to_string();
+            let preset = list_presets().into_iter().find(|p| p.id == id);
+            checks.push(match preset {
+                Some(p) if p.supported => BuildCheck { label: "Agent".into(), ok: true, detail: p.name },
+                Some(p) => BuildCheck { label: "Agent".into(), ok: false, detail: p.problem.unwrap_or_else(|| format!("{} cannot run headless", p.name)) },
+                None => BuildCheck { label: "Agent".into(), ok: false, detail: format!("no agent preset {id:?}") },
+            });
+        }
+        if let Some(account) = text(&form["account"]) {
+            let known = list_gh_accounts().iter().any(|a| a.login == account);
+            checks.push(BuildCheck {
+                label: "GitHub account".into(),
+                ok: known,
+                detail: if known { account } else { format!("{account} is not signed in to gh") },
+            });
+        }
+        let wants_slack = !proposal["slack"].is_null() || form["dmSelf"].as_bool() == Some(true) || text(&form["slackChannel"]).is_some();
+        if wants_slack {
+            let state = self.slack.status().state;
+            let ok = state == "connected" || state == "standby";
+            checks.push(BuildCheck { label: "Slack".into(), ok, detail: if ok { "connected".into() } else { "connect Slack in Connectors first".into() } });
+        }
+        if !form["googleSheet"].is_null() || !form["googleDrive"].is_null() {
+            let google = self.google.status();
+            let ok = google.state == "connected";
+            checks.push(BuildCheck {
+                label: "Google".into(),
+                ok,
+                detail: if ok { google.email.unwrap_or_else(|| "connected".into()) } else { "connect Google in Connectors first".into() },
+            });
+        }
+        checks
+    }
+}
+
+/// The preset a build's agent runs as: the first Claude preset that can run headless.
+fn builder_preset() -> Option<String> {
+    list_presets().into_iter().find(|p| p.supported && p.agent.split_whitespace().next() == Some("claude")).or_else(|| list_presets().into_iter().find(|p| p.supported)).map(|p| p.id)
+}
+
+/// The proposal with `name` in its form when the form has none.
+fn with_name(mut proposal: serde_json::Value, name: Option<&str>) -> serde_json::Value {
+    if let (Some(name), Some(form)) = (name, proposal.get_mut("form").and_then(|f| f.as_object_mut())) {
+        let empty = form.get("name").and_then(|n| n.as_str()).is_none_or(|n| n.trim().is_empty());
+        if empty {
+            form.insert("name".into(), serde_json::Value::String(name.to_string()));
+        }
+    }
+    proposal
+}
+
+#[cfg(test)]
+mod build_tests {
+    use super::with_name;
+    use serde_json::json;
+
+    #[test]
+    fn a_build_names_its_automation_only_when_the_form_has_no_name() {
+        let named = with_name(json!({ "kind": "agent_prompt", "form": { "name": "Mine" } }), Some("Agent's"));
+        assert_eq!(named["form"]["name"], "Mine");
+        let blank = with_name(json!({ "kind": "agent_prompt", "form": { "name": " " } }), Some("Agent's"));
+        assert_eq!(blank["form"]["name"], "Agent's");
+        let none = with_name(json!({ "kind": "agent_prompt", "form": {} }), None);
+        assert!(none["form"].get("name").is_none());
     }
 }
 

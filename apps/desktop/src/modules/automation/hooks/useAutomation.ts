@@ -60,7 +60,7 @@ export function useAutomation(client: AutomationClient, subscribe: Subscribe): A
 
   const refresh = useCallback(async () => {
     try {
-      const [automations, allDrafts, runs, presets, ghAccounts, slack, allResults, sent, answered, held] = await Promise.all([
+      const [automations, allDrafts, runs, presets, ghAccounts, slack, allResults, sent, answered, outbox] = await Promise.all([
         client.list(),
         client.drafts(),
         client.runs(50),
@@ -72,6 +72,8 @@ export function useAutomation(client: AutomationClient, subscribe: Subscribe): A
         client.answeredAsks(20).catch(() => []),
         Promise.resolve(client.outbox?.() ?? []).catch((): HeldSend[] => []),
       ]);
+      // The outbox is optional: anything but a list reads as nothing held, never as a failed load.
+      const held: HeldSend[] = Array.isArray(outbox) ? outbox : [];
       const covered = heldIds(held);
       const drafts = withoutHeld(allDrafts, held);
       const results = withoutHeld(allResults, held);
