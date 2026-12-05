@@ -2329,3 +2329,151 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
 .au-attention-text, .au-attention-raw { margin: 0; }
 .au-attention-raw { font-family: var(--ds-font-mono, ui-monospace, monospace); word-break: break-word; }
 .au-attention-actions { flex: none; display: flex; gap: 8px; align-items: center; }
+
+/* ── The list as cards (mockup › 02): sentence, pulse and switch on each; Up next above ── */
+.au-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.au-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--ws-line, var(--border));
+  border-radius: 12px;
+  background: var(--ds-surface, var(--bg));
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.au-card:hover { border-color: color-mix(in oklab, var(--fg) 22%, transparent); }
+.au-card:focus-within:has(.au-card-open:focus-visible) { border-color: var(--ws-focus-line); box-shadow: 0 0 0 1px var(--ws-focus-line); }
+.au-card[data-off] .au-card-glyph, .au-card[data-off] .au-card-open, .au-card[data-off] .au-recipe { opacity: 0.6; }
+.au-card-top { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.au-card-glyph {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--fg) 6%, transparent);
+  color: var(--text-secondary);
+}
+.au-card-id { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.au-card-open {
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--ds-t-body);
+  font-weight: 600;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* The name covers the whole card, so the card is one target; the switch sits above it. */
+.au-card-open::after { position: absolute; inset: 0; border-radius: inherit; content: ""; }
+.au-card-open:focus-visible { outline: none; }
+.au-card-when { overflow: hidden; color: var(--text-muted); font-size: var(--ds-t-micro); text-overflow: ellipsis; white-space: nowrap; }
+.au-card .au-recipe { margin: 0; font-size: var(--ds-t-small, 13px); line-height: 1.55; }
+.au-card .au-recipe-word[data-plain] { padding: 0; border: 0; background: none; color: var(--fg); font-weight: 500; text-decoration: none; }
+.au-card-foot { display: flex; align-items: center; gap: 10px; min-width: 0; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--ws-line, var(--border)); }
+.au-card-foot > .au-pulse, .au-card-foot .ds-switch, .au-card-foot [role="switch"] { position: relative; z-index: 1; }
+.au-card-tally { overflow: hidden; color: var(--text-muted); font-size: var(--ds-t-micro); text-overflow: ellipsis; white-space: nowrap; }
+.au-card-sp { flex: 1; }
+.au-card--new { padding: 0; border-style: dashed; background: none; }
+.au-card-newbtn {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-height: 132px;
+  padding: 16px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.au-card-newbtn:hover { background: var(--ws-hover); color: var(--fg); }
+.au-card-newbtn:focus-visible { outline: 2px solid var(--ws-focus-line); outline-offset: -2px; }
+.au-card-newhead { display: inline-flex; align-items: center; gap: 6px; color: var(--fg); font-weight: 600; }
+.au-card-newsub { color: var(--text-muted); font-size: var(--ds-t-micro); }
+
+/* Pulse: one bar per run, oldest first. */
+.au-pulse { display: inline-flex; flex: none; align-items: flex-end; gap: 2px; height: 16px; }
+.au-pulse > i { width: 4px; height: 4px; border-radius: 1px; background: color-mix(in oklab, var(--fg) 12%, transparent); }
+.au-pulse > i[data-beat="made"] { height: 16px; background: color-mix(in oklab, var(--fg) 55%, transparent); }
+.au-pulse > i[data-beat="quiet"] { height: 7px; background: color-mix(in oklab, var(--fg) 28%, transparent); }
+.au-pulse > i[data-beat="asked"] { height: 16px; background: var(--ws-activity-ask, var(--accent)); }
+.au-pulse > i[data-beat="failed"] { height: 16px; background: var(--rs-fail, var(--ds-danger)); }
+.au-pulse > i[data-beat="running"] { height: 11px; background: var(--ws-activity-live); animation: au-pulse-beat 1.4s ease-in-out infinite; }
+@keyframes au-pulse-beat { 50% { opacity: 0.4; } }
+
+/* Up next: the next day as one line, Now at its left edge. */
+.au-upnext { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 6px; border: 1px solid var(--ws-line, var(--border)); border-radius: 12px; }
+.au-upnext-head { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.au-upnext-title { color: var(--fg); font-size: var(--ds-t-micro); font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; }
+.au-upnext-sub { overflow: hidden; color: var(--text-muted); font-size: var(--ds-t-micro); text-overflow: ellipsis; white-space: nowrap; }
+.au-tline { position: relative; height: 58px; margin: 0 6px 0 30px; }
+.au-tline-line { position: absolute; top: 14px; right: 0; left: 0; height: 1px; background: var(--ws-line, var(--border)); }
+.au-tline-now { position: absolute; top: 8px; left: 0; width: 2px; height: 13px; border-radius: 1px; background: var(--fg); }
+.au-tline-now > span { position: absolute; top: -1px; right: 8px; color: var(--fg); font-size: 10px; font-weight: 600; }
+.au-tline-tick { position: absolute; top: 20px; color: var(--text-muted); font-size: 10px; font-variant-numeric: tabular-nums; transform: translateX(-50%); }
+.au-tline-tick::before { position: absolute; top: -9px; left: 50%; width: 1px; height: 5px; background: var(--ws-line, var(--border)); content: ""; }
+.au-tline-mark {
+  position: absolute;
+  top: 9px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 15px;
+  max-width: 240px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--ds-t-micro);
+  text-align: left;
+  transform: translateX(-5px);
+  cursor: pointer;
+}
+.au-tline-mark > i { width: 10px; height: 10px; border: 2px solid var(--ds-bg, var(--bg)); border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
+.au-tline-mark > span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+.au-tline-mark[data-low] { gap: 30px; }
+.au-tline-mark[data-low] > span { margin-top: 0; }
+.au-tline-mark b { color: var(--fg); font-weight: 500; }
+.au-tline-mark:hover b { text-decoration: underline; }
+.au-tline-mark:focus-visible { outline: 2px solid var(--ws-focus-line); outline-offset: 2px; border-radius: 4px; }
+.au-tline:has(.au-tline-mark[data-low]) { height: 74px; }
+@media (prefers-reduced-motion: reduce) { .au-pulse > i[data-beat="running"] { animation: none; } .au-card { transition: none; } }
+
+/* A word's editor, under the word (mockup › 03). */
+.au-pop {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: min(360px, calc(100vw - 24px));
+  /* Visible, so a menu the editor opens (the model list) is not cut off at the box's edge. */
+  overflow: visible;
+  border: 1px solid var(--ws-line, var(--border));
+  border-radius: 10px;
+  background: var(--ds-surface-raised, var(--ds-surface, var(--bg)));
+  box-shadow: 0 12px 32px -8px color-mix(in oklab, #000 28%, transparent), 0 2px 6px color-mix(in oklab, #000 10%, transparent);
+  animation: au-pop-in 0.12s ease-out;
+}
+.au-pop-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 0 14px; }
+.au-pop-title { flex: 1; color: var(--text-muted); font-size: var(--ds-t-micro); font-weight: 600; }
+.au-pop-body { display: flex; flex-direction: column; gap: 10px; padding: 8px 14px 14px; }
+/* The model list opens toward the page, not past the window's right edge. */
+.au-pop .chat-model-pop { left: auto; right: -6px; transform-origin: top right; }
+.au-recipe-word[aria-expanded="true"] { background: var(--ws-hover); text-decoration-color: var(--fg); }
+@keyframes au-pop-in { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .au-pop { animation: none; } }

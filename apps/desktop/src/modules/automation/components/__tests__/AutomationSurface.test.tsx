@@ -2,14 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AutomationSurface, type AutomationSurfaceProps } from "../AutomationSurface";
-import type {
-  Automation,
-  AutomationClient,
-  AutomationDraft,
-  AutomationRun,
-  RunConversation,
-  SendResult,
-} from "../../services/automation-api";
+import type { Automation, AutomationClient, AutomationDraft, AutomationRun, RunConversation, SendResult } from "../../services/automation-api";
 
 const { openExternalLink, openLink } = vi.hoisted(() => ({ openExternalLink: vi.fn(async () => {}), openLink: vi.fn(async () => {}) }));
 vi.mock("@/lib/link-router", () => ({ openLink }));
@@ -179,9 +172,7 @@ const projects = [
 ];
 
 function renderSurface(client: AutomationClient, props: Partial<AutomationSurfaceProps> = {}) {
-  return render(
-    <AutomationSurface client={client} subscribe={noSubscribe} onClose={() => undefined} projects={projects} {...props} />,
-  );
+  return render(<AutomationSurface client={client} subscribe={noSubscribe} onClose={() => undefined} projects={projects} {...props} />);
 }
 
 const TAB_LABEL = { Installed: "Automations", Inbox: "Today", History: "History" } as const;
@@ -214,7 +205,9 @@ async function openAutomation(name: string) {
 /** Opens the selected waiting row into the right pane, which stays closed until a row is opened. */
 async function openSelectedRow() {
   const list = await screen.findByRole("listbox", { name: "Waiting items" });
-  const row = within(list).getAllByRole("option").find((o) => o.getAttribute("aria-selected") === "true");
+  const row = within(list)
+    .getAllByRole("option")
+    .find((o) => o.getAttribute("aria-selected") === "true");
   fireEvent.click(row ?? within(list).getAllByRole("option")[0]);
   return list;
 }
@@ -226,7 +219,13 @@ async function openInbox() {
   if (screen.queryByRole("listbox", { name: "Waiting items" })) await openSelectedRow();
 }
 
-afterEach(() => { try { localStorage.clear(); } catch { /* none */ } });
+afterEach(() => {
+  try {
+    localStorage.clear();
+  } catch {
+    /* none */
+  }
+});
 
 async function inboxCard() {
   await openTab("Inbox");
@@ -242,10 +241,28 @@ describe("Installed", () => {
     await openTab("Installed");
     const list = await screen.findByRole("list", { name: "Automations" });
     const rows = within(list).getAllByRole("listitem");
-    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["Review orbit PRs", "Morning brief"]);
-    expect(within(rows[1]).getByText("9AM Mon-Fri")).toBeInTheDocument();
-    expect(within(rows[0]).getByText("On demand")).toBeInTheDocument();
+    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["Review orbit PRs", "Morning brief", "New automation"]);
+    expect(rows[1].querySelector(".au-card-when")?.textContent).toContain("9AM Mon-Fri");
+    expect(rows[0].querySelector(".au-card-when")?.textContent).toContain("On demand");
     expect(within(rows[0]).getByText("1 to review")).toBeInTheDocument();
+  });
+
+  it("shows each card's sentence and how its last runs went", async () => {
+    renderSurface(fakeClient());
+    await openTab("Installed");
+    const card = await screen.findByRole("listitem", { name: "Review orbit PRs" });
+    expect(card.querySelector(".au-recipe")?.textContent).toMatch(/review it with/);
+    expect(within(card).getByRole("img", { name: /^(Last \d+ runs?:|No runs yet)/ })).toBeInTheDocument();
+    // The sentence on a card is read, not edited: its words are not buttons.
+    expect(within(card).queryByRole("button", { name: /^Change / })).toBeNull();
+  });
+
+  it("starts a new automation from the last card", async () => {
+    renderSurface(fakeClient());
+    await openTab("Installed");
+    const card = await screen.findByRole("listitem", { name: "New automation" });
+    fireEvent.click(within(card).getByRole("button", { name: /New automation/ }));
+    expect(await screen.findByRole("textbox", { name: "Describe an automation" })).toBeInTheDocument();
   });
 
   it("turns an automation on or off from its row", async () => {
@@ -293,7 +310,11 @@ describe("Installed", () => {
   it("has three tabs and no sidebar, and 1 2 3 switch them while no field has focus", async () => {
     renderSurface(fakeClient());
     const tabs = await screen.findByRole("tablist", { name: "Automation views" });
-    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent?.replace(/\d+$/, ""))).toEqual(["Today", "Automations", "History"]);
+    expect(
+      within(tabs)
+        .getAllByRole("tab")
+        .map((t) => t.textContent?.replace(/\d+$/, "")),
+    ).toEqual(["Today", "Automations", "History"]);
     expect(screen.queryByRole("complementary", { name: "Automations sidebar" })).toBeNull();
     fireEvent.keyDown(tabs, { key: "2" });
     expect(await screen.findByRole("list", { name: "Automations" })).toBeInTheDocument();
@@ -332,9 +353,7 @@ describe("New automation", () => {
   });
 
   it("says why when the agent could not be opened, and explains when there is nowhere to open one", async () => {
-    const onCreateWithAgent = vi.fn<(prompt: string) => Promise<string | null>>(
-      async () => "No workspace is open to put the agent in.",
-    );
+    const onCreateWithAgent = vi.fn<(prompt: string) => Promise<string | null>>(async () => "No workspace is open to put the agent in.");
     const { unmount } = renderSurface(fakeClient(), { onCreateWithAgent });
     fireEvent.click(await screen.findByRole("button", { name: "New automation" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Describe an automation" }), { target: { value: "x" } });
@@ -430,9 +449,7 @@ describe("PR review form", () => {
     expect(pane).not.toBeChecked();
     fireEvent.click(pane);
     fireEvent.click(within(form).getByRole("button", { name: "Create automation" }));
-    await waitFor(() =>
-      expect(client.createPrReview).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: "ws-orbit", openPane: true })),
-    );
+    await waitFor(() => expect(client.createPrReview).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: "ws-orbit", openPane: true })));
   });
 
   it("keeps account, preset and name under Advanced, and offers only tool-less presets", async () => {
@@ -442,9 +459,7 @@ describe("PR review form", () => {
     expect(within(form).getByRole("option", { name: /Codex/ })).toBeDisabled();
     fireEvent.change(within(form).getByLabelText("Organization or repositories"), { target: { value: "acme" } });
     fireEvent.click(within(form).getByRole("button", { name: "Create automation" }));
-    await waitFor(() =>
-      expect(client.createPrReview).toHaveBeenCalledWith(expect.objectContaining({ account: "masjidubk13" })),
-    );
+    await waitFor(() => expect(client.createPrReview).toHaveBeenCalledWith(expect.objectContaining({ account: "masjidubk13" })));
   });
 
   it("does not ask for a GitHub team: a request in Slack or the Review button is enough", async () => {
@@ -659,9 +674,7 @@ describe("A PR review's page", () => {
       target: { value: "https://github.com/initech/orbit-app/pull/2498" },
     });
     fireEvent.click(within(box).getByRole("button", { name: "Review" }));
-    await waitFor(() =>
-      expect(client.runNow).toHaveBeenCalledWith("a1", "https://github.com/initech/orbit-app/pull/2498"),
-    );
+    await waitFor(() => expect(client.runNow).toHaveBeenCalledWith("a1", "https://github.com/initech/orbit-app/pull/2498"));
     expect(await within(box).findByText(/Reviewing/)).toBeInTheDocument();
 
     runs = [{ ...run, id: "r9", status: "skipped", detail: "the pull request is already merged" }];
@@ -725,9 +738,7 @@ describe("A PR review's page", () => {
     const inProject = { ...reviewer, config: { ...reviewer.config!, workspaceId: "ws-orbit" } };
     renderSurface(fakeClient({ list: vi.fn(async () => [inProject, brief]) }));
     await openAutomation("Review orbit PRs");
-    expect(screen.getByTitle("Each run works in this project's folder, in the background; follow it under Runs")).toHaveTextContent(
-      "orbit",
-    );
+    expect(screen.getByTitle("Each run works in this project's folder, in the background; follow it under Runs")).toHaveTextContent("orbit");
   });
 
   it("shows what a running review's agent is doing, step by step, as it happens", async () => {
@@ -779,7 +790,9 @@ describe("A PR review's page", () => {
     // The older run is one line: its latest step, outside any trace.
     expect(await within(now).findByText("Read src/old.ts")).toBeInTheDocument();
     expect(within(trace).queryByText("Read src/old.ts")).toBeNull();
-    const [olderHead, newerHead] = within(now).getAllByRole("button", { expanded: false }).concat(within(now).getAllByRole("button", { expanded: true }));
+    const [olderHead, newerHead] = within(now)
+      .getAllByRole("button", { expanded: false })
+      .concat(within(now).getAllByRole("button", { expanded: true }));
     expect(newerHead).toHaveTextContent("orbit-app#9");
     fireEvent.click(olderHead);
     const opened = await within(now).findByRole("list", { name: "What the agent is doing" });
@@ -843,9 +856,7 @@ describe("A PR review's page", () => {
 
     fireEvent.click(toggle);
     expect(within(form).getByText(/The PR's code runs on this Mac/)).toBeInTheDocument();
-    await waitFor(() =>
-      expect(client.edit).toHaveBeenCalledWith("a1", "pr_review", expect.objectContaining({ runTests: true })),
-    );
+    await waitFor(() => expect(client.edit).toHaveBeenCalledWith("a1", "pr_review", expect.objectContaining({ runTests: true })));
   });
 
   it("says why a run's agent cannot be written to", async () => {
@@ -925,7 +936,9 @@ describe("A PR review's page", () => {
     await openAutomation("Review orbit PRs");
     fireEvent.click(screen.getByRole("button", { name: "Edit instructions" }));
     const preview = screen.getByRole("region", { name: "Slack reply preview" });
-    expect(within(preview).getByRole("tabpanel", { name: "Review reply" }).textContent).toMatch(/^@Aditya 🔧 Changes needed on acme-api#2952 · 1 should-fix, 1 question\n• /);
+    expect(within(preview).getByRole("tabpanel", { name: "Review reply" }).textContent).toMatch(
+      /^@Aditya 🔧 Changes needed on acme-api#2952 · 1 should-fix, 1 question\n• /,
+    );
     fireEvent.click(within(preview).getByRole("tab", { name: "LGTM" }));
     expect(within(preview).getByRole("tabpanel", { name: "LGTM reply" })).toHaveTextContent("@Aditya LGTM ✅ acme-api#2952");
     fireEvent.click(within(preview).getByRole("tab", { name: "2 PRs" }));
@@ -986,7 +999,7 @@ describe("A PR review's page", () => {
   });
 
   it("shows the reason GitHub refused the settings", async () => {
-    const client = fakeClient({ setRequestSource: vi.fn(async () => Promise.reject("github: team \"acme\" is not org/team-slug")) });
+    const client = fakeClient({ setRequestSource: vi.fn(async () => Promise.reject('github: team "acme" is not org/team-slug')) });
     renderSurface(client);
     await openAutomation("Review orbit PRs");
     fireEvent.click(screen.getByRole("button", { name: "Watch GitHub" }));
@@ -1177,10 +1190,7 @@ describe("Inbox", () => {
         false,
       ),
     );
-    expect(await within(card).findByRole("link", { name: "Commented on GitHub" })).toHaveAttribute(
-      "href",
-      "https://github.com/x#review-1",
-    );
+    expect(await within(card).findByRole("link", { name: "Commented on GitHub" })).toHaveAttribute("href", "https://github.com/x#review-1");
   });
 
   it("shows each comment's severity and lets the reviewer change it before Send", async () => {
@@ -1434,7 +1444,9 @@ describe("Inbox", () => {
     expect(within(card).getByRole("button", { name: "Questions" })).toHaveAttribute("aria-pressed", "true");
     expect(within(card).getByRole("button", { name: "Approve" })).toBeDisabled();
     fireEvent.click(within(card).getByRole("button", { name: "Comment on GitHub" }));
-    await waitFor(() => expect(client.sendDraft).toHaveBeenCalledWith("d1", expect.objectContaining({ reply: { verdict: "questions", points: [] } }), false, false));
+    await waitFor(() =>
+      expect(client.sendDraft).toHaveBeenCalledWith("d1", expect.objectContaining({ reply: { verdict: "questions", points: [] } }), false, false),
+    );
   });
 
   it("LGTM over line findings asks once to turn them into suggestions, then Approve opens", async () => {
@@ -1469,7 +1481,13 @@ describe("Inbox", () => {
   it("a suggestion holds nothing back: LGTM and Approve stay open", async () => {
     const ideas = {
       ...draft,
-      content: { ...draft.content!, droppedComments: 1, offDiffSeverities: ["suggestion" as const], comments: [{ path: "a.ts", line: 1, severity: "suggestion" as const, body: "Could be a const." }], reply: { verdict: "looks-good" as const, points: [] } },
+      content: {
+        ...draft.content!,
+        droppedComments: 1,
+        offDiffSeverities: ["suggestion" as const],
+        comments: [{ path: "a.ts", line: 1, severity: "suggestion" as const, body: "Could be a const." }],
+        reply: { verdict: "looks-good" as const, points: [] },
+      },
     };
     renderSurface(fakeClient({ drafts: vi.fn(async () => [ideas]) }));
     const card = await inboxCard();
@@ -1511,7 +1529,12 @@ describe("Inbox", () => {
 
   it("reports an unsuccessful save and keeps the review editable", async () => {
     const clean = { ...draft, content: { ...draft.content!, comments: [], droppedComments: 0, reply: { verdict: "looks-good" as const, points: [] } } };
-    const client = fakeClient({ drafts: vi.fn(async () => [clean]), updateDraft: vi.fn(async () => { throw new Error("disk full"); }) });
+    const client = fakeClient({
+      drafts: vi.fn(async () => [clean]),
+      updateDraft: vi.fn(async () => {
+        throw new Error("disk full");
+      }),
+    });
     renderSurface(client);
     const card = await inboxCard();
     fireEvent.click(within(card).getByRole("button", { name: "Questions" }));
@@ -1521,7 +1544,15 @@ describe("Inbox", () => {
 
   it("serializes saves so an older decision cannot overwrite the newer one", async () => {
     let finishFirst!: (saved: boolean) => void;
-    const updateDraft = vi.fn().mockImplementationOnce(() => new Promise<boolean>((resolve) => { finishFirst = resolve; })).mockResolvedValue(true);
+    const updateDraft = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<boolean>((resolve) => {
+            finishFirst = resolve;
+          }),
+      )
+      .mockResolvedValue(true);
     const clean = { ...draft, content: { ...draft.content!, comments: [], droppedComments: 0, reply: { verdict: "looks-good" as const, points: [] } } };
     const client = fakeClient({ drafts: vi.fn(async () => [clean]), updateDraft });
     renderSurface(client);
@@ -1560,7 +1591,10 @@ describe("Inbox", () => {
   });
 
   it("allows an LGTM comment but no formal approval when coverage is partial", async () => {
-    const partial = { ...draft, content: { ...draft.content!, coverage: "partial" as const, comments: [], droppedComments: 0, reply: { verdict: "looks-good" as const, points: [] } } };
+    const partial = {
+      ...draft,
+      content: { ...draft.content!, coverage: "partial" as const, comments: [], droppedComments: 0, reply: { verdict: "looks-good" as const, points: [] } },
+    };
     renderSurface(fakeClient({ drafts: vi.fn(async () => [partial]) }));
     const card = await inboxCard();
     expect(within(card).getByText("Partial review")).toBeInTheDocument();
@@ -1671,10 +1705,31 @@ describe("Inbox", () => {
 
   it("lists sent reviews with what happened in Slack, so a missing reply is visible", async () => {
     const sentBase: AutomationDraft = { ...draft, status: "sent", sentUrl: "https://github.com/x#r1", sentAtMs: 10 };
-    const replied = { ...sentBase, content: { ...sentBase.content!, repo: "o/r", number: 1 }, id: "s1", subject: "o/r#1", slack: { channel: "C1", threadTs: "1.2", requester: null }, slackReply: "replied" };
-    const failed = { ...sentBase, content: { ...sentBase.content!, repo: "o/r", number: 2 }, id: "s2", subject: "o/r#2", slack: { channel: "C1", threadTs: "1.3", requester: null }, slackReply: "not replied: missing_scope" };
+    const replied = {
+      ...sentBase,
+      content: { ...sentBase.content!, repo: "o/r", number: 1 },
+      id: "s1",
+      subject: "o/r#1",
+      slack: { channel: "C1", threadTs: "1.2", requester: null },
+      slackReply: "replied",
+    };
+    const failed = {
+      ...sentBase,
+      content: { ...sentBase.content!, repo: "o/r", number: 2 },
+      id: "s2",
+      subject: "o/r#2",
+      slack: { channel: "C1", threadTs: "1.3", requester: null },
+      slackReply: "not replied: missing_scope",
+    };
     const manual = { ...sentBase, content: { ...sentBase.content!, repo: "o/r", number: 3 }, id: "s3", subject: "o/r#3", slack: null, slackReply: null };
-    const held = { ...sentBase, content: { ...sentBase.content!, repo: "o/r", number: 4 }, id: "s4", subject: "o/r#4", slack: { channel: "C1", threadTs: "1.4", requester: null }, slackReply: "waiting: 1 of 2 sent" };
+    const held = {
+      ...sentBase,
+      content: { ...sentBase.content!, repo: "o/r", number: 4 },
+      id: "s4",
+      subject: "o/r#4",
+      slack: { channel: "C1", threadTs: "1.4", requester: null },
+      slackReply: "waiting: 1 of 2 sent",
+    };
     renderSurface(fakeClient({ drafts: vi.fn(async () => []), sentReviews: vi.fn(async () => [replied, failed, manual, held]) }));
     await openInbox();
     const list = await screen.findByRole("list", { name: "Sent reviews" });
@@ -1892,9 +1947,7 @@ describe("Inbox", () => {
       createdAtMs,
       ask: { question, choices: [], actionKind: "agent_prompt" },
     });
-    renderSurface(
-      fakeClient({ drafts: vi.fn(async () => [ask("old", "Ticket 6?", 1000), ask("new", "Ticket 7?", 2000), ask("other", "Other?", 500, "a3")]) }),
-    );
+    renderSurface(fakeClient({ drafts: vi.fn(async () => [ask("old", "Ticket 6?", 1000), ask("new", "Ticket 7?", 2000), ask("other", "Other?", 500, "a3")]) }));
     await openInbox();
     const list = await screen.findByRole("listbox", { name: "Waiting items" });
     const row = (text: string) => within(list).getByText(text).closest("li")!;
@@ -2102,15 +2155,7 @@ describe("Inbox", () => {
     const tabs = screen.getByRole("tablist", { name: "Automation views" });
     expect(within(tabs).getByRole("tab", { name: "Automations" })).toHaveAttribute("aria-selected", "true");
 
-    rerender(
-      <AutomationSurface
-        client={client}
-        subscribe={noSubscribe}
-        onClose={() => undefined}
-        projects={projects}
-        openAsk={{ id: "older", seq: 1 }}
-      />,
-    );
+    rerender(<AutomationSurface client={client} subscribe={noSubscribe} onClose={() => undefined} projects={projects} openAsk={{ id: "older", seq: 1 }} />);
     expect(within(tabs).getByRole("tab", { name: /^Today/ })).toHaveAttribute("aria-selected", "true");
     const card = await screen.findByRole("article", { name: "Ticket runner question" });
     expect(within(card).getByText("Ticket 7?")).toBeInTheDocument();
@@ -2215,6 +2260,45 @@ describe("Shell", () => {
     expect(within(setup).getByLabelText("What it does")).toHaveTextContent(/review it with .+, and wait in Today until you press Send\./);
   });
 
+  it("changes the agent in a small editor under its word, and closes it on Escape", async () => {
+    const client = fakeClient();
+    renderSurface(client);
+    await openAutomation("Review orbit PRs");
+    const setup = screen.getByRole("complementary", { name: "Setup" });
+    const word = within(setup).getByRole("button", { name: "Change the agent" });
+    expect(word).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(word);
+    const pop = await screen.findByRole("dialog", { name: "Change the agent" });
+    expect(word).toHaveAttribute("aria-expanded", "true");
+    const select = within(pop).getByRole("combobox", { name: "Agent" });
+    expect(select).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Change the agent" })).toBeNull();
+    expect(word).toHaveFocus();
+
+    fireEvent.click(word);
+    const again = await screen.findByRole("dialog", { name: "Change the agent" });
+    const other = within(again)
+      .getAllByRole("option")
+      .find((o) => !(o as HTMLOptionElement).selected) as HTMLOptionElement;
+    fireEvent.change(within(again).getByRole("combobox", { name: "Agent" }), { target: { value: other.value } });
+    await waitFor(() => expect(client.updateAgent).toHaveBeenCalledWith("a1", other.value));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Change the agent" })).toBeNull());
+  });
+
+  it("changes where a PR review listens under its word once Slack is connected, and closes on a click outside", async () => {
+    const client = fakeClient({ slackStatus: vi.fn(async () => connected) });
+    renderSurface(client);
+    await openAutomation("Review orbit PRs");
+    const setup = screen.getByRole("complementary", { name: "Setup" });
+    await waitFor(() => expect(within(setup).getByRole("button", { name: "Change what starts it" })).toHaveAttribute("aria-haspopup", "dialog"));
+    fireEvent.click(within(setup).getByRole("button", { name: "Change what starts it" }));
+    const pop = await screen.findByRole("dialog", { name: "Change what starts it" });
+    expect(await within(pop).findByLabelText("Channel")).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByRole("heading", { level: 1, name: "Review orbit PRs" }));
+    expect(screen.queryByRole("dialog", { name: "Change what starts it" })).toBeNull();
+  });
+
   it("opens All settings in place from a word of the sentence, and saves each change on its own", async () => {
     const client = fakeClient();
     renderSurface(client);
@@ -2225,7 +2309,9 @@ describe("Shell", () => {
     expect(within(form).queryByRole("button", { name: "Save changes" })).toBeNull();
     fireEvent.click(within(form).getByRole("button", { name: "Sat" }));
     expect(client.edit).not.toHaveBeenCalled();
-    await waitFor(() => expect(client.edit).toHaveBeenCalledWith("a2", "agent_prompt", expect.objectContaining({ days: expect.arrayContaining(["sat"]) })), { timeout: 2000 });
+    await waitFor(() => expect(client.edit).toHaveBeenCalledWith("a2", "agent_prompt", expect.objectContaining({ days: expect.arrayContaining(["sat"]) })), {
+      timeout: 2000,
+    });
     expect(await within(form).findByText("Saved")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Morning brief" })).toBeInTheDocument();
   });
@@ -2394,7 +2480,6 @@ describe("AutomationSurface — waiting elsewhere (Factory intake, FI2)", () => 
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 });
-
 
 describe("Dock variant — the quiet list (.pen 16 v2)", () => {
   const views = () => screen.getByRole("tablist", { name: "Automation views" });

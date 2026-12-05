@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyListView, lastRunOf, relativeDay, rowNext, triggerOf } from "../automation-list";
+import { applyListView, lastRunOf, pulseOf, relativeDay, rowNext, runTally, triggerOf, upNext } from "../automation-list";
 import type { Automation, AutomationRun } from "../automation-api";
 
 function automation(over: Partial<Automation>): Automation {
@@ -65,21 +65,9 @@ describe("applyListView", () => {
   });
 
   it("puts what is on first, then sorts; picking the same sort twice flips it", () => {
-    expect(applyListView(all, { sort: { by: "name", dir: "asc" } }).map((a) => a.id)).toEqual([
-      "brief",
-      "reviews",
-      "adhoc",
-    ]);
-    expect(applyListView(all, { sort: { by: "name", dir: "desc" } }).map((a) => a.id)).toEqual([
-      "reviews",
-      "brief",
-      "adhoc",
-    ]);
-    expect(applyListView(all, { sort: { by: "created", dir: "desc" } }).map((a) => a.id)).toEqual([
-      "brief",
-      "reviews",
-      "adhoc",
-    ]);
+    expect(applyListView(all, { sort: { by: "name", dir: "asc" } }).map((a) => a.id)).toEqual(["brief", "reviews", "adhoc"]);
+    expect(applyListView(all, { sort: { by: "name", dir: "desc" } }).map((a) => a.id)).toEqual(["reviews", "brief", "adhoc"]);
+    expect(applyListView(all, { sort: { by: "created", dir: "desc" } }).map((a) => a.id)).toEqual(["brief", "reviews", "adhoc"]);
   });
 });
 
@@ -116,5 +104,32 @@ describe("rowNext — the line under a name in the Dock (16c v2)", () => {
     const failed = { status: "failed", detail: "runner timed out" } as AutomationRun;
     expect(rowNext(onDemand, { lastRun: failed })).toEqual({ tone: "error", text: "Paused after failures · runner timed out" });
     expect(rowNext(onDemand, { lastRun: null }).text).toBe("Only when you start it");
+  });
+});
+
+describe("pulse, tally and up next", () => {
+  const at = (id: string, createdAtMs: number, status: AutomationRun["status"], automationId = "brief") =>
+    ({ id, automationId, createdAtMs, status }) as unknown as AutomationRun;
+
+  it("draws the last runs oldest first, padded with none, each as what came of it", () => {
+    const runs = [at("r3", 30, "failed"), at("r1", 10, "succeeded"), at("r2", 20, "skipped"), at("x", 5, "succeeded", "other"), at("r4", 40, "running")];
+    expect(pulseOf(brief, runs, 6)).toEqual(["none", "none", "made", "quiet", "failed", "running"]);
+    expect(pulseOf(brief, runs, 2)).toEqual(["failed", "running"]);
+  });
+
+  it("counts the last 30 days' runs, what they made and what failed", () => {
+    const day = 86_400_000;
+    const now = 40 * day;
+    const runs = [at("old", 1 * day, "succeeded"), at("a", 20 * day, "succeeded"), at("b", 30 * day, "failed"), at("c", 39 * day, "skipped")];
+    expect(runTally(brief, runs, now)).toEqual({ runs: 3, made: 1, failed: 1 });
+  });
+
+  it("lists what is on and runs within the next day, soonest first", () => {
+    const now = 1_000;
+    const soon = automation({ id: "s", nextRunMs: now + 3_600_000 });
+    const later = automation({ id: "l", nextRunMs: now + 2 * 3_600_000 });
+    const far = automation({ id: "f", nextRunMs: now + 30 * 3_600_000 });
+    const off = automation({ id: "o", enabled: false, nextRunMs: now + 60_000 });
+    expect(upNext([later, far, off, soon, reviews], now).map((a) => a.id)).toEqual(["s", "l"]);
   });
 });

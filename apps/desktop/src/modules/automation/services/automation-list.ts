@@ -80,7 +80,8 @@ export function rowNext(
   { lastRun, channelName, now = Date.now() }: { lastRun: AutomationRun | null; channelName?: (id: string) => string | undefined; now?: number },
 ): { tone: "plain" | "busy" | "error"; text: string } {
   const failed = lastRun?.status === "failed" || lastRun?.status === "interrupted";
-  if (!a.enabled && failed) return { tone: "error", text: `Paused after failures${lastRun?.advice ?? lastRun?.detail ? ` · ${lastRun?.advice ?? lastRun?.detail}` : ""}` };
+  if (!a.enabled && failed)
+    return { tone: "error", text: `Paused after failures${(lastRun?.advice ?? lastRun?.detail) ? ` · ${lastRun?.advice ?? lastRun?.detail}` : ""}` };
   if (lastRun?.status === "running" || lastRun?.status === "queued") return { tone: "busy", text: "Running now" };
   if (a.triggerKind === "schedule" && a.schedule) {
     const cadence = describeCron(a.schedule.cron);
@@ -93,4 +94,60 @@ export function rowNext(
   }
   if (a.github) return { tone: "plain", text: "When GitHub asks you to review" };
   return { tone: "plain", text: "Only when you start it" };
+}
+
+/** One run in an automation's pulse: what came of it, at a glance. */
+export type PulseBeat = "made" | "quiet" | "asked" | "failed" | "running" | "none";
+
+/** Runs shown in a card's pulse, oldest on the left. */
+export const PULSE_LENGTH = 14;
+
+/**
+ * The last `length` runs of `a`, oldest first, as beats; padded on the left with `none` when it ran
+ * fewer times. `made`: it finished with something (a draft, a result). `quiet`: it ran and there was
+ * nothing to do (skipped). `asked`: its agent stopped to ask. `failed`, `running` as they say.
+ */
+export function pulseOf(a: Automation, runs: AutomationRun[], length = PULSE_LENGTH): PulseBeat[] {
+  const own = runs
+    .filter((r) => r.automationId === a.id)
+    .sort((x, y) => x.createdAtMs - y.createdAtMs)
+    .slice(-length);
+  const beat = (r: AutomationRun): PulseBeat => {
+    switch (r.status) {
+      case "succeeded":
+        return "made";
+      case "skipped":
+        return "quiet";
+      case "asked":
+        return "asked";
+      case "failed":
+      case "interrupted":
+        return "failed";
+      default:
+        return "running";
+    }
+  };
+  return [...Array<PulseBeat>(length - own.length).fill("none"), ...own.map(beat)];
+}
+
+/** How many of an automation's runs in the last `days` days made something, and how many failed. */
+export function runTally(a: Automation, runs: AutomationRun[], now = Date.now(), days = 30): { runs: number; made: number; failed: number } {
+  const since = now - days * 86_400_000;
+  const own = runs.filter((r) => r.automationId === a.id && r.createdAtMs >= since);
+  return {
+    runs: own.length,
+    made: own.filter((r) => r.status === "succeeded").length,
+    failed: own.filter((r) => r.status === "failed" || r.status === "interrupted").length,
+  };
+}
+
+/** The window "Up next" draws: from now, this far ahead. */
+export const UP_NEXT_HOURS = 24;
+
+/** Automations that are on and run on their own within the next `hours`, soonest first. */
+export function upNext(automations: Automation[], now = Date.now(), hours = UP_NEXT_HOURS): Automation[] {
+  const end = now + hours * 3_600_000;
+  return automations
+    .filter((a) => a.enabled && a.nextRunMs !== null && a.nextRunMs !== undefined && a.nextRunMs >= now && a.nextRunMs <= end)
+    .sort((x, y) => (x.nextRunMs ?? 0) - (y.nextRunMs ?? 0));
 }

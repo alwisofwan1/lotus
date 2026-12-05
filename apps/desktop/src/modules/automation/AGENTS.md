@@ -39,10 +39,18 @@ Components and API projections live here; native review/dispatch invariants belo
   default values in `slack/reply.rs`) for the editor's preview only. Rust checks on save and renders
   the sent reply. Change one, change the other, and keep `reply-style.test.ts` in step with Rust's.
 - One automation is one page (`AutomationDetail`): activity (running, waiting rows that open in
-  place, sent, runs) beside its setup (a sentence whose words jump to where each part is set, the
-  prompt or instructions, what starts it, delivery, and "All settings": the full form, inline).
-  No Settings pane and no Edit page, in the full surface or the Dock (its Edit opens All settings
-  in place).
+  place, sent, runs) beside its setup (a sentence, the prompt or instructions, what starts it,
+  delivery, and "All settings": the full form, inline). No Settings pane and no Edit page, in the
+  full surface or the Dock (its Edit opens All settings in place).
+- The sentence (`Recipe.tsx`) is one source for both places: on a page its words are buttons, in
+  the list it is plain text. The agent, and where a PR review listens in Slack, change in a popover
+  under the word (`RecipePopover.tsx`: Esc, outside click or scroll closes it, focus returns to the
+  word); every other word scrolls to its section or opens All settings.
+- The full list is cards (`InstalledTab`): when, the sentence, a pulse of the last 14 runs, a 30-day
+  tally and the switch; a New automation card ends it, and "Up next" draws the next 24 hours above
+  it. Pulse, tally and Up next come from `services/automation-list.ts` (`pulseOf`, `runTally`,
+  `upNext`); "now" is a minute-ticking state, never `Date.now()` during render. The Dock keeps its
+  quiet rows.
 - Settings save themselves (`hooks/useAutosave.ts`): the prompt or instructions and All settings save
   a moment after the last valid change and say Saving… / Saved / Not saved; a refused value keeps
   the edit and is not retried until it changes. Only a NEW automation's form has a Create button.

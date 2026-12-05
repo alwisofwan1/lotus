@@ -49,10 +49,11 @@ import type {
   SlackChannel,
   SlackStatus,
 } from "../services/automation-api";
-import { parseAgentRef } from "../services/agent-ref";
 import { latestReviewRounds, previewLine, reviewRoomKey, rowStatus } from "../services/inbox-model";
 import { PrReviewForm, ScheduledPromptForm } from "./AutomationForms";
 import { SentReviews } from "./SentReviews";
+import { Recipe, type RecipeTarget } from "./Recipe";
+import { RecipePopover } from "./RecipePopover";
 import { lastRunOf, triggerOf } from "../services/automation-list";
 import { describeCron, formatDuration, formatWhen } from "../services/format";
 import { AskCard, isAsk } from "./AskCard";
@@ -119,6 +120,8 @@ export function AutomationDetail({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [notice, setNotice] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pop, setPop] = useState<{ target: RecipeTarget; anchor: HTMLElement } | null>(null);
+  const [popError, setPopError] = useState<string | null>(null);
   const isPrompt = a.actionKind === "agent_prompt";
   const own = runs.filter((r) => r.automationId === a.id);
   const last = lastRunOf(a, runs);
@@ -152,7 +155,7 @@ export function AutomationDetail({
       .catch((e: unknown) => setNotice({ tone: "error", text: String(e) }));
   };
   /** A word of the sentence takes you to where it is set. */
-  const jump = (target: RecipeTarget) => {
+  const goTo = (target: RecipeTarget) => {
     if (target === "settings") setSettingsOpen(true);
     const id = { trigger: "au-trigger", agent: "au-prompt", delivery: "au-delivery", settings: "au-all-settings" }[target];
     requestAnimationFrame(() => {
@@ -161,6 +164,18 @@ export function AutomationDetail({
       (el?.querySelector<HTMLElement>("button, input, select, textarea") ?? el)?.focus?.({ preventScroll: true });
     });
   };
+  const slackUp = slackConnected || slack?.state === "retrying" || slack?.state === "connecting";
+  /**
+   * The agent, and where a PR review listens in Slack, change in a small editor under the word;
+   * everything else (a schedule, delivery, the GitHub account) lives in a section the word scrolls to.
+   */
+  const inPlace = (target: RecipeTarget) => target === "agent" || (target === "trigger" && !a.schedule && slackUp);
+  const jump = (target: RecipeTarget, anchor: HTMLElement) => {
+    if (!inPlace(target)) return goTo(target);
+    setPopError(null);
+    setPop((open) => (open?.anchor === anchor ? null : { target, anchor }));
+  };
+  const presetId = a.prompt?.presetId ?? a.config?.presetId ?? "";
 
   const confirmBox = (
     <div className="au-callout au-callout--danger" role="alertdialog" aria-label="Delete automation">
@@ -209,7 +224,7 @@ export function AutomationDetail({
                 Review a pull request
               </MenuItem>
             )}
-            <MenuItem icon={<Settings2 size={14} />} onSelect={() => jump("settings")}>
+            <MenuItem icon={<Settings2 size={14} />} onSelect={() => goTo("settings")}>
               All settings
             </MenuItem>
             <MenuSeparator />
@@ -305,7 +320,33 @@ export function AutomationDetail({
         </div>
 
         <aside className="au-page-setup" aria-label="Setup">
-          <Recipe automation={a} presets={presets} channelName={channelName} onJump={jump} />
+          <Recipe automation={a} presets={presets} channelName={channelName} onJump={jump} inPlace={inPlace} opened={pop?.target ?? null} />
+          {pop ? (
+            <RecipePopover anchor={pop.anchor} label={pop.anchor.getAttribute("aria-label") ?? "Change"} onClose={() => setPop(null)}>
+              {pop.target === "agent" ? (
+                <>
+                  <AgentField
+                    presets={presets}
+                    value={presetId}
+                    onChange={async (ref) => {
+                      setPopError(null);
+                      await client
+                        .updateAgent(a.id, ref)
+                        .then(() => setPop(null))
+                        .catch((e: unknown) => setPopError(String(e)));
+                    }}
+                  />
+                  {popError ? (
+                    <p className="au-error" role="alert">
+                      {popError}
+                    </p>
+                  ) : null}
+                </>
+              ) : (
+                <SlackTriggerEditor automation={a} client={client} onDone={() => setPop(null)} />
+              )}
+            </RecipePopover>
+          ) : null}
           <PromptSection automation={a} presets={presets} client={client} projects={projects} />
           <TriggerSection automation={a} slack={slack} client={client} onOpenConnectors={onOpenConnectors} />
           {isPrompt ? <DeliverySection automation={a} /> : null}
@@ -374,60 +415,6 @@ export function AutomationDetail({
         </aside>
       </div>
     </div>
-  );
-}
-
-type RecipeTarget = "trigger" | "agent" | "delivery" | "settings";
-
-/**
- * The automation as one sentence. Each underlined word is a button that takes you to where that
- * part is set, on this page.
- */
-export function Recipe({
-  automation: a,
-  presets,
-  channelName,
-  onJump,
-}: {
-  automation: Automation;
-  presets: AgentPreset[];
-  channelName: (id: string) => string;
-  onJump: (target: RecipeTarget) => void;
-}) {
-  const word = (text: string, target: RecipeTarget, label: string) => (
-    <button type="button" className="au-recipe-word" aria-label={label} onClick={() => onJump(target)}>
-      {text}
-    </button>
-  );
-  const presetId = a.prompt?.presetId ?? a.config?.presetId ?? "";
-  const agent = presets.find((p) => p.id === parseAgentRef(presetId).presetId)?.name ?? (presetId ? "a missing agent" : "no agent");
-  const hashes = (ids: string[]) => ids.map((id) => `#${channelName(id).replace(/^#/, "")}`).join(", ");
-
-  if (a.actionKind === "agent_prompt") {
-    const p = a.prompt;
-    const when = a.schedule ? describeCron(a.schedule.cron) : "When you press Run now";
-    const where = ["Today", p?.dmSelf ? "your Slack DM" : null].filter(Boolean).join(" and ");
-    return (
-      <p className="au-recipe" aria-label="What it does">
-        {word(when, "settings", "Change when it runs")}, run {word(agent, "agent", "Change the agent")} with the prompt below, and put the result in{" "}
-        {word(where, "delivery", "Change where results go")}
-        {p?.slackChannel ? <>, then post to {word(hashes([p.slackChannel]), "settings", "Change the channel it posts to")} after you press Send</> : null}.
-      </p>
-    );
-  }
-
-  const slackIn = a.triggerKind === "slack" && a.slack?.channels.length ? a.slack : null;
-  const starts = [
-    slackIn ? `someone asks ${slackIn.team ? "you or your team" : "you"} in ${hashes(slackIn.channels)}` : null,
-    a.github ? "GitHub asks you to review" : null,
-  ].filter(Boolean) as string[];
-  const account = a.config?.account;
-  return (
-    <p className="au-recipe" aria-label="What it does">
-      When {word(starts.length ? starts.join(" or ") : "you paste a pull request link", "trigger", "Change what starts it")}, review it with{" "}
-      {word(agent, "agent", "Change the agent")}
-      {account ? <>, comment on GitHub as {word(account, "settings", "Change the GitHub account")}</> : null}, and wait in Today until you press Send.
-    </p>
   );
 }
 
@@ -654,11 +641,14 @@ function PromptSection({
       id="au-prompt"
       actions={
         editing ? null : (
-          <IconButton label={isPrompt ? "Edit prompt" : "Edit instructions"} onClick={() => {
+          <IconButton
+            label={isPrompt ? "Edit prompt" : "Edit instructions"}
+            onClick={() => {
               // Opens on what is saved now, not on an older edit.
               setDraft(text);
               setEditing(true);
-            }}>
+            }}
+          >
             <Pencil size={14} aria-hidden />
           </IconButton>
         )
@@ -751,9 +741,7 @@ function PromptEditor({
       {isPrompt ? null : <ReplyStyleHint value={value} onChange={onChange} />}
       {isPrompt ? null : <SlackReplyPreview instructions={value} />}
       <div className="au-prompt-actions">
-        <span className="au-hint">
-          Saves as you type · {shortcut("⌘↵")} or Esc to close
-        </span>
+        <span className="au-hint">Saves as you type · {shortcut("⌘↵")} or Esc to close</span>
         <span className="au-draft-actions">
           <span className="au-autosave" role="status" data-status={status}>
             {isPrompt && !value.trim() ? "A prompt cannot be empty" : autosaveLabel(status)}

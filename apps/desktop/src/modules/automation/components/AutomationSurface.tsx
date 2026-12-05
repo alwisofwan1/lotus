@@ -451,6 +451,7 @@ export function AutomationSurface({
           onOpen={(id) => go({ kind: "channel", id })}
           onBrowse={() => go({ kind: "browse" })}
           onDescribe={compose}
+          presets={state.presets}
           quiet={dock}
         />
       ) : (
