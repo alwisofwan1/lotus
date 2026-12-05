@@ -18,6 +18,7 @@ import { needsAttention, waitingItems } from "../services/inbox-model";
 import type { OpenAskRequest } from "../services/open-ask-request";
 import { FEED_MIN, surfaceFit } from "../services/surface-fit";
 import { agentPromptFor, TEMPLATES, type AutomationTemplate } from "../services/templates";
+import { OutboxToast } from "./OutboxToast";
 import { AutomationBoundary } from "./AutomationBoundary";
 import { AutomationDetail } from "./AutomationDetail";
 import { DockAutomation } from "./DockAutomation";
@@ -540,6 +541,7 @@ export function AutomationSurface({
               {middle()}
             </AutomationBoundary>
           </main>
+          <OutboxToast client={client} held={state.held} heldItems={state.heldItems} />
 
           {paneShown ? (
             <>

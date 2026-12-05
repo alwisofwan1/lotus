@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import type { AutomationClient, AutomationDraft, Subscribe } from "../services/automation-api";
 import { waitingItems } from "../services/inbox-model";
+import { withoutHeld } from "../services/outbox";
 
 const NONE: AutomationDraft[] = [];
 
@@ -18,10 +19,12 @@ export function usePendingDrafts(client: AutomationClient, subscribe: Subscribe)
   useEffect(() => {
     let alive = true;
     const read = () =>
-      void Promise.all([client.drafts(), Promise.resolve(client.results?.()).catch(() => [])])
-        .then(([drafts, results]) => {
+      void Promise.all([client.drafts(), Promise.resolve(client.results?.()).catch(() => []), Promise.resolve(client.outbox?.()).catch(() => [])])
+        .then(([drafts, results, held]) => {
           const list = (value: unknown) => (Array.isArray(value) ? (value as AutomationDraft[]) : []);
-          if (alive) setWaiting(waitingItems(list(drafts), list(results)));
+          // What waits in the outbox (Undo after Send) no longer counts as waiting for you.
+          const outbox = Array.isArray(held) ? held : [];
+          if (alive) setWaiting(waitingItems(withoutHeld(list(drafts), outbox), withoutHeld(list(results), outbox)));
         })
         .catch(() => alive && setWaiting(NONE));
     read();

@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AutomationSurface, type AutomationSurfaceProps } from "../AutomationSurface";
-import type { Automation, AutomationClient, AutomationDraft, AutomationRun, RunConversation, SendResult } from "../../services/automation-api";
+import type { Automation, AutomationClient, AutomationDraft, AutomationRun, OutboxOutcome, RunConversation, SendResult } from "../../services/automation-api";
 
 const { openExternalLink, openLink } = vi.hoisted(() => ({ openExternalLink: vi.fn(async () => {}), openLink: vi.fn(async () => {}) }));
 vi.mock("@/lib/link-router", () => ({ openLink }));
@@ -1172,6 +1172,16 @@ describe("Inbox", () => {
     expect(within(thread).getByRole("article", { name: "Agent" })).toHaveTextContent("Yes: it runs eval on the query.");
     expect(within(thread).getByText(/read-only\. Nothing is posted to GitHub or Slack/)).toBeInTheDocument();
   });
+  it("comes back as it was when its Send is undone", async () => {
+    const client = fakeClient({ sendDraft: vi.fn(async (): Promise<SendResult> => ({ status: "undone" })) });
+    renderSurface(client);
+    const card = await inboxCard();
+    fireEvent.click(within(card).getByRole("button", { name: "Comment on GitHub" }));
+    await waitFor(() => expect(client.sendDraft).toHaveBeenCalledTimes(1));
+    expect(await within(card).findByRole("button", { name: "Comment on GitHub" })).toBeEnabled();
+    expect(within(card).queryByRole("link", { name: /review/i })).toBeNull();
+  });
+
   it("sends what the reviewer edited, not what the agent wrote", async () => {
     const client = fakeClient();
     renderSurface(client);
@@ -2675,5 +2685,46 @@ describe("Dock variant — the quiet list (.pen 16 v2)", () => {
     expect(host.answer).toHaveBeenCalledWith("n1");
     fireEvent.click(screen.getByRole("button", { name: "Close terminal" }));
     expect(host.close).toHaveBeenCalledWith("n1");
+  });
+});
+
+describe("Undo after Send", () => {
+  const held = { draftId: "d1", kind: "send" as const, dueMs: Date.now() + 5_000, covers: ["d1"] };
+
+  it("hides what waits in the outbox from Today and offers Undo for it", async () => {
+    const client = fakeClient({ outbox: vi.fn(async () => [held]), undoHeld: vi.fn(async () => true) });
+    renderSurface(client);
+    const toast = await screen.findByRole("status", { name: "Outbox" });
+    expect(toast).toHaveTextContent("Sending review · initech/orbit-app#42");
+    expect(screen.queryByRole("option", { name: /orbit-app#42/ })).toBeNull();
+    fireEvent.click(within(toast).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(client.undoHeld).toHaveBeenCalledWith("d1"));
+  });
+
+  it("says when Undo came too late", async () => {
+    const client = fakeClient({ outbox: vi.fn(async () => [held]), undoHeld: vi.fn(async () => false) });
+    renderSurface(client);
+    fireEvent.click(within(await screen.findByRole("status", { name: "Outbox" })).getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("Too late to undo: it is already on its way.")).toBeInTheDocument();
+  });
+
+  it("tells what became of it once it went, with a link when it was sent", async () => {
+    let emit: (o: OutboxOutcome) => void = () => undefined;
+    const client = fakeClient({
+      outbox: vi.fn(async () => [held]),
+      onOutbox: vi.fn((listener: (o: OutboxOutcome) => void) => {
+        emit = listener;
+        return () => undefined;
+      }),
+    });
+    renderSurface(client);
+    await screen.findByRole("status", { name: "Outbox" });
+    act(() => emit({ draftId: "d1", kind: "send", ok: true, message: null, url: "https://github.com/x#review-1" }));
+    const toast = screen.getByRole("status", { name: "Outbox" });
+    expect(toast).toHaveTextContent("Review sent · initech/orbit-app#42");
+    expect(within(toast).getByRole("link", { name: "View" })).toHaveAttribute("href", "https://github.com/x#review-1");
+
+    act(() => emit({ draftId: "d2", kind: "discard", ok: false, message: "this is sent already", url: null }));
+    expect(toast).toHaveTextContent("Not discarded: this is sent already");
   });
 });

@@ -11,9 +11,11 @@ import type {
   AutomationDraft,
   AutomationRun,
   GhAccount,
+  HeldSend,
   SlackStatus,
   Subscribe,
 } from "../services/automation-api";
+import { heldIds, withoutHeld } from "../services/outbox";
 
 export type AutomationState = {
   loaded: boolean;
@@ -29,6 +31,12 @@ export type AutomationState = {
   sent: AutomationDraft[];
   /** Answered Asks, newest first. */
   answered: AutomationDraft[];
+  /**
+   * Actions waiting in the outbox (Undo after Send). What they cover is left out of `drafts` and
+   * `results`, as if already gone, and kept in `heldItems` so the toast can name it.
+   */
+  held: HeldSend[];
+  heldItems: AutomationDraft[];
   refresh: () => Promise<void>;
 };
 
@@ -46,11 +54,13 @@ export function useAutomation(client: AutomationClient, subscribe: Subscribe): A
     results: [],
     sent: [],
     answered: [],
+    held: [],
+    heldItems: [],
   });
 
   const refresh = useCallback(async () => {
     try {
-      const [automations, drafts, runs, presets, ghAccounts, slack, results, sent, answered] = await Promise.all([
+      const [automations, allDrafts, runs, presets, ghAccounts, slack, allResults, sent, answered, held] = await Promise.all([
         client.list(),
         client.drafts(),
         client.runs(50),
@@ -60,8 +70,13 @@ export function useAutomation(client: AutomationClient, subscribe: Subscribe): A
         client.results(30).catch(() => []),
         client.sentReviews(20).catch(() => []),
         client.answeredAsks(20).catch(() => []),
+        Promise.resolve(client.outbox?.() ?? []).catch((): HeldSend[] => []),
       ]);
-      setState({ loaded: true, error: null, automations, drafts, runs, presets, ghAccounts, slack, results, sent, answered });
+      const covered = heldIds(held);
+      const drafts = withoutHeld(allDrafts, held);
+      const results = withoutHeld(allResults, held);
+      const heldItems = [...allDrafts, ...allResults].filter((d, i, all) => covered.has(d.id) && all.findIndex((x) => x.id === d.id) === i);
+      setState({ loaded: true, error: null, automations, drafts, runs, presets, ghAccounts, slack, results, sent, answered, held, heldItems });
     } catch (error) {
       setState((prev) => ({ ...prev, loaded: true, error: String(error) }));
     }

@@ -230,7 +230,9 @@ export function DraftCard({
       setSend(
         result.status === "sent"
           ? { kind: "sent", url: result.url, slackReply: result.slackReply ?? null, github: !github ? "skipped" : approve ? "approved" : "commented" }
-          : { kind: "stale", ...result },
+          : result.status === "undone"
+            ? { kind: "idle" }
+            : { kind: "stale", ...result },
       );
     } catch (error) {
       setSend({ kind: "error", message: String(error) });
@@ -251,7 +253,8 @@ export function DraftCard({
           : await client.sendAll(draft.id, replyInThread, closing);
       const own = results.find(([id]) => id === draft.id)?.[1];
       const failed = results.find(([, r]) => r.status !== "sent");
-      if (own?.status === "stale") setSend({ kind: "stale", ...own });
+      if (own?.status === "undone") setSend({ kind: "idle" });
+      else if (own?.status === "stale") setSend({ kind: "stale", ...own });
       else if (failed) setSend({ kind: "error", message: `Stopped before every review was sent: ${failed[0]} moved since its review. Open it to send it anyway.` });
       else if (own?.status === "sent") {
         const last = results[results.length - 1][1];

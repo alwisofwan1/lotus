@@ -2477,3 +2477,57 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
 .au-recipe-word[aria-expanded="true"] { background: var(--ws-hover); text-decoration-color: var(--fg); }
 @keyframes au-pop-in { from { opacity: 0; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .au-pop { animation: none; } }
+
+/* Undo after Send: what waits in the outbox, then what became of it (mockup › Toast + Undo). */
+.au-toasts {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(420px, calc(100% - 32px));
+  pointer-events: none;
+}
+.au-toast {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 6px 6px 14px;
+  overflow: hidden;
+  border: 1px solid var(--ws-line, var(--border));
+  border-radius: 10px;
+  background: var(--ds-surface-raised, var(--ds-surface, var(--bg)));
+  box-shadow: 0 10px 28px -10px color-mix(in oklab, #000 30%, transparent);
+  color: var(--fg);
+  font-size: var(--ds-t-small, 13px);
+  pointer-events: auto;
+  animation: au-toast-in 0.16s ease-out;
+}
+.au-toast-icon { flex: none; }
+.au-toast[data-tone="ok"] .au-toast-icon { color: var(--rs-ok, var(--ws-activity-result)); }
+.au-toast[data-tone="fail"] { border-color: color-mix(in oklab, var(--rs-fail) 45%, transparent); }
+.au-toast[data-tone="fail"] .au-toast-icon { color: var(--rs-fail); }
+.au-toast-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.au-toast[data-tone="fail"] .au-toast-text { white-space: normal; }
+.au-toast-subject { color: var(--text-muted); }
+.au-toast-act { flex: none; height: 28px; }
+.au-toast-x { flex: none; }
+/* The line drains while the action waits; it goes when the line is gone. */
+.au-toast-drain {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--fg);
+  opacity: 0.55;
+  transform-origin: left;
+  animation: au-toast-drain linear forwards;
+}
+@keyframes au-toast-drain { to { transform: scaleX(0); } }
+@keyframes au-toast-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .au-toast { animation: none; } }

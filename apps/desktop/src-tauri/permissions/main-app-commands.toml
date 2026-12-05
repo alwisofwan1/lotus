@@ -467,6 +467,8 @@ commands.allow = [
   "automation_send_draft",
   "automation_discard_draft",
   "automation_send_all",
+  "automation_outbox",
+  "automation_undo_held",
   "automation_reply_now",
   "automation_slack_preview",
   "automation_answer_ask",

@@ -27,6 +27,6 @@ pub(crate) use form::is_owner_slash_name;
 pub use prefetch::{Prefetch, Worktree};
 pub use prompt::{build_pane_prompt, build_prompt, LocalDiff, PanePromptInput, PromptInput};
 pub use run_now::{pr_key, precheck, run_now, review_again, submit_pr, submit_round, RunNowError};
-pub use send::{send_draft, EditedReview, SendError, SendRequest};
+pub use send::{check_send, send_draft, EditedReview, SendError, SendRequest};
 pub use url::{parse_pr_url, repo_from_remote_url, PrRef};
 pub use watch::repo_is_watched;

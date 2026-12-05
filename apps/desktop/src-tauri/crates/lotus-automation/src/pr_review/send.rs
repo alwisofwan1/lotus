@@ -56,9 +56,26 @@ pub enum SendError {
     Store(#[from] crate::error::Error),
 }
 
-/// Posts a pending `pr_review` draft as a COMMENT review, at the commit it
-/// reviewed, as the automation's account. Exactly one send can ever win.
-pub async fn send_draft(store: &Store, github: &dyn GitHub, req: SendRequest, now_ms: i64) -> Result<String, SendError> {
+/// What a send would post, once every check before claiming the draft has passed.
+struct Prepared {
+    draft: crate::model::Draft,
+    config: PrReviewConfig,
+    pr: PrRef,
+    reviewed: String,
+    summary: String,
+    comments: Vec<ReviewComment>,
+    reply: Option<super::brief::Brief>,
+    content: Value,
+}
+
+/// Every check `send_draft` makes before it claims the draft — the edit is valid, Approve is
+/// allowed, the PR has not moved — without claiming or posting anything. Held sends (Undo, the
+/// outbox) run it first, so what would fail anyway fails at once, where the reviewer still is.
+pub async fn check_send(store: &Store, github: &dyn GitHub, req: &SendRequest) -> Result<(), SendError> {
+    prepare(store, github, req).await.map(|_| ())
+}
+
+async fn prepare(store: &Store, github: &dyn GitHub, req: &SendRequest) -> Result<Prepared, SendError> {
     let draft = store.get_draft(&req.draft_id)?.ok_or(SendError::NotFound)?;
     if draft.kind != "pr_review" {
         return Err(SendError::NotAReview);
@@ -77,7 +94,7 @@ pub async fn send_draft(store: &Store, github: &dyn GitHub, req: SendRequest, no
         number: content["number"].as_u64().ok_or_else(|| SendError::Invalid("draft has no PR number".into()))?,
     };
     let reviewed = text("head_sha").ok_or_else(|| SendError::Invalid("draft has no head sha".into()))?;
-    let (summary, comments, reply) = match req.edited {
+    let (summary, comments, reply) = match req.edited.clone() {
         Some(edit) => (edit.summary, edit.comments, edit.reply.map(|r| super::brief::keep_lead(r, &content["reply"]))),
         None => (
             text("summary").unwrap_or_default(),
@@ -107,7 +124,14 @@ pub async fn send_draft(store: &Store, github: &dyn GitHub, req: SendRequest, no
     if current != reviewed && (req.approve || !req.send_even_if_stale) {
         return Err(SendError::Stale { reviewed, current });
     }
+    Ok(Prepared { draft, config, pr, reviewed, summary, comments, reply, content })
+}
 
+/// Posts a pending `pr_review` draft as a COMMENT review, at the commit it
+/// reviewed, as the automation's account. Exactly one send can ever win.
+pub async fn send_draft(store: &Store, github: &dyn GitHub, req: SendRequest, now_ms: i64) -> Result<String, SendError> {
+    let Prepared { draft, config, pr, reviewed, summary, comments, reply, content } = prepare(store, github, &req).await?;
+    let text = |key: &str| content[key].as_str().map(str::to_string);
     if let Err(status) = store.claim_draft_for_sending(&draft.id)? {
         return Err(SendError::NotPending(status));
     }

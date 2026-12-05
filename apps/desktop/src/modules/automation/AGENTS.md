@@ -55,6 +55,14 @@ Components and API projections live here; native review/dispatch invariants belo
   a moment after the last valid change and say Saving… / Saved / Not saved; a refused value keeps
   the edit and is not retried until it changes. Only a NEW automation's form has a Create button.
   This is configuration only: drafts and results still publish on an explicit Send.
+- Undo after Send (decided 2026-12-05): every action a person takes on a waiting item — Send, Send
+  all, Approve, Post result, Discard, an Ask's answer — passes `hold: true` and waits 5 s in the
+  Rust outbox (crate `lotus-automation` › `outbox.rs`, host `*_held`) before it goes. What would
+  fail anyway (stale PR, invalid edit, Slack down, not pending) is checked BEFORE the hold, so the
+  card still shows it. While held, `useAutomation` / `usePendingDrafts` leave the covered items
+  out (`services/outbox.ts`) and `OutboxToast` offers Undo; the outcome arrives as
+  `automation://outbox`, because the card is gone by then. Memory only: quitting Lotus mid-hold
+  cancels it and the item is still waiting on the next start. Auto mode never holds.
 - The right pane opens on a user action (a row's click/Enter, the composer, a Browse
   card) and closes with its X or Esc. One exception (decided 2026-12-05): Today on a surface wide
   enough for both columns opens its first waiting item on its own; an X/Esc keeps it closed until

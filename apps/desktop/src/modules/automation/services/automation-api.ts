@@ -287,7 +287,18 @@ export type RunNowResult = { status: "started" | "duplicate"; runId: string };
 export type SendResult =
   /** `slackReply`: "replied", or why not; absent when no reply was asked for. */
   | { status: "sent"; url: string; slackReply?: string | null }
-  | { status: "stale"; reviewed: string; current: string };
+  | { status: "stale"; reviewed: string; current: string }
+  /** Nothing was sent: the reviewer pressed Undo while it waited in the outbox. */
+  | { status: "undone" };
+
+/** What an action waiting in the outbox (Undo after Send) is. */
+export type HeldKind = "send" | "send_all" | "approve" | "post_result" | "discard" | "answer";
+
+/** One action waiting in the outbox; `covers` is every item it acts on, `draftId` first. */
+export type HeldSend = { draftId: string; kind: HeldKind; dueMs: number; covers: string[] };
+
+/** What became of a held action once it went; the card that sent it may be gone. */
+export type OutboxOutcome = { draftId: string; kind: HeldKind; ok: boolean; message: string | null; url: string | null };
 
 /** What a draft's Slack thread will be told if it is sent now; `text` null while `waiting` reviews hold it back. */
 export type SlackPreview = { text: string | null; waiting: number };
@@ -413,6 +424,15 @@ export interface AutomationClient {
   /** Each step any run takes from now on; returns the unsubscribe. */
   onRunStep(listener: (step: RunStepEvent) => void): () => void;
   drafts(): Promise<AutomationDraft[]>;
+  /**
+   * Actions waiting a moment in the outbox before they go (Undo after Send). Send, Send all,
+   * Approve, Post result, Discard and Answer all wait there; the surfaces hide what they cover.
+   */
+  outbox?(): Promise<HeldSend[]>;
+  /** Undo: takes back what `draftId` holds; false when it already went. */
+  undoHeld?(draftId: string): Promise<boolean>;
+  /** Each held action's outcome once it went; returns the unsubscribe. */
+  onOutbox?(listener: (outcome: OutboxOutcome) => void): () => void;
   /** PR reviews already sent to GitHub, most recently sent first. */
   sentReviews(limit?: number): Promise<AutomationDraft[]>;
   updateDraft(draftId: string, edited: EditedReview): Promise<boolean>;
@@ -531,18 +551,44 @@ export function createTauriAutomationClient(invokeFn: InvokeFn = tauriInvoke as 
       };
     },
     drafts: () => invokeFn<AutomationDraft[]>("automation_list_drafts"),
+    outbox: () => invokeFn<HeldSend[]>("automation_outbox"),
+    undoHeld: (draftId) => invokeFn<boolean>("automation_undo_held", { draftId }),
+    onOutbox: (listener) => {
+      const pending = listen<OutboxOutcome>(AUTOMATION_OUTBOX_EVENT, (event) => listener(event.payload)).catch(() => null);
+      return () => {
+        void pending.then((off) => safeTauriUnlisten(off));
+      };
+    },
     sentReviews: (limit = 20) => invokeFn<AutomationDraft[]>("automation_list_sent_reviews", { limit }),
     updateDraft: (draftId, edited) => invokeFn<boolean>("automation_update_draft", { draftId, edited }),
     sendDraft: (draftId, edited, sendEvenIfStale, replyInThread, closeThreads = false, slackText, postGithub = true) =>
-      invokeFn<SendResult>("automation_send_draft", { draftId, edited, sendEvenIfStale, replyInThread, closeThreads, slackText: slackText ?? null, postGithub }),
+      invokeFn<SendResult>("automation_send_draft", {
+        draftId,
+        edited,
+        sendEvenIfStale,
+        replyInThread,
+        closeThreads,
+        slackText: slackText ?? null,
+        postGithub,
+        hold: true,
+      }),
     approveDraft: (draftId, edited, sendEvenIfStale, replyInThread, closeThreads = false, slackText) =>
-      invokeFn<SendResult>("automation_send_draft", { draftId, edited, sendEvenIfStale, replyInThread, approve: true, closeThreads, slackText: slackText ?? null }),
+      invokeFn<SendResult>("automation_send_draft", {
+        draftId,
+        edited,
+        sendEvenIfStale,
+        replyInThread,
+        approve: true,
+        closeThreads,
+        slackText: slackText ?? null,
+        hold: true,
+      }),
     sendAll: (draftId, replyInThread, closeThreads = true, slackText) =>
-      invokeFn<[string, SendResult][]>("automation_send_all", { draftId, replyInThread, closeThreads, slackText: slackText ?? null }),
+      invokeFn<[string, SendResult][]>("automation_send_all", { draftId, replyInThread, closeThreads, slackText: slackText ?? null, hold: true }),
     slackPreview: (draftId, all) => invokeFn<SlackPreview>("automation_slack_preview", { draftId, all }),
     replyNow: (draftId) => invokeFn<string>("automation_reply_now", { draftId }),
-    discardDraft: (draftId, reason) => invokeFn<void>("automation_discard_draft", { draftId, reason: reason ?? null }),
-    answerAsk: (askId, choice, note) => invokeFn<string>("automation_answer_ask", { askId, choice, note }),
+    discardDraft: (draftId, reason) => invokeFn<void>("automation_discard_draft", { draftId, reason: reason ?? null, hold: true }),
+    answerAsk: (askId, choice, note) => invokeFn<string>("automation_answer_ask", { askId, choice, note, hold: true }),
     answeredAsks: (limit = 20) => invokeFn<AutomationDraft[]>("automation_list_answered_asks", { limit }),
     slackStatus: () => invokeFn<SlackStatus>("automation_slack_status"),
     slackConnect: (appToken, userToken) => invokeFn<SlackStatus>("automation_slack_connect", { appToken, userToken }),
@@ -551,14 +597,12 @@ export function createTauriAutomationClient(invokeFn: InvokeFn = tauriInvoke as 
     slackUserNames: (ids) => invokeFn<Record<string, string>>("automation_slack_user_names", { ids }),
     slackUsergroups: () => invokeFn<SlackUserGroup[]>("automation_slack_usergroups"),
     slackManifest: () => invokeFn<string>("automation_slack_manifest"),
-    setSlackTrigger: (automationId, channels, team) =>
-      invokeFn<Automation>("automation_set_slack_trigger", { automationId, channels, team }),
-    setRequestSource: (automationId, source, settings) =>
-      invokeFn<Automation>("automation_set_request_source", { automationId, source, settings }),
+    setSlackTrigger: (automationId, channels, team) => invokeFn<Automation>("automation_set_slack_trigger", { automationId, channels, team }),
+    setRequestSource: (automationId, source, settings) => invokeFn<Automation>("automation_set_request_source", { automationId, source, settings }),
     createAgentPrompt: (form) => invokeFn<Automation>("automation_create_agent_prompt", { form }),
     results: (limit = 30) => invokeFn<AutomationDraft[]>("automation_list_results", { limit }),
     previewResult: (draftId, text) => invokeFn<string>("automation_preview_result", { draftId, text }),
-    sendResult: (draftId, text) => invokeFn<void>("automation_send_result", { draftId, text }),
+    sendResult: (draftId, text) => invokeFn<void>("automation_send_result", { draftId, text, hold: true }),
     googleStatus: () => invokeFn<GoogleAccountState>("automation_google_status"),
     googlePick: (kind) => invokeFn<GooglePicked>("automation_google_pick", { kind }),
     googleCancelPick: () => invokeFn<void>("automation_google_cancel_connect"),
@@ -570,13 +614,13 @@ export function createTauriAutomationClient(invokeFn: InvokeFn = tauriInvoke as 
     runScheduledNow: (automationId) => invokeFn<RunNowResult>("automation_run_scheduled_now", { automationId }),
     updatePrompt: (automationId, text) => invokeFn<Automation>("automation_update_prompt", { automationId, text }),
     updateAgent: (automationId, agent) => invokeFn<Automation>("automation_update_agent", { automationId, agent }),
-    edit: (automationId: string, kind: string, form: AgentPromptForm | PrReviewForm) =>
-      invokeFn<Automation>("automation_edit", { automationId, kind, form }),
+    edit: (automationId: string, kind: string, form: AgentPromptForm | PrReviewForm) => invokeFn<Automation>("automation_edit", { automationId, kind, form }),
   };
 }
 
 /** Fired by Rust for each step a headless run takes. */
 export const AUTOMATION_STEP_EVENT = "automation://step";
+export const AUTOMATION_OUTBOX_EVENT = "automation://outbox";
 
 /** Fired by Rust whenever automations, runs or drafts change. Carries nothing: re-read. */
 export const AUTOMATION_CHANGED_EVENT = "automation://changed";

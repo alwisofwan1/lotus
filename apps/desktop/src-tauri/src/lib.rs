@@ -5021,20 +5021,34 @@ pub mod commands {
         slack_text: Option<String>,
         // false: Slack only, nothing posted on GitHub. Absent: GitHub, as before.
         post_github: Option<bool>,
+        // Wait in the outbox first, for Undo (`automation_undo_held`).
+        hold: Option<bool>,
     ) -> Result<crate::automation_host::SendView, AppError> {
-        automation_runtime(&app)?
-            .send_draft(
-                draft_id,
-                edited,
-                send_even_if_stale,
-                reply_in_thread.unwrap_or(false),
-                approve.unwrap_or(false),
-                close_threads.unwrap_or(false),
-                slack_text,
-                post_github.unwrap_or(true),
-            )
+        let runtime = automation_runtime(&app)?;
+        let (reply_in_thread, approve, close_threads, post_github) =
+            (reply_in_thread.unwrap_or(false), approve.unwrap_or(false), close_threads.unwrap_or(false), post_github.unwrap_or(true));
+        if hold.unwrap_or(false) {
+            return runtime
+                .send_draft_held(draft_id, edited, send_even_if_stale, reply_in_thread, approve, close_threads, slack_text, post_github)
+                .await
+                .map_err(crate::error::other);
+        }
+        runtime
+            .send_draft(draft_id, edited, send_even_if_stale, reply_in_thread, approve, close_threads, slack_text, post_github)
             .await
             .map_err(crate::error::other)
+    }
+
+    /// Everything held in the outbox now (Undo after Send), soonest first.
+    #[tauri::command]
+    pub async fn automation_outbox(app: tauri::AppHandle) -> Result<Vec<lotus_automation::outbox::HeldView>, AppError> {
+        Ok(automation_runtime(&app)?.outbox())
+    }
+
+    /// Undo: takes back the action `draft_id` holds. False when it already went.
+    #[tauri::command]
+    pub async fn automation_undo_held(app: tauri::AppHandle, draft_id: String) -> Result<bool, AppError> {
+        Ok(automation_runtime(&app)?.undo_held(&draft_id))
     }
 
     #[tauri::command]
@@ -5502,8 +5516,11 @@ pub mod commands {
         app: tauri::AppHandle,
         draft_id: String,
         text: Option<String>,
+        hold: Option<bool>,
     ) -> Result<(), AppError> {
-        automation_runtime(&app)?.send_result(&draft_id, text).await.map_err(crate::error::other)
+        let runtime = automation_runtime(&app)?;
+        let sent = if hold.unwrap_or(false) { runtime.send_result_held(&draft_id, text).await } else { runtime.send_result(&draft_id, text).await };
+        sent.map_err(crate::error::other)
     }
 
     /// Answers an Automation Ask (a click, ADR-0040) and starts its Follow-up Run.
@@ -5513,8 +5530,15 @@ pub mod commands {
         ask_id: String,
         choice: Option<String>,
         note: String,
+        hold: Option<bool>,
     ) -> Result<String, AppError> {
-        automation_runtime(&app)?.answer_ask(&ask_id, choice.as_deref(), &note).await.map_err(crate::error::other)
+        let runtime = automation_runtime(&app)?;
+        let answered = if hold.unwrap_or(false) {
+            runtime.answer_ask_held(&ask_id, choice.as_deref(), &note).await
+        } else {
+            runtime.answer_ask(&ask_id, choice.as_deref(), &note).await
+        };
+        answered.map_err(crate::error::other)
     }
 
     #[tauri::command]
@@ -5530,8 +5554,15 @@ pub mod commands {
         app: tauri::AppHandle,
         draft_id: String,
         reason: Option<String>,
+        hold: Option<bool>,
     ) -> Result<(), AppError> {
-        automation_runtime(&app)?.discard_draft(&draft_id, reason.as_deref()).await.map_err(crate::error::other)
+        let runtime = automation_runtime(&app)?;
+        let discarded = if hold.unwrap_or(false) {
+            runtime.discard_draft_held(&draft_id, reason.as_deref()).await
+        } else {
+            runtime.discard_draft(&draft_id, reason.as_deref()).await
+        };
+        discarded.map_err(crate::error::other)
     }
 
     /// "Send all": every pending review of the Slack thread `draft_id` was asked in goes to
@@ -5543,10 +5574,16 @@ pub mod commands {
         reply_in_thread: Option<bool>,
         close_threads: Option<bool>,
         slack_text: Option<String>,
+        hold: Option<bool>,
     ) -> Result<Vec<(String, crate::automation_host::SendView)>, AppError> {
-        automation_runtime(&app)?
-            .send_all(draft_id, reply_in_thread.unwrap_or(true), close_threads.unwrap_or(true), slack_text)
-            .await.map_err(crate::error::other)
+        let runtime = automation_runtime(&app)?;
+        let (reply_in_thread, close_threads) = (reply_in_thread.unwrap_or(true), close_threads.unwrap_or(true));
+        let sent = if hold.unwrap_or(false) {
+            runtime.send_all_held(draft_id, reply_in_thread, close_threads, slack_text).await
+        } else {
+            runtime.send_all(draft_id, reply_in_thread, close_threads, slack_text).await
+        };
+        sent.map_err(crate::error::other)
     }
 
     /// What a draft's Slack thread will be told if it is sent now (`all`: with Send all).
@@ -7195,6 +7232,8 @@ pub fn run() {
             commands::automation_send_draft,
             commands::automation_discard_draft,
             commands::automation_send_all,
+            commands::automation_outbox,
+            commands::automation_undo_held,
             commands::automation_reply_now,
             commands::automation_slack_preview,
             commands::automation_answer_ask,

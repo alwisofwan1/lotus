@@ -2,7 +2,7 @@ mod common;
 
 use common::*;
 use lotus_automation::github::{ReviewComment, Severity};
-use lotus_automation::pr_review::{send_draft, EditedReview, SendError, SendRequest};
+use lotus_automation::pr_review::{check_send, send_draft, EditedReview, SendError, SendRequest};
 use lotus_automation::{Draft, DraftStatus};
 use serde_json::json;
 
@@ -347,4 +347,22 @@ async fn a_discard_keeps_the_reviewers_reason_for_the_retro() {
     w.store.discard_draft_because(&draft.id, Some("  "), 50).unwrap().unwrap();
     assert!(w.store.get_draft(&draft.id).unwrap().unwrap().content.get("discard_reason").is_none());
     assert_eq!(w.store.discard_draft_because(&draft.id, Some("x"), 51).unwrap(), Err(DraftStatus::Discarded));
+}
+
+/// Undo after Send holds a send for a moment; what would fail anyway is caught before the hold.
+#[tokio::test]
+async fn the_check_before_a_held_send_claims_and_posts_nothing_but_still_sees_a_moved_pull_request() {
+    let (w, draft) = with_draft().await;
+    check_send(&w.store, w.github.as_ref(), &request(&draft)).await.unwrap();
+    assert!(w.github.posted.lock().unwrap().is_empty());
+    assert_eq!(w.store.get_draft(&draft.id).unwrap().unwrap().status, DraftStatus::Pending);
+
+    w.github.pr.lock().unwrap().head_sha = "sha2".into();
+    let err = check_send(&w.store, w.github.as_ref(), &request(&draft)).await.unwrap_err();
+    assert!(matches!(&err, SendError::Stale { reviewed, current } if reviewed == "sha1" && current == "sha2"), "{err}");
+    check_send(&w.store, w.github.as_ref(), &SendRequest { send_even_if_stale: true, ..request(&draft) }).await.unwrap();
+
+    let bad = EditedReview { summary: String::new(), comments: vec![ReviewComment { path: "x".into(), line: 0, severity: None, body: String::new() }], reply: None };
+    assert!(check_send(&w.store, w.github.as_ref(), &SendRequest { edited: Some(bad), send_even_if_stale: true, ..request(&draft) }).await.is_err());
+    assert!(w.github.posted.lock().unwrap().is_empty());
 }

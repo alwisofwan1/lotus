@@ -19,6 +19,7 @@ pub mod github;
 pub mod github_issues;
 pub mod google;
 pub mod notion;
+pub mod outbox;
 mod model;
 mod ports;
 pub mod pane;

@@ -41,6 +41,21 @@ pub const CHANGED_EVENT: &str = "automation://changed";
 /// a review it can echo a PR's text: the UI shows it as plain text, as the
 /// agent's report.
 pub const STEP_EVENT: &str = "automation://step";
+/// A held action went (or failed) after its Undo window; the card that sent it may be gone.
+pub const OUTBOX_EVENT: &str = "automation://outbox";
+
+/// What became of a held action once it went.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutboxOutcome {
+    pub draft_id: String,
+    pub kind: lotus_automation::outbox::HeldKind,
+    pub ok: bool,
+    /// Why it did not go, or what happened after (a Slack reply that failed).
+    pub message: Option<String>,
+    /// Where it went (the GitHub review), when there is a link.
+    pub url: Option<String>,
+}
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -72,6 +87,8 @@ pub struct AutomationRuntime {
     resumable: std::sync::Mutex<Vec<lotus_automation::Resumable>>,
     /// Review worktrees, counted for the UI.
     prefetch: Arc<lotus_automation::pr_review::Prefetch>,
+    /// Actions held a moment before they go, for Undo. Memory only: a quit cancels them.
+    outbox: lotus_automation::outbox::Outbox,
 }
 
 /// The review worktrees on disk now: normally 0, one per review while it runs.
@@ -187,6 +204,7 @@ pub fn start(app: &AppHandle) -> Result<AutomationRuntime, lotus_automation::Err
         requests,
         resumable: std::sync::Mutex::new(resumable),
         prefetch,
+        outbox: lotus_automation::outbox::Outbox::new(),
     })
 }
 
@@ -919,6 +937,178 @@ impl AutomationRuntime {
             Err(status) => Err(format!("the draft is {} and cannot be discarded", status.as_str())),
         }
     }
+
+    // ── Undo after Send: the outbox ────────────────────────────────────────────────────────
+    //
+    // Each `*_held` action checks first what would fail anyway (so the card still shows it), then
+    // waits `outbox::HOLD` in the outbox, then does exactly what the plain action does. While held,
+    // the item is listed by `outbox()` and the surfaces hide it; Undo puts it back as it was.
+
+    /// What is held now, soonest first.
+    pub fn outbox(&self) -> Vec<lotus_automation::outbox::HeldView> {
+        self.outbox.list()
+    }
+
+    /// Takes back what `draft_id` holds. False: it already went, or nothing was held.
+    pub fn undo_held(&self, draft_id: &str) -> bool {
+        let undone = self.outbox.undo(draft_id);
+        if undone {
+            self.changed();
+        }
+        undone
+    }
+
+    /// Holds `draft_id` (and `others`) for the Undo window. True: go ahead. False: undone.
+    async fn hold(&self, draft_id: &str, others: &[String], kind: lotus_automation::outbox::HeldKind) -> Result<bool, String> {
+        let ticket = self
+            .outbox
+            .hold(draft_id, others, kind, SystemClock.now_ms(), lotus_automation::outbox::HOLD)
+            .map_err(|_| "this is already on its way: press Undo first".to_string())?;
+        // The surfaces re-read and hide it while it waits.
+        self.changed();
+        Ok(ticket.wait().await)
+    }
+
+    fn report(&self, draft_id: &str, kind: lotus_automation::outbox::HeldKind, outcome: Result<Option<String>, String>, message: Option<String>) {
+        let (ok, url, message) = match outcome {
+            Ok(url) => (true, url, message),
+            Err(e) => (false, None, Some(e)),
+        };
+        let _ = self.app.emit(OUTBOX_EVENT, OutboxOutcome { draft_id: draft_id.to_string(), kind, ok, url, message });
+    }
+
+    /// Only a waiting item can be acted on; checked before it is held.
+    fn check_pending(&self, draft_id: &str) -> Result<(), String> {
+        let draft = self.store.get_draft(draft_id).map_err(|e| e.to_string())?.ok_or("no such item")?;
+        if draft.status != DraftStatus::Pending {
+            return Err(format!("this is {} already", draft.status.as_str()));
+        }
+        Ok(())
+    }
+
+    /// `send_draft`, held for Undo. A review that would be stale or refused says so at once.
+    pub async fn send_draft_held(
+        &self,
+        draft_id: String,
+        edited: Option<EditedReview>,
+        send_even_if_stale: bool,
+        reply_in_thread: bool,
+        approve: bool,
+        close_threads: bool,
+        slack_text: Option<String>,
+        post_github: bool,
+    ) -> Result<SendView, String> {
+        use lotus_automation::outbox::HeldKind;
+        if !post_github && !reply_in_thread {
+            return Err("nothing to send: turn on GitHub or the Slack reply".into());
+        }
+        if let Some(text) = &slack_text {
+            pr_review::slack_reply::check_edited(text)?;
+        }
+        let request = SendRequest { draft_id: draft_id.clone(), edited: edited.clone(), send_even_if_stale, approve, request_changes: false, close_threads, post_github };
+        match pr_review::check_send(&self.store, self.github.as_ref(), &request).await {
+            Ok(()) => {}
+            Err(SendError::Stale { reviewed, current }) => return Ok(SendView::Stale { reviewed, current }),
+            Err(e) => return Err(e.to_string()),
+        }
+        let kind = if approve { HeldKind::Approve } else { HeldKind::Send };
+        if !self.hold(&draft_id, &[], kind).await? {
+            return Ok(SendView::Undone);
+        }
+        let view = self.send_draft(draft_id.clone(), edited, send_even_if_stale, reply_in_thread, approve, close_threads, slack_text, post_github).await;
+        self.report_send(&draft_id, kind, &view);
+        view
+    }
+
+    fn report_send(&self, draft_id: &str, kind: lotus_automation::outbox::HeldKind, view: &Result<SendView, String>) {
+        let outcome = match view {
+            Ok(SendView::Sent { url, slack_reply }) => {
+                let note = slack_reply.as_deref().filter(|r| *r != "replied").map(|r| format!("Slack: {r}"));
+                return self.report(draft_id, kind, Ok(Some(url.clone())), note);
+            }
+            Ok(SendView::Stale { reviewed, current }) => Err(format!("the pull request moved from {reviewed} to {current} since this review")),
+            Ok(SendView::Undone) => return,
+            Err(e) => Err(e.clone()),
+        };
+        self.report(draft_id, kind, outcome, None);
+    }
+
+    /// `send_all`, held for Undo, covering every review of the thread. Each is checked first.
+    pub async fn send_all_held(
+        &self,
+        draft_id: String,
+        reply_in_thread: bool,
+        close_threads: bool,
+        slack_text: Option<String>,
+    ) -> Result<Vec<(String, SendView)>, String> {
+        if let Some(text) = &slack_text {
+            pr_review::slack_reply::check_edited(text)?;
+        }
+        let draft = self.store.get_draft(&draft_id).map_err(|e| e.to_string())?.ok_or("no such draft")?;
+        let group = pr_review::slack_reply::send_group(&self.store, &draft);
+        for id in &group {
+            let request = SendRequest { draft_id: id.clone(), edited: None, send_even_if_stale: false, approve: false, request_changes: false, close_threads, post_github: true };
+            match pr_review::check_send(&self.store, self.github.as_ref(), &request).await {
+                Ok(()) => {}
+                Err(SendError::Stale { reviewed, current }) => return Ok(vec![(id.clone(), SendView::Stale { reviewed, current })]),
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        let kind = lotus_automation::outbox::HeldKind::SendAll;
+        if !self.hold(&draft_id, &group, kind).await? {
+            return Ok(vec![(draft_id, SendView::Undone)]);
+        }
+        let sent = self.send_all(draft_id.clone(), reply_in_thread, close_threads, slack_text).await;
+        let outcome = match &sent {
+            Ok(views) => match views.iter().find(|(_, v)| !matches!(v, SendView::Sent { .. })) {
+                Some((id, _)) => Err(format!("stopped before every review was sent: {id} moved since its review")),
+                None => Ok(views.iter().find(|(id, _)| *id == draft_id).and_then(|(_, v)| match v {
+                    SendView::Sent { url, .. } => Some(url.clone()),
+                    _ => None,
+                })),
+            },
+            Err(e) => Err(e.clone()),
+        };
+        self.report(&draft_id, kind, outcome, None);
+        sent
+    }
+
+    /// `send_result`, held for Undo.
+    pub async fn send_result_held(&self, draft_id: &str, text: Option<String>) -> Result<(), String> {
+        self.slack.web().ok_or("Slack is not connected")?;
+        self.check_pending(draft_id)?;
+        let kind = lotus_automation::outbox::HeldKind::PostResult;
+        if !self.hold(draft_id, &[], kind).await? {
+            return Ok(());
+        }
+        let result = self.send_result(draft_id, text).await;
+        self.report(draft_id, kind, result.clone().map(|()| None), None);
+        result
+    }
+
+    /// `discard_draft`, held for Undo.
+    pub async fn discard_draft_held(&self, draft_id: &str, reason: Option<&str>) -> Result<(), String> {
+        self.check_pending(draft_id)?;
+        let kind = lotus_automation::outbox::HeldKind::Discard;
+        if !self.hold(draft_id, &[], kind).await? {
+            return Ok(());
+        }
+        let result = self.discard_draft(draft_id, reason).await;
+        self.report(draft_id, kind, result.clone().map(|()| None), None);
+        result
+    }
+
+    /// `answer_ask`, held for Undo. Resolves to the Follow-up Run's id, or "" when undone.
+    pub async fn answer_ask_held(&self, ask_id: &str, choice: Option<&str>, note: &str) -> Result<String, String> {
+        self.check_pending(ask_id)?;
+        let kind = lotus_automation::outbox::HeldKind::Answer;
+        if !self.hold(ask_id, &[], kind).await? {
+            return Ok(String::new());
+        }
+        let result = self.answer_ask(ask_id, choice, note).await;
+        self.report(ask_id, kind, result.clone().map(|_| None), None);
+        result
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -949,6 +1139,8 @@ pub enum SendView {
     },
     /// Nothing was sent: the PR moved past the reviewed commit.
     Stale { reviewed: String, current: String },
+    /// Nothing was sent: the reviewer pressed Undo while it was held.
+    Undone,
 }
 
 /// A delegation preset as the automation form lists it.
