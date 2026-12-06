@@ -101,13 +101,15 @@ pub(super) fn delegation_cwd(parent_cwd: &str, parent: Option<Kind>, requested: 
 }
 
 /// How many threads under LotusBot `root` run now: a turn running or waiting on the user, or a first
-/// message sent whose turn has not started yet (`starting`).
+/// message sent whose turn has not started yet (`starting`). An archived thread waiting on the user is
+/// left out: nobody sees it to answer, so it would hold the slot forever. One still working counts.
 pub(super) fn running_under(threads: &[ThreadRecord], root: &str, starting: &HashSet<String>) -> usize {
     let links: Vec<(String, Option<String>)> = threads.iter().map(|t| (t.id.clone(), t.parent_id.clone())).collect();
     let below: HashSet<String> = super::delegate::descendants(&links, root).into_iter().collect();
     threads
         .iter()
         .filter(|t| below.contains(&t.id))
+        .filter(|t| !(t.archived && t.status == Some("waiting")))
         .filter(|t| t.status.is_some() || starting.contains(&t.id))
         .count()
 }
@@ -244,7 +246,8 @@ impl ChatRuntime {
         let mut core = self.inner.core.lock();
         if archived {
             core.lotusbot_queue.retain(|q| q.child_id != thread_id);
-            return Ok(false);
+            // It may have been waiting on the user, which frees its slot (`running_under`).
+            return Ok(!core.lotusbot_queue.is_empty());
         }
         if core.lotusbot_queue.iter().any(|q| q.child_id == thread_id) {
             return Ok(false);

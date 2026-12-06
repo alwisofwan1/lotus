@@ -867,6 +867,28 @@ fn a_queued_delegation_survives_a_restart_and_starts_after_it() {
 
 // Sync on purpose: with a runtime around, the finished turn below would start `next` by itself.
 #[test]
+fn an_archived_chat_waiting_on_the_user_frees_its_slot_but_a_working_one_does_not() {
+    let (rt, _) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+    let asks = child_of(&rt, &bot);
+    feed(&rt, &asks, json!({"type": "turn/started", "turnId": "t", "input": null}));
+    feed(&rt, &asks, json!({"type": "interaction/requested", "turnId": "t", "interaction": {"id": "p1", "kind": "toolPermission", "toolName": "Edit"}}));
+    let waiting = child_of(&rt, &bot);
+    assert!(rt.admit_or_queue(first_message(&waiting), 1).unwrap());
+
+    // The user put it away: nobody will answer it, so it must not hold the slot.
+    rt.inner.core.lock().store().unwrap().set_archived(&asks, true).unwrap();
+    assert_eq!(rt.take_admitted(1), Some(first_message(&waiting)));
+
+    // A turn that still runs spends, archived or not: it keeps counting.
+    let works = child_of(&rt, &bot);
+    feed(&rt, &works, json!({"type": "turn/started", "turnId": "w", "input": null}));
+    rt.inner.core.lock().store().unwrap().set_archived(&works, true).unwrap();
+    let next = child_of(&rt, &bot);
+    assert!(rt.admit_or_queue(first_message(&next), 2).unwrap(), "the working archived chat and `waiting` fill two");
+}
+
+#[test]
 fn an_archived_queued_delegation_waits_until_it_is_unarchived() {
     let (rt, _) = runtime();
     let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
