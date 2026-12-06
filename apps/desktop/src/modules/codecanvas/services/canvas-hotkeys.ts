@@ -54,7 +54,8 @@ export type CanvasHotkeyCommandId =
   | "toggle-dock" | "widen-dock"
   | "focus-command-bar"
   | "voice-command" | "voice-dictate"
-  | "app-voice-push-to-talk" | "app-voice-live";
+  | "app-voice-push-to-talk" | "app-voice-live"
+  | "open-lotusbot";
 
 export type CanvasHotkeyGroup = "navigation" | "layers" | "voice" | "app-voice" | "general";
 
@@ -131,6 +132,10 @@ export const CANVAS_HOTKEY_COMMANDS: readonly CanvasHotkeyCommand[] = [
   { id: "palette", title: "Command palette", group: "general", defaultChord: "mod+k", fixed: true },
   { id: "group", title: "Group selection", group: "general", defaultChord: "mod+g", fixed: true },
   { id: "settings", title: "Lotus Settings", group: "general", defaultChord: "mod+,", fixed: true },
+  // Window-wide, handled by the workspace shell (`opensLotusBot` in workspace-shell/services/shortcuts.ts,
+  // #382), not by the canvas layer: no canvas handler exists for it. Listed so the editor shows the
+  // chord and warns when another command is bound to it.
+  { id: "open-lotusbot", title: "Open LotusBot", group: "general", defaultChord: "mod+shift+l", fixed: true },
   // The one Dock button (plans/canvas-dock/, revised 2026-10-16). ⌘B is free on /canvas — AppShell
   // takes it only where its sidebar shows — but it is Bold in a Note, so a text editor keeps it
   // (see TEXT_EDITOR_OWNED_COMMANDS). A focused terminal does not type with ⌘B, so it opens there.

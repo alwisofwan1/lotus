@@ -31,7 +31,7 @@ const CONSUMERS = [
  *   group    — `CanvasPage`'s own listener owns mod+g
  *
  * This is legitimate, and an earlier version of this comment said otherwise — it claimed the Settings
- * rows lied about being remappable. They do not: all three are `fixed: true`, and `HotkeysTab` sets
+ * rows lied about being remappable. They do not: every one is `fixed: true`, and `HotkeysTab` sets
  * `aria-disabled` and refuses the click for a fixed row. The registry entry is there to SHOW the
  * chord, not to route it.
  *
@@ -39,7 +39,8 @@ const CONSUMERS = [
  * `jump-labels` had no `fixed` flag at all — a rebindable row with no handler. Pinning the flag stops
  * this list from quietly absorbing the next one of those.
  */
-const DISPATCHED_ELSEWHERE = ["palette", "settings", "group"];
+// `open-lotusbot` is window-wide: the workspace shell opens LotusBot (#382).
+const DISPATCHED_ELSEWHERE = ["palette", "settings", "group", "open-lotusbot"];
 
 /**
  * The app-level voice keys are rebindable rows routed by the Voice Core listener (they work in every

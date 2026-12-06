@@ -420,3 +420,11 @@ describe("frame switcher hotkeys", () => {
     expect(shouldDispatchCanvasHotkeyCommand("frame-move-1" as never, "alt+shift+1", { editable: false, terminal: false })).toBe(true);
   });
 });
+
+describe("Open LotusBot (#382)", () => {
+  it("is listed as a reserved chord, so the editor warns when another command takes ⌘⇧L", () => {
+    const entry = CANVAS_HOTKEY_COMMANDS.find((c) => c.id === ("open-lotusbot" as never));
+    expect(entry).toMatchObject({ title: "Open LotusBot", defaultChord: "mod+shift+l", fixed: true });
+    expect(findChordConflict("mod+shift+l", "app-voice-live", {})).toBe("open-lotusbot");
+  });
+});
