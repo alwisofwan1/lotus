@@ -30,6 +30,7 @@ export function BuildAutomation({
   onClose,
   onSaved,
   onOpenInPane,
+  onManual,
 }: {
   client: AutomationClient;
   presets: AgentPreset[];
@@ -40,6 +41,8 @@ export function BuildAutomation({
   onSaved: (automation: Automation, turnedOn: boolean) => void;
   /** Absent: there is nowhere to open an agent pane. */
   onOpenInPane?: (request: string) => Promise<string | null>;
+  /** The forms, for building it by hand without an agent. */
+  onManual?: (kind: "agent_prompt" | "pr_review") => void;
 }) {
   const [build, setBuild] = useState<BuildView | null>(null);
   const [pending, setPending] = useState<string | null>(null);
@@ -179,6 +182,18 @@ export function BuildAutomation({
             </li>
           ))}
         </ul>
+        {onManual ? (
+          <p className="au-build-manual">
+            Or fill it in yourself:{" "}
+            <button type="button" className="au-build-alt" onClick={() => onManual("agent_prompt")}>
+              Scheduled prompt
+            </button>
+            {" · "}
+            <button type="button" className="au-build-alt" onClick={() => onManual("pr_review")}>
+              PR review
+            </button>
+          </p>
+        ) : null}
         {onOpenInPane ? (
           <button
             type="button"

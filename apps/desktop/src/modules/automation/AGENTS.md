@@ -25,9 +25,8 @@ Components and API projections live here; native review/dispatch invariants belo
 # Hosting
 - Hosts import from `modules/automation/index.ts` only. Mount `AutomationPanel` (wires the app
   client) or `AutomationSurface` (bring your own client). Host-specific behaviour comes in through
-  props only: `onClose`, `onCreateWithAgent`, `agentWatch` (a host that can show the agent it
-  opens: the Dock's New page follows it in three steps), `onOpenConnectors`, `projects`,
-  `openAsk`, optional `layout` + `onLayoutChange`. Never import a host (workspace-shell, codecanvas,
+  props only: `onClose`, `onCreateWithAgent` (the builder's "Open in an agent pane instead"),
+  `onOpenConnectors`, `projects`, `openAsk`, optional `layout` + `onLayoutChange`. Never import a host (workspace-shell, codecanvas,
   codechat) from inside this module, except the shared seam primitives already used.
 - Three places, as tabs in the surface's own top bar: Today (what waits, with what runs now on
   top), Automations (the list and one page per automation), History (what was sent or delivered).
@@ -75,17 +74,17 @@ Components and API projections live here; native review/dispatch invariants belo
   small editor (`automation_build_edit`, crate `apply_edit`): the change is the user's, LOCKED in
   code over every later proposal (`keep_locked` — the agent re-sends the whole automation each
   turn, so a prompt note alone let it quietly undo the change), and told to the agent next turn.
-  The Dock builds the same way, unless it still watches an agent it opened earlier (`DockNew`).
+  The Dock builds the same way, on its own page. New automation is one button everywhere (no menu,
+  no Browse page, no composer pane; removed 2026-12-06): templates sit under the box, and "Or fill
+  it in yourself" opens the Scheduled prompt or PR review form.
   "Try it once" is the dry run (`automation_build_try`, decided 2026-12-06), optional — Turn on
   never waits for it: a scheduled prompt runs ONCE for real through `trial_action` (an
   AgentPromptAction without history, sessions or Google) with `dry_run` in its payload, so it is
   headless, keeps nothing and sends no DM, Sheet or Drive — the agent's own tools still run, and
   the UI says so; a PR review only reads each repo as its account (`GhCli::repo_access`). A trial
   is dropped when the proposal changes; closing the build aborts it, and its agent with it.
-  Without `client.buildStart` the old composer hands the request to an agent pane; "Open in an
-  agent pane instead" stays offered.
-- The right pane opens on a user action (a row's click/Enter, the composer, a Browse
-  card) and closes with its X or Esc. One exception (decided 2026-12-05): Today on a surface wide
+  "Open in an agent pane instead" stays offered when the host passes `onCreateWithAgent`.
+- The right pane opens on a user action (a row's click/Enter) and closes with its X or Esc. One exception (decided 2026-12-05): Today on a surface wide
   enough for both columns opens its first waiting item on its own; an X/Esc keeps it closed until
   the next tab change, and j/k then move the selection without opening it. Overlay widths and the
   Dock never auto-open: list → item.

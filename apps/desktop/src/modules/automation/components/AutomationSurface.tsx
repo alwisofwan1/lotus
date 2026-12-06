@@ -1,9 +1,9 @@
 "use client";
 
-import { CalendarClock, GitPullRequest, MessageCirclePlus, Plug, Plus, Sparkles, X } from "lucide-react";
+import { MessageCirclePlus, Plug, Plus, X } from "lucide-react";
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 
-import { MenuItem, MenuLabel, MenuSeparator, ResourceMenu, ResourceTabs, SkeletonDetail, SplitButton } from "@/components/resource/resource-kit";
+import { ResourceTabs, SkeletonDetail } from "@/components/resource/resource-kit";
 import { SplitHandle } from "@/modules/workspace-shell/components/SplitHandle";
 import { useElementSize } from "@/modules/workspace-shell/hooks/useElementSize";
 import { DEFAULT_LAYOUT, LAYOUT_BOUNDS, type ShellLayoutPreferences } from "@/modules/workspace-shell/services/layout-preferences";
@@ -17,17 +17,13 @@ import type { AutomationClient, AutomationDraft, AutomationProject, Subscribe } 
 import { needsAttention, waitingItems } from "../services/inbox-model";
 import type { OpenAskRequest } from "../services/open-ask-request";
 import { FEED_MIN, surfaceFit } from "../services/surface-fit";
-import { agentPromptFor, TEMPLATES, type AutomationTemplate } from "../services/templates";
+import { agentPromptFor } from "../services/templates";
 import { OutboxToast } from "./OutboxToast";
 import { BuildAutomation } from "./BuildAutomation";
 import { AutomationBoundary } from "./AutomationBoundary";
 import { AutomationDetail } from "./AutomationDetail";
 import { DockAutomation } from "./DockAutomation";
-import { DockNew } from "./DockNew";
-import type { AgentWatchHost, Watch } from "../services/agent-watch";
 import { PrReviewForm, ScheduledPromptForm } from "./AutomationForms";
-import { BrowseTab, TemplateIconView } from "./BrowseTab";
-import { CreateWithAgent } from "./CreateWithAgent";
 import { InboxTab } from "./InboxTab";
 import { InstalledTab } from "./InstalledTab";
 
@@ -51,13 +47,11 @@ export interface AutomationSurfaceProps {
   client: AutomationClient;
   subscribe: Subscribe;
   onClose: () => void;
-  /** Opens an agent with this prompt; resolves to why not. Absent when there is nowhere to open one. */
-  onCreateWithAgent?: (prompt: string) => Promise<string | null>;
   /**
-   * A host that can show the agent it opens (the canvas): the Dock's New page then follows it in
-   * three steps instead of handing it off (16e v2). Absent: `onCreateWithAgent` as before.
+   * Opens an agent pane with this prompt; resolves to why not. Only for the builder's "Open in an
+   * agent pane instead". Absent when there is nowhere to open one.
    */
-  agentWatch?: AgentWatchHost;
+  onCreateWithAgent?: (prompt: string) => Promise<string | null>;
   /** Steps over to Connectors, where Slack and GitHub are set up. */
   onOpenConnectors?: () => void;
   /** The window's workspaces: the projects an automation can run its panes in. */
@@ -93,7 +87,7 @@ export interface WaitingElsewhere {
 }
 
 /** A place in the surface: a tab's view, or one automation's page (`channel`). */
-export type SurfaceView = { kind: "inbox" } | { kind: "sent" } | { kind: "all" } | { kind: "browse" } | { kind: "channel"; id: string };
+export type SurfaceView = { kind: "inbox" } | { kind: "sent" } | { kind: "all" } | { kind: "channel"; id: string };
 type Route = { page: "view"; view: SurfaceView } | { page: "new"; kind: "agent_prompt" | "pr_review" };
 /** What the right pane shows in Inbox and in a channel: the open item, or the channel's Settings. */
 
@@ -108,7 +102,6 @@ export function AutomationSurface({
   subscribe,
   onClose,
   onCreateWithAgent,
-  agentWatch,
   onOpenConnectors,
   projects = [],
   openAsk = null,
@@ -122,25 +115,15 @@ export function AutomationSurface({
   const [route, setRoute] = useState<Route>(() =>
     initialChannel ? { page: "view", view: { kind: "channel", id: initialChannel } } : { page: "view", view: { kind: "inbox" } },
   );
-  /** A Dock reopened while its agent still runs lands back on New, where the watch is. */
-  const [composing, setComposing] = useState(() => variant === "dock" && Boolean(agentWatch?.kept));
+  /** New automation is open: the builder, in the main area. */
+  const [composing, setComposing] = useState(false);
   /**
-   * The Dock's watched "Describe it to an agent": kept here so leaving New and coming back finds it,
-   * and mirrored to the host, which outlives a closed Dock (this surface unmounts with it).
-   */
-  const [watch, setWatchState] = useState<Watch | null>(() => agentWatch?.kept ?? null);
-  const setWatch = (next: Watch | null) => {
-    setWatchState(next);
-    agentWatch?.keep?.(next);
-  };
-  /**
-   * The right pane opens on a user action (a row, the composer, a Browse preview) and
+   * The right pane opens on a user action (a row's click or Enter) and
    * closes with its X or Esc. Today is the one exception: on a wide surface it opens its first item
    * on its own (`readerDismissed` remembers an X/Esc until the next tab change).
    */
   const [paneOpen, setPaneOpen] = useState(false);
   const [readerDismissed, setReaderDismissed] = useState(false);
-  const [templateError, setTemplateError] = useState<string | null>(null);
   const [readerEl, setReaderEl] = useState<HTMLDivElement | null>(null);
 
   // A new request to show an Ask moves to Inbox (adjusted while rendering, not in an effect).
@@ -173,14 +156,13 @@ export function AutomationSurface({
   const channel = channelId ? state.automations.find((a) => a.id === channelId) : undefined;
 
   const go = (next: SurfaceView) => {
-    setTemplateError(null);
     setRoute({ page: "view", view: next });
     setPaneOpen(false);
     setReaderDismissed(false);
     setComposing(false);
   };
   const toChannel = (id: string) => go({ kind: "channel", id });
-  /** The composer opens over whatever the pane shows; closing it goes back to that. */
+  /** New automation: the builder in the main area, over whatever was there; closing goes back to it. */
   const compose = () => setComposing(true);
   /** Closes the pane, whatever it shows. The open row stays selected, so opening it again is one press. */
   function closePane() {
@@ -189,27 +171,13 @@ export function AutomationSurface({
     setReaderDismissed(true);
   }
 
-  const startTemplate = (template: AutomationTemplate) => {
-    setTemplateError(null);
-    if (!onCreateWithAgent) {
-      setTemplateError("Open Code mode with a workspace first: the agent needs a pane to run in.");
-      return;
-    }
-    void onCreateWithAgent(agentPromptFor(template.request)).then((error) => error && setTemplateError(error));
-  };
-
-  // The right pane: the composer over anything; otherwise Today's reader or a Browse preview.
-  // One automation is its own page (setup beside activity), so it never uses the pane.
-  const reads = view?.kind === "inbox" || view?.kind === "browse";
+  // The right pane: Today's reader. One automation is its own page (setup beside activity), and
+  // New is built in the main area, so neither uses the pane.
+  const reads = view?.kind === "inbox";
   // Closed until the user opens something into it; on a narrow host it then covers the feed.
-  // In the Dock, New is its own page (16e), not the pane.
   // Today on a wide surface reads its first item without being asked (decided 2026-12-05).
   const autoRead = view?.kind === "inbox" && !dock && !overlay && !readerDismissed && waiting.length > 0;
-  // Built by saying it, in the main area (redesign › 08), where the backend offers it; otherwise
-  // the composer in the pane hands the request to an agent pane. The Dock builds the same way,
-  // unless it is still watching an agent it opened earlier.
-  const buildsHere = Boolean(client.buildStart) && !(dock && watch);
-  const paneShown = (composing && !dock && !buildsHere) || (!composing && (paneOpen || autoRead) && reads);
+  const paneShown = !composing && (paneOpen || autoRead) && reads;
 
   const paneRoom = body.width;
   const paneMax = overlay ? Math.max(PANE.min, paneRoom) : Math.min(PANE.max, computeSplitMax(paneRoom, FEED_MIN, PANE.min));
@@ -241,50 +209,17 @@ export function AutomationSurface({
     event.stopPropagation();
   };
 
+  // One way in (redesign › 8a): the builder, with its templates and the forms under it.
   const newButton = (
-    <SplitButton icon={<MessageCirclePlus size={14} aria-hidden />} label="New automation" onClick={compose} menuLabel="More ways to create">
-      <MenuLabel>Examples</MenuLabel>
-      {TEMPLATES.map((t) => (
-        <MenuItem key={t.id} icon={<TemplateIconView icon={t.icon} size={14} />} onSelect={() => startTemplate(t)}>
-          {t.title}
-        </MenuItem>
-      ))}
-      <MenuSeparator />
-      <MenuLabel>Build it yourself</MenuLabel>
-      <MenuItem icon={<CalendarClock size={14} />} onSelect={() => setRoute({ page: "new", kind: "agent_prompt" })}>
-        Scheduled prompt
-      </MenuItem>
-      <MenuItem icon={<GitPullRequest size={14} />} onSelect={() => setRoute({ page: "new", kind: "pr_review" })}>
-        PR review
-      </MenuItem>
-      <MenuSeparator />
-      <MenuItem icon={<Sparkles size={14} />} onSelect={() => go({ kind: "browse" })}>
-        Browse examples
-      </MenuItem>
-    </SplitButton>
+    <button type="button" className="rs-button au-new" onClick={compose}>
+      <MessageCirclePlus size={14} aria-hidden />
+      New automation
+    </button>
   );
-
   const dockNew = (
-    <ResourceMenu className="au-dock-new" label="New automation" trigger={<Plus size={15} strokeWidth={1.75} aria-hidden />}>
-      <MenuItem icon={<MessageCirclePlus size={14} />} onSelect={compose}>
-        Describe it to an agent
-      </MenuItem>
-      <MenuSeparator />
-      <MenuLabel>From an example</MenuLabel>
-      {TEMPLATES.map((t) => (
-        <MenuItem key={t.id} icon={<TemplateIconView icon={t.icon} size={14} />} onSelect={() => startTemplate(t)}>
-          {t.title}
-        </MenuItem>
-      ))}
-      <MenuSeparator />
-      <MenuLabel>Build it yourself</MenuLabel>
-      <MenuItem icon={<CalendarClock size={14} />} onSelect={() => setRoute({ page: "new", kind: "agent_prompt" })}>
-        Scheduled prompt
-      </MenuItem>
-      <MenuItem icon={<GitPullRequest size={14} />} onSelect={() => setRoute({ page: "new", kind: "pr_review" })}>
-        PR review
-      </MenuItem>
-    </ResourceMenu>
+    <button type="button" className="rs-icon-button au-dock-new" aria-label="New automation" title="New automation" onClick={compose}>
+      <Plus size={15} strokeWidth={1.75} aria-hidden />
+    </button>
   );
 
   const only = <T extends { automationId: string }>(items: T[], id: string | null) => (id ? items.filter((d) => d.automationId === id) : items);
@@ -322,11 +257,6 @@ export function AutomationSurface({
           </button>
         </p>
       ) : null}
-      {templateError ? (
-        <p className="au-error" role="alert">
-          {templateError}
-        </p>
-      ) : null}
     </>
   );
 
@@ -337,7 +267,7 @@ export function AutomationSurface({
   );
 
   const middle = () => {
-    if (composing && buildsHere) {
+    if (composing) {
       return scroll(
         <BuildAutomation
           client={client}
@@ -345,29 +275,16 @@ export function AutomationSurface({
           accounts={state.ghAccounts}
           onClose={() => setComposing(false)}
           onOpenInPane={onCreateWithAgent ? (request) => onCreateWithAgent(agentPromptFor(request)) : undefined}
+          onManual={(kind) => {
+            setComposing(false);
+            setRoute({ page: "new", kind });
+          }}
           onSaved={(saved) => {
             setComposing(false);
             go({ kind: "channel", id: saved.id });
           }}
         />,
         "page",
-      );
-    }
-    if (dock && composing) {
-      return (
-        <DockNew
-          host={agentWatch}
-          onCreateWithAgent={onCreateWithAgent}
-          automations={state.automations}
-          client={client}
-          watch={watch}
-          onWatch={setWatch}
-          onBack={() => setComposing(false)}
-          onOpen={(id) => {
-            setWatch(null);
-            go({ kind: "channel", id });
-          }}
-        />
       );
     }
     if (route.page === "new") {
@@ -454,14 +371,7 @@ export function AutomationSurface({
     }
     const kind = view?.kind === "channel" || !view ? "inbox" : view.kind;
     const body =
-      kind === "browse" ? (
-        <BrowseTab
-          onUseTemplate={startTemplate}
-          onNewForm={(k) => setRoute({ page: "new", kind: k })}
-          previewTarget={composing ? null : readerEl}
-          onOpenPreview={() => setPaneOpen(true)}
-        />
-      ) : kind === "sent" ? (
+      kind === "sent" ? (
         feed(null, "done")
       ) : kind === "all" || (state.loaded && state.automations.length === 0 && waitingElsewhere.length === 0) ? (
         <InstalledTab
@@ -471,7 +381,6 @@ export function AutomationSurface({
           loaded={state.loaded}
           client={client}
           onOpen={(id) => go({ kind: "channel", id })}
-          onBrowse={() => go({ kind: "browse" })}
           onDescribe={compose}
           presets={state.presets}
           quiet={dock}
@@ -502,19 +411,8 @@ export function AutomationSurface({
     );
   };
 
-  const pane = (): ReactNode => {
-    if (composing && !dock) {
-      return (
-        <div className="au-pane-scroll">
-          <CreateWithAgent onCreateWithAgent={onCreateWithAgent} onClose={() => setComposing(false)} />
-        </div>
-      );
-    }
-    return null;
-  };
-  const paneContent = pane();
-  const paneTitle = composing ? "New automation" : view?.kind === "browse" ? "Preview" : "Thread";
-  const paneSub = composing ? null : view?.kind === "inbox" ? "Today" : null;
+  const paneTitle = "Thread";
+  const paneSub = view?.kind === "inbox" ? "Today" : null;
   const routeKey = route.page === "view" ? `${route.view.kind}:${channelId ?? ""}` : `${route.page}`;
 
   const tab: Tab = route.page !== "view" ? "all" : view?.kind === "sent" ? "sent" : view?.kind === "inbox" ? "inbox" : "all";
@@ -593,18 +491,15 @@ export function AutomationSurface({
                   <button
                     type="button"
                     className="rs-icon-button au-pane-x"
-                    aria-label={composing ? "Close the composer" : "Close pane"}
+                    aria-label="Close pane"
                     title="Close (Esc)"
-                    onClick={composing ? () => setComposing(false) : closePane}
+                    onClick={closePane}
                   >
                     <X size={15} strokeWidth={1.75} aria-hidden />
                   </button>
                 </header>
-                <AutomationBoundary region="pane" resetKey={`${routeKey}:${composing}`}>
-                  {paneContent}
-                </AutomationBoundary>
                 {/* Inbox reads its open item into this node; it stays mounted so the item keeps its state. */}
-                <div className="au-pane-scroll au-pane-reader" ref={setReaderEl} hidden={paneContent !== null} />
+                <div className="au-pane-scroll au-pane-reader" ref={setReaderEl} />
               </aside>
             </>
           ) : null}

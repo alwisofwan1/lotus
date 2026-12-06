@@ -15,4 +15,3 @@ export { createTauriAutomationClient, subscribeToAutomationChanges } from "./ser
 export { clearOpenAskRequest, openAskRequest, requestOpenAsk, subscribeToOpenAskRequest } from "./services/open-ask-request";
 export type { OpenAskRequest } from "./services/open-ask-request";
 export type { AutomationClient, AutomationDraft, AutomationProject, Subscribe } from "./services/automation-api";
-export type { AgentWatchHost, Watch, WatchedAgent } from "./services/agent-watch";

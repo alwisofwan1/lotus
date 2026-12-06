@@ -177,12 +177,8 @@ function renderSurface(client: AutomationClient, props: Partial<AutomationSurfac
 
 const TAB_LABEL = { Installed: "Automations", Inbox: "Today", History: "History" } as const;
 
-/** Steps to a view from the surface's top bar (it opens on Today); Browse lives in the New menu. */
-async function openTab(name: keyof typeof TAB_LABEL | "Browse") {
-  if (name === "Browse") {
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Browse examples" }));
-    return;
-  }
+/** Steps to a view from the surface's top bar (it opens on Today). */
+async function openTab(name: keyof typeof TAB_LABEL) {
   const tabs = await screen.findByRole("tablist", { name: "Automation views" });
   fireEvent.click(within(tabs).getByRole("tab", { name: new RegExp(`^${TAB_LABEL[name]}`) }));
 }
@@ -291,7 +287,7 @@ describe("Installed", () => {
   it("teaches what to do when there are no automations yet", async () => {
     renderSurface(fakeClient({ list: vi.fn(async () => []) }));
     expect(await screen.findByText("No automations yet")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Describe one" }));
+    fireEvent.click(within(screen.getByRole("main", { name: "Automation feed" })).getByRole("button", { name: "New automation" }));
     expect(screen.getByRole("textbox", { name: "Describe an automation" })).toBeInTheDocument();
   });
 
@@ -336,67 +332,30 @@ describe("Installed", () => {
 // ---------- New automation ----------
 
 describe("New automation", () => {
-  it("opens a composer; the agent gets the request, the skill, and is told to ask first", async () => {
-    const onCreateWithAgent = vi.fn<(prompt: string) => Promise<string | null>>(async () => null);
+  it("is one button into the builder: templates under the box, the forms under those", async () => {
+    renderSurface(fakeClient());
+    fireEvent.click(await screen.findByRole("button", { name: "New automation" }));
+    const start = screen.getByRole("region", { name: "New automation" });
+    expect(within(start).getByRole("textbox", { name: "Describe an automation" })).toBeInTheDocument();
+    expect(within(within(start).getByRole("list", { name: "Templates" })).getAllByRole("button")).toHaveLength(4);
+    // No menu, no Browse page and no composer pane any more.
+    expect(screen.queryByRole("button", { name: "More ways to create" })).toBeNull();
+    expect(screen.queryByRole("complementary", { name: "Automation pane" })).toBeNull();
+    fireEvent.click(within(start).getByRole("button", { name: "Scheduled prompt" }));
+    expect(await screen.findByRole("form", { name: "New scheduled prompt" })).toBeInTheDocument();
+  });
+
+  it("hands the request to an agent pane only when asked, with the skill and told to ask first", async () => {
+    const onCreateWithAgent = vi.fn<(prompt: string) => Promise<string | null>>(async () => "No workspace is open to put the agent in.");
     renderSurface(fakeClient(), { onCreateWithAgent });
     fireEvent.click(await screen.findByRole("button", { name: "New automation" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Describe an automation" }), {
-      target: { value: "Every Monday, DM me stale PRs" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Create with agent" }));
-
+    fireEvent.change(screen.getByRole("textbox", { name: "Describe an automation" }), { target: { value: "Every Monday, DM me stale PRs" } });
+    fireEvent.click(screen.getByRole("button", { name: "Open in an agent pane instead" }));
     await waitFor(() => expect(onCreateWithAgent).toHaveBeenCalledTimes(1));
     const prompt = onCreateWithAgent.mock.calls[0][0];
     expect(prompt).toMatch(/Every Monday, DM me stale PRs/);
     expect(prompt).toContain("lotus-automation skill");
-    expect(prompt).toMatch(/summary/i);
-  });
-
-  it("says why when the agent could not be opened, and explains when there is nowhere to open one", async () => {
-    const onCreateWithAgent = vi.fn<(prompt: string) => Promise<string | null>>(async () => "No workspace is open to put the agent in.");
-    const { unmount } = renderSurface(fakeClient(), { onCreateWithAgent });
-    fireEvent.click(await screen.findByRole("button", { name: "New automation" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Describe an automation" }), { target: { value: "x" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create with agent" }));
-    expect(await screen.findByText("No workspace is open to put the agent in.")).toBeInTheDocument();
-    unmount();
-
-    renderSurface(fakeClient());
-    fireEvent.click(await screen.findByRole("button", { name: "New automation" }));
-    expect(screen.getByRole("button", { name: "Create with agent" })).toBeDisabled();
-    expect(screen.getByText(/Open Code mode with a workspace first/)).toBeInTheDocument();
-  });
-
-  it("starts an example from the menu or from Browse", async () => {
-    const onCreateWithAgent = vi.fn<(prompt: string) => Promise<string | null>>(async () => null);
-    renderSurface(fakeClient(), { onCreateWithAgent });
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Weekday PR brief" }));
-    await waitFor(() => expect(onCreateWithAgent.mock.calls[0][0]).toMatch(/every weekday at 09:00/i));
-
-    await openTab("Browse");
-    fireEvent.click(screen.getByRole("button", { name: /Friday review digest/ }));
-    // A card previews first; nothing starts until Use template.
-    expect(onCreateWithAgent).toHaveBeenCalledTimes(1);
-    const preview = await screen.findByRole("article", { name: "Friday review digest preview" });
-    expect(within(preview).getByText("Fridays at 16:00")).toBeInTheDocument();
-    expect(within(preview).getByLabelText("Example output")).toHaveTextContent(/Still open in your queue/);
-    expect(within(within(preview).getByRole("list", { name: "Questions the agent may ask" })).getByText("Which agent preset runs it")).toBeInTheDocument();
-    fireEvent.click(within(preview).getByRole("button", { name: "Use template" }));
-    await waitFor(() => expect(onCreateWithAgent.mock.calls[1][0]).toMatch(/every Friday/i));
-  });
-
-  it("finds examples by words and by what starts them", async () => {
-    renderSurface(fakeClient());
-    await openTab("Browse");
-    const examples = () => within(screen.getByRole("region", { name: "Start with an agent" })).queryAllByRole("button");
-    expect(examples()).toHaveLength(4);
-    fireEvent.click(within(screen.getByRole("group", { name: "Filter examples" })).getByRole("button", { name: "From Slack" }));
-    expect(examples().map((b) => b.textContent)).toEqual([expect.stringContaining("Review PRs asked for in Slack")]);
-    fireEvent.click(within(screen.getByRole("group", { name: "Filter examples" })).getByRole("button", { name: "All" }));
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search examples" }), { target: { value: "friday" } });
-    expect(examples()).toHaveLength(1);
-    fireEvent.change(screen.getByRole("searchbox", { name: "Search examples" }), { target: { value: "zzz" } });
-    expect(screen.getByText(/No example matches/)).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("No workspace is open to put the agent in.");
   });
 });
 
@@ -405,7 +364,8 @@ describe("New automation", () => {
 describe("PR review form", () => {
   async function openForm(client: AutomationClient) {
     renderSurface(client);
-    fireEvent.click(await screen.findByRole("menuitem", { name: "PR review" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New automation" }));
+    fireEvent.click(screen.getByRole("button", { name: "PR review" }));
     const form = await screen.findByRole("form", { name: "New PR review" });
     await within(form).findByText(/as acme-dev-01 · Dana/);
     return form;
@@ -473,7 +433,8 @@ describe("Scheduled prompt form", () => {
   it("creates a weekday 09:00 prompt that reads my review queue, from just the prompt", async () => {
     const client = fakeClient({ slackStatus: vi.fn(async () => connected) });
     renderSurface(client);
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Scheduled prompt" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New automation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Scheduled prompt" }));
     const form = await screen.findByRole("form", { name: "New scheduled prompt" });
     fireEvent.change(within(form).getByLabelText("Prompt"), { target: { value: "Summarize my queue." } });
     await within(form).findByText(/Dana · acme-dev-01/);
@@ -523,7 +484,8 @@ describe("Scheduled prompt form: Google outputs", () => {
 
   async function openNew(client: AutomationClient) {
     renderSurface(client);
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Scheduled prompt" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New automation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Scheduled prompt" }));
     const form = await screen.findByRole("form", { name: "New scheduled prompt" });
     fireEvent.change(within(form).getByLabelText("Prompt"), { target: { value: "Check every service." } });
     await within(form).findByText(/Dana · acme-dev-01/);
@@ -2551,7 +2513,6 @@ describe("Dock variant — the quiet list (.pen 16 v2)", () => {
     expect(within(rows[0]).getByRole("switch")).toBeInTheDocument();
     expect(screen.queryByRole("searchbox", { name: /Search automations/ })).toBeNull();
     expect(screen.queryByPlaceholderText("Search automations")).toBeNull();
-    expect(screen.getByRole("button", { name: "Browse examples" })).toBeInTheDocument();
   });
 
   it("lists automations under Automations, and a channel steps back to them", async () => {
@@ -2617,74 +2578,17 @@ describe("Dock variant — the quiet list (.pen 16 v2)", () => {
     expect(screen.queryByRole("region", { name: "All settings" })).toBeNull();
   });
 
-  it("New is one icon menu, the agent first", async () => {
+  it("New is one icon button into the builder, on its own page", async () => {
     renderSurface(fakeClient(), { variant: "dock" });
-    const items = within(screen.getByRole("menu", { hidden: true })).getAllByRole("menuitem", { hidden: true });
-    expect(items[0]).toHaveTextContent("Describe it to an agent");
-    expect(items.map((i) => i.textContent)).toEqual(expect.arrayContaining(["Scheduled prompt", "PR review"]));
-    fireEvent.click(items[0]);
-    // New is its own page in the Dock (16e), not the pane.
-    expect(await screen.findByRole("textbox", { name: "Describe an automation" })).toBeInTheDocument();
-    expect(screen.queryByRole("complementary", { name: "Automation pane" })).toBeNull();
-    expect(within(screen.getByRole("region", { name: "Examples" })).getAllByRole("button")).toHaveLength(3);
-  });
-
-  it("follows the agent it opens in three steps, and the saved one is the only action", async () => {
-    let changed = () => {};
-    const subscribe = ((cb: () => void) => {
-      changed = cb;
-      return () => {};
-    }) as unknown as AutomationSurfaceProps["subscribe"];
-    const list = vi.fn(async () => [reviewer, brief]);
-    const client = fakeClient({ list });
-    const host = {
-      create: vi.fn(async () => ({ id: "n1", name: "Rex" })),
-      show: vi.fn(),
-      close: vi.fn(),
-      alive: vi.fn(() => true),
-    };
-    render(<AutomationSurface client={client} subscribe={subscribe} onClose={() => undefined} projects={projects} variant="dock" agentWatch={host} />);
     await screen.findByRole("tab", { name: /Today/ });
-    fireEvent.click(within(screen.getByRole("menu", { hidden: true })).getAllByRole("menuitem", { hidden: true })[0]);
-    const field = await screen.findByRole("textbox", { name: "Describe an automation" });
-    fireEvent.change(field, { target: { value: "Every Monday at 08:00, DM me the PRs I owe." } });
-    fireEvent.keyDown(field, { key: "Enter", metaKey: true });
-
-    const steps = await screen.findByRole("list", { name: "Progress" });
-    expect(host.create).toHaveBeenCalledWith(expect.stringContaining("Every Monday at 08:00"));
-    expect(screen.getByLabelText("Your request")).toHaveTextContent("Sent to Rex");
-    expect(within(steps).getByText("Rex is working")).toBeInTheDocument();
-    fireEvent.click(within(steps).getByRole("button", { name: "Show on canvas" }));
-    expect(host.show).toHaveBeenCalledWith("n1");
-
-    const made = { ...brief, id: "new1", name: "PR reviews I owe", enabled: false };
-    list.mockResolvedValue([reviewer, brief, made]);
-    changed();
-    expect(await within(steps).findByText("PR reviews I owe · saved")).toBeInTheDocument();
-    fireEvent.click(within(steps).getByRole("button", { name: "Turn on" }));
-    await waitFor(() => expect(client.setEnabled).toHaveBeenCalledWith("new1", true));
-  });
-
-  it("says the agent is asking, and Answer hands it the keyboard", async () => {
-    const host = {
-      create: vi.fn(async () => ({ id: "n1", name: "Rex" })),
-      show: vi.fn(),
-      answer: vi.fn(),
-      close: vi.fn(),
-      alive: vi.fn(() => true),
-      asking: vi.fn(() => true),
-      kept: { request: "DM me the PRs I owe.", agent: { id: "n1", name: "Rex" }, sentAtMs: Date.now(), before: [reviewer.id, brief.id] },
-      keep: vi.fn(),
-    };
-    renderSurface(fakeClient({ list: vi.fn(async () => [reviewer, brief]) }), { variant: "dock", agentWatch: host });
-    // The kept watch survives a closed Dock: the surface opens back on New.
-    const steps = await screen.findByRole("list", { name: "Progress" });
-    expect(within(steps).getByText("Rex is asking you")).toBeInTheDocument();
-    expect(within(steps).queryByRole("button", { name: "Show on canvas" })).toBeNull();
-    fireEvent.click(within(steps).getByRole("button", { name: "Answer" }));
-    expect(host.answer).toHaveBeenCalledWith("n1");
-    fireEvent.click(screen.getByRole("button", { name: "Close terminal" }));
-    expect(host.close).toHaveBeenCalledWith("n1");
+    expect(screen.queryByRole("menu", { hidden: true })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "New automation" }));
+    // New is its own page in the Dock (16e), not the pane.
+    const start = await screen.findByRole("region", { name: "New automation" });
+    expect(within(start).getByRole("textbox", { name: "Describe an automation" })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "Automation pane" })).toBeNull();
+    fireEvent.click(within(start).getByRole("button", { name: "PR review" }));
+    expect(await screen.findByRole("form", { name: "New PR review" })).toBeInTheDocument();
   });
 });
 
@@ -2880,7 +2784,7 @@ describe("New automation, built by saying it", () => {
   it("is how the Dock makes one too", async () => {
     const client = builder();
     renderSurface(client, { variant: "dock" });
-    fireEvent.click(within(screen.getByRole("menu", { hidden: true })).getAllByRole("menuitem", { hidden: true })[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "New automation" }));
     expect(screen.getByRole("region", { name: "New automation" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Examples" })).toBeNull();
     fireEvent.change(await screen.findByRole("textbox", { name: "Describe an automation" }), { target: { value: "brief me" } });

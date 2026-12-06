@@ -128,7 +128,7 @@ describe("requesterLabel", () => {
   it("takes two initials from a name", () => {
     expect(initials("Tanaka")).toBe("TA");
     expect(initials("Rizky Pratama")).toBe("RP");
-    expect(initials("dana.sofwan")).toBe("AS");
+    expect(initials("dana.example")).toBe("DE");
   });
 });
 

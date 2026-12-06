@@ -6,7 +6,6 @@ import {
   ArrowUpDown,
   CalendarCheck2,
   CalendarClock,
-  Compass,
   FolderGit2,
   GitPullRequest,
   Loader2,
@@ -110,7 +109,6 @@ export function InstalledTab({
   loaded,
   client,
   onOpen,
-  onBrowse,
   onDescribe,
   presets = [],
   quiet = false,
@@ -126,7 +124,6 @@ export function InstalledTab({
   loaded: boolean;
   client: AutomationClient;
   onOpen: (id: string) => void;
-  onBrowse: () => void;
   onDescribe: () => void;
   /** Agent presets, to name each card's agent in its sentence. */
   presets?: AgentPreset[];
@@ -159,19 +156,14 @@ export function InstalledTab({
     return (
       <EmptyState
         action={
-          <span className="au-draft-actions">
-            <button type="button" className="rs-button" onClick={onBrowse}>
-              Browse examples
-            </button>
-            <button type="button" className="rs-button rs-button--primary" onClick={onDescribe}>
-              Describe one
-            </button>
-          </span>
+          <button type="button" className="rs-button rs-button--primary" onClick={onDescribe}>
+            New automation
+          </button>
         }
       >
         <strong>No automations yet</strong>
-        Tell an agent what should happen on its own, like a morning PR brief or reviews for PRs asked for in Slack. Lotus saves it switched off until you check
-        it.
+        Say what should happen on its own, like a morning PR brief or reviews for PRs asked for in Slack. Nothing is saved or switched on until you press Turn on
+        or Save, keep off.
       </EmptyState>
     );
   }
@@ -259,10 +251,6 @@ export function InstalledTab({
               />
             ))}
           </ul>
-          <button type="button" className="au-arows-browse" onClick={onBrowse}>
-            <Compass size={13} strokeWidth={1.75} aria-hidden />
-            Browse examples
-          </button>
         </>
       ) : (
         <>

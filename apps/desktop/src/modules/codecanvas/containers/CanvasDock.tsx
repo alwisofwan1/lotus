@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { Node } from "@xyflow/react";
 import { CodeXml, Factory, ListChecks, PanelRightClose, Rows3, Workflow, X } from "lucide-react";
-import { AutomationPanel, type AgentWatchHost, type AutomationProject, type WaitingElsewhere } from "@/modules/automation";
+import { AutomationPanel, type AutomationProject, type WaitingElsewhere } from "@/modules/automation";
 import { createTauriFactoryRunActions, FactorySurface, type FactoryAgentsSource, type FactoryNewRunSource, type FactoryRunActions, type FactoryTab } from "@/modules/factory";
 import { createTauriAutomationClient } from "@/modules/automation/services/automation-api";
 import type { SelectionSendResult } from "@/modules/codespace/services/selection-send";
@@ -46,7 +46,6 @@ interface Props {
   /** Opens an agent on the canvas with this prompt; resolves to why not. */
   onCreateWithAgent?: (prompt: string) => Promise<string | null>;
   /** The agent the Dock's New page opens, followed in place (16e v2) rather than handed off. */
-  agentWatch?: AgentWatchHost;
   /** What Factory's run actions do; tests pass fakes. Absent: the app's own (Tauri). */
   factoryActions?: FactoryRunActions;
   /** Brainstorm live as a canvas terminal in the run's Frame (S3). Absent: no Brainstorm live. */
@@ -77,7 +76,7 @@ interface Props {
  * Fleet is a Dock app: the same rows and needs-you lane the focus rail draws, as a list. A press
  * flies to the node and leaves the board's layout alone — the hero layout is focus mode's (⌘.).
  */
-export function CanvasDock({ dock, projects, onCreateWithAgent, agentWatch, factoryActions, factoryBrainstorm, fleet, taskSpawner = null, boardFolder = null, canvasTasks, onShowFileOnBoard, onOpenFileFromAgent, onSendToAgent, toggleChord, widenChord }: Props) {
+export function CanvasDock({ dock, projects, onCreateWithAgent, factoryActions, factoryBrainstorm, fleet, taskSpawner = null, boardFolder = null, canvasTasks, onShowFileOnBoard, onOpenFileFromAgent, onSendToAgent, toggleChord, widenChord }: Props) {
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
 
@@ -118,7 +117,7 @@ export function CanvasDock({ dock, projects, onCreateWithAgent, agentWatch, fact
     >
       <div className="ws-shell canvas-dock-body">
         {dock.app === "automation" ? (
-          <DockAutomationApp dock={dock} fleet={fleet} projects={projects} onCreateWithAgent={onCreateWithAgent} agentWatch={agentWatch} />
+          <DockAutomationApp dock={dock} fleet={fleet} projects={projects} onCreateWithAgent={onCreateWithAgent} />
         ) : null}
         {dock.app === "factory" ? <DockFactoryApp dock={dock} actions={factoryActions} brainstorm={factoryBrainstorm} /> : null}
         {dock.app === "tasks" ? <DockTasksApp dock={dock} spawner={taskSpawner} boardFolder={boardFolder} canvasTasks={canvasTasks} /> : null}
@@ -219,13 +218,11 @@ function DockAutomationApp({
   fleet,
   projects,
   onCreateWithAgent,
-  agentWatch,
 }: {
   dock: CanvasDockState;
   fleet: DockFleet;
   projects?: AutomationProject[];
   onCreateWithAgent?: (prompt: string) => Promise<string | null>;
-  agentWatch?: AgentWatchHost;
 }) {
   const others = useMemo(() => dock.asks.filter((ask) => ask.source !== "automation"), [dock.asks]);
   const queue = useNeedsYouQueue(useAgentStatusSnapshots(fleet.registry), undefined, undefined, others);
@@ -252,7 +249,6 @@ function DockAutomationApp({
       onClose={dock.close}
       projects={projects}
       onCreateWithAgent={onCreateWithAgent}
-      agentWatch={agentWatch}
       openAsk={dock.automation.openAsk}
       waitingElsewhere={elsewhere}
       variant="dock"

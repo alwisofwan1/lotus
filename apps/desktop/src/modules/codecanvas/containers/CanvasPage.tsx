@@ -138,7 +138,6 @@ import { useCanvasFollowPaneBridge } from "../hooks/useCanvasFollowPaneBridge";
 import { useMcpCloseBridge } from "@/modules/codespace/hooks/useMcpCloseBridge";
 import { nodeIdFromPaneId } from "../services/canvas-spawn-depth";
 import { buildSpawnFirstAgentDefinition } from "../services/spawn-first-agent";
-import { useAutomationAgentWatch } from "../hooks/useAutomationAgentWatch";
 import { useCanvasTaskSpawner } from "../hooks/useCanvasTaskSpawner";
 import { useCanvasFactoryBrainstorm } from "../hooks/useCanvasFactoryBrainstorm";
 import { canvasPaneNodes, useCanvasTaskActivities } from "../hooks/useCanvasTaskActivities";
@@ -1493,8 +1492,8 @@ export function CanvasPage() {
   );
 
   /*
-    The Dock's "Create with agent": a claude agent node on this canvas, the request as its first
-    message. It has to ask the user for a yes, so the Dock steps aside and the node takes focus.
+    The builder's "Open in an agent pane instead": a claude agent node on this canvas, the request
+    as its first message. It has to ask the user for a yes, so the Dock steps aside and the node takes focus.
   */
   const createAutomationWithAgent = useCallback(
     async (prompt: string): Promise<string | null> => {
@@ -1534,15 +1533,6 @@ export function CanvasPage() {
     },
     [focusCanvasNode, toggleDockWide],
   );
-
-  // The Dock's New page (16e v2) follows the agent it opens instead of stepping aside.
-  const automationAgentWatch = useAutomationAgentWatch({
-    nodes,
-    runCanvasCommand,
-    teamLabel: activeProject?.alias ?? undefined,
-    focusNode: focusFromDockFleet,
-    closeDock,
-  });
 
   // Delegate in the Dock's Tasks opens the agent as a terminal on this canvas (S4b).
   const sharedTrackerBoard = useOptionalSharedTrackerBoard();
@@ -2371,7 +2361,6 @@ export function CanvasPage() {
             <CanvasDock
               dock={dock}
               onCreateWithAgent={createAutomationWithAgent}
-              agentWatch={automationAgentWatch}
               taskSpawner={canvasTaskSpawner}
               factoryBrainstorm={factoryBrainstorm}
               boardFolder={rootDir}

@@ -1,6 +1,6 @@
 /*
   Automations — what the surface adds on top of the resource kit (`resource-kit.css`): the draft
-  and result cards, the prompt card, forms, the composer, and the browse cards.
+  and result cards, the prompt card, forms, the composer, and the builder.
 
   Same tokens as Tasks and the panes; the only hues are the kit's run states.
 */
@@ -141,23 +141,7 @@ select.au-input { padding-right: 6px; }
   animation: au-rise 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .au-composer:focus-within { border-color: var(--ws-focus-line); }
-.au-composer-input {
-  box-sizing: border-box;
-  display: block;
-  width: 100%;
-  min-height: 84px;
-  padding: 12px 14px 4px;
-  border: 0;
-  background: transparent;
-  color: var(--fg);
-  font: inherit;
-  font-size: var(--ds-t-body);
-  line-height: 1.55;
-  resize: none;
-  outline: none;
-}
-.au-composer-input::placeholder { color: var(--text-muted); }
-.au-composer-foot { display: flex; align-items: center; gap: 12px; padding: 8px 10px 10px 14px; }
+
 .au-composer + .au-error { margin-top: -8px; }
 
 @keyframes au-rise {
@@ -166,10 +150,7 @@ select.au-input { padding-right: 6px; }
 }
 @media (prefers-reduced-motion: reduce) { .au-composer { animation: none; } }
 
-/* ── Draft and result cards ───────────────────────────────────────────── */
-
-.au-inbox,
-.au-browse { display: flex; flex-direction: column; gap: 28px; }
+.au-inbox { display: flex; flex-direction: column; gap: 28px; }
 .au-inbox-group { display: flex; flex-direction: column; gap: 10px; }
 .au-group-title {
   display: flex;
@@ -618,50 +599,6 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
   .au-sent-meta,
   .au-sent-slack { grid-column: 2; text-align: left; }
 }
-
-/* ── Browse ───────────────────────────────────────────────────────────── */
-
-.au-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 10px; }
-
-.au-template {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
-  grid-template-rows: auto 1fr auto;
-  column-gap: 10px;
-  row-gap: 4px;
-  min-height: 118px;
-  padding: 14px;
-  border: 1px solid var(--ws-line);
-  border-radius: var(--ws-r-card);
-  background: var(--ws-surface);
-  text-align: left;
-  transition: border-color var(--ws-dur) var(--ws-ease), background var(--ws-dur) var(--ws-ease);
-}
-.au-template:hover { border-color: var(--ws-line-strong); background: color-mix(in oklab, var(--fg) 2.5%, var(--ws-surface)); }
-.au-template:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ws-focus-line); }
-.au-template-icon {
-  grid-row: 1 / span 3;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--ws-r-control);
-  background: var(--ws-surface-quiet);
-  color: var(--text-secondary);
-}
-.au-template-title { color: var(--fg); font-weight: 500; }
-.au-template-text { color: var(--text-secondary); font-size: var(--ds-t-meta); line-height: 1.5; }
-.au-template-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 6px;
-  color: var(--text-muted);
-  font-size: var(--ds-t-micro);
-  transition: color var(--ws-dur) var(--ws-ease);
-}
-.au-template:hover .au-template-cta { color: var(--fg); }
 
 /* ── Detail ───────────────────────────────────────────────────────────── */
 
@@ -1376,43 +1313,6 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
 .au-focus-chip:hover { border-style: solid; color: var(--text-primary); }
 .au-focus-chip:focus-visible { outline: 2px solid var(--ws-focus-line); outline-offset: 1px; }
 
-/* Browse: search and filter over the examples, a when/output line per card, a preview in the pane. */
-.au-browse-tools { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
-.au-browse-search {
-  display: inline-flex;
-  flex: 1 1 200px;
-  gap: 6px;
-  align-items: center;
-  padding: 4px 9px;
-  border: 1px solid var(--ws-line-strong);
-  border-radius: var(--ws-r-pill);
-  color: var(--text-muted);
-}
-.au-browse-search:focus-within { border-color: var(--ws-focus-line); }
-.au-browse-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text-primary); font: inherit; outline: none; }
-.au-browse-filters { display: flex; flex-wrap: wrap; gap: 6px; }
-.au-browse-filters .au-focus-chip { border-style: solid; }
-.au-browse-filters .au-focus-chip[aria-pressed="true"] { border-color: var(--ws-focus-line); color: var(--text-primary); }
-.au-template[aria-pressed="true"] { border-color: var(--ws-focus-line); }
-.au-template-meta { color: var(--text-muted); font-size: var(--ds-t-micro); line-height: 1.45; }
-.au-preview { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
-.au-preview-title { margin: 0; font-size: 15px; font-weight: 600; }
-.au-preview-text { margin: 0; color: var(--text-secondary); line-height: 1.5; }
-.au-preview-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: var(--ds-t-meta); }
-.au-preview-facts dt { color: var(--text-muted); }
-.au-preview-facts dd { margin: 0; color: var(--text-secondary); }
-.au-preview-request {
-  margin: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--ws-line);
-  border-radius: 8px;
-  background: var(--ws-surface-raised, transparent);
-  color: var(--text-secondary);
-  font-size: var(--ds-t-meta);
-  line-height: 1.5;
-  white-space: pre-wrap;
-}
-
 /* The Slack reply, filled with example values, under the instructions being edited. */
 .au-reply-preview {
   display: flex;
@@ -1435,11 +1335,6 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
   line-height: 1.55;
   white-space: pre-wrap;
 }
-.au-preview-sample { color: var(--text-primary); }
-.au-preview-asks { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-left: 18px; color: var(--text-secondary); font-size: var(--ds-t-meta); line-height: 1.45; }
-.au-preview-more { width: 100%; color: var(--text-muted); font-size: var(--ds-t-meta); }
-.au-preview-more summary { cursor: pointer; }
-.au-preview-more[open] summary { margin-bottom: 6px; }
 
 /* ── Thread: a run's conversation with its agent, as Slack shows replies ─── */
 
@@ -1929,20 +1824,6 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
 .au-arow-next[data-tone="error"] { color: var(--rs-fail); }
 .au-arow[data-off] .au-arow-name { color: var(--text-secondary); }
 .au-arow[data-off]:not(:has([data-tone="error"])) .au-arow-sub { opacity: .75; }
-.au-arows-browse {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 10px 0 0;
-  padding: 10px 12px;
-  border: 0;
-  background: none;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: var(--ds-t-meta);
-  cursor: pointer;
-}
-.au-arows-browse:hover { color: var(--fg); }
 
 /* ── 16d v2: one automation in the Dock ───────────────────────────────── */
 .au-dhead--back { justify-content: space-between; }
@@ -2039,80 +1920,6 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
 .au-dwait-card { padding: 4px 10px 12px; }
 /* Runs: one line each — when, outcome, the rest on press. */
 .au-dauto .au-run-subject { display: none; }
-
-/* ── 16e v2: describe it, watch it build (the Dock's New) ─────────────── */
-.au-shell[data-variant="dock"] .au-main-inner.au-dnew { display: flex; flex-direction: column; gap: 20px; min-height: 100%; padding: 20px 20px 24px; }
-.au-dnew-compose { display: flex; flex-direction: column; gap: 10px; }
-.au-dnew-compose .au-composer-input { width: 100%; }
-.au-dnew-compose-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-.au-dnew-compose-foot .au-hint { flex: 1 1 180px; }
-.au-dnew-compose-foot .au-kbd { margin-left: 6px; opacity: .7; font: inherit; font-size: var(--ds-t-micro); }
-.au-dexamples { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.au-dexample {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 9px 10px;
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.au-dexample:hover { background: color-mix(in oklab, var(--fg) 4.5%, transparent); }
-.au-dexample:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--ws-focus-line); }
-.au-dexample-icon { display: inline-grid; flex: 0 0 auto; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: color-mix(in oklab, var(--fg) 6%, transparent); color: var(--text-secondary); }
-.au-dexample-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.au-dexample-title { color: var(--fg); font-size: var(--ds-t-body); font-weight: 500; }
-.au-dexample-sub { color: var(--text-muted); font-size: var(--ds-t-micro); }
-/* The request as a sent message. */
-.au-dnew-sent { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px; background: color-mix(in oklab, var(--fg) 6%, transparent); }
-.au-dnew-request { margin: 0; color: var(--fg); font-size: var(--ds-t-body); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.au-dnew-meta { color: var(--text-muted); font-size: var(--ds-t-micro); }
-/* Three steps on a thin spine. */
-.au-dsteps { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.au-dstep { position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 8px 0 14px; }
-.au-dstep:not(:last-child)::before {
-  content: "";
-  position: absolute;
-  top: 30px;
-  bottom: -4px;
-  left: 8.5px;
-  width: 1px;
-  background: var(--ws-line);
-}
-.au-dstep-mark {
-  display: inline-grid;
-  flex: 0 0 auto;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
-  border: 1px solid var(--ws-line-strong);
-  border-radius: 50%;
-  color: var(--text-muted);
-}
-.au-dstep[data-state="done"] .au-dstep-mark { border-color: transparent; background: color-mix(in oklab, var(--rs-ok) 18%, transparent); color: var(--rs-ok); }
-.au-dstep[data-state="failed"] .au-dstep-mark { border-color: transparent; background: color-mix(in oklab, var(--rs-fail) 18%, transparent); color: var(--rs-fail); }
-.au-dstep[data-state="active"] .au-dstep-mark { border-color: var(--ws-activity-live); }
-.au-dstep-pulse { width: 6px; height: 6px; border-radius: 50%; background: transparent; }
-.au-dstep[data-state="active"] .au-dstep-pulse { background: var(--ws-activity-live); animation: au-dstep-pulse 1.6s ease-in-out infinite; }
-@keyframes au-dstep-pulse { 50% { opacity: .35; } }
-/* The agent waits on the person: its terminal may sit behind the Dock, so the step says so in the ask colour. */
-.au-dstep[data-asking] .au-dstep-mark { border-color: var(--rs-warn, var(--ds-warning)); }
-.au-dstep[data-asking] .au-dstep-pulse { background: var(--rs-warn, var(--ds-warning)); }
-.au-dstep[data-asking] .au-dstep-title { color: var(--rs-warn, var(--ds-warning)); }
-@media (prefers-reduced-motion: reduce) { .au-dstep[data-state="active"] .au-dstep-pulse { animation: none; } }
-.au-dstep-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
-.au-dstep-title { color: var(--fg); font-size: var(--ds-t-body); font-weight: 500; }
-.au-dstep[data-state="active"] .au-dstep-title { font-weight: 600; }
-.au-dstep[data-state="todo"] .au-dstep-title { color: var(--text-muted); }
-.au-dstep-sub { color: var(--text-muted); font-size: var(--ds-t-micro); }
-.au-dstep-action { flex: 0 0 auto; height: 28px; padding: 0 10px; font-size: var(--ds-t-meta); }
-.au-dnew-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--ws-line); }
 
 /* ── Inbox review requests (`.pen` "Inbox review requests round 1") ─────────────────────────────
    A Slack thread's PR reviews under one head: who asked, how many, where. Its PR rows hang off a
@@ -2577,6 +2384,7 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
 .au-build-tpl-when { color: var(--text-muted); font-size: var(--ds-t-micro); }
 .au-build-alt { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; font-size: var(--ds-t-micro); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .au-build-alt:disabled { opacity: 0.5; cursor: default; }
+.au-build-manual { margin: 0; color: var(--text-muted); font-size: var(--ds-t-micro); }
 .au-build-log { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .au-build-msg { max-width: 88%; padding: 8px 12px; border-radius: 12px; font-size: var(--ds-t-small, 13px); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .au-build-msg[data-from="user"] { align-self: flex-end; background: color-mix(in oklab, var(--fg) 9%, transparent); color: var(--fg); }
