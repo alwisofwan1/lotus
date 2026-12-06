@@ -147,6 +147,8 @@ impl ChatRuntime {
         let store = core.store()?;
         store.set_role(&record.id, ROLE)?;
         store.rename(&record.id, DEFAULT_NAME)?;
+        // Named now, so the frontend never gives it a Name Pool handle ("Rei") it would introduce itself by.
+        store.set_agent_name(&record.id, DEFAULT_NAME)?;
         store.set_pinned(&record.id, Some(super::now_ms()))?;
         store.thread(&record.id)?.ok_or_else(|| "LotusBot's thread vanished".into())
     }

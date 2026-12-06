@@ -686,6 +686,8 @@ fn opening_lotusbot_makes_one_pinned_thread_in_its_own_folder_and_then_opens_it(
     assert!(dir.is_dir(), "its folder is made on first open");
     assert_eq!(bot.runner, "claude");
     assert_eq!(bot.title.as_deref(), Some("LotusBot"));
+    // Its name is LotusBot, not a pick from the Name Pool (the Soul renames it, #383).
+    assert_eq!(bot.agent_name.as_deref(), Some("LotusBot"));
     assert!(bot.pinned_at.is_some());
     assert_ne!(bot.id, ordinary);
 
