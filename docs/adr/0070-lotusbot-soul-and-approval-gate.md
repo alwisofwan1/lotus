@@ -57,7 +57,8 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
      milik user tetap berlaku, jadi test dan build tidak bertanya. Satu tambahan: sebuah PreToolUse
      hook yang mengirim perintah berisiko ke kartu gate yang sama. Hook jalan **sebelum** allow rule
      dan juga di mode bypass (probe `claude -p` 2026-12-05: hook menolak perintah yang cocok dengan
-     allow rule, di mode `default` maupun `bypassPermissions`), jadi `strictPermissions` tidak dipakai;
+     allow rule, di mode `default` maupun `bypassPermissions`; jalur SDK yang dipakai Chat dites
+     2026-12-06 dengan hasil sama, dan `canUseTool` tidak dipanggil sama sekali), jadi `strictPermissions` tidak dipakai;
      ia hanya membuat anak bertanya di setiap perintah (revisi 2026-12-05, menggantikan versi awal
      keputusan ini).
    - Mode `bypassPermissions` ditolak untuk LotusBot dan seluruh turunannya, supaya perintah di luar
@@ -82,6 +83,15 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 12. **LotusBot hanya memuat MCP Lotus di MVP** (ditambahkan 2026-12-05). Tool tulis dari MCP server
     lain milik user (GitHub, Slack, dan sebagainya) tidak melewati gate Rust. Server lain baru dibuka
     nanti, bersama hook yang meng-gate tool tulisnya.
+13. **Teks dari luar tidak dipercaya** (ditambahkan 2026-12-06). Hasil tool yang membawa teks dari
+    luar (GitHub, Slack, Notion, halaman web) ditandai *untrusted* di Rust. Kalau dalam satu giliran
+    LotusBot sudah menerima hasil seperti itu, delegasi dan `tell` di giliran yang sama butuh klik
+    kartu gate, dan kartu menampilkan perintah yang akan dikirim. Alasannya: teks di issue atau PR bisa
+    berisi perintah tersembunyi, dan delegasi ke thread yang punya Bash adalah jalan memutar paling
+    mudah. Biayanya satu klik untuk permintaan seperti "baca PR ini lalu kerjakan".
+14. **Batas biaya** (ditambahkan 2026-12-06). Paling banyak 3 thread turunan LotusBot berjalan
+    bersamaan; delegasi berikutnya menunggu giliran. LotusBot Memory paling besar 8 KB; kalau penuh,
+    LotusBot harus merangkum dan memberi tahu user. Angka ini bisa diubah di Settings › LotusBot.
 
 ## Alternatif yang ditolak
 
@@ -100,6 +110,10 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - **Diskusi sebagai ruang bersama (Board)**: sudah ditolak di ADR-0066.
 - **GitHub lewat anak dengan `gh`**: lambat, sekitar 4× token, dan gate-nya hanya pencocokan pola.
 - **GitHub MCP server pihak ketiga**: tool tulisnya di luar registry risiko Lotus.
+- **Teks dari luar hanya ditandai, tanpa kartu**: tanda di prompt bisa diabaikan model; hook pola
+  hanya menangkap perintah yang dikenal.
+- **Tanpa batas biaya, hanya tampilan pemakaian**: agent kira-kira 4× token, multi-agent sekitar 15×;
+  tanpa batas, satu giliran bisa memulai banyak thread sekaligus.
 - **Nama tetap "Lotus"**: bentrok dengan nama app; Alwi memilih nama yang bisa diganti user.
 
 ## Konsekuensi
