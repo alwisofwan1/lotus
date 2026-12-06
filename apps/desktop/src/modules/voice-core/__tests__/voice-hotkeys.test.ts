@@ -48,6 +48,12 @@ describe("voice hotkeys", () => {
     expect(getVoiceHotkeyBindings()["live-voice"]).toBe("mod+shift+u");
   });
 
+  it("drops a saved key on ⌘⇧L once, because LotusBot has it now (#382)", () => {
+    localStorage.setItem("lotus-voice-hotkeys-v1", JSON.stringify({ "live-voice": "mod+shift+l", "push-to-talk": "f5" }));
+    expect(getVoiceHotkeyBindings()).toEqual({ "push-to-talk": "f5", "live-voice": "mod+shift+u" });
+    expect(JSON.parse(localStorage.getItem("lotus-voice-hotkeys-v1")!)).toEqual({ "push-to-talk": "f5" });
+  });
+
   it("ignores tampered storage", () => {
     localStorage.setItem("lotus-voice-hotkeys-v1", JSON.stringify({ "live-voice": 5, other: "x" }));
     resetVoiceHotkeyStoreForTests();

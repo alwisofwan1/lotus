@@ -87,12 +87,18 @@ let bindings: VoiceHotkeyBindings = VOICE_HOTKEY_DEFAULTS;
 let hydrated = false;
 const listeners = new Set<() => void>();
 
+/**
+ * ⌘⇧L opens LotusBot since 2026-12-06 (#382), and Live Voice had it before. A voice key saved on it
+ * would win the press (the voice listener runs first), so it is dropped and the default comes back.
+ */
+const LOTUSBOT_CHORD = "mod+shift+l";
+
 function sanitize(value: unknown): VoiceHotkeyOverrides {
   if (!value || typeof value !== "object") return EMPTY;
   const out: VoiceHotkeyOverrides = {};
   for (const id of VOICE_HOTKEY_IDS) {
     const chord = (value as Record<string, unknown>)[id];
-    if (typeof chord === "string" && chord.length > 0) out[id] = chord;
+    if (typeof chord === "string" && chord.length > 0 && chord !== LOTUSBOT_CHORD) out[id] = chord;
   }
   return out;
 }
@@ -107,7 +113,10 @@ function hydrateOnce() {
   hydrated = true;
   try {
     const raw = readVoiceSetting(VOICE_HOTKEYS_SLOT);
-    apply(raw ? sanitize(JSON.parse(raw)) : EMPTY);
+    const saved = raw ? JSON.parse(raw) : null;
+    apply(saved ? sanitize(saved) : EMPTY);
+    // Saved once without the ⌘⇧L key, so the drop is not redone on every start.
+    if (saved && Object.values(saved).includes(LOTUSBOT_CHORD)) writeVoiceSetting(VOICE_HOTKEYS_SLOT, JSON.stringify(overrides));
   } catch {
     apply(EMPTY);
   }
