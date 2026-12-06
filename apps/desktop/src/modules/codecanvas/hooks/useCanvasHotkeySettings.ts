@@ -30,6 +30,12 @@ const APP_VOICE_ENTRIES = Object.entries(APP_VOICE_HOTKEY_IDS) as Array<[CanvasH
 
 const EMPTY: CanvasHotkeyOverrides = {};
 
+/**
+ * ⌘⇧L opens LotusBot since 2026-12-06 (#382), window-wide. A canvas key saved on it before then would
+ * fire with it, so it is dropped on load (once: the storage is rewritten without it).
+ */
+const LOTUSBOT_CHORD = CANVAS_HOTKEY_COMMANDS.find((c) => c.id === "open-lotusbot")!.defaultChord;
+
 let state: CanvasHotkeyOverrides = EMPTY;
 let voiceOverrides: VoiceHotkeyOverrides | null = null;
 let merged: CanvasHotkeyOverrides = EMPTY;
@@ -63,7 +69,7 @@ function sanitize(parsed: unknown): CanvasHotkeyOverrides {
   if (!parsed || typeof parsed !== "object") return EMPTY;
   const out: CanvasHotkeyOverrides = {};
   for (const [id, chord] of Object.entries(parsed as Record<string, unknown>)) {
-    if (REMAPPABLE_IDS.has(id) && typeof chord === "string" && chord.length > 0) {
+    if (REMAPPABLE_IDS.has(id) && typeof chord === "string" && chord.length > 0 && chord !== LOTUSBOT_CHORD) {
       out[id as CanvasHotkeyCommandId] = chord;
     }
   }
@@ -74,7 +80,12 @@ function load(): CanvasHotkeyOverrides {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return EMPTY;
-    return sanitize(JSON.parse(raw));
+    const saved = JSON.parse(raw);
+    const next = sanitize(saved);
+    if (saved && typeof saved === "object" && Object.values(saved).includes(LOTUSBOT_CHORD)) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    }
+    return next;
   } catch {
     return EMPTY;
   }

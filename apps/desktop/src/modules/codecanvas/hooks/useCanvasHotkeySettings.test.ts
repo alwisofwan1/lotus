@@ -43,6 +43,13 @@ describe("canvas hotkey overrides store", () => {
     expect(getCanvasHotkeyOverrides()).toEqual({ "jump-labels": "mod+j" });
   });
 
+  it("drops a canvas key saved on ⌘⇧L once, because LotusBot has it now (#382)", () => {
+    localStorage.setItem("canvas-hotkeys-v1", JSON.stringify({ arrange: "mod+shift+l", "jump-labels": "mod+j" }));
+    resetCanvasHotkeyStoreForTests();
+    expect(getCanvasHotkeyOverrides()).toEqual({ "jump-labels": "mod+j" });
+    expect(JSON.parse(localStorage.getItem("canvas-hotkeys-v1")!)).toEqual({ "jump-labels": "mod+j" });
+  });
+
   it("keeps the app voice keys in the app-level voice store, not the canvas key", () => {
     setCanvasHotkeyOverride("app-voice-live", "mod+alt+l");
     expect(getVoiceHotkeyBindings()["live-voice"]).toBe("mod+alt+l");
