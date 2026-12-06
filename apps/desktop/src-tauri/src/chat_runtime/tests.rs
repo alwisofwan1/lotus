@@ -832,3 +832,43 @@ fn the_cap_comes_from_settings_and_is_at_least_one() {
     assert_eq!(lotusbot::max_running(&json!({"lotusbot": {"maxRunning": 5}})), 5);
     assert_eq!(lotusbot::max_running(&json!({"lotusbot": {"maxRunning": 0}})), 1);
 }
+
+#[test]
+fn a_queued_delegation_survives_a_restart_and_starts_after_it() {
+    let db = lotusbot_dir().join("chat.sqlite3");
+    let (bot, children) = {
+        let rt = ChatRuntime::open(&db);
+        let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+        let children: Vec<String> = (0..4).map(|_| child_of(&rt, &bot)).collect();
+        for child in &children[..3] {
+            assert!(!rt.admit_or_queue(first_message(child), 3).unwrap());
+        }
+        assert!(rt.admit_or_queue(first_message(&children[3]), 3).unwrap());
+        (bot, children)
+    };
+    // Lotus quit with the fourth still waiting; nothing runs after the restart.
+    let rt = ChatRuntime::open(&db);
+    assert!(rt.is_queued(&children[3]), "the waiting delegation is loaded again");
+    assert_eq!(rt.take_admitted(3), Some(first_message(&children[3])));
+    assert_eq!(rt.lotusbot_lineage(&children[3]).unwrap().map(|(_, root)| root), Some(bot));
+    // Started once: a second restart does not send it again.
+    drop(rt);
+    assert!(!ChatRuntime::open(&db).is_queued(&children[3]));
+}
+
+// Sync on purpose: with a runtime around, the finished turn below would start `next` by itself.
+#[test]
+fn a_deleted_queued_delegation_does_not_hold_up_the_rest() {
+    let (rt, _) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+    let first = child_of(&rt, &bot);
+    assert!(!rt.admit_or_queue(first_message(&first), 1).unwrap());
+    let gone = child_of(&rt, &bot);
+    let next = child_of(&rt, &bot);
+    assert!(rt.admit_or_queue(first_message(&gone), 1).unwrap());
+    assert!(rt.admit_or_queue(first_message(&next), 1).unwrap());
+    tokio::runtime::Runtime::new().unwrap().block_on(rt.delete_thread(&gone)).unwrap();
+    feed(&rt, &first, json!({"type": "turn/started", "turnId": "t", "input": null}));
+    feed(&rt, &first, json!({"type": "turn/completed", "turnId": "t", "status": "completed", "error": null, "usage": null}));
+    assert_eq!(rt.take_admitted(1), Some(first_message(&next)));
+}

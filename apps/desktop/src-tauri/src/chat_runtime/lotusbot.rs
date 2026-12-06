@@ -38,13 +38,33 @@ impl Kind {
     }
 }
 
-/// A delegation waiting for a free slot in LotusBot's tree. Lost if Lotus quits first: the child
-/// then sits in the rail without its first message, and LotusBot can `tell` it again.
+/// A delegation waiting for a free slot in LotusBot's tree. Also kept in the chat's own row
+/// (`queued_message`), so a restart loads it again instead of leaving the chat without a message.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Queued {
     pub child_id: String,
     pub text: String,
     pub client_request_id: String,
+}
+
+impl Queued {
+    fn to_row(&self, at: i64) -> Value {
+        json!({ "text": self.text, "clientRequestId": self.client_request_id, "queuedAt": at })
+    }
+
+    fn from_row(child_id: String, row: &Value) -> Option<Self> {
+        Some(Self { child_id, text: row["text"].as_str()?.to_string(), client_request_id: row["clientRequestId"].as_str()?.to_string() })
+    }
+}
+
+/// The waiting delegations a previous run left in the store, oldest first.
+pub(super) fn load_queue(store: &super::store::Store) -> Vec<Queued> {
+    store
+        .queued_messages()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(id, row)| Queued::from_row(id, &row))
+        .collect()
 }
 
 /// LotusBot's working folder: Soul, User Profile and Memory live here too (#383, #386).
@@ -175,6 +195,7 @@ impl ChatRuntime {
         let mut core = self.inner.core.lock();
         let others_waiting = core.lotusbot_queue.iter().any(|q| q.child_id != item.child_id);
         if others_waiting || running_under(&threads, &root, &core.lotusbot_starting) >= cap {
+            core.store()?.set_queued_message(&item.child_id, Some(&item.to_row(super::now_ms())))?;
             core.lotusbot_queue.push_back(item);
             return Ok(true);
         }
@@ -182,16 +203,32 @@ impl ChatRuntime {
         Ok(false)
     }
 
-    /// The oldest queued delegation, once a slot is free; it then counts as starting.
+    /// The oldest queued delegation, once a slot is free; it then counts as starting. One whose
+    /// chat was deleted, or is no longer under LotusBot, is dropped so it holds up nothing.
     pub(super) fn take_admitted(&self, cap: usize) -> Option<Queued> {
-        let first = self.inner.core.lock().lotusbot_queue.front()?.child_id.clone();
-        let (_, root) = self.lotusbot_lineage(&first).ok().flatten()?;
+        let root = loop {
+            let first = self.inner.core.lock().lotusbot_queue.front()?.child_id.clone();
+            match self.lotusbot_lineage(&first).ok().flatten() {
+                Some((_, root)) => break root,
+                None => {
+                    let mut core = self.inner.core.lock();
+                    core.lotusbot_queue.retain(|q| q.child_id != first);
+                    if let Ok(store) = core.store() {
+                        let _ = store.set_queued_message(&first, None);
+                    }
+                }
+            }
+        };
         let threads = self.list_threads().ok()?;
         let mut core = self.inner.core.lock();
         if running_under(&threads, &root, &core.lotusbot_starting) >= cap {
             return None;
         }
         let next = core.lotusbot_queue.pop_front()?;
+        // Sent from here on: a restart must not send it a second time.
+        if let Ok(store) = core.store() {
+            let _ = store.set_queued_message(&next.child_id, None);
+        }
         core.lotusbot_starting.insert(next.child_id.clone());
         Some(next)
     }
@@ -200,8 +237,8 @@ impl ChatRuntime {
         self.inner.core.lock().lotusbot_queue.iter().any(|q| q.child_id == thread_id)
     }
 
-    /// Starts every queued delegation a finished turn made room for.
-    pub(super) fn drain_lotusbot_queue(&self) {
+    /// Starts every queued delegation there is room for: after a turn ends, and at Lotus start.
+    pub fn drain_lotusbot_queue(&self) {
         // Events always arrive on the bridge's tokio task; a unit test feeding them has no runtime.
         let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
         let cap = max_running(&crate::settings::get_settings());

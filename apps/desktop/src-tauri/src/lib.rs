@@ -6645,6 +6645,9 @@ pub fn run() {
             chat.on_rail_change(move || {
                 let _ = tauri::Emitter::emit(&app_for_rail, "chat://rail-changed", ());
             });
+            // Delegations still waiting under LotusBot when Lotus last quit: nothing runs yet, so they start now.
+            let resumer = chat.clone();
+            tauri::async_runtime::spawn(async move { resumer.drain_lotusbot_queue() });
             // An unused chat session holds a whole agent process; the next message resumes it.
             let reaper = chat.clone();
             tauri::async_runtime::spawn(async move {

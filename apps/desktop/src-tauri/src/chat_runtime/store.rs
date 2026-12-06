@@ -389,6 +389,14 @@ impl Store {
         if !has_role {
             conn.execute_batch("ALTER TABLE chat_threads ADD COLUMN role TEXT;").map_err(|e| e.to_string())?;
         }
+        // LotusBot's cap (ADR-0070 §14): a delegation's first message while it waits for a slot,
+        // so a restart does not leave the chat without one.
+        let has_queued: bool = conn
+            .query_row("SELECT COUNT(*) > 0 FROM pragma_table_info('chat_threads') WHERE name = 'queued_message'", [], |row| row.get(0))
+            .map_err(|e| e.to_string())?;
+        if !has_queued {
+            conn.execute_batch("ALTER TABLE chat_threads ADD COLUMN queued_message TEXT;").map_err(|e| e.to_string())?;
+        }
         Ok(Self { conn })
     }
 
@@ -671,6 +679,32 @@ impl Store {
             .execute("UPDATE chat_threads SET machine = ?2 WHERE id = ?1", params![thread_id, json])
             .map(|_| ())
             .map_err(|e| e.to_string())
+    }
+
+    /// Keeps (Some) or clears (None) the first message a delegation waits to send, as JSON.
+    pub fn set_queued_message(&self, thread_id: &str, message: Option<&Value>) -> Result<(), String> {
+        let json = message.map(Value::to_string);
+        self.conn
+            .execute("UPDATE chat_threads SET queued_message = ?2 WHERE id = ?1", params![thread_id, json])
+            .map_err(|e| e.to_string())
+            .and_then(|n| if n == 1 { Ok(()) } else { Err(format!("unknown thread {thread_id}")) })
+    }
+
+    /// Every waiting first message, as (thread, JSON), oldest queued first.
+    pub fn queued_messages(&self) -> Result<Vec<(String, Value)>, String> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, queued_message FROM chat_threads WHERE queued_message IS NOT NULL")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+            .map_err(|e| e.to_string())?;
+        let mut out: Vec<(String, Value)> = rows
+            .filter_map(Result::ok)
+            .filter_map(|(id, json)| serde_json::from_str(&json).ok().map(|v| (id, v)))
+            .collect();
+        out.sort_by_key(|(_, v)| v["queuedAt"].as_i64().unwrap_or(0));
+        Ok(out)
     }
 
     /// Sets what Lotus made `thread_id` for (see `ThreadRecord::role`).

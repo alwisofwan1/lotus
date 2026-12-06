@@ -140,6 +140,8 @@ impl ChatRuntime {
         if let Err(error) = &store {
             eprintln!("[chat-runtime] chat store unavailable: {error}");
         }
+        // Delegations still waiting for a slot under LotusBot when Lotus last quit.
+        let lotusbot_queue = store.as_ref().map(lotusbot::load_queue).unwrap_or_default().into();
         let core = Core {
             store,
             runs: HashMap::new(),
@@ -150,7 +152,7 @@ impl ChatRuntime {
             titling: HashSet::new(),
             verifies: HashMap::new(),
             resumes: HashSet::new(),
-            lotusbot_queue: VecDeque::new(),
+            lotusbot_queue,
             lotusbot_starting: HashSet::new(),
         };
         Self {
