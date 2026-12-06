@@ -225,6 +225,9 @@ impl Inner {
         // A Follow-up Run (PLAN §8) continues the asking run where it stood: today's working folder,
         // project and data sources play no part (Q17), and it runs in the background.
         let follow_up = ctx.payload.get("follow_up").filter(|f| f.is_object());
+        // A dry run (redesign › 8c: tried once before it is saved): headless, kept nowhere, and its
+        // result only handed back — no DM, Sheet or Drive. The agent's own tools run as usual.
+        let dry_run = ctx.payload["dry_run"].as_bool().unwrap_or(false);
         let folder = match follow_up {
             Some(_) => None,
             None => crate::session::existing_folder(config.workdir.as_deref()).map_err(failed)?,
@@ -250,7 +253,7 @@ impl Inner {
             ));
         }
 
-        if let (None, Some(store)) = (follow_up, &self.history) {
+        if let (None, Some(store), false) = (follow_up, &self.history, dry_run) {
             // Missing history only makes the run a little less informed: never fail it for that.
             let last = store.last_result(&ctx.automation.id).unwrap_or_else(|e| {
                 eprintln!("[automation] could not read the last result of {}: {e}", ctx.automation.name);
@@ -269,7 +272,7 @@ impl Inner {
             }
         }
 
-        let in_pane = follow_up.is_none() && config.open_pane && config.workspace_id.is_some();
+        let in_pane = follow_up.is_none() && !dry_run && config.open_pane && config.workspace_id.is_some();
         // Headless in a project: that project's folder.
         let folder = match (&folder, &config.workspace_id, &self.workspaces) {
             (None, Some(project), Some(known)) if !in_pane && follow_up.is_none() => {
@@ -283,6 +286,8 @@ impl Inner {
         };
         let session = match (&self.sessions, &folder) {
             _ if resumed.is_some() => resumed.as_ref().map(|(session, _)| session.clone()),
+            (Some(_), Some(dir)) if dry_run => Some(crate::agent::AgentSession { id: uuid::Uuid::new_v4().to_string(), cwd: dir.clone(), resume: false }),
+            (Some(_), None) if dry_run => None,
             (Some(keeper), _) => Some(keeper.start(&ctx.run_id, &ctx.automation.id, &config.preset_id, folder.as_deref(), config.workspace_id.as_deref())),
             (None, Some(dir)) => Some(crate::agent::AgentSession { id: uuid::Uuid::new_v4().to_string(), cwd: dir.clone(), resume: false }),
             (None, None) if in_pane => {
@@ -368,7 +373,7 @@ impl Inner {
         }
         if let (true, Some(ask)) = (single, reply.get("ask")) {
             let (question, choices) = crate::ask::parse_ask(ask).map_err(give_up)?;
-            if config.dm_self {
+            if config.dm_self && !dry_run {
                 // The question, so the user knows what waits; the answer is given in Lotus, never in Slack.
                 let note = format!("{question}\n\nAnswer in Lotus.");
                 if let Err(e) = self.messenger.dm_self(&crate::slack::outgoing(&note, &config.prompt)).await {
@@ -391,6 +396,13 @@ impl Inner {
             None => vec![],
         };
 
+        if dry_run {
+            let mut content = json!({ "text": text, "dry_run": true });
+            if !rows.is_empty() {
+                content["rows"] = json!(rows);
+            }
+            return Ok(ActionResult::Drafted { subject: ctx.automation.name.clone(), content, detail: "dry run: nothing sent".into(), delivered: false });
+        }
         let dm = if config.dm_self {
             // The agent read other people's text: in Slack its words are shown, never obeyed as
             // markup (no <!channel>, no <@user> pings, no disguised links) — except a mention the

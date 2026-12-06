@@ -749,6 +749,52 @@ async fn run_with_stdin(inv: &Invocation, stdin: Option<&[u8]>) -> Result<std::p
     child.wait_with_output().await.map_err(|e| format!("{} did not finish: {e}", inv.program))
 }
 
+/// The two reads a dry run makes for one watched repository (`owner/name`, or `owner/*` for all
+/// of an owner's): whether `account` can see it, and how many pull requests are open there.
+/// `None` for text that is neither.
+pub fn repo_access_paths(repo: &str) -> Option<(String, String)> {
+    let plain = |part: &str| {
+        !part.is_empty() && !part.starts_with(['-', '.']) && part.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+    };
+    let (owner, name) = repo.trim().split_once('/')?;
+    if !plain(owner) {
+        return None;
+    }
+    match name {
+        "*" => Some((format!("users/{owner}"), format!("search/issues?q=user:{owner}+is:pr+is:open&per_page=1"))),
+        name if plain(name) => Some((format!("repos/{owner}/{name}"), format!("search/issues?q=repo:{owner}/{name}+is:pr+is:open&per_page=1"))),
+        _ => None,
+    }
+}
+
+/// `total_count` of a GitHub search reply.
+pub fn search_total(body: &str) -> Option<u64> {
+    serde_json::from_str::<serde_json::Value>(body).ok()?["total_count"].as_u64()
+}
+
+impl GhCli {
+    /// What `account` sees of a watched repository, said for a dry run: "3 open pull requests",
+    /// or why it cannot see it.
+    pub async fn repo_access(&self, account: &str, repo: &str) -> Result<String, String> {
+        let (see, open) = repo_access_paths(repo).ok_or_else(|| format!("{repo:?} is not owner/name or owner/*"))?;
+        let out = self.api(account, &[&see]).await?;
+        if !out.ok {
+            return Err(if out.status == 404 || out.stderr.contains("HTTP 404") {
+                format!("{account} cannot see it (not found, or no access)")
+            } else {
+                api_error(&out)
+            });
+        }
+        let out = self.api(account, &[&open]).await?;
+        let count = if out.ok { search_total(&String::from_utf8_lossy(&out.body)) } else { None };
+        Ok(match count {
+            Some(1) => "1 open pull request".into(),
+            Some(n) => format!("{n} open pull requests"),
+            None => "readable".into(),
+        })
+    }
+}
+
 pub(crate) fn api_error(out: &GhReply) -> String {
     // gh prints the HTTP status and GitHub's message; never the token.
     out.stderr.lines().next().unwrap_or("gh api failed").chars().take(300).collect()
@@ -958,6 +1004,26 @@ pub fn parse_gh_hosts(text: &str) -> Vec<GhAccount> {
         .filter(|login| is_account(login))
         .map(|login| GhAccount { active: active.as_deref() == Some(login.as_str()), login })
         .collect()
+}
+
+#[cfg(test)]
+mod repo_access_tests {
+    use super::{repo_access_paths, search_total};
+
+    #[test]
+    fn a_watched_repo_or_a_whole_owner_is_read_twice_and_anything_else_not_at_all() {
+        let (see, open) = repo_access_paths("acme/acme-web").unwrap();
+        assert_eq!(see, "repos/acme/acme-web");
+        assert_eq!(open, "search/issues?q=repo:acme/acme-web+is:pr+is:open&per_page=1");
+        let (see, open) = repo_access_paths("acme/*").unwrap();
+        assert_eq!(see, "users/acme");
+        assert!(open.contains("q=user:acme+is:pr"));
+        for bad in ["acme", "acme/", "/x", "acme/a/b", "acme/a b", "acme/../x", "-X/POST"] {
+            assert!(repo_access_paths(bad).is_none(), "{bad}");
+        }
+        assert_eq!(search_total(r#"{"total_count": 7, "items": []}"#), Some(7));
+        assert_eq!(search_total("nope"), None);
+    }
 }
 
 #[cfg(test)]

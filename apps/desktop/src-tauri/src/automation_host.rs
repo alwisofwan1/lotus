@@ -95,6 +95,11 @@ pub struct AutomationRuntime {
     builds: std::sync::Mutex<std::collections::HashMap<String, Build>>,
     /// Each build's one agent process, alive for the whole build; dropping it kills it.
     build_agents: std::sync::Mutex<std::collections::HashMap<String, Arc<tokio::sync::Mutex<lotus_automation::agent::StreamAgent>>>>,
+    /// Runs a scheduled prompt once for a build's dry run: no history, sessions or Google, so it
+    /// keeps nothing and sends nothing (`dry_run` in its payload does the rest).
+    trial_action: Arc<lotus_automation::agent_prompt::AgentPromptAction>,
+    /// Each build's dry run while it runs; closing the build stops it (and its agent).
+    build_trials: std::sync::Mutex<std::collections::HashMap<String, tokio::task::AbortHandle>>,
 }
 
 /// One automation being built in the Automations surface.
@@ -113,6 +118,22 @@ struct Build {
     locked: serde_json::Map<String, serde_json::Value>,
     /// The agent is answering: a change made now would be overwritten by its turn.
     turning: bool,
+    /// The last dry run of the proposal as it stands; dropped when the proposal changes.
+    trial: Option<BuildTrial>,
+    trying: bool,
+}
+
+/// What a dry run found (redesign › 8c). A scheduled prompt ran once: its result, or why not. A
+/// review read each watched repository as its account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildTrial {
+    pub ok: bool,
+    pub summary: String,
+    /// The scheduled prompt's result, as it would have been delivered.
+    pub text: Option<String>,
+    /// A review's repositories, one line each.
+    pub lines: Vec<BuildCheck>,
 }
 
 /// A build as the surface draws it: the conversation, the sentence so far and its checks.
@@ -128,6 +149,8 @@ pub struct BuildView {
     pub checks: Vec<BuildCheck>,
     /// The proposal's form, so the sentence's own editors start from what it holds.
     pub form: Option<serde_json::Value>,
+    pub trial: Option<BuildTrial>,
+    pub trying: bool,
 }
 
 /// Something that must hold before an automation can work, checked on this machine.
@@ -208,6 +231,10 @@ pub fn start(app: &AppHandle) -> Result<AutomationRuntime, lotus_automation::Err
     let slack = crate::automation_slack::SlackHost::new();
     let google = crate::automation_google::GoogleHost::new();
     let sessions = Arc::new(SessionKeeper::new(Arc::clone(&store), runs_folder()));
+    let trial_action = Arc::new(
+        lotus_automation::agent_prompt::AgentPromptAction::new(github.clone(), agent.clone(), Arc::new(slack.messenger()))
+            .with_workspaces(workspaces.clone()),
+    );
     let registry = Registry::new()
         .with_action(
             PrReviewAction::new(github.clone(), agent.clone(), PrReviewLimits::default())
@@ -257,6 +284,8 @@ pub fn start(app: &AppHandle) -> Result<AutomationRuntime, lotus_automation::Err
         builder_runner,
         builds: std::sync::Mutex::new(std::collections::HashMap::new()),
         build_agents: std::sync::Mutex::new(std::collections::HashMap::new()),
+        trial_action,
+        build_trials: std::sync::Mutex::new(std::collections::HashMap::new()),
     })
 }
 
@@ -1244,9 +1273,12 @@ impl AutomationRuntime {
         // Cancelled meanwhile: nothing to keep.
         build.turning = false;
         let mut builds = self.builds_lock();
-        if !builds.contains_key(build_id) {
+        let Some(kept) = builds.get(build_id) else {
             return Err("this build was closed".into());
-        }
+        };
+        // A dry run may have started or ended during the turn; it holds while the proposal does.
+        build.trying = kept.trying;
+        build.trial = if build.proposal == kept.proposal { kept.trial.clone() } else { None };
         builds.insert(build_id.to_string(), build.clone());
         drop(builds);
         Ok(self.build_view(build_id, &build))
@@ -1276,10 +1308,92 @@ impl AutomationRuntime {
         }
         kept.proposal = Some(next);
         kept.problem = None;
+        kept.trial = None;
         kept.edits.extend(notes);
         let kept = kept.clone();
         drop(builds);
         Ok(self.build_view(build_id, &kept))
+    }
+
+    /// Tries the proposal once, saving nothing (redesign › 8c): a scheduled prompt runs for real
+    /// and hands back its result, sending nothing; a review reads each repository as its account.
+    pub async fn build_try(&self, build_id: &str) -> Result<BuildView, String> {
+        let (proposal, name) = {
+            let mut builds = self.builds_lock();
+            let build = builds.get_mut(build_id).ok_or("this build is gone; start again")?;
+            if build.trying {
+                return Err("it is already being tried".into());
+            }
+            let proposal = build.proposal.clone().ok_or("nothing to try yet: answer the agent first")?;
+            build.trying = true;
+            (proposal, build.name.clone())
+        };
+        let outcome = self.try_proposal(build_id, &proposal, name.as_deref()).await;
+        let mut builds = self.builds_lock();
+        let kept = builds.get_mut(build_id).ok_or("this build was closed")?;
+        kept.trying = false;
+        let trial = outcome.unwrap_or_else(|why| BuildTrial { ok: false, summary: why, text: None, lines: vec![] });
+        // Changed meanwhile: this run tried something that is no longer there.
+        if kept.proposal.as_ref() == Some(&proposal) {
+            kept.trial = Some(trial);
+        }
+        let kept = kept.clone();
+        drop(builds);
+        Ok(self.build_view(build_id, &kept))
+    }
+
+    async fn try_proposal(&self, build_id: &str, proposal: &serde_json::Value, name: Option<&str>) -> Result<BuildTrial, String> {
+        let parsed = lotus_automation::authoring::parse_proposal(with_name(proposal.clone(), name))?;
+        self.check_project(&parsed)?;
+        if parsed.kind == "pr_review" {
+            let account = parsed.form["account"].as_str().unwrap_or_default().to_string();
+            let repos: Vec<String> = parsed.form["repos"].as_array().into_iter().flatten().filter_map(|r| r.as_str().map(str::to_string)).collect();
+            let mut lines = Vec::new();
+            for repo in &repos {
+                let line = match self.github.repo_access(&account, repo).await {
+                    Ok(detail) => BuildCheck { label: repo.clone(), ok: true, detail },
+                    Err(detail) => BuildCheck { label: repo.clone(), ok: false, detail },
+                };
+                lines.push(line);
+            }
+            let ok = !lines.is_empty() && lines.iter().all(|l| l.ok);
+            let summary = if ok {
+                format!("{account} can read every repository it watches")
+            } else if lines.is_empty() {
+                "it watches no repository yet".to_string()
+            } else {
+                format!("{account} cannot read every repository it watches")
+            };
+            return Ok(BuildTrial { ok, summary, text: None, lines });
+        }
+
+        let new = lotus_automation::authoring::build(parsed)?;
+        let now = SystemClock.now_ms();
+        let automation = lotus_automation::Automation {
+            id: format!("dry-run-{build_id}"),
+            name: new.name,
+            trigger: new.trigger,
+            action: new.action,
+            outputs: new.outputs,
+            enabled: false,
+            created_at_ms: now,
+        };
+        let ctx = lotus_automation::ActionContext {
+            automation,
+            run_id: uuid::Uuid::new_v4().to_string(),
+            payload: serde_json::json!({ "dry_run": true, "scheduled_at_ms": now }),
+        };
+        let action = Arc::clone(&self.trial_action);
+        let task = tokio::spawn(async move {
+            use lotus_automation::ActionKind;
+            action.execute(ctx).await
+        });
+        self.build_trials.lock().unwrap_or_else(|e| e.into_inner()).insert(build_id.to_string(), task.abort_handle());
+        let started = std::time::Instant::now();
+        let result = task.await;
+        self.build_trials.lock().unwrap_or_else(|e| e.into_inner()).remove(build_id);
+        let result = result.map_err(|_| "the dry run was stopped".to_string())?;
+        Ok(trial_of(result, started.elapsed().as_secs()))
     }
 
     /// Saves the build's automation — on, or kept off — and ends the build.
@@ -1300,6 +1414,9 @@ impl AutomationRuntime {
     pub fn build_cancel(&self, build_id: &str) {
         self.builds_lock().remove(build_id);
         self.build_agents_lock().remove(build_id);
+        if let Some(trial) = self.build_trials.lock().unwrap_or_else(|e| e.into_inner()).remove(build_id) {
+            trial.abort();
+        }
     }
 
     fn build_agents_lock(
@@ -1362,7 +1479,17 @@ impl AutomationRuntime {
         let preview = build.proposal.as_ref().and_then(|p| self.preview_proposal(p, build.name.as_deref()).ok());
         let checks = build.proposal.as_ref().map(|p| self.build_checks(p)).unwrap_or_default();
         let form = build.proposal.as_ref().map(|p| p["form"].clone());
-        BuildView { id: build_id.to_string(), messages: build.messages.clone(), preview, problem: build.problem.clone(), ready: build.ready, checks, form }
+        BuildView {
+            id: build_id.to_string(),
+            messages: build.messages.clone(),
+            preview,
+            problem: build.problem.clone(),
+            ready: build.ready,
+            checks,
+            form,
+            trial: build.trial.clone(),
+            trying: build.trying,
+        }
     }
 
     /// Whether what the automation needs is there: its agent, its GitHub account, Slack, Google.
@@ -1412,6 +1539,24 @@ fn builder_preset() -> Option<String> {
 }
 
 /// The proposal with `name` in its form when the form has none.
+/// A dry run's outcome, said for the builder: what the run would have delivered, or why not.
+fn trial_of(result: lotus_automation::ActionResult, secs: u64) -> BuildTrial {
+    use lotus_automation::ActionResult as R;
+    let (ok, summary, text) = match result {
+        R::Drafted { content, .. } => (
+            true,
+            format!("Ran once in {secs} s; nothing was sent. This is what it would deliver:"),
+            content["text"].as_str().map(str::to_string),
+        ),
+        R::NothingToReport { reason } => (true, format!("Ran once in {secs} s: nothing to report this time ({reason})."), None),
+        R::Asked { question, .. } => (true, format!("Ran once in {secs} s and stopped to ask you: {question}"), None),
+        R::Succeeded { detail } => (true, detail.unwrap_or_else(|| format!("Ran once in {secs} s.")), None),
+        R::Skipped { reason } => (false, format!("It did not run: {reason}"), None),
+        R::Failed { error } | R::FailedFinal { error } => (false, format!("It failed: {error}"), None),
+    };
+    BuildTrial { ok, summary, text, lines: vec![] }
+}
+
 fn with_name(mut proposal: serde_json::Value, name: Option<&str>) -> serde_json::Value {
     if let (Some(name), Some(form)) = (name, proposal.get_mut("form").and_then(|f| f.as_object_mut())) {
         let empty = form.get("name").and_then(|n| n.as_str()).is_none_or(|n| n.trim().is_empty());
@@ -1424,7 +1569,20 @@ fn with_name(mut proposal: serde_json::Value, name: Option<&str>) -> serde_json:
 
 #[cfg(test)]
 mod build_tests {
-    use super::with_name;
+    use super::{trial_of, with_name};
+    use lotus_automation::ActionResult;
+
+    #[test]
+    fn a_dry_run_says_what_the_run_would_have_done() {
+        let ran = trial_of(ActionResult::Drafted { subject: "x".into(), content: json!({ "text": "3 PRs wait." }), detail: String::new(), delivered: false }, 42);
+        assert!(ran.ok && ran.summary.contains("42 s") && ran.summary.contains("nothing was sent"));
+        assert_eq!(ran.text.as_deref(), Some("3 PRs wait."));
+        let quiet = trial_of(ActionResult::NothingToReport { reason: "no PRs".into() }, 5);
+        assert!(quiet.ok && quiet.summary.contains("no PRs") && quiet.text.is_none());
+        let failed = trial_of(ActionResult::Failed { error: "login expired".into() }, 1);
+        assert!(!failed.ok && failed.summary.contains("login expired"));
+    }
+
     use serde_json::json;
 
     #[test]

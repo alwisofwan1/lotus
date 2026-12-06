@@ -76,6 +76,12 @@ Components and API projections live here; native review/dispatch invariants belo
   code over every later proposal (`keep_locked` — the agent re-sends the whole automation each
   turn, so a prompt note alone let it quietly undo the change), and told to the agent next turn.
   The Dock builds the same way, unless it still watches an agent it opened earlier (`DockNew`).
+  "Try it once" is the dry run (`automation_build_try`, decided 2026-12-06), optional — Turn on
+  never waits for it: a scheduled prompt runs ONCE for real through `trial_action` (an
+  AgentPromptAction without history, sessions or Google) with `dry_run` in its payload, so it is
+  headless, keeps nothing and sends no DM, Sheet or Drive — the agent's own tools still run, and
+  the UI says so; a PR review only reads each repo as its account (`GhCli::repo_access`). A trial
+  is dropped when the proposal changes; closing the build aborts it, and its agent with it.
   Without `client.buildStart` the old composer hands the request to an agent pane; "Open in an
   agent pane instead" stays offered.
 - The right pane opens on a user action (a row's click/Enter, the composer, a Browse

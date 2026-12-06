@@ -2833,6 +2833,50 @@ describe("New automation, built by saying it", () => {
     await waitFor(() => expect(client.buildEdit).toHaveBeenCalledWith("b1", { dmSelf: true }));
   });
 
+  it("tries it once on request, and Turn on never waits for it", async () => {
+    const tried: BuildView = {
+      ...proposed,
+      trial: { ok: true, summary: "Ran once in 12 s; nothing was sent. This is what it would deliver:", text: "3 PRs wait for you.", lines: [] },
+    };
+    const client = builder({ buildStart: vi.fn(async () => proposed), buildTry: vi.fn(async () => tried) });
+    renderSurface(client);
+    fireEvent.click(await screen.findByRole("button", { name: "New automation" }));
+    fireEvent.click(within(screen.getByRole("list", { name: "Templates" })).getAllByRole("button")[0]);
+    const side = await screen.findByRole("complementary", { name: "The automation" });
+    expect(within(side).getByRole("button", { name: "Turn on" })).toBeEnabled();
+    const dry = within(side).getByRole("region", { name: "Dry run" });
+    expect(dry).toHaveTextContent("Nothing is sent or kept");
+    fireEvent.click(within(dry).getByRole("button", { name: "Try it once" }));
+    await waitFor(() => expect(client.buildTry).toHaveBeenCalledWith("b1"));
+    expect(await within(dry).findByText("3 PRs wait for you.")).toBeInTheDocument();
+    expect(dry).toHaveTextContent("nothing was sent");
+    expect(within(dry).getByRole("button", { name: "Try it again" })).toBeEnabled();
+    expect(client.buildFinish).not.toHaveBeenCalled();
+  });
+
+  it("shows a review's repositories it cannot read", async () => {
+    const review: BuildView = {
+      ...proposed,
+      preview: { ...proposed.preview!, actionKind: "pr_review", triggerKind: "manual", prompt: null, schedule: null, config: { account: "dev-acme" } as never },
+      trial: {
+        ok: false,
+        summary: "dev-acme cannot read every repository it watches",
+        text: null,
+        lines: [
+          { label: "acme/acme-web", ok: true, detail: "3 open pull requests" },
+          { label: "acme/secret", ok: false, detail: "dev-acme cannot see it (not found, or no access)" },
+        ],
+      },
+    };
+    renderSurface(builder({ buildStart: vi.fn(async () => review), buildTry: vi.fn(async () => review) }));
+    fireEvent.click(await screen.findByRole("button", { name: "New automation" }));
+    fireEvent.click(within(screen.getByRole("list", { name: "Templates" })).getAllByRole("button")[0]);
+    const dry = await screen.findByRole("region", { name: "Dry run" });
+    expect(dry).toHaveTextContent("Reads each repository as its GitHub account");
+    expect(within(dry).getByRole("list", { name: "Repositories" })).toHaveTextContent("acme/secret");
+    expect(dry).toHaveAttribute("data-ok", "false");
+  });
+
   it("is how the Dock makes one too", async () => {
     const client = builder();
     renderSurface(client, { variant: "dock" });

@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowUp, Check, CircleX, Loader2, Power, Save, X } from "lucide-react";
+import { ArrowUp, Check, CircleX, FlaskConical, Loader2, Power, Save, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import type { AgentPreset, Automation, AutomationClient, BuildChange, BuildView, GhAccount } from "../services/automation-api";
+import type { AgentPreset, Automation, AutomationClient, BuildChange, BuildTrial, BuildView, GhAccount } from "../services/automation-api";
 import { splitSimpleCron } from "../services/format";
 import { TEMPLATES } from "../services/templates";
 import { useSlackChannelNames } from "../hooks/useSlackChannelNames";
@@ -48,6 +48,7 @@ export function BuildAutomation({
   const [saving, setSaving] = useState<"on" | "off" | null>(null);
   const [pop, setPop] = useState<{ word: RecipeWord; anchor: HTMLElement } | null>(null);
   const [popError, setPopError] = useState<string | null>(null);
+  const [trying, setTrying] = useState(false);
   const buildId = useRef<string | null>(null);
   const log = useRef<HTMLOListElement>(null);
   const preview = build?.preview ?? null;
@@ -92,6 +93,20 @@ export function BuildAutomation({
       setPop(null);
     } catch (e) {
       setPopError(String(e));
+    }
+  };
+
+  // Long (a real run of a scheduled prompt): the conversation stays usable meanwhile.
+  const tryOnce = async () => {
+    if (!buildId.current || !client.buildTry || trying) return;
+    setError(null);
+    setTrying(true);
+    try {
+      setBuild(await client.buildTry(buildId.current));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setTrying(false);
     }
   };
 
@@ -279,6 +294,15 @@ export function BuildAutomation({
           </ul>
         ) : null}
         {build?.problem ? <p className="au-hint">Still being fixed: {build.problem}</p> : null}
+        {preview && client.buildTry ? (
+          <Trial
+            trial={build?.trial ?? null}
+            trying={trying || Boolean(build?.trying)}
+            prompt={preview.actionKind === "agent_prompt"}
+            disabled={Boolean(pending) || Boolean(saving)}
+            onTry={() => void tryOnce()}
+          />
+        ) : null}
         <div className="au-build-acts">
           <button
             type="button"
@@ -372,5 +396,45 @@ function WhenEditor({ form, cron, onChange }: { form: Record<string, unknown>; c
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * The dry run (mockup › 8c): optional, never required for Turn on. A scheduled prompt runs once
+ * for real and shows what it would deliver; a review reads its repositories as its account.
+ */
+function Trial({ trial, trying, prompt, disabled, onTry }: { trial: BuildTrial | null; trying: boolean; prompt: boolean; disabled: boolean; onTry: () => void }) {
+  return (
+    <section className="au-build-trial" aria-label="Dry run" data-ok={trial ? String(trial.ok) : undefined}>
+      <div className="au-build-trial-head">
+        <button type="button" className="rs-button" disabled={disabled || trying} onClick={onTry}>
+          {trying ? <Loader2 size={13} className="rs-status--busy" aria-hidden /> : <FlaskConical size={13} aria-hidden />}
+          {trying ? "Trying it…" : trial ? "Try it again" : "Try it once"}
+        </button>
+        <span className="au-hint">
+          {prompt ? "Runs it now with its agent. Nothing is sent or kept; the agent's own tools still run." : "Reads each repository as its GitHub account."}
+        </span>
+      </div>
+      {trial && !trying ? (
+        <>
+          <p className="au-build-trial-summary">
+            {trial.ok ? <Check size={13} aria-hidden /> : <CircleX size={13} aria-hidden />}
+            {trial.summary}
+          </p>
+          {trial.text ? <div className="au-build-trial-text">{trial.text}</div> : null}
+          {trial.lines.length ? (
+            <ul className="au-build-checks" aria-label="Repositories">
+              {trial.lines.map((l) => (
+                <li key={l.label} data-ok={l.ok || undefined}>
+                  {l.ok ? <Check size={13} aria-hidden /> : <CircleX size={13} aria-hidden />}
+                  <span className="au-build-check-label">{l.label}</span>
+                  <span className="au-build-check-detail">{l.detail}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </>
+      ) : null}
+    </section>
   );
 }

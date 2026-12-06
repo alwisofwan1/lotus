@@ -986,3 +986,18 @@ async fn a_message_waits_while_the_conversation_is_busy() {
     s.w.store.set_run_session(&busy.id, &saved).unwrap();
     assert!(message(&s, &first.id, "Hi", "k1").await.unwrap_err().contains("still working"));
 }
+
+#[tokio::test]
+async fn a_dry_run_hands_its_result_back_and_sends_nothing() {
+    use lotus_automation::{ActionContext, ActionKind, ActionResult};
+    let s = setup(base_config(), json!({ "text": "3 PRs wait." }));
+    let action = AgentPromptAction::new(s.w.github.clone(), s.w.agent.clone(), s.dm.clone()).with_history(Arc::clone(&s.w.store));
+    let automation = s.w.store.get_automation(&s.automation_id).unwrap().unwrap();
+    let result = action.execute(ActionContext { automation, run_id: "dry".into(), payload: json!({ "dry_run": true }) }).await;
+    let ActionResult::Drafted { content, delivered, .. } = result else { panic!("{result:?}") };
+    assert_eq!(content["text"], "3 PRs wait.");
+    assert_eq!(content["dry_run"], true);
+    assert!(!delivered);
+    assert!(s.dm.0.lock().unwrap().is_empty(), "a dry run never DMs, though dm_self is on");
+    assert!(s.w.store.list_drafts(DraftStatus::Pending).unwrap().is_empty(), "and keeps nothing");
+}

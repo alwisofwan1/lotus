@@ -5067,6 +5067,12 @@ pub mod commands {
         automation_runtime(&app)?.build_edit(&build_id, &change).map_err(crate::error::other)
     }
 
+    /// A dry run of the build's automation: nothing saved, nothing sent.
+    #[tauri::command]
+    pub async fn automation_build_try(app: tauri::AppHandle, build_id: String) -> Result<crate::automation_host::BuildView, AppError> {
+        automation_runtime(&app)?.build_try(&build_id).await.map_err(crate::error::other)
+    }
+
     /// Turn on, or Save keep off: the one way a build is saved. The user's own click, never an agent's.
     #[tauri::command]
     pub async fn automation_build_finish(
@@ -7276,6 +7282,7 @@ pub fn run() {
             commands::automation_build_say,
             commands::automation_build_finish,
             commands::automation_build_edit,
+            commands::automation_build_try,
             commands::automation_build_cancel,
             commands::automation_reply_now,
             commands::automation_slack_preview,

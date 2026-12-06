@@ -2623,5 +2623,14 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
 .au-build-checks > li[data-ok] > svg { color: var(--rs-ok, var(--ws-activity-result)); }
 .au-build-check-label { color: var(--fg); }
 .au-build-check-detail { overflow: hidden; color: var(--text-muted); text-overflow: ellipsis; white-space: nowrap; }
+/* The dry run (redesign › 8c): optional; its result reads as the delivery would. */
+.au-build-trial { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--ws-line, var(--border)); }
+.au-build-trial-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.au-build-trial-head .au-hint { flex: 1 1 180px; margin: 0; }
+.au-build-trial-summary { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--fg); font-size: var(--ds-t-small, 13px); }
+.au-build-trial-summary > svg { flex: none; margin-top: 2px; color: var(--rs-ok, var(--ws-activity-result)); }
+.au-build-trial[data-ok="false"] .au-build-trial-summary > svg { color: var(--rs-fail); }
+.au-build-trial-text { max-height: 240px; overflow: auto; padding: 10px 12px; border-radius: 8px; background: var(--ws-sunken, var(--bg-subtle, rgba(127, 127, 127, 0.08))); color: var(--text-secondary); font-size: var(--ds-t-small, 13px); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.au-build-trial .au-build-checks { padding-top: 0; border-top: 0; }
 .au-build-acts { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
 @media (prefers-reduced-motion: reduce) { .au-build-shimmer > span { animation: none; } }

@@ -310,7 +310,16 @@ export type BuildView = {
   checks: BuildCheck[];
   /** The proposal's form (camelCase fields), so the sentence's editors start from what it holds. */
   form: Record<string, unknown> | null;
+  /** The last dry run of the proposal as it stands (null once it changes), and whether one runs now. */
+  trial?: BuildTrial | null;
+  trying?: boolean;
 };
+
+/**
+ * A dry run (redesign › 8c): a scheduled prompt ran once and `text` is what it would deliver; a
+ * review read each watched repository as its account, one line each. Nothing was saved or sent.
+ */
+export type BuildTrial = { ok: boolean; summary: string; text: string | null; lines: BuildCheck[] };
 
 /** A word of a build's sentence, changed by the user: the form fields it sets. */
 export type BuildChange = { presetId?: string; days?: string[]; time?: string; dmSelf?: boolean; account?: string };
@@ -459,6 +468,8 @@ export interface AutomationClient {
   buildSay?(buildId: string, text: string): Promise<BuildView>;
   /** The user changes a word of the build's sentence themselves; the agent hears of it next turn. */
   buildEdit?(buildId: string, change: BuildChange): Promise<BuildView>;
+  /** Tries the build's automation once, saving and sending nothing; resolves when it is done. */
+  buildTry?(buildId: string): Promise<BuildView>;
   /** Turn on, or Save keep off: the one way a build is saved. */
   buildFinish?(buildId: string, turnOn: boolean): Promise<Automation>;
   /** Drops a build; nothing was saved. */
@@ -590,6 +601,7 @@ export function createTauriAutomationClient(invokeFn: InvokeFn = tauriInvoke as 
     buildStart: (request) => invokeFn<BuildView>("automation_build_start", { request }),
     buildSay: (buildId, text) => invokeFn<BuildView>("automation_build_say", { buildId, text }),
     buildEdit: (buildId, change) => invokeFn<BuildView>("automation_build_edit", { buildId, change }),
+    buildTry: (buildId) => invokeFn<BuildView>("automation_build_try", { buildId }),
     buildFinish: (buildId, turnOn) => invokeFn<Automation>("automation_build_finish", { buildId, turnOn }),
     buildCancel: (buildId) => invokeFn<void>("automation_build_cancel", { buildId }),
     onOutbox: (listener) => {
