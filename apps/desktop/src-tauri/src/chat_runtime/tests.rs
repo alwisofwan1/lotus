@@ -857,6 +857,29 @@ fn a_queued_delegation_survives_a_restart_and_starts_after_it() {
 }
 
 // Sync on purpose: with a runtime around, the finished turn below would start `next` by itself.
+#[test]
+fn an_archived_queued_delegation_waits_until_it_is_unarchived() {
+    let (rt, _) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+    let busy = child_of(&rt, &bot);
+    assert!(!rt.admit_or_queue(first_message(&busy), 1).unwrap());
+    let waiting = child_of(&rt, &bot);
+    assert!(rt.admit_or_queue(first_message(&waiting), 1).unwrap());
+    let archive = |archived: bool| {
+        rt.inner.core.lock().store().unwrap().set_archived(&waiting, archived).unwrap();
+        rt.lotusbot_archive_changed(&waiting, archived).unwrap()
+    };
+
+    assert!(!archive(true), "archiving starts nothing");
+    assert!(!rt.is_queued(&waiting));
+    // Not loaded after a restart either, but its first message is kept.
+    assert!(lotusbot::load_queue(rt.inner.core.lock().store().unwrap()).is_empty());
+
+    assert!(archive(false), "unarchiving asks for a drain");
+    assert!(rt.is_queued(&waiting));
+    assert_eq!(rt.take_admitted(1), None, "still behind the running one");
+}
+
 #[tokio::test]
 async fn deleting_a_running_chat_under_lotusbot_starts_the_next_queued_one() {
     // Its `session/ended` cannot be stored once the chat is gone, so delete itself frees the slot.

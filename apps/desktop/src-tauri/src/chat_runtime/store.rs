@@ -691,10 +691,11 @@ impl Store {
     }
 
     /// Every waiting first message, as (thread, JSON), oldest queued first.
+    /// Archived chats are left out: their delegation waits until the chat is unarchived.
     pub fn queued_messages(&self) -> Result<Vec<(String, Value)>, String> {
         let mut stmt = self
             .conn
-            .prepare("SELECT id, queued_message FROM chat_threads WHERE queued_message IS NOT NULL")
+            .prepare("SELECT id, queued_message FROM chat_threads WHERE queued_message IS NOT NULL AND archived = 0")
             .map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))

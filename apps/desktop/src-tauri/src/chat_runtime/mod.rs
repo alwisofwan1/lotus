@@ -1071,6 +1071,9 @@ impl ChatRuntime {
     /// Archiving also ends an idle session, so a chat put away holds no agent process.
     pub async fn archive_thread(&self, thread_id: &str, archived: bool) -> Result<(), String> {
         self.inner.core.lock().store()?.set_archived(thread_id, archived)?;
+        if self.lotusbot_archive_changed(thread_id, archived)? {
+            self.drain_lotusbot_queue();
+        }
         if archived {
             self.stop_if_idle(thread_id, i64::MAX).await?;
         }

@@ -233,6 +233,23 @@ impl ChatRuntime {
         Some(next)
     }
 
+    /// An archived queued delegation leaves the queue, so it does not start by itself; its first
+    /// message stays saved. Unarchiving puts it back at the end. Returns true when the queue should drain.
+    pub(super) fn lotusbot_archive_changed(&self, thread_id: &str, archived: bool) -> Result<bool, String> {
+        let mut core = self.inner.core.lock();
+        if archived {
+            core.lotusbot_queue.retain(|q| q.child_id != thread_id);
+            return Ok(false);
+        }
+        if core.lotusbot_queue.iter().any(|q| q.child_id == thread_id) {
+            return Ok(false);
+        }
+        let saved = core.store()?.queued_messages()?.into_iter().find(|(id, _)| id == thread_id);
+        let Some(item) = saved.and_then(|(id, row)| Queued::from_row(id, &row)) else { return Ok(false) };
+        core.lotusbot_queue.push_back(item);
+        Ok(true)
+    }
+
     pub(super) fn is_queued(&self, thread_id: &str) -> bool {
         self.inner.core.lock().lotusbot_queue.iter().any(|q| q.child_id == thread_id)
     }
