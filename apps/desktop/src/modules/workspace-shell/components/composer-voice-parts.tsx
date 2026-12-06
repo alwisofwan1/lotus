@@ -45,7 +45,7 @@ export interface ComposerVoice {
 
 /** Live Voice, offered in the slot while the field is empty. */
 export interface ComposerLiveVoice {
-  /** The Live Voice key as printed ("⌘⇧L"). */
+  /** The Live Voice key as printed ("⌘⇧U"). */
   hotkey?: string | null;
   onStart: () => void;
 }

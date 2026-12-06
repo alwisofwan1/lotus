@@ -163,6 +163,7 @@ commands.allow = [
   "chat_handoff_seed",
   "chat_thread_archive",
   "chat_thread_pin",
+  "chat_open_lotusbot",
   "chat_thread_mark_read",
   "chat_thread_delete",
   "chat_models_list",

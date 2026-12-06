@@ -42,7 +42,7 @@ describe("HotkeysTab (editable)", () => {
     render(<HotkeysTab platform="mac" />);
     expect(screen.getByText("Voice (all modes)")).toBeInTheDocument();
     expect(within(rowFor("Push-to-Talk")).getByText("Space")).toBeInTheDocument();
-    expect(within(rowFor("Live Voice on / off")).getByText("L")).toBeInTheDocument();
+    expect(within(rowFor("Live Voice on / off")).getByText("U")).toBeInTheDocument();
 
     fireEvent.click(bindingButton("Push-to-Talk"));
     fireEvent.keyDown(window, { key: "F5" });

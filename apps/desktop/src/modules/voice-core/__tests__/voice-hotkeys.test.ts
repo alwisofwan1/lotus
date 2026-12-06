@@ -15,12 +15,13 @@ describe("voice hotkeys", () => {
     resetVoiceHotkeyStoreForTests();
   });
 
-  it("starts with Push-to-Talk on ⌥⇧Space and Live Voice on ⌘⇧L", () => {
-    expect(getVoiceHotkeyBindings()).toEqual({ "push-to-talk": "alt+shift+space", "live-voice": "mod+shift+l" });
+  it("starts with Push-to-Talk on ⌥⇧Space and Live Voice on ⌘⇧U (⌘⇧L opens LotusBot)", () => {
+    expect(getVoiceHotkeyBindings()).toEqual({ "push-to-talk": "alt+shift+space", "live-voice": "mod+shift+u" });
   });
 
   it("resolves a chord to the voice action bound to it", () => {
-    expect(resolveVoiceHotkey("mod+shift+l", VOICE_HOTKEY_DEFAULTS)).toBe("live-voice");
+    expect(resolveVoiceHotkey("mod+shift+u", VOICE_HOTKEY_DEFAULTS)).toBe("live-voice");
+    expect(resolveVoiceHotkey("mod+shift+l", VOICE_HOTKEY_DEFAULTS)).toBeNull();
     expect(resolveVoiceHotkey("mod+shift+k", VOICE_HOTKEY_DEFAULTS)).toBeNull();
   });
 
@@ -44,7 +45,7 @@ describe("voice hotkeys", () => {
   it("restores the default when an override is cleared", () => {
     setVoiceHotkeyOverride("live-voice", "mod+alt+l");
     clearVoiceHotkeyOverride("live-voice");
-    expect(getVoiceHotkeyBindings()["live-voice"]).toBe("mod+shift+l");
+    expect(getVoiceHotkeyBindings()["live-voice"]).toBe("mod+shift+u");
   });
 
   it("ignores tampered storage", () => {

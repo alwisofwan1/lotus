@@ -28,7 +28,7 @@ const VoiceHotkeyContext = createContext<VoiceHotkeyClaims | null>(null);
 /**
  * Listen for the app voice hotkeys on `window`. They are global like ⌘⇧V / ⌘⇧D: they fire even with
  * an editor or a terminal focused, because the user bound them on purpose. A press with no handler
- * is not taken: it still reaches the page (Monaco keeps ⌘⇧L "select all occurrences" in Code mode),
+ * is not taken: it still reaches the page (e.g. a Monaco editor's own chord in Code mode),
  * and `onHint` says why voice did not start.
  */
 function listenForVoiceHotkeys(getHandlers: () => VoiceHotkeyHandlers | null, onHint?: (text: string) => void): () => void {

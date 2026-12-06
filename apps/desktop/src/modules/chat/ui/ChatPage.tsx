@@ -21,7 +21,7 @@ import { AgentNameControl } from "@/modules/workspace-shell/components/AgentName
 import { addPick, detectedServer, withPicks, type Pick } from "../domain/preview";
 import { pageChip, selectionToAdd, withPage, type PageChipState, type ShownPage } from "../domain/page-context";
 import { pruneQuotes, QUOTES_CHANGED, readQuotes, reviewNoteText, withQuotes, writeQuotes, type Quote } from "../domain/quotes";
-import { folderName, railGroups, sinceLabel, startOfDay, statsLine, statusLabel } from "../domain/rail";
+import { folderName, isLotusBot, railGroups, sinceLabel, startOfDay, startedByLotusBot, statsLine, statusLabel } from "../domain/rail";
 import { permissionLabel } from "../domain/permissions";
 import { latestPlan } from "../domain/plan";
 import { waitingRequests } from "../domain/requests";
@@ -39,6 +39,7 @@ import {
   rewindChat,
   listChatThreads,
   onChatRailChange,
+  openLotusBot,
   resolveChatInteraction,
   sendChatMessage,
   setChatAccount,
@@ -171,6 +172,14 @@ export function useChatRail(enabled = true): ChatRail {
         take(list);
         setLoaded(true);
         setActiveId((id) => id ?? list[0]?.id ?? null);
+        // LotusBot (#382) is made the first time Chat loads, so it is pinned at the top from then on.
+        // Once made it is never made again here: an archived one stays archived until ⌘⇧L.
+        if (!list.some(isLotusBot)) {
+          Promise.resolve()
+            .then(() => openLotusBot())
+            .then((bot) => setThreads((now) => (now.some((t) => t.id === bot.id) ? now : [bot, ...now])))
+            .catch(() => {});
+        }
       },
       (reason: unknown) => setError(message(reason)),
     );
@@ -226,6 +235,8 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
   // A delegated chat leads back to the chat that started it.
   // A fork has a parent too, but says so in its own marker; it was not delegated.
   const lead = active?.parentId && !view.state?.forkedFrom ? (threads.find((t) => t.id === active.parentId) ?? null) : null;
+  // A chat LotusBot started, directly or through another of its chats, says so and links back (ADR-0070 §5).
+  const bot = lead && active ? startedByLotusBot(active, threads) : null;
   const status = composerStatus(view.state);
   const waiting = waitingRequests(view.state);
   const planTasks = useMemo(() => latestPlan(view.state), [view.state]);
@@ -957,10 +968,18 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
                     </div>
                   ) : lead ? (
                     <div className="chat-watch" role="status">
-                      <button type="button" className="chat-watch-back" onClick={() => setActiveId(lead.id)}>
-                        <ChevronLeft size={14} strokeWidth={2} aria-hidden />
-                        {lead.title ?? "Back to the lead"}
-                      </button>
+                      {bot?.id !== lead.id && (
+                        <button type="button" className="chat-watch-back" onClick={() => setActiveId(lead.id)}>
+                          <ChevronLeft size={14} strokeWidth={2} aria-hidden />
+                          {lead.title ?? "Back to the lead"}
+                        </button>
+                      )}
+                      {bot && (
+                        <button type="button" className="chat-watch-back" onClick={() => setActiveId(bot.id)}>
+                          {bot.id === lead.id && <ChevronLeft size={14} strokeWidth={2} aria-hidden />}
+                          Started by {bot.title ?? "LotusBot"}
+                        </button>
+                      )}
                       <span className="chat-watch-what">Delegated{active.model ? ` · ${active.model}` : ""}</span>
                     </div>
                   ) : null}

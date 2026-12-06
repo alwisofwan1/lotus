@@ -7,7 +7,7 @@
  * modifier helpers are shared app-wide from `@/lib/hotkeys` and re-exported here for the shell.
  */
 
-import { hasPrimaryModifier } from "@/lib/hotkeys/platform-chords";
+import { focusedSurfaceOwnsChord, hasPrimaryModifier } from "@/lib/hotkeys/platform-chords";
 
 export { formatShortcut } from "@/lib/hotkeys/format-shortcut";
 export { hasPrimaryModifier };
@@ -83,6 +83,24 @@ export function isJumpPaletteShortcut(event: ShortcutEvent, platform?: string): 
 /** ⌘⇧J: straight to what has waited longest in Needs you, without opening the palette. */
 export function isOldestNeedsYouShortcut(event: ShortcutEvent, platform?: string): boolean {
   return event.key.toLowerCase() === "j" && event.shiftKey && !event.altKey && hasPrimaryModifier(event, platform);
+}
+
+/**
+ * ⌘⇧L (Ctrl+Shift+L off macOS) opens LotusBot from anywhere in Lotus (decided 2026-12-05, #382).
+ * Live Voice had it before and moved to ⌘⇧U.
+ */
+export function isOpenLotusBotShortcut(event: ShortcutEvent, platform?: string): boolean {
+  return event.key.toLowerCase() === "l" && event.shiftKey && !event.altKey && hasPrimaryModifier(event, platform);
+}
+
+/**
+ * The LotusBot chord, unless the focused surface keeps it: a Monaco editor has its own ⌘⇧L
+ * ("select all occurrences"), and the focused surface wins, as with `focusedSurfaceOwnsChord`.
+ */
+export function opensLotusBot(event: ShortcutEvent & { target: EventTarget | null }, platform?: string): boolean {
+  if (!isOpenLotusBotShortcut(event, platform)) return false;
+  const inEditor = typeof Element !== "undefined" && event.target instanceof Element && event.target.closest(".monaco-editor") !== null;
+  return !inEditor && !focusedSurfaceOwnsChord(event, platform);
 }
 
 /**

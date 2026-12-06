@@ -119,6 +119,9 @@ export interface ClaudeSettings {
   /** Chat mode. `titleModel`: the Claude model that names a new chat (`chat_runtime/title.rs`).
    *  `conciseReplies`: the reply style agents are told at session start (`chat_runtime/mod.rs`). */
   chat?: { titleModel?: string; conciseReplies?: boolean };
+  /** Settings › LotusBot (ADR-0070): its model and effort (from its next message) and how many of the
+   *  threads it starts run at once (`chat_runtime/lotusbot.rs`). */
+  lotusbot?: { model?: string; effort?: string; maxRunning?: number };
   /** Settings › Worktrees auto rule; off by default (`readWorktreeCleanupSettings`). */
   worktreeCleanup?: { auto?: boolean; days?: number };
   /**

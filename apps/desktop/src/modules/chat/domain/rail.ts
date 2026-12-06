@@ -23,14 +23,36 @@ export interface RailGroup {
   threads: ChatThread[];
 }
 
-/** Threads grouped by folder; groups and threads keep the list's order (newest first). Archived
- *  threads are left out: they live in the rail's Archived drawer (#291). */
+/** Threads grouped by folder; groups and threads keep the list's order (newest first), except that
+ *  LotusBot's folder always comes first. Archived threads are left out: they live in the rail's
+ *  Archived drawer (#291). */
 export function railGroups(threads: readonly ChatThread[]): RailGroup[] {
   const groups = new Map<string, ChatThread[]>();
   // The same path on another machine is another folder.
   const key = (t: ChatThread) => (t.machine ? `${t.machine.host}:${t.cwd}` : t.cwd);
   for (const thread of threads) if (!thread.archived) groups.set(key(thread), [...(groups.get(key(thread)) ?? []), thread]);
-  return [...groups].map(([, list]) => ({ cwd: list[0].cwd, label: placeName({ ...list[0], link: null }), threads: list }));
+  const list = [...groups].map(([, list]) => ({ cwd: list[0].cwd, label: placeName({ ...list[0], link: null }), threads: list }));
+  return list.sort((a, b) => Number(b.threads.some(isLotusBot)) - Number(a.threads.some(isLotusBot)));
+}
+
+/** The user's one assistant (ADR-0070, GLOSSARY › LotusBot): pinned at the top of every rail. */
+export function isLotusBot(thread: Pick<ChatThread, "role">): boolean {
+  return thread.role === "lotusbot";
+}
+
+/**
+ * LotusBot, when it started this chat, directly or through another of its chats (ADR-0070 §5): the
+ * thread header says so. The lineage is the parent chain, not the chat's place in the rail.
+ */
+export function startedByLotusBot(thread: ChatThread, threads: readonly ChatThread[]): ChatThread | null {
+  const byId = new Map(threads.map((t) => [t.id, t]));
+  let up = thread.parentId ? byId.get(thread.parentId) : undefined;
+  // Capped like `railDescendants`: a cycle would never end.
+  for (let hops = 0; up && hops < 16; hops++) {
+    if (isLotusBot(up)) return up;
+    up = up.parentId ? byId.get(up.parentId) : undefined;
+  }
+  return null;
 }
 
 /** Where a thread sits in the Command Rail (plans/chat-command-rail/PLAN.md). */
@@ -44,10 +66,12 @@ export function railState(thread: Pick<ChatThread, "status" | "lastTurnEndedAt" 
 
 /**
  * Delegated chats by the chat that made them, oldest first (the order they were handed out).
- * A chat whose parent is gone from the list is not here: it stands on its own.
+ * A chat whose parent is gone from the list is not here: it stands on its own. So does a chat
+ * LotusBot delegated: it sits flat with the user's other work (ADR-0070 §5); nesting under
+ * LotusBot is kept for a later Huddle.
  */
 export function railChildren(threads: readonly ChatThread[]): Map<string, ChatThread[]> {
-  const ids = new Set(threads.map((thread) => thread.id));
+  const ids = new Set(threads.filter((thread) => !isLotusBot(thread)).map((thread) => thread.id));
   const children = new Map<string, ChatThread[]>();
   for (const thread of threads) {
     if (!thread.parentId || !ids.has(thread.parentId)) continue;
@@ -111,7 +135,7 @@ export interface RailSection {
 }
 
 /**
- * Pinned (kept for follow-up, newest pin first, never reordered by activity; plans/chat-thread-pin),
+ * Pinned (LotusBot first, then kept for follow-up, newest pin first, never reordered by activity; plans/chat-thread-pin),
  * then Ready (news, or waiting on you), then Running, then Earlier; archived left out, empty sections
  * dropped. A pinned thread sits only in Pinned, its state drawn on its row. A delegated chat
  * sits under its lead, whose state rolls up its children's. `heldId` is the thread just opened from Ready: drawn read, it keeps its place until
@@ -134,11 +158,12 @@ export function railSections(
     if (thread.archived || nested.has(thread.id)) continue;
     const state = railTreeState(thread, children);
     const held = thread.id === heldId && state === "read";
-    const section = thread.pinnedAt ? 0 : held || state === "ready" || state === "waiting" ? 1 : state === "running" ? 2 : 3;
+    // LotusBot is always pinned, wherever its pin went (ADR-0070: "always pinned at the top").
+    const section = thread.pinnedAt || isLotusBot(thread) ? 0 : held || state === "ready" || state === "waiting" ? 1 : state === "running" ? 2 : 3;
     sections[section].threads.push({ thread, state });
   }
   const ended = (t: ChatThread) => t.lastTurnEndedAt ?? t.updatedAt;
-  sections[0].threads.sort((a, b) => (b.thread.pinnedAt ?? 0) - (a.thread.pinnedAt ?? 0));
+  sections[0].threads.sort((a, b) => Number(isLotusBot(b.thread)) - Number(isLotusBot(a.thread)) || (b.thread.pinnedAt ?? 0) - (a.thread.pinnedAt ?? 0));
   sections[1].threads.sort((a, b) => Number(b.state === "waiting") - Number(a.state === "waiting") || ended(b.thread) - ended(a.thread));
   sections[2].threads.sort((a, b) => (b.thread.turnStartedAt ?? 0) - (a.thread.turnStartedAt ?? 0));
   sections[3].threads.sort((a, b) => b.thread.updatedAt - a.thread.updatedAt);

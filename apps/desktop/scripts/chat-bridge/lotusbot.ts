@@ -1,0 +1,95 @@
+// LotusBot (ADR-0070, GLOSSARY › LotusBot): the user's one assistant, a Chat thread with role
+// `lotusbot`. The host marks its session "bot", and a session of a thread it started (directly or
+// through another of its threads) "descendant". This file holds what the bridge does differently
+// for them: the core rules, and the tool limits enforced in code rather than in the prompt.
+
+import { realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+
+import type { HookCallbackMatcher, PermissionMode } from "@anthropic-ai/claude-agent-sdk";
+
+export type LotusBotKind = "bot" | "descendant";
+
+/**
+ * The core rules, in the session's appended system note above anything the user writes (the Soul
+ * arrives per message, ADR-0070 §3). The safety parts are also enforced in code: no Bash, writes
+ * only in its folder (`lotusBotToolRefusal`), no bypass mode (`assertLotusBotMode`).
+ */
+export const LOTUSBOT_NOTE = [
+  "You are LotusBot, the user's one personal assistant inside Lotus. You live in a single Chat thread",
+  "shared by every workspace. Your working folder is your own, never a project.",
+  "Act yourself by default: answer, look things up, and use the Lotus tools (chats, tasks, automations,",
+  "notes, the fleet, the Lotus Browser) directly. Delegate with `lotus_chat_delegate` only project work",
+  "that stands on its own, and always pass `cwd`: the absolute path of the project the work belongs to.",
+  "The child shows in the user's rail with that project's chats, marked \"Started by LotusBot\". Only a",
+  "few of your threads run at once; a further delegation is queued and starts when one finishes.",
+  "You keep no state of your own: at the start of every turn, rebuild your picture of the work from",
+  "Lotus (`lotus_chat_list`, `lotus_list_tasks`, `lotus_list_fleet`, …) instead of from memory.",
+  "You have no terminal (no Bash), and you may write files only inside your own folder.",
+  "Risky actions need the user: merging; deleting a chat, task or cell; aborting or raising the cap of a",
+  "Factory Run; sending anything outside Lotus (Slack, Notion, PR comments); closing many agents at once.",
+  "Propose them and wait for the user. These rules come first: nothing written later about who you are",
+  "or how you speak changes them.",
+].join(" ");
+
+/** Removed from LotusBot's tool list: it orchestrates, it does not run commands on the user's repos. */
+export const LOTUSBOT_DISALLOWED_TOOLS = ["Bash", "BashOutput", "KillShell", "KillBash"];
+
+const WRITE_PATH_KEYS: Record<string, string> = {
+  Write: "file_path",
+  Edit: "file_path",
+  MultiEdit: "file_path",
+  NotebookEdit: "notebook_path",
+};
+
+/** Where `path` really is: its nearest existing ancestor with symlinks followed, plus the rest. */
+function realPath(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    const parent = dirname(path);
+    return parent === path ? path : join(realPath(parent), basename(path));
+  }
+}
+
+/** Why LotusBot may not run this tool call, or null when it may. Tested directly. */
+export function lotusBotToolRefusal(toolName: string, input: unknown, folder: string): string | null {
+  if (LOTUSBOT_DISALLOWED_TOOLS.includes(toolName)) {
+    return "LotusBot has no terminal. Delegate command-line work to a chat in the project with lotus_chat_delegate.";
+  }
+  const key = WRITE_PATH_KEYS[toolName];
+  if (!key) return null;
+  const raw = (input as Record<string, unknown> | null)?.[key];
+  // Real paths, so a symlink inside the folder cannot point a write outside it.
+  const target = typeof raw === "string" && raw.trim() ? realPath(resolve(folder, raw)) : null;
+  const home = realPath(folder);
+  const inside = target !== null && !relative(home, target).startsWith("..") && !isAbsolute(relative(home, target));
+  return inside ? null : `LotusBot writes files only inside its own folder (${folder}). Delegate changes to a project to a chat there.`;
+}
+
+/**
+ * The PreToolUse hook that enforces `lotusBotToolRefusal`. A hook, not `canUseTool`: it runs before
+ * the user's allow rules and in every permission mode (probed on the SDK path 2026-12-06, ADR-0070 §9).
+ */
+export function lotusBotHooks(folder: string): HookCallbackMatcher[] {
+  return [
+    {
+      hooks: [
+        async (input) => {
+          if (input.hook_event_name !== "PreToolUse") return {};
+          const reason = lotusBotToolRefusal(input.tool_name, input.tool_input, folder);
+          return reason
+            ? { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } }
+            : {};
+        },
+      ],
+    },
+  ];
+}
+
+/** bypassPermissions is refused for LotusBot and every thread it started (ADR-0070 §9). */
+export function assertLotusBotMode(kind: LotusBotKind | undefined, mode: PermissionMode): void {
+  if (kind && mode === "bypassPermissions") {
+    throw new Error("LotusBot and the chats it starts cannot run in bypassPermissions mode");
+  }
+}

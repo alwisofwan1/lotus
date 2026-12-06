@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   isJumpPaletteShortcut,
+  isOpenLotusBotShortcut,
+  opensLotusBot,
   formatShortcut,
   isClosePaneShortcut,
   isSplitDownShortcut,
@@ -196,5 +198,49 @@ describe("isJumpPaletteShortcut", () => {
     expect(isJumpPaletteShortcut(press({ key: "j", metaKey: true }), "MacIntel")).toBe(true);
     expect(isJumpPaletteShortcut(press({ key: "j", ctrlKey: true }), "MacIntel")).toBe(false);
     expect(isJumpPaletteShortcut(press({ key: "j", ctrlKey: true }), "Win32")).toBe(true);
+  });
+});
+
+describe("LotusBot shortcut", () => {
+  const at = (target: EventTarget | null, overrides: Partial<ShortcutEvent>) => ({ ...press({ key: "l", shiftKey: true, ...overrides }), target });
+
+  it("opens LotusBot on ⌘⇧L on macOS and Ctrl+Shift+L elsewhere", () => {
+    expect(isOpenLotusBotShortcut(press({ key: "l", shiftKey: true, metaKey: true }), "MacIntel")).toBe(true);
+    expect(isOpenLotusBotShortcut(press({ key: "L", shiftKey: true, ctrlKey: true }), "Win32")).toBe(true);
+    expect(isOpenLotusBotShortcut(press({ key: "l", shiftKey: true, ctrlKey: true }), "MacIntel")).toBe(false);
+    expect(isOpenLotusBotShortcut(press({ key: "l", metaKey: true }), "MacIntel")).toBe(false);
+    expect(isOpenLotusBotShortcut(press({ key: "l", shiftKey: true, metaKey: true, altKey: true }), "MacIntel")).toBe(false);
+  });
+
+  it("leaves the chord to a focused Monaco editor (select all occurrences), on both platforms", () => {
+    const editor = document.createElement("div");
+    editor.className = "monaco-editor";
+    const input = document.createElement("textarea");
+    editor.append(input);
+    document.body.append(editor);
+    try {
+      expect(opensLotusBot(at(input, { metaKey: true }), "MacIntel")).toBe(false);
+      expect(opensLotusBot(at(input, { ctrlKey: true }), "Win32")).toBe(false);
+    } finally {
+      editor.remove();
+    }
+  });
+
+  it("opens from a terminal, a text field or nothing focused", () => {
+    const terminal = document.createElement("div");
+    terminal.className = "xterm";
+    const keys = document.createElement("textarea");
+    terminal.append(keys);
+    const field = document.createElement("input");
+    document.body.append(terminal, field);
+    try {
+      for (const target of [keys, field, document.body, null]) {
+        expect(opensLotusBot(at(target, { metaKey: true }), "MacIntel")).toBe(true);
+        expect(opensLotusBot(at(target, { ctrlKey: true }), "Win32")).toBe(true);
+      }
+    } finally {
+      terminal.remove();
+      field.remove();
+    }
   });
 });

@@ -247,7 +247,7 @@ describe("useCodeVoice", () => {
     const { result, rerender } = renderHook(({ active }) => useCodeVoice({ live: true, deps: makeDeps(), liveVoice: { ...liveVoice, active } }), {
       initialProps: { active: false },
     });
-    expect(result.current.liveHotkeyLabel).toMatch(/L$/);
+    expect(result.current.liveHotkeyLabel).toMatch(/U$/);
     act(() => result.current.startLiveVoice());
     expect(liveVoice.start).toHaveBeenCalledTimes(1);
     rerender({ active: true });
@@ -319,7 +319,7 @@ describe("useCodeVoice", () => {
     const liveVoice = fakeLive();
     const { rerender } = renderHook(({ live }) => useCodeVoice({ live, deps: makeDeps(), liveVoice }), { initialProps: { live: true } });
     const press = () => {
-      const event = new KeyboardEvent("keydown", { key: "l", metaKey: true, shiftKey: true, cancelable: true });
+      const event = new KeyboardEvent("keydown", { key: "u", metaKey: true, shiftKey: true, cancelable: true });
       act(() => {
         window.dispatchEvent(event);
       });
@@ -327,7 +327,7 @@ describe("useCodeVoice", () => {
     };
     expect(press().defaultPrevented).toBe(true);
     expect(liveVoice.start).toHaveBeenCalledTimes(1);
-    // Another mode on screen: the key reaches the page (Monaco's ⌘⇧L) and Code does nothing.
+    // Another mode on screen: the key reaches the page (whatever the page does with it) and Code does nothing.
     rerender({ live: false });
     expect(press().defaultPrevented).toBe(false);
     expect(liveVoice.start).toHaveBeenCalledTimes(1);

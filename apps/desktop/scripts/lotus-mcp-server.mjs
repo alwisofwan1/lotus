@@ -1359,7 +1359,8 @@ const TOOLS = [
       "only a blocking defect fails it, and a fail goes back to the child automatically, up to rounds times, the " +
       "same verifier re-checking its own reasons. A child that commits nothing, or ends with STATUS: blocked, is " +
       "not sent to a verifier. lotus_chat_wait then reports verify.status: passed, unverified (with reasons), " +
-      "blocked (the child's reason) or interrupted. Merging stays the user's decision.",
+      "blocked (the child's reason) or interrupted. Merging stays the user's decision. " +
+      "Under LotusBot only a few chats run at once: the reply then has queued set, and the child starts by itself when one finishes.",
     inputSchema: {
       type: "object",
       required: ["provider", "title", "prompt"],
@@ -1373,6 +1374,10 @@ const TOOLS = [
         title: { type: "string", description: "Short name of the task; shown in the rail." },
         prompt: { type: "string", description: "The whole task, self-contained." },
         worktree: { type: "boolean", description: "Give the child its own git worktree and branch (default false)." },
+        cwd: {
+          type: "string",
+          description: "Absolute path of the project folder the child works in. Omit to use this chat's folder; LotusBot must always pass it.",
+        },
         verify: {
           description: "true, or { model, effort, rounds } for the verifier (other provider; effort defaults to high, else medium; rounds 1-5, default 2).",
           anyOf: [
@@ -2950,6 +2955,7 @@ export const handlers = {
     if (typeof args.model === "string" && args.model.trim()) body.model = args.model;
     if (typeof args.effort === "string" && args.effort.trim()) body.effort = args.effort;
     if (args.worktree === true) body.worktree = true;
+    if (typeof args.cwd === "string" && args.cwd.trim()) body.cwd = args.cwd;
     if (args.verify === true) body.verify = {};
     else if (args.verify && typeof args.verify === "object") {
       body.verify = {};

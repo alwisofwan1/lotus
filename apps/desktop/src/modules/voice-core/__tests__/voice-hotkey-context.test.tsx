@@ -9,7 +9,7 @@ function Mode({ handlers }: { handlers: VoiceHotkeyHandlers }) {
   return null;
 }
 
-const pressLiveVoice = () => fireEvent.keyDown(window, { key: "L", metaKey: true, shiftKey: true });
+const pressLiveVoice = () => fireEvent.keyDown(window, { key: "U", metaKey: true, shiftKey: true });
 
 describe("voice hotkey provider", () => {
   beforeEach(() => {
@@ -37,7 +37,7 @@ describe("voice hotkey provider", () => {
   it("leaves the key to a focused editor in a mode without Live Voice, and still says why", () => {
     render(<VoiceHotkeyProvider><Mode handlers={{}} /><textarea aria-label="editor" /></VoiceHotkeyProvider>);
     const editor = screen.getByLabelText("editor");
-    const passed = fireEvent.keyDown(editor, { key: "L", metaKey: true, shiftKey: true });
+    const passed = fireEvent.keyDown(editor, { key: "U", metaKey: true, shiftKey: true });
     expect(passed).toBe(true);
     expect(screen.getByRole("status").textContent).toBe("Live Voice is not available in this mode yet.");
   });

@@ -36,7 +36,7 @@ function audioContextCtor(): typeof AudioContext {
 
 /**
  * Build the playback backend. MUST be called from a user gesture (the session `start()` runs from the
- * ⌘⇧L click/hotkey) so `audio.play()` is permitted and the output is unlocked. `sampleRate` is the
+ * ⌘⇧U click/hotkey) so `audio.play()` is permitted and the output is unlocked. `sampleRate` is the
  * provider's PCM rate (24 kHz for OpenAI/Grok). `onDiag` surfaces play/route outcomes for the
  * `LOTUS_S2S_DEBUG` trace.
  */

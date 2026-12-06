@@ -123,7 +123,7 @@ export interface CanvasTurnVoiceController {
   /** Escape in the bar: clear the Held Prompt from the agent's prompt. */
   clearHeldPrompt: () => CanvasHeldPromptOutcome;
   onMic: () => void;
-  /** The Live Voice button and ⌘⇧L: start Canvas Live Voice, or end the running session. */
+  /** The Live Voice button and ⌘⇧U: start Canvas Live Voice, or end the running session. */
   toggleLive: () => void;
 }
 

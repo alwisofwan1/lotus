@@ -906,7 +906,7 @@ export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, s
                 {manualPolish.polishing ? <Loader2 size={15} className="canvas-nl-spin" /> : <Sparkles size={15} />}
               </button>
             )}
-            {/* No keyboard-hint chip here: the slot's tooltips name ⌥⇧Space and ⌘⇧L, and Settings →
+            {/* No keyboard-hint chip here: the slot's tooltips name ⌥⇧Space and ⌘⇧U, and Settings →
                 Hotkeys lists the rest. The slot is the shared one (ticket 08): mic always, Live Voice
                 while the field is empty, Send once there is text. */}
             <span className="canvas-nl-voice-actions">

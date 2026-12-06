@@ -49,7 +49,7 @@ describe("canvas hotkey overrides store", () => {
     expect(localStorage.getItem("canvas-hotkeys-v1")).toBeNull();
     expect(getCanvasHotkeyOverrides()).toEqual({ "app-voice-live": "mod+alt+l" });
     clearCanvasHotkeyOverride("app-voice-live");
-    expect(getVoiceHotkeyBindings()["live-voice"]).toBe("mod+shift+l");
+    expect(getVoiceHotkeyBindings()["live-voice"]).toBe("mod+shift+u");
   });
 
   it("shows a voice key changed elsewhere", () => {

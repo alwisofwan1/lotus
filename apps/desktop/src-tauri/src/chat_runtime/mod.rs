@@ -16,6 +16,7 @@ pub(crate) mod changes;
 mod delegate;
 mod import;
 mod launch;
+mod lotusbot;
 mod manage;
 mod run_state;
 mod verify;
@@ -24,7 +25,7 @@ mod remote_map;
 mod store;
 pub(crate) mod title;
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::sync::{Arc, Weak};
 
@@ -94,6 +95,8 @@ struct Inner {
     auth: ChatAuth,
     /// Threads whose agent runs on an SSH machine's Lotus Host (`remote.rs`).
     remote: Mutex<remote::Remote>,
+    /// Held while LotusBot is looked up or made, so two quick opens make one.
+    lotusbot_open: Mutex<()>,
 }
 
 struct Core {
@@ -110,6 +113,10 @@ struct Core {
     verifies: HashMap<String, verify::VerifyState>,
     /// Delegated chats with a resume already scheduled for their quota reset.
     resumes: HashSet<String>,
+    /// Delegations under LotusBot waiting for a free slot (ADR-0070 §14), oldest first.
+    lotusbot_queue: VecDeque<lotusbot::Queued>,
+    /// Chats under LotusBot whose first message is sent but whose turn has not started yet.
+    lotusbot_starting: HashSet<String>,
 }
 
 fn short(id: &str) -> &str {
@@ -143,6 +150,8 @@ impl ChatRuntime {
             titling: HashSet::new(),
             verifies: HashMap::new(),
             resumes: HashSet::new(),
+            lotusbot_queue: VecDeque::new(),
+            lotusbot_starting: HashSet::new(),
         };
         Self {
             inner: Arc::new(Inner {
@@ -152,6 +161,7 @@ impl ChatRuntime {
                 starting: Mutex::new(HashMap::new()),
                 auth: ChatAuth::open(),
                 remote: Mutex::new(remote::Remote::default()),
+                lotusbot_open: Mutex::new(()),
             }),
         }
     }
@@ -384,6 +394,10 @@ impl ChatRuntime {
             }
             record.machine.map(|m| (m, record.runner))
         };
+        // ADR-0070 §9: commands outside the user's allow list keep asking in LotusBot's tree.
+        if mode == "bypassPermissions" && self.lotusbot_lineage(thread_id)?.is_some() {
+            return Err("LotusBot and the chats it starts cannot allow everything".into());
+        }
         match remote {
             // The host moves a running cell's mode in place; no session to restart here.
             Some((machine, runner)) => self.remote_posture(&machine, &runner, mode).await?,
@@ -605,6 +619,7 @@ impl ChatRuntime {
             let _ = tokio::task::spawn_blocking(move || runtime.snapshot(&thread_id, Phase::Before)).await;
         }
         self.start_title(thread_id, text);
+        self.apply_lotusbot_model(thread_id).await?;
         let bridge = self.ensure_session(thread_id).await?;
         // shortcut: a remote thread (remote_send above) is not told its name; pass it to the host when that matters.
         let agent_name = self.inner.core.lock().store()?.thread(thread_id)?.and_then(|r| r.agent_name);
@@ -1315,12 +1330,18 @@ impl ChatRuntime {
         };
         let bridge = self.ensure_bridge().await?;
         if !live {
+            let lotusbot = self.lotusbot_lineage(thread_id)?.map(|(kind, _)| kind);
+            // Never bypass in LotusBot's tree, whatever an older record says (ADR-0070 §9).
+            let permission_mode = lotusbot::clamp_mode(lotusbot, &record.permission_mode);
             let mut params = json!({
                 "threadId": record.id,
                 "runner": record.runner,
                 "cwd": record.cwd,
-                "permissionMode": record.permission_mode,
+                "permissionMode": permission_mode,
             });
+            if let (Some(kind), "claude") = (lotusbot, record.runner.as_str()) {
+                params["lotusbot"] = json!(kind.as_str());
+            }
             // Codex signs in with its own `codex login`; the saved key is Claude's. Its account is a
             // home dir: `~/.codex` itself is a fine `CODEX_HOME`, so `default` needs no special case.
             if record.runner == "claude" {
@@ -1390,10 +1411,17 @@ fn on_bridge_message(inner: &Weak<Inner>, generation: u64, message: BridgeMessag
     match message {
         BridgeMessage::Event { thread_id, event } => {
             let completed = store::event_type(&event) == "turn/completed";
+            let frees_slot = completed || store::event_type(&event) == "session/ended";
             let limited = store::event_type(&event) == "session/rateLimit" && event["status"] == "rejected";
             if let Err(error) = core.ingest(&thread_id, event) {
                 eprintln!("[chat-runtime] dropped an event for {thread_id}: {error}");
                 return;
+            }
+            // A slot under LotusBot may be free now: start the next queued delegation.
+            if frees_slot && !core.lotusbot_queue.is_empty() {
+                drop(core);
+                ChatRuntime { inner: Arc::clone(&inner) }.drain_lotusbot_queue();
+                core = inner.core.lock();
             }
             if limited {
                 drop(core);
@@ -1471,6 +1499,9 @@ impl Core {
             .then(|| run.active_turn.as_ref().map(|(_, from, _)| *from))
             .flatten();
         run.observe(envelope.seq, envelope.at, &envelope.event);
+        if matches!(store::event_type(&envelope.event), "turn/started" | "turn/completed" | "session/ended") {
+            self.lotusbot_starting.remove(thread_id);
+        }
         if let Some(from_seq) = finished_turn {
             self.store()?.compact_turn(thread_id, from_seq)?;
         }

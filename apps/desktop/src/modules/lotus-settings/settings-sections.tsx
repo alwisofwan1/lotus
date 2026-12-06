@@ -1,4 +1,4 @@
-import { Bot, FolderGit2, Frame, Globe, Info, Keyboard, KeyRound, MessageSquare, Smartphone, SquareTerminal, SunMoon, Volume2, type LucideIcon } from "lucide-react";
+import { Bot, FolderGit2, Sparkles, Frame, Globe, Info, Keyboard, KeyRound, MessageSquare, Smartphone, SquareTerminal, SunMoon, Volume2, type LucideIcon } from "lucide-react";
 import { lazy } from "react";
 import type { SettingsSectionRef } from "./services/open-request";
 
@@ -12,6 +12,7 @@ const AgentsSection = tab(() => import("./sections/LotusSections"), "AgentsSecti
 const AccountsSection = tab(() => import("./sections/CodeSections"), "AccountsSection");
 const VoiceTab = tab(() => import("@/modules/codecanvas/components/settings/tabs/VoiceTab"), "VoiceTab");
 const ChatSection = tab(() => import("./sections/CodeSections"), "ChatSection");
+const LotusBotSection = tab(() => import("./sections/LotusBotSection"), "LotusBotSection");
 const CanvasSection = tab(() => import("./sections/LotusSections"), "CanvasSection");
 const CodeSpaceSection = tab(() => import("./sections/CodeSections"), "CodeSpaceSection");
 const WorktreesSection = tab(() => import("./sections/WorktreesSection"), "WorktreesSection");
@@ -39,6 +40,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionEntry[] = [
   { group: "lotus", id: "accounts", title: "Accounts", icon: KeyRound, render: () => <AccountsSection /> },
   { group: "lotus", id: "voice", title: "Voice", icon: Volume2, render: () => <VoiceTab /> },
   { group: "chat", id: "chat", title: "Chat", icon: MessageSquare, render: () => <ChatSection /> },
+  { group: "lotus", id: "lotusbot", title: "LotusBot", icon: Sparkles, render: () => <LotusBotSection /> },
   { group: "canvas", id: "canvas", title: "Canvas", icon: Frame, render: () => <CanvasSection /> },
   { group: "code", id: "codespace", title: "CodeSpace", icon: SquareTerminal, render: () => <CodeSpaceSection /> },
   { group: "lotus", id: "worktrees", title: "Worktrees", icon: FolderGit2, render: () => <WorktreesSection /> },

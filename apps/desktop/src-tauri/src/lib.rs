@@ -2586,6 +2586,12 @@ pub mod commands {
         runtime.archive_thread(&thread_id, archived).await
     }
 
+    /// Opens LotusBot (ADR-0070): the one thread with role `lotusbot`, made on the first open.
+    #[tauri::command]
+    pub fn chat_open_lotusbot(runtime: State<'_, crate::chat_runtime::ChatRuntime>) -> Result<crate::chat_runtime::ThreadRecord, String> {
+        runtime.open_lotusbot()
+    }
+
     #[tauri::command]
     pub fn chat_thread_pin(runtime: State<'_, crate::chat_runtime::ChatRuntime>, thread_id: String, pinned: bool) -> Result<(), String> {
         runtime.pin_thread(&thread_id, pinned)
@@ -7502,6 +7508,7 @@ pub fn run() {
             commands::chat_thread_regenerate_title,
             commands::chat_thread_archive,
             commands::chat_thread_pin,
+            commands::chat_open_lotusbot,
             commands::chat_handoff_seed,
             commands::chat_thread_mark_read,
             commands::chat_thread_delete,

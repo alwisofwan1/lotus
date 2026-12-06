@@ -8,7 +8,7 @@ import { useS2sSession, type S2sHealthSnapshot, type UseS2sSessionOpts } from ".
 import type { S2sPhase } from "@/modules/voice-core/s2s-session";
 
 export interface CommandBarLiveVoice {
-  /** A provider is enabled + active — voice-to-voice can be started (⌘⇧L). */
+  /** A provider is enabled + active — voice-to-voice can be started (⌘⇧U). */
   available: boolean;
   /** A session is running (connecting through speaking, or showing an error) — the bar transforms. */
   active: boolean;
@@ -35,7 +35,7 @@ export interface CommandBarLiveVoice {
 /**
  * Composes the S2S provider registry, the opt-in engagement gate, and the duplex session hook into
  * the single shape the command bar needs to drive the Direction-B "transform" surface: whether the
- * feature is available (for the ⌘⇧L hotkey) and whether it is currently active (to swap the bar).
+ * feature is available (for the ⌘⇧U hotkey) and whether it is currently active (to swap the bar).
  */
 export function useCommandBarLiveVoice(opts?: Omit<UseS2sSessionOpts, "providerId">): CommandBarLiveVoice {
   const port = useTauriVoicePort();

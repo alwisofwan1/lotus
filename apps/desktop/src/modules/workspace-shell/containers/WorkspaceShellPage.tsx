@@ -42,7 +42,7 @@ import {
 import { useAutomationPanes } from "@/modules/automation/hooks/useAutomationPanes";
 import { usePendingDrafts } from "@/modules/automation/hooks/usePendingDraftCount";
 import { automationNeedsYouAsks, factoryNeedsYouAsks } from "@/modules/codecanvas/services/needs-you-sources";
-import { markChatThreadRead } from "@/modules/chat/runtime/chat-runtime-client";
+import { markChatThreadRead, openLotusBot } from "@/modules/chat/runtime/chat-runtime-client";
 import { railState } from "@/modules/chat/domain/rail";
 import { useNeedsYouAlerts } from "@/modules/workspace-shell/hooks/useNeedsYouAlerts";
 import { useWorktreeAutoCleanup } from "@/modules/workspace-shell/hooks/useWorktreeAutoCleanup";
@@ -83,7 +83,7 @@ import { chatTabMark } from "@/modules/chat/domain/rail";
 import { useChatRail } from "@/modules/chat/ui/ChatPage";
 import { useChatAgentDoneAlerts } from "@/modules/workspace-shell/hooks/useChatAgentDoneAlerts";
 import { ThreadComposerRegistryProvider } from "@/modules/codespace/state/thread-composer-registry";
-import { isJumpPaletteShortcut, isOldestNeedsYouShortcut, isToggleRailShortcut } from "@/modules/workspace-shell/services/shortcuts";
+import { isJumpPaletteShortcut, isOldestNeedsYouShortcut, isToggleRailShortcut, opensLotusBot } from "@/modules/workspace-shell/services/shortcuts";
 import { JumpPalette } from "@/modules/workspace-shell/components/JumpPalette";
 import { buildJumpItems, oldestNeedsYou, type JumpSources, type JumpTarget } from "@/modules/workspace-shell/services/jump-items";
 import { readRecent } from "@/modules/workspace-shell/services/jump-recent";
@@ -630,6 +630,20 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
     },
     [changeMode, router, selectCodeWorkspace, setChatActiveId, setChatAgentId, shown, update],
   );
+  /*
+    ⌘⇧L opens LotusBot from every mode, Canvas included, like ⌘J (#382). The first open makes it;
+    it is put in the list at once, so the rail does not wait for its next poll.
+  */
+  const { setThreads: setChatThreads } = chatRail;
+  const openLotusBotThread = useCallback(() => {
+    openLotusBot().then(
+      (bot) => {
+        setChatThreads((list) => (list.some((thread) => thread.id === bot.id) ? list : [bot, ...list]));
+        jumpTo({ kind: "thread", threadId: bot.id });
+      },
+      (reason: unknown) => console.warn("[lotusbot] could not open LotusBot:", reason),
+    );
+  }, [jumpTo, setChatThreads]);
   const markCodePaneSeen = statusByMode.code?.onMarkSeen;
   const markSeen = useCallback(
     (target: JumpTarget) => {
@@ -678,6 +692,12 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
+      if (opensLotusBot(event)) {
+        event.preventDefault();
+        setJumpOpen(false);
+        openLotusBotThread();
+        return;
+      }
       if (isOldestNeedsYouShortcut(event)) {
         event.preventDefault();
         setJumpOpen(false);
@@ -696,7 +716,7 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [jumpToOldest, shown, toggleRail]);
+  }, [jumpToOldest, openLotusBotThread, shown, toggleRail]);
 
   return (
     <div

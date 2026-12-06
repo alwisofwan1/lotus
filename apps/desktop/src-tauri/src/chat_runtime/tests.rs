@@ -663,3 +663,170 @@ async fn a_remote_thread_keeps_its_machine_and_refuses_what_needs_this_macs_file
     rt.stop_thread(&record.id).await.unwrap();
     assert_eq!(listed(&rt), None);
 }
+
+fn lotusbot_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("lotusbot-test-{}", uuid::Uuid::new_v4().simple()))
+}
+
+/// A chat under `parent`, as `lotus_chat_delegate` leaves it before the first message.
+fn child_of(rt: &ChatRuntime, parent: &str) -> String {
+    let dir = std::env::temp_dir().to_string_lossy().into_owned();
+    let id = rt.create_thread(&dir, None, None, None, None, None, None).unwrap().id;
+    rt.inner.core.lock().store().unwrap().set_parent(&id, parent).unwrap();
+    id
+}
+
+#[test]
+fn opening_lotusbot_makes_one_pinned_thread_in_its_own_folder_and_then_opens_it() {
+    let (rt, ordinary) = runtime();
+    let dir = lotusbot_dir();
+    let bot = rt.open_lotusbot_in(&dir, &json!({})).unwrap();
+    assert_eq!(bot.role.as_deref(), Some(lotusbot::ROLE));
+    assert_eq!(bot.cwd, dir.to_string_lossy());
+    assert!(dir.is_dir(), "its folder is made on first open");
+    assert_eq!(bot.runner, "claude");
+    assert_eq!(bot.title.as_deref(), Some("LotusBot"));
+    assert!(bot.pinned_at.is_some());
+    assert_ne!(bot.id, ordinary);
+
+    let again = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap();
+    assert_eq!(again.id, bot.id);
+    let bots = rt.list_threads().unwrap().into_iter().filter(|t| t.role.as_deref() == Some(lotusbot::ROLE)).count();
+    assert_eq!(bots, 1);
+}
+
+#[tokio::test]
+async fn an_archived_lotusbot_is_not_the_active_one() {
+    let (rt, _) = runtime();
+    let first = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap();
+    rt.archive_thread(&first.id, true).await.unwrap();
+    let second = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap();
+    assert_ne!(second.id, first.id);
+}
+
+#[test]
+fn lotusbot_starts_on_the_model_and_effort_picked_in_settings() {
+    let (rt, _) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({"lotusbot": {"model": "opus", "effort": "high"}})).unwrap();
+    assert_eq!((bot.model.as_deref(), bot.effort.as_deref()), (Some("opus"), Some("high")));
+}
+
+#[test]
+fn a_settings_change_reaches_lotusbot_only_when_it_differs() {
+    let (rt, _) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({"lotusbot": {"model": "opus", "effort": "high"}})).unwrap();
+    assert_eq!(lotusbot::model_change(&bot, &json!({"lotusbot": {"model": "opus", "effort": "high"}})), None);
+    // Back to "Claude's default" in Settings switches back.
+    assert_eq!(lotusbot::model_change(&bot, &json!({})), Some(("default".into(), None)));
+    assert_eq!(
+        lotusbot::model_change(&bot, &json!({"lotusbot": {"model": "sonnet"}})),
+        Some(("sonnet".into(), None))
+    );
+    assert_eq!(
+        lotusbot::model_change(&bot, &json!({"lotusbot": {"model": "opus", "effort": "low"}})),
+        Some(("opus".into(), Some("low".into())))
+    );
+}
+
+#[test]
+fn lineage_reaches_lotusbot_through_any_depth_and_never_from_an_ordinary_chat() {
+    let (rt, ordinary) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+    let child = child_of(&rt, &bot);
+    let grandchild = child_of(&rt, &child);
+    let strangers_child = child_of(&rt, &ordinary);
+    assert_eq!(rt.lotusbot_lineage(&bot).unwrap(), Some((lotusbot::Kind::Bot, bot.clone())));
+    assert_eq!(rt.lotusbot_lineage(&child).unwrap(), Some((lotusbot::Kind::Descendant, bot.clone())));
+    assert_eq!(rt.lotusbot_lineage(&grandchild).unwrap(), Some((lotusbot::Kind::Descendant, bot.clone())));
+    assert_eq!(rt.lotusbot_lineage(&ordinary).unwrap(), None);
+    assert_eq!(rt.lotusbot_lineage(&strangers_child).unwrap(), None);
+}
+
+#[tokio::test]
+async fn bypass_mode_is_refused_for_lotusbot_and_its_chats_only() {
+    let (rt, ordinary) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+    let child = child_of(&rt, &bot);
+    for id in [&bot, &child] {
+        let refused = rt.set_permission_mode(id, "bypassPermissions", "Allow everything").await.unwrap_err();
+        assert!(refused.contains("LotusBot"), "{refused}");
+        rt.set_permission_mode(id, "acceptEdits", "Accept edits").await.unwrap();
+    }
+    rt.set_permission_mode(&ordinary, "bypassPermissions", "Allow everything").await.unwrap();
+}
+
+#[test]
+fn lotusbot_must_name_the_project_it_delegates_into() {
+    let project = std::env::temp_dir();
+    let project = project.to_str().unwrap();
+    let own = lotusbot_dir();
+    std::fs::create_dir_all(&own).unwrap();
+    let own = own.to_str().unwrap();
+    use lotusbot::{delegation_cwd, Kind};
+    assert_eq!(delegation_cwd(own, Some(Kind::Bot), Some(project)).unwrap(), project);
+    assert!(delegation_cwd(own, Some(Kind::Bot), None).unwrap_err().contains("pass cwd"));
+    assert!(delegation_cwd(own, Some(Kind::Bot), Some(own)).unwrap_err().contains("own folder"));
+    assert!(delegation_cwd(own, Some(Kind::Bot), Some("/no/such/folder")).unwrap_err().contains("not a folder"));
+    // Anyone else's child works where its parent does, unless the parent names a folder.
+    assert_eq!(delegation_cwd(project, None, None).unwrap(), project);
+    assert_eq!(delegation_cwd(project, Some(Kind::Descendant), None).unwrap(), project);
+    assert_eq!(delegation_cwd(project, None, Some(own)).unwrap(), own);
+}
+
+fn first_message(child: &str) -> lotusbot::Queued {
+    lotusbot::Queued { child_id: child.into(), text: "task".into(), client_request_id: format!("delegate-{child}") }
+}
+
+#[test]
+fn a_fourth_delegation_under_lotusbot_waits_and_starts_when_one_finishes() {
+    let (rt, _) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+    let children: Vec<String> = (0..4).map(|_| child_of(&rt, &bot)).collect();
+    for child in &children[..3] {
+        assert!(!rt.admit_or_queue(first_message(child), 3).unwrap(), "the first three start");
+    }
+    // One of them is running a turn, two have not started theirs yet: all three hold a slot.
+    feed(&rt, &children[0], json!({"type": "turn/started", "turnId": "t1", "input": null}));
+    assert!(rt.admit_or_queue(first_message(&children[3]), 3).unwrap(), "the fourth waits");
+    assert!(rt.is_queued(&children[3]));
+    assert_eq!(rt.take_admitted(3), None, "no slot yet");
+
+    feed(&rt, &children[0], json!({"type": "turn/completed", "turnId": "t1", "status": "completed", "error": null, "usage": null}));
+    assert_eq!(rt.take_admitted(3), Some(first_message(&children[3])));
+    assert!(!rt.is_queued(&children[3]));
+}
+
+#[test]
+fn a_delegation_by_one_of_lotusbots_chats_is_counted_but_never_queued() {
+    // Queueing it would deadlock: its parent holds a slot while it waits for the child.
+    let (rt, _) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+    let child = child_of(&rt, &bot);
+    assert!(!rt.admit_or_queue(first_message(&child), 1).unwrap());
+    let grandchild = child_of(&rt, &child);
+    assert!(!rt.admit_or_queue(first_message(&grandchild), 1).unwrap());
+    let another = child_of(&rt, &bot);
+    assert!(rt.admit_or_queue(first_message(&another), 2).unwrap(), "child and grandchild fill two slots");
+}
+
+#[test]
+fn ordinary_chats_are_never_counted_or_queued() {
+    let (rt, ordinary) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+    for _ in 0..5 {
+        let child = child_of(&rt, &ordinary);
+        assert!(!rt.admit_or_queue(first_message(&child), 3).unwrap());
+    }
+    // Their running turns leave LotusBot's slots free.
+    let busy = child_of(&rt, &ordinary);
+    feed(&rt, &busy, json!({"type": "turn/started", "turnId": "t", "input": null}));
+    let mine = child_of(&rt, &bot);
+    assert!(!rt.admit_or_queue(first_message(&mine), 1).unwrap());
+}
+
+#[test]
+fn the_cap_comes_from_settings_and_is_at_least_one() {
+    assert_eq!(lotusbot::max_running(&json!({})), 3);
+    assert_eq!(lotusbot::max_running(&json!({"lotusbot": {"maxRunning": 5}})), 5);
+    assert_eq!(lotusbot::max_running(&json!({"lotusbot": {"maxRunning": 0}})), 1);
+}

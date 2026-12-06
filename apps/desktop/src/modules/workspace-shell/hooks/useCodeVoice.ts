@@ -51,7 +51,7 @@ export interface CodeVoiceControls {
   levelTarget: (element: HTMLElement | null) => void;
   /** The Push-to-Talk key as printed ("⌥Space", "Alt+Space"), or null when it is unbound. */
   hotkeyLabel: string | null;
-  /** The Live Voice key as printed ("⌘⇧L"), or null when it is unbound. */
+  /** The Live Voice key as printed ("⌘⇧U"), or null when it is unbound. */
   liveHotkeyLabel: string | null;
   /** False = no voice provider is set: the mic looks unavailable before it is clicked. */
   available: boolean;
@@ -65,7 +65,7 @@ export interface CodeVoiceControls {
  * Push-to-Talk in Code mode (plans/voice-core stories 24-27, 29-30): the Voice Core session, the
  * speech-to-text hook and the Code Voice Adapter, joined. While `live` (Code is the mode on screen
  * and hears the keyboard) it claims the app voice hotkeys — Push-to-Talk, and Live Voice when a
- * `liveVoice` session is given (Monaco loses ⌘⇧L then) — and Escape cancels a turn. One voice at a
+ * `liveVoice` session is given (the key then goes to voice, not the page) — and Escape cancels a turn. One voice at a
  * time: opening the mic ends Live Voice, and starting Live Voice drops a turn being captured.
  */
 export function useCodeVoice({

@@ -35,6 +35,9 @@ pub struct DelegateRequest {
     /// Delegate Verify (ADR-0066): a verifier on the other provider checks the child's work.
     #[serde(default)]
     pub verify: Option<super::verify::VerifyOptions>,
+    /// The project the child works in; required from LotusBot, else the delegating chat's folder.
+    #[serde(default)]
+    pub cwd: Option<String>,
 }
 
 /// A lead acting on one chat it delegated: `tell` sends a follow-up, `merge` brings its worktree
@@ -165,6 +168,10 @@ impl ChatRuntime {
                 MAX_DEPTH
             ));
         }
+        let lotusbot = self.lotusbot_lineage(&parent.id)?.map(|(kind, _)| kind);
+        let child_cwd = super::lotusbot::delegation_cwd(&parent.cwd, lotusbot, req.cwd.as_deref())?;
+        // The child runs in the lead's permission mode, never bypass under LotusBot (ADR-0070 §9).
+        let permission_mode = super::lotusbot::clamp_mode(lotusbot, &parent.permission_mode).to_string();
 
         let listed = self.list_models(&req.provider).await?;
         let models = listed["models"].as_array().cloned().unwrap_or_default();
@@ -189,14 +196,14 @@ impl ChatRuntime {
             let branch = format!("lotus/d-{slug}-{short}");
             let path = crate::paths::lotus_state_dir().join("chat-worktrees").join(format!("{slug}-{short}"));
             let path = path.to_string_lossy().into_owned();
-            let (repo, name, at) = (parent.cwd.clone(), branch.clone(), path.clone());
+            let (repo, name, at) = (child_cwd.clone(), branch.clone(), path.clone());
             tokio::task::spawn_blocking(move || crate::codespace_git::create_git_worktree(repo, name, at))
                 .await
                 .map_err(|e| e.to_string())?
-                .map_err(|e| format!("could not make a worktree in {}: {e}", parent.cwd))?;
+                .map_err(|e| format!("could not make a worktree in {child_cwd}: {e}"))?;
             (path, Some(branch))
         } else {
-            (parent.cwd.clone(), None)
+            (child_cwd.clone(), None)
         };
         // The commit the worktree starts from: the verify loop skips its verifier while the worker
         // has committed nothing on top of it.
@@ -221,8 +228,9 @@ impl ChatRuntime {
         );
         // The child runs in the lead's permission mode: never more than the user allowed the lead.
         let child_id = self
-            .start_child(&parent.id, &cwd, &parent.permission_mode, &req.provider, model.clone(), effort.clone(), &req.title, &text, None)
+            .start_child(&parent.id, &cwd, &permission_mode, &req.provider, model.clone(), effort.clone(), &req.title, &text, None)
             .await?;
+        let queued = self.is_queued(&child_id);
         let verify = verifier.map(|(provider, model, effort, rounds)| {
             self.start_verify(super::verify::Plan {
                 worker_id: child_id.clone(),
@@ -231,7 +239,7 @@ impl ChatRuntime {
                 branch: branch.clone(),
                 base: base.clone(),
                 cwd: cwd.clone(),
-                permission_mode: parent.permission_mode.clone(),
+                permission_mode: permission_mode.clone(),
                 provider: provider.to_string(),
                 model: model.clone(),
                 effort: effort.clone(),
@@ -245,11 +253,12 @@ impl ChatRuntime {
             "provider": req.provider,
             "model": model.unwrap_or_else(|| "default".into()),
             "effort": effort,
-            "permissionMode": parent.permission_mode,
+            "permissionMode": permission_mode,
             "cwd": cwd,
             "branch": branch,
             "depth": depth,
             "verify": verify,
+            "queued": queued.then(|| super::lotusbot::queued_note(super::lotusbot::max_running(&crate::settings::get_settings()))),
         }))
     }
 
@@ -278,7 +287,15 @@ impl ChatRuntime {
             }
         }
         let short = uuid::Uuid::new_v4().simple().to_string()[..6].to_string();
-        self.send(&record.id, text, &format!("delegate-{short}"), Vec::new()).await?;
+        let first = super::lotusbot::Queued { child_id: record.id.clone(), text: text.to_string(), client_request_id: format!("delegate-{short}") };
+        // Under LotusBot only a few run at once (ADR-0070 §14); the rest wait for a free slot.
+        let cap = super::lotusbot::max_running(&crate::settings::get_settings());
+        if !self.admit_or_queue(first.clone(), cap)? {
+            if let Err(error) = self.send(&record.id, text, &first.client_request_id, Vec::new()).await {
+                self.inner.core.lock().lotusbot_starting.remove(&record.id);
+                return Err(error);
+            }
+        }
         self.rail_changed();
         Ok(record.id)
     }

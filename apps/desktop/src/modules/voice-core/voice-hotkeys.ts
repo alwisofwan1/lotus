@@ -24,7 +24,8 @@ export const VOICE_HOTKEY_UNBOUND = UNBOUND_CHORD;
  */
 export const VOICE_HOTKEY_DEFAULTS: VoiceHotkeyBindings = {
   "push-to-talk": "alt+shift+space",
-  "live-voice": "mod+shift+l",
+  // ⌘⇧U since 2026-12-06: ⌘⇧L opens LotusBot now (#382). An override the user saved still wins.
+  "live-voice": "mod+shift+u",
 };
 
 export const VOICE_HOTKEY_IDS = Object.keys(VOICE_HOTKEY_DEFAULTS) as VoiceHotkeyId[];

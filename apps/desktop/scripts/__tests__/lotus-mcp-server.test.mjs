@@ -520,6 +520,9 @@ describe("lotus-mcp-server handlers", () => {
       expect(captured.verify).toEqual({ model: "GPT Sol", rounds: 2 });
       await mod.handlers.lotus_chat_delegate({ provider: "claude", title: "t", prompt: "p", verify: false });
       expect(captured).not.toHaveProperty("verify");
+      expect(captured).not.toHaveProperty("cwd");
+      await mod.handlers.lotus_chat_delegate({ provider: "claude", title: "t", prompt: "p", cwd: "/work/acme-web" });
+      expect(captured.cwd).toBe("/work/acme-web");
       await mod.handlers.lotus_chat_wait({ chatIds: ["k1", "k2"], timeoutSec: 30 });
       expect(path).toBe("/v1/chat-wait");
       expect(captured).toEqual({ chatIds: ["k1", "k2"], timeoutSec: 30 });

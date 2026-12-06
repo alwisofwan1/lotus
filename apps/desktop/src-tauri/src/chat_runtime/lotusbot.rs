@@ -1,0 +1,234 @@
+//! LotusBot (ADR-0070, GLOSSARY › LotusBot): the user's one assistant, a Claude thread with role
+//! `lotusbot`, shared by every workspace and working in its own folder under the Lotus state dir.
+//!
+//! A thread it delegates to is an ordinary thread with a parent; its lineage (LotusBot, directly or
+//! through another of its threads) is read from the parent chain, never from its place in the rail.
+//! The bridge gets that lineage at session start ("bot" / "descendant"), and the concurrency cap
+//! (ADR-0070 §14) counts the threads under it.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+use serde_json::{json, Value};
+
+use super::store::ThreadRecord;
+use super::ChatRuntime;
+
+pub const ROLE: &str = "lotusbot";
+/// What the rail and the header call it until the Soul names it (#383).
+pub const DEFAULT_NAME: &str = "LotusBot";
+/// Threads under LotusBot that may run at once (ADR-0070 §14); Settings › LotusBot changes it.
+pub const DEFAULT_MAX_RUNNING: usize = 3;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// LotusBot's own thread.
+    Bot,
+    /// A thread LotusBot started, directly or through another of its threads.
+    Descendant,
+}
+
+impl Kind {
+    /// The bridge's `lotusbot` start param.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Bot => "bot",
+            Kind::Descendant => "descendant",
+        }
+    }
+}
+
+/// A delegation waiting for a free slot in LotusBot's tree. Lost if Lotus quits first: the child
+/// then sits in the rail without its first message, and LotusBot can `tell` it again.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Queued {
+    pub child_id: String,
+    pub text: String,
+    pub client_request_id: String,
+}
+
+/// LotusBot's working folder: Soul, User Profile and Memory live here too (#383, #386).
+pub fn folder() -> PathBuf {
+    crate::paths::lotus_state_dir().join("lotusbot")
+}
+
+/// Whether `id` is LotusBot or under it, and LotusBot's id. `threads` is every thread as
+/// (id, parent, role). The walk is capped, so a parent cycle cannot hang it.
+pub(super) fn lineage(threads: &[(String, Option<String>, Option<String>)], id: &str) -> Option<(Kind, String)> {
+    let find = |id: &str| threads.iter().find(|(i, ..)| i == id);
+    let mut at = find(id)?;
+    for hop in 0..16 {
+        if at.2.as_deref() == Some(ROLE) {
+            return Some((if hop == 0 { Kind::Bot } else { Kind::Descendant }, at.0.clone()));
+        }
+        at = find(at.1.as_deref()?)?;
+    }
+    None
+}
+
+/// The folder a delegated thread works in. LotusBot must name the project (its own folder is never
+/// one); any other chat may, and otherwise its child works where it does.
+pub(super) fn delegation_cwd(parent_cwd: &str, parent: Option<Kind>, requested: Option<&str>) -> Result<String, String> {
+    match requested.map(str::trim).filter(|c| !c.is_empty()) {
+        Some(cwd) if !Path::new(cwd).is_dir() => Err(format!("{cwd} is not a folder")),
+        Some(cwd) if parent == Some(Kind::Bot) && Path::new(cwd) == Path::new(parent_cwd) => {
+            Err("that is LotusBot's own folder: pass the project's folder as cwd".into())
+        }
+        Some(cwd) => Ok(cwd.to_string()),
+        None if parent == Some(Kind::Bot) => Err("LotusBot delegates into a project: pass cwd, the project's absolute path".into()),
+        None => Ok(parent_cwd.to_string()),
+    }
+}
+
+/// How many threads under LotusBot `root` run now: a turn running or waiting on the user, or a first
+/// message sent whose turn has not started yet (`starting`).
+pub(super) fn running_under(threads: &[ThreadRecord], root: &str, starting: &HashSet<String>) -> usize {
+    let links: Vec<(String, Option<String>)> = threads.iter().map(|t| (t.id.clone(), t.parent_id.clone())).collect();
+    let below: HashSet<String> = super::delegate::descendants(&links, root).into_iter().collect();
+    threads
+        .iter()
+        .filter(|t| below.contains(&t.id))
+        .filter(|t| t.status.is_some() || starting.contains(&t.id))
+        .count()
+}
+
+/// The permission mode a thread in LotusBot's tree runs in: never bypass (ADR-0070 §9).
+pub(super) fn clamp_mode(kind: Option<Kind>, mode: &str) -> &str {
+    match kind {
+        Some(_) if mode == "bypassPermissions" => "default",
+        _ => mode,
+    }
+}
+
+/// Settings › LotusBot's cap (`lotusbot.maxRunning`), at least 1.
+pub(super) fn max_running(settings: &Value) -> usize {
+    settings
+        .pointer("/lotusbot/maxRunning")
+        .and_then(Value::as_u64)
+        .map_or(DEFAULT_MAX_RUNNING, |n| (n as usize).max(1))
+}
+
+fn setting(settings: &Value, key: &str) -> Option<String> {
+    settings.pointer(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
+}
+
+/// The model and effort Settings › LotusBot picked, when they differ from what the thread runs on.
+/// No model picked means Claude's own default (`"default"`), so picking it again switches back.
+pub(super) fn model_change(record: &ThreadRecord, settings: &Value) -> Option<(String, Option<String>)> {
+    let effort = setting(settings, "/lotusbot/effort");
+    let model = match setting(settings, "/lotusbot/model") {
+        Some(model) => model,
+        None if record.model.as_deref().is_some_and(|m| m != "default") => "default".to_string(),
+        None => return None,
+    };
+    let same = record.model.as_deref() == Some(model.as_str()) && (effort.is_none() || record.effort == effort);
+    (!same).then_some((model, effort))
+}
+
+impl ChatRuntime {
+    /// Opens LotusBot: the one active thread with role `lotusbot`, made the first time.
+    pub fn open_lotusbot(&self) -> Result<ThreadRecord, String> {
+        let bot = self.open_lotusbot_in(&folder(), &crate::settings::get_settings())?;
+        // A first open adds a row to every rail (desktop and Pocket).
+        self.rail_changed();
+        Ok(bot)
+    }
+
+    pub(super) fn open_lotusbot_in(&self, dir: &Path, settings: &Value) -> Result<ThreadRecord, String> {
+        // Two quick opens (the shortcut and a click) must not make two.
+        let _one = self.inner.lotusbot_open.lock();
+        if let Some(bot) = self.list_threads()?.into_iter().find(|t| t.role.as_deref() == Some(ROLE) && !t.archived) {
+            return Ok(bot);
+        }
+        std::fs::create_dir_all(dir).map_err(|e| format!("could not make LotusBot's folder {}: {e}", dir.display()))?;
+        let cwd = dir.to_string_lossy().into_owned();
+        let record = self.create_thread(&cwd, setting(settings, "/lotusbot/model"), None, Some("claude".into()), setting(settings, "/lotusbot/effort"), None, None)?;
+        let mut core = self.inner.core.lock();
+        let store = core.store()?;
+        store.set_role(&record.id, ROLE)?;
+        store.rename(&record.id, DEFAULT_NAME)?;
+        store.set_pinned(&record.id, Some(super::now_ms()))?;
+        store.thread(&record.id)?.ok_or_else(|| "LotusBot's thread vanished".into())
+    }
+
+    /// Whether `thread_id` is LotusBot or under it, and LotusBot's id.
+    pub(super) fn lotusbot_lineage(&self, thread_id: &str) -> Result<Option<(Kind, String)>, String> {
+        let threads = self.inner.core.lock().store()?.list_threads()?;
+        let links: Vec<_> = threads.into_iter().map(|t| (t.id, t.parent_id, t.role)).collect();
+        Ok(lineage(&links, thread_id))
+    }
+
+    /// Sends a delegated chat its first message now, or queues it while `cap` threads under LotusBot
+    /// already run. Returns true when it was queued. Only LotusBot's own delegations wait: a thread
+    /// under it that delegates is itself running and waiting on that child, so queueing the child
+    /// could hold every slot forever. Those still count. A chat outside LotusBot's tree is never queued.
+    pub(super) fn admit_or_queue(&self, item: Queued, cap: usize) -> Result<bool, String> {
+        let Some((_, root)) = self.lotusbot_lineage(&item.child_id)? else { return Ok(false) };
+        let parent = self.inner.core.lock().store()?.thread(&item.child_id)?.and_then(|t| t.parent_id);
+        if parent.as_deref() != Some(root.as_str()) {
+            self.inner.core.lock().lotusbot_starting.insert(item.child_id);
+            return Ok(false);
+        }
+        let threads = self.list_threads()?;
+        let mut core = self.inner.core.lock();
+        let others_waiting = core.lotusbot_queue.iter().any(|q| q.child_id != item.child_id);
+        if others_waiting || running_under(&threads, &root, &core.lotusbot_starting) >= cap {
+            core.lotusbot_queue.push_back(item);
+            return Ok(true);
+        }
+        core.lotusbot_starting.insert(item.child_id);
+        Ok(false)
+    }
+
+    /// The oldest queued delegation, once a slot is free; it then counts as starting.
+    pub(super) fn take_admitted(&self, cap: usize) -> Option<Queued> {
+        let first = self.inner.core.lock().lotusbot_queue.front()?.child_id.clone();
+        let (_, root) = self.lotusbot_lineage(&first).ok().flatten()?;
+        let threads = self.list_threads().ok()?;
+        let mut core = self.inner.core.lock();
+        if running_under(&threads, &root, &core.lotusbot_starting) >= cap {
+            return None;
+        }
+        let next = core.lotusbot_queue.pop_front()?;
+        core.lotusbot_starting.insert(next.child_id.clone());
+        Some(next)
+    }
+
+    pub(super) fn is_queued(&self, thread_id: &str) -> bool {
+        self.inner.core.lock().lotusbot_queue.iter().any(|q| q.child_id == thread_id)
+    }
+
+    /// Starts every queued delegation a finished turn made room for.
+    pub(super) fn drain_lotusbot_queue(&self) {
+        // Events always arrive on the bridge's tokio task; a unit test feeding them has no runtime.
+        let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
+        let cap = max_running(&crate::settings::get_settings());
+        while let Some(next) = self.take_admitted(cap) {
+            let runtime = self.clone();
+            handle.spawn(async move {
+                if let Err(error) = runtime.send(&next.child_id, &next.text, &next.client_request_id, Vec::new()).await {
+                    runtime.inner.core.lock().lotusbot_starting.remove(&next.child_id);
+                    eprintln!("[chat-runtime] queued delegation {} could not start: {error}", next.child_id);
+                }
+                runtime.rail_changed();
+            });
+        }
+    }
+
+    /// Settings › LotusBot's model and effort reach LotusBot on its next turn.
+    pub(super) async fn apply_lotusbot_model(&self, thread_id: &str) -> Result<(), String> {
+        let record = self.inner.core.lock().store()?.thread(thread_id)?.ok_or_else(|| format!("unknown thread {thread_id}"))?;
+        if record.role.as_deref() != Some(ROLE) {
+            return Ok(());
+        }
+        if let Some((model, effort)) = model_change(&record, &crate::settings::get_settings()) {
+            self.set_model(thread_id, &model, effort.as_deref(), &model).await?;
+        }
+        Ok(())
+    }
+}
+
+/// What `lotus_chat_delegate` answers for a delegation that waits for a slot.
+pub(super) fn queued_note(cap: usize) -> Value {
+    json!(format!("queued: {cap} of your threads are running; it starts by itself when one finishes"))
+}

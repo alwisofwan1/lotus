@@ -58,7 +58,7 @@ export interface ChatThread {
   link?: "reconnecting" | "down" | null;
   /** Its agent's Agent Handle (ADR-0068); null until the chat is first opened. */
   agentName?: string | null;
-  /** "verifier" for a Delegate Verify checker Lotus made; null/absent = an ordinary chat. */
+  /** "verifier" for a Delegate Verify checker Lotus made, "lotusbot" for LotusBot; null/absent = an ordinary chat. */
   role?: string | null;
   /** A delegated worker's verify loop in this Lotus run; null/absent = none, or lost on restart. */
   verify?: VerifyBadge | null;
@@ -216,6 +216,11 @@ export function chatHandoffSeed(threadId: string, to: Runner): Promise<string> {
 
 export function archiveChatThread(threadId: string, archived: boolean): Promise<void> {
   return call("chat_thread_archive", { threadId, archived });
+}
+
+/** LotusBot (ADR-0070): the one thread with role `lotusbot`, made the first time it is opened. */
+export function openLotusBot(): Promise<ChatThread> {
+  return call("chat_open_lotusbot", {});
 }
 
 /** Pins a thread to the top of the rail, or unpins it. Archiving unpins too. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChatThread } from "../../runtime/chat-runtime-client";
-import { agentsLine, chatTabMark, displayTitle, isVerifier, placeName, railChildren, railDescendants, railGroups, railSections, shortSince, sinceLabel, statsLine, verifyLabel, visibleChildren } from "../rail";
+import { agentsLine, chatTabMark, displayTitle, isLotusBot, isVerifier, placeName, railChildren, railDescendants, railGroups, railSections, shortSince, sinceLabel, startedByLotusBot, statsLine, verifyLabel, visibleChildren } from "../rail";
 
 const thread = (id: string, cwd: string): ChatThread => ({
   id,
@@ -188,5 +188,50 @@ describe("placeName (mockups/chat-remote-machine.html, decision 4)", () => {
     expect(verifyLabel(at("unverified", 2))).toBe("unverified 2/2");
     expect(verifyLabel(at("blocked"))).toBe("blocked");
     expect(verifyLabel(at("interrupted"))).toBeNull();
+  });
+
+  describe("LotusBot", () => {
+    const bot = { ...thread("bot", "/state/lotusbot"), role: "lotusbot", title: "LotusBot", pinnedAt: 1, updatedAt: 1 };
+
+    it("sits first in Pinned, above threads pinned later, and is never folded away", () => {
+      const pinned = { ...thread("p", "/w/web"), pinnedAt: 99, updatedAt: 99 };
+      const sections = railSections([pinned, { ...bot, pinnedAt: null }], null);
+      expect(ids(sections)).toEqual([["pinned", ["bot", "p"]]]);
+      expect(isLotusBot(bot)).toBe(true);
+      expect(isLotusBot(pinned)).toBe(false);
+    });
+
+    it("leaves the chats it delegated flat in the rail, while their own children still nest under them", () => {
+      const child = { ...thread("c", "/w/web"), parentId: "bot", updatedAt: 5 };
+      const grandchild = { ...thread("g", "/w/web"), parentId: "c", updatedAt: 6 };
+      const list = [grandchild, child, bot];
+      expect(railChildren(list).get("bot")).toBeUndefined();
+      expect(railChildren(list).get("c")?.map((t) => t.id)).toEqual(["g"]);
+      expect(ids(railSections(list, null))).toEqual([
+        ["pinned", ["bot"]],
+        ["earlier", ["c"]],
+      ]);
+      // The project's folder, not LotusBot's, in the folder-grouped rail.
+      expect(railGroups(list).map((g) => [g.cwd, g.threads.map((t) => t.id)])).toEqual([
+        ["/state/lotusbot", ["bot"]],
+        ["/w/web", ["g", "c"]],
+      ]);
+    });
+
+    it("puts LotusBot's folder first in the folder-grouped rail", () => {
+      const groups = railGroups([thread("a", "/w/web"), bot]);
+      expect(groups[0].threads.map((t) => t.id)).toEqual(["bot"]);
+    });
+
+    it("knows which chats LotusBot started, directly or through another of its chats", () => {
+      const child = { ...thread("c", "/w/web"), parentId: "bot" };
+      const grandchild = { ...thread("g", "/w/web"), parentId: "c" };
+      const strangers = { ...thread("s", "/w/web"), parentId: "a" };
+      const list = [bot, child, grandchild, strangers, thread("a", "/w/web")];
+      expect(startedByLotusBot(child, list)?.id).toBe("bot");
+      expect(startedByLotusBot(grandchild, list)?.id).toBe("bot");
+      expect(startedByLotusBot(strangers, list)).toBeNull();
+      expect(startedByLotusBot(bot, list)).toBeNull();
+    });
   });
 });

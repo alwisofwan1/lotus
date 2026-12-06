@@ -9,6 +9,7 @@ import { LOTUS_DELEGATION_NOTE, lotusNote, subAgentNote } from "./delegation-not
 import {
   query,
   type CanUseTool,
+  type HookCallbackMatcher,
   type ModelInfo,
   type PermissionMode,
   type Query,
@@ -21,6 +22,7 @@ import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { lotusMcpServers } from "./acp-session";
+import { LOTUSBOT_DISALLOWED_TOOLS, LOTUSBOT_NOTE, lotusBotHooks, type LotusBotKind } from "./lotusbot";
 
 import { IMAGE_MIME_TYPES, type AttachmentParams, type InteractionDecision, type SessionAuth, type ToolPermissionRequest } from "./protocol";
 
@@ -162,6 +164,40 @@ export function settingsFor(
   return { settingSources: [], mcpServers };
 }
 
+/**
+ * The appended system note. LotusBot gets its core rules above the delegation note (ADR-0070 §3);
+ * a delegated chat, LotusBot's included, gets the sub-agent note; any other chat the delegation note.
+ */
+export function claudeSystemNote(options: { conciseReplies?: boolean; subAgent?: "worker" | "verifier"; lotusbot?: LotusBotKind }): string {
+  const base = options.lotusbot === "bot" ? `${LOTUSBOT_NOTE}\n\n${DELEGATION_NOTE}` : (subAgentNote(options.subAgent) ?? DELEGATION_NOTE);
+  return lotusNote(options.conciseReplies, base);
+}
+
+/**
+ * Tool options beyond the settings layers. LotusBot loses Bash, writes only in its folder (a hook,
+ * so no allow rule or mode skips it) and loads only this app's Lotus MCP (ADR-0070 §9, §12).
+ */
+export function claudeToolOptions(input: {
+  lotusbot?: LotusBotKind;
+  cwd: string;
+  env: Record<string, string | undefined>;
+  readClaudeJson?: () => unknown;
+}): {
+  disallowedTools?: string[];
+  hooks?: { PreToolUse: HookCallbackMatcher[] };
+  strictMcpConfig?: boolean;
+  mcpServers?: ReturnType<typeof settingsFor>["mcpServers"];
+} {
+  const hidden = otherLotusHidden(input.env.LOTUS_PROFILE_KEY)?.disallowedTools ?? [];
+  if (input.lotusbot !== "bot") return hidden.length ? { disallowedTools: hidden } : {};
+  return {
+    disallowedTools: [...hidden, ...LOTUSBOT_DISALLOWED_TOOLS],
+    hooks: { PreToolUse: lotusBotHooks(input.cwd) },
+    strictMcpConfig: true,
+    mcpServers: settingsFor(true, input.env, input.readClaudeJson).mcpServers,
+  };
+}
+
 type ContentBlock = Exclude<SDKUserMessage["message"]["content"], string>[number];
 
 /**
@@ -240,6 +276,8 @@ export interface ClaudeSessionOptions {
   subAgent?: "worker" | "verifier";
   /** Load no user/project/local settings: every action the CLI would ask about reaches `requestPermission`. */
   strictPermissions?: boolean;
+  /** LotusBot itself ("bot") or a chat it started ("descendant"); see `lotusbot.ts`. */
+  lotusbot?: LotusBotKind;
   /** A resumed chat's earlier messages that may name outside paths (`outsideReadRules`). */
   priorInputs?: readonly { text: string; attachments: readonly Pick<AttachmentParams, "kind" | "path">[] }[];
   requestPermission: (request: ToolPermissionRequest) => Promise<InteractionDecision>;
@@ -293,9 +331,10 @@ export class ClaudeSession {
         cwd: this.options.cwd,
         env: this.options.env,
         pathToClaudeCodeExecutable: this.options.claudePath,
-        systemPrompt: { type: "preset", preset: "claude_code", append: lotusNote(this.options.conciseReplies, subAgentNote(this.options.subAgent) ?? DELEGATION_NOTE) },
-        ...otherLotusHidden(this.options.env.LOTUS_PROFILE_KEY),
+        systemPrompt: { type: "preset", preset: "claude_code", append: claudeSystemNote(this.options) },
         ...settingsFor(this.options.strictPermissions === true, this.options.env),
+        // After the settings layers: LotusBot's own MCP list replaces a strict chat's.
+        ...claudeToolOptions({ lotusbot: this.options.lotusbot, cwd: this.options.cwd, env: this.options.env }),
         includePartialMessages: true,
         // Echoes each input when the CLI takes it in, so a steer is placed where it landed.
         extraArgs: { "replay-user-messages": null },

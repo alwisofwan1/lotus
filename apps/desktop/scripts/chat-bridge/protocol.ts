@@ -43,6 +43,9 @@ export const threadStartParams = z.object({
   // The Live Voice assistant brain (mockups/live-voice-assistant.html): no user or project
   // settings, so no `allow` rule there can skip the app's approval. Set by the host per thread, never cleared.
   strictPermissions: z.boolean().default(false),
+  // LotusBot (ADR-0070): "bot" for its own thread, "descendant" for a chat it started, directly or
+  // through another of its chats. Claude only for now; set by the host from the thread's lineage.
+  lotusbot: z.enum(["bot", "descendant"]).optional(),
   auth: sessionAuthSchema.optional(),
   // The "api" runner's endpoint and key (#288), from the host's model registry.
   api: z

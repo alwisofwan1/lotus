@@ -72,7 +72,7 @@ describe("CanvasNlCommandBar — single voice capture owner", () => {
     sttMock.recording = true;
     render(<CanvasNlCommandBar runCommand={vi.fn()} nodes={[]} cwd="/repo" callModel={vi.fn()} />);
 
-    fireEvent.keyDown(window, { key: "l", metaKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: "u", metaKey: true, shiftKey: true });
 
     await waitFor(() => expect(liveMock.start).toHaveBeenCalledOnce());
     expect(sttMock.cancel).toHaveBeenCalledOnce();

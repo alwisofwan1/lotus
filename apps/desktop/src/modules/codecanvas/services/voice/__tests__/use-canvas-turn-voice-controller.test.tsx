@@ -151,7 +151,7 @@ describe("useCanvasTurnVoiceController — push-to-talk latency feedback", () =>
     const opts = baseOptions({ live: { ...baseOptions().live, available: false } });
     renderHook(() => useCanvasTurnVoiceController(opts));
     act(() => {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "l", metaKey: true, shiftKey: true }));
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "u", metaKey: true, shiftKey: true }));
     });
     expect(opts.setTrace).toHaveBeenCalledWith({
       text: "Live Voice needs a provider — enable one in Settings → Voice.",
@@ -463,7 +463,7 @@ describe("useCanvasTurnVoiceController — push-to-talk latency feedback", () =>
       const liveStart = vi.fn(async () => {});
       await dictateToRowan({ live: { ...baseOptions().live, available: true, start: liveStart } });
       act(() => {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: "l", metaKey: true, shiftKey: true }));
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "u", metaKey: true, shiftKey: true }));
       });
       expect(liveStart).toHaveBeenCalled();
     });
