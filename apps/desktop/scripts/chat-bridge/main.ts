@@ -34,7 +34,6 @@ import {
   type ToolPermissionRequest,
 } from "./protocol";
 import { agentNameNote } from "./delegation-note";
-import { assertLotusBotMode } from "./lotusbot";
 import { resolveAgentExecutable, resolveClaudeExecutable, resolveCodexExecutable } from "./resolve-claude";
 
 type RpcId = string | number;
@@ -113,7 +112,6 @@ async function handle(method: string, rawParams: unknown): Promise<unknown> {
       if (acp) return startAcp(acp, params);
       if (!claudePath) throw new Error("claude executable not found; set LOTUS_CLAUDE_PATH");
       if (threads.has(params.threadId)) throw new Error(`thread ${params.threadId} already started`);
-      assertLotusBotMode(params.lotusbot, params.permissionMode);
       const threadId = params.threadId;
       const translator = new ClaudeTranslator();
       const session: ClaudeSession = new ClaudeSession({

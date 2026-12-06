@@ -120,14 +120,6 @@ pub fn cap_raised(old: &Value, new: &Value) -> bool {
     max_running(new) > max_running(old)
 }
 
-/// The permission mode a thread in LotusBot's tree runs in: never bypass (ADR-0070 §9).
-pub(super) fn clamp_mode(kind: Option<Kind>, mode: &str) -> &str {
-    match kind {
-        Some(_) if mode == "bypassPermissions" => "default",
-        _ => mode,
-    }
-}
-
 /// Settings › LotusBot's cap (`lotusbot.maxRunning`), at least 1.
 pub(super) fn max_running(settings: &Value) -> usize {
     settings
@@ -170,7 +162,17 @@ impl ChatRuntime {
         }
         std::fs::create_dir_all(dir).map_err(|e| format!("could not make LotusBot's folder {}: {e}", dir.display()))?;
         let cwd = dir.to_string_lossy().into_owned();
-        let record = self.create_thread(&cwd, setting(settings, "/lotusbot/model"), None, Some("claude".into()), setting(settings, "/lotusbot/effort"), None, None)?;
+        // Allow everything by default (decided 2026-12-07): asking before every action was too much
+        // effort. No Bash and writes only in its folder still hold: a PreToolUse hook enforces them.
+        let record = self.create_thread(
+            &cwd,
+            setting(settings, "/lotusbot/model"),
+            Some("bypassPermissions".into()),
+            Some("claude".into()),
+            setting(settings, "/lotusbot/effort"),
+            None,
+            None,
+        )?;
         let mut core = self.inner.core.lock();
         let store = core.store()?;
         store.set_role(&record.id, ROLE)?;

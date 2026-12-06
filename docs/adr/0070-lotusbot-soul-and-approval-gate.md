@@ -61,8 +61,11 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
      2026-12-06 dengan hasil sama, dan `canUseTool` tidak dipanggil sama sekali), jadi `strictPermissions` tidak dipakai;
      ia hanya membuat anak bertanya di setiap perintah (revisi 2026-12-05, menggantikan versi awal
      keputusan ini).
-   - Mode `bypassPermissions` ditolak untuk LotusBot dan seluruh turunannya, supaya perintah di luar
-     allow list tetap bertanya seperti di thread biasa.
+   - ~~Mode `bypassPermissions` ditolak untuk LotusBot dan seluruh turunannya.~~ **Dicabut 2026-12-07:**
+     bertanya di setiap aksi membuat LotusBot terlalu repot dipakai. LotusBot baru sekarang
+     mulai di "Allow everything", dan LotusBot serta turunannya boleh memakai mode itu. Yang tetap
+     berlaku untuk LotusBot sendiri: tanpa Bash dan menulis hanya di foldernya (hook PreToolUse, yang
+     juga jalan di mode bypass). Turunannya di mode bypass tidak bertanya sama sekali.
    - **Sisa risiko yang disadari:** pencocokan perintah berisiko bersifat best-effort; perintah yang
      disamarkan bisa lolos. Daftar polanya dites dan bisa ditambah.
 

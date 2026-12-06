@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { DELEGATION_NOTE, claudeSystemNote, claudeToolOptions } from "../claude-session";
 import { CONCISE_REPLIES_NOTE, SUB_AGENT_NOTE } from "../delegation-note";
-import { LOTUSBOT_NOTE, assertLotusBotMode, lotusBotToolRefusal } from "../lotusbot";
+import { LOTUSBOT_NOTE, lotusBotToolRefusal } from "../lotusbot";
 import { threadStartParams } from "../protocol";
 
 const folder = "/state/lotusbot";
@@ -99,14 +99,5 @@ describe("lotusBotToolRefusal", () => {
     expect(lotusBotToolRefusal("Bash", { command: "ls" }, folder)).toMatch(/no terminal/);
     expect(lotusBotToolRefusal("Read", { file_path: "/repo/a.ts" }, folder)).toBeNull();
     expect(lotusBotToolRefusal("mcp__lotus__lotus_list_tasks", {}, folder)).toBeNull();
-  });
-});
-
-describe("assertLotusBotMode", () => {
-  it("refuses bypassPermissions for LotusBot and every thread it started", () => {
-    expect(() => assertLotusBotMode("bot", "bypassPermissions")).toThrow(/LotusBot/);
-    expect(() => assertLotusBotMode("descendant", "bypassPermissions")).toThrow(/LotusBot/);
-    expect(() => assertLotusBotMode("bot", "default")).not.toThrow();
-    expect(() => assertLotusBotMode(undefined, "bypassPermissions")).not.toThrow();
   });
 });

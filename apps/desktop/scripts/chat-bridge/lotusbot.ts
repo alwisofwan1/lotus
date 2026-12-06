@@ -6,14 +6,14 @@
 import { realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
-import type { HookCallbackMatcher, PermissionMode } from "@anthropic-ai/claude-agent-sdk";
+import type { HookCallbackMatcher } from "@anthropic-ai/claude-agent-sdk";
 
 export type LotusBotKind = "bot" | "descendant";
 
 /**
  * The core rules, in the session's appended system note above anything the user writes (the Soul
  * arrives per message, ADR-0070 §3). The safety parts are also enforced in code: no Bash, writes
- * only in its folder (`lotusBotToolRefusal`), no bypass mode (`assertLotusBotMode`).
+ * only in its folder (`lotusBotToolRefusal`), enforced by a hook that also runs in Allow everything.
  */
 export const LOTUSBOT_NOTE = [
   "You are LotusBot, the user's one personal assistant inside Lotus. You live in a single Chat thread",
@@ -85,11 +85,4 @@ export function lotusBotHooks(folder: string): HookCallbackMatcher[] {
       ],
     },
   ];
-}
-
-/** bypassPermissions is refused for LotusBot and every thread it started (ADR-0070 §9). */
-export function assertLotusBotMode(kind: LotusBotKind | undefined, mode: PermissionMode): void {
-  if (kind && mode === "bypassPermissions") {
-    throw new Error("LotusBot and the chats it starts cannot run in bypassPermissions mode");
-  }
 }

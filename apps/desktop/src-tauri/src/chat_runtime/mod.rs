@@ -397,10 +397,6 @@ impl ChatRuntime {
             }
             record.machine.map(|m| (m, record.runner))
         };
-        // ADR-0070 §9: commands outside the user's allow list keep asking in LotusBot's tree.
-        if mode == "bypassPermissions" && self.lotusbot_lineage(thread_id)?.is_some() {
-            return Err("LotusBot and the chats it starts cannot allow everything".into());
-        }
         match remote {
             // The host moves a running cell's mode in place; no session to restart here.
             Some((machine, runner)) => self.remote_posture(&machine, &runner, mode).await?,
@@ -1342,8 +1338,7 @@ impl ChatRuntime {
         let bridge = self.ensure_bridge().await?;
         if !live {
             let lotusbot = self.lotusbot_lineage(thread_id)?.map(|(kind, _)| kind);
-            // Never bypass in LotusBot's tree, whatever an older record says (ADR-0070 §9).
-            let permission_mode = lotusbot::clamp_mode(lotusbot, &record.permission_mode);
+            let permission_mode = record.permission_mode.as_str();
             let mut params = json!({
                 "threadId": record.id,
                 "runner": record.runner,

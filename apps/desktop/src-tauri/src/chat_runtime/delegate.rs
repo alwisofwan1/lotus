@@ -174,8 +174,8 @@ impl ChatRuntime {
         }
         let lotusbot = self.lotusbot_lineage(&parent.id)?.map(|(kind, _)| kind);
         let child_cwd = super::lotusbot::delegation_cwd(&parent.cwd, lotusbot, req.cwd.as_deref())?;
-        // The child runs in the lead's permission mode, never bypass under LotusBot (ADR-0070 §9).
-        let permission_mode = super::lotusbot::clamp_mode(lotusbot, &parent.permission_mode).to_string();
+        // The child runs in the lead's permission mode.
+        let permission_mode = parent.permission_mode.clone();
 
         let listed = self.list_models(&req.provider).await?;
         let models = listed["models"].as_array().cloned().unwrap_or_default();

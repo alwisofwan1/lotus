@@ -745,16 +745,16 @@ fn lineage_reaches_lotusbot_through_any_depth_and_never_from_an_ordinary_chat() 
 }
 
 #[tokio::test]
-async fn bypass_mode_is_refused_for_lotusbot_and_its_chats_only() {
-    let (rt, ordinary) = runtime();
-    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
-    let child = child_of(&rt, &bot);
-    for id in [&bot, &child] {
-        let refused = rt.set_permission_mode(id, "bypassPermissions", "Allow everything").await.unwrap_err();
-        assert!(refused.contains("LotusBot"), "{refused}");
+async fn lotusbot_starts_on_allow_everything_and_its_chats_may_use_it() {
+    // Decided 2026-12-07: asking before every action made LotusBot too much effort to use.
+    let (rt, _) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap();
+    assert_eq!(bot.permission_mode, "bypassPermissions");
+    let child = child_of(&rt, &bot.id);
+    for id in [&bot.id, &child] {
         rt.set_permission_mode(id, "acceptEdits", "Accept edits").await.unwrap();
+        rt.set_permission_mode(id, "bypassPermissions", "Allow everything").await.unwrap();
     }
-    rt.set_permission_mode(&ordinary, "bypassPermissions", "Allow everything").await.unwrap();
 }
 
 #[test]
