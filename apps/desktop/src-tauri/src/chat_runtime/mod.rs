@@ -39,6 +39,7 @@ pub use changes::Changes;
 use bridge::{Bridge, BridgeMessage};
 use changes::{Phase, Snapshot};
 pub use delegate::{ChildRequest as ChatChildRequest, DelegateRequest};
+pub use lotusbot::cap_raised as lotusbot_cap_raised;
 pub use manage::{ListRequest as ChatListRequest, ManageRequest as ChatManageRequest};
 use run_state::RunState;
 use store::Store;

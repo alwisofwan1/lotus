@@ -877,8 +877,15 @@ pub mod commands {
     }
 
     #[tauri::command]
-    pub fn save_settings(settings: serde_json::Value) -> Result<(), AppError> {
-        settings::save_settings(settings)
+    pub fn save_settings(chat: State<'_, crate::chat_runtime::ChatRuntime>, settings: serde_json::Value) -> Result<(), AppError> {
+        let raised = crate::chat_runtime::lotusbot_cap_raised(&settings::get_settings(), &settings);
+        settings::save_settings(settings)?;
+        // More of LotusBot's threads may run now: start what waits. On the async runtime, which the drain needs.
+        if raised {
+            let chat = chat.inner().clone();
+            tauri::async_runtime::spawn(async move { chat.drain_lotusbot_queue() });
+        }
+        Ok(())
     }
 
     // ── FS / directory browser ────────────────────────────────────────────────

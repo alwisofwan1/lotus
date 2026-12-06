@@ -827,6 +827,15 @@ fn ordinary_chats_are_never_counted_or_queued() {
 }
 
 #[test]
+fn only_a_raised_cap_lets_queued_delegations_start() {
+    let cap = |n: u64| json!({"lotusbot": {"maxRunning": n}});
+    assert!(lotusbot::cap_raised(&json!({}), &cap(4)), "from the default 3");
+    assert!(lotusbot::cap_raised(&cap(2), &cap(5)));
+    assert!(!lotusbot::cap_raised(&cap(5), &cap(2)), "a lower cap stops nothing that runs");
+    assert!(!lotusbot::cap_raised(&cap(3), &json!({"lotusbot": {"model": "opus"}})), "another LotusBot setting");
+}
+
+#[test]
 fn the_cap_comes_from_settings_and_is_at_least_one() {
     assert_eq!(lotusbot::max_running(&json!({})), 3);
     assert_eq!(lotusbot::max_running(&json!({"lotusbot": {"maxRunning": 5}})), 5);

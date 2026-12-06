@@ -112,6 +112,11 @@ pub(super) fn running_under(threads: &[ThreadRecord], root: &str, starting: &Has
         .count()
 }
 
+/// True when saving `new` over `old` raises Settings › LotusBot's cap: queued delegations may start now.
+pub fn cap_raised(old: &Value, new: &Value) -> bool {
+    max_running(new) > max_running(old)
+}
+
 /// The permission mode a thread in LotusBot's tree runs in: never bypass (ADR-0070 §9).
 pub(super) fn clamp_mode(kind: Option<Kind>, mode: &str) -> &str {
     match kind {
