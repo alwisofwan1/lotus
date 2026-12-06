@@ -20,7 +20,7 @@ fn pr_review() -> Value {
         "kind": "pr_review",
         "form": {
             "name": "Orbit reviews",
-            "account": "alwisofwan1",
+            "account": "acme-dev-01",
             "presetId": "acme",
             "repos": ["initech/*"],
         },

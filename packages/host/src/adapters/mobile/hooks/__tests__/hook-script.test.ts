@@ -131,8 +131,8 @@ describe("the script against a real listener", () => {
       // Claude's own payload, the shape it really writes to a hook's stdin.
       const payload = JSON.stringify({
         session_id: "1f0b-aaaa",
-        transcript_path: "/home/alwi/.claude/projects/-p/1f0b.jsonl",
-        cwd: "/home/alwi/p",
+        transcript_path: "/home/dana/.claude/projects/-p/1f0b.jsonl",
+        cwd: "/home/dana/p",
         hook_event_name: "Notification",
       });
       const code = await runAsync(

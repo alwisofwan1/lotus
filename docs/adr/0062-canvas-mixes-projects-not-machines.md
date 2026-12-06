@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-20
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Terkait:** `plans/codecanvas-vps-connector/PLAN.md` (Fase 0), `issues/01-mesin-jadi-bagian-dari-project.md`,
   `design/vps-connector.html` (aturan `hostQualifier`), board 22 (chip mesin)
 

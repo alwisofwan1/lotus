@@ -4,7 +4,7 @@
 //! ```sh
 //! cargo run -p lotus-automation --example review_pr -- \
 //!   https://github.com/<owner>/<repo>/pull/<n> <gh-account> "<agent>" ["<preset args>"]
-//! # e.g. ... alwisofwan1 "ccs acme" "--model sonnet"
+//! # e.g. ... acme-dev-01 "ccs acme" "--model sonnet"
 //! ```
 //!
 //! Uses the current shell's environment (PATH must find `gh` and the agent).

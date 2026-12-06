@@ -118,15 +118,15 @@ describe("Subscriptions", () => {
   });
 
   it("clears an earlier error once the list loads", async () => {
-    api.listRemoteAccounts.mockRejectedValueOnce("not connected to alwi@devbox-vps:22 — open a terminal there first");
-    const { rerender } = render(<Subscriptions target="alwi@devbox-vps:22" />);
+    api.listRemoteAccounts.mockRejectedValueOnce("not connected to dana@devbox-vps:22 — open a terminal there first");
+    const { rerender } = render(<Subscriptions target="dana@devbox-vps:22" />);
     expect(await screen.findByRole("alert")).toBeTruthy();
-    rerender(<Subscriptions target="alwi@devbox-vps:2222" />);
+    rerender(<Subscriptions target="dana@devbox-vps:2222" />);
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 
   it("names a machine as the operator does, without user or the default port", async () => {
-    render(<Subscriptions target="alwi@devbox-vps:22" />);
+    render(<Subscriptions target="dana@devbox-vps:22" />);
     expect(await screen.findByText(/runs on, on devbox-vps\./)).toBeTruthy();
   });
 

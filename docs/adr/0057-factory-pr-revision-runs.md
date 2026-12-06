@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (belum diimplementasi)
 - **Date:** 2026-10-13
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Terkait:** [ADR-0049](0049-graph-run-factory-run-rust-engine.md),
   [ADR-0055](0055-factory-pr-open-when-gates-pass.md),
   [ADR-0056](0056-chief-of-staff-deterministic-watcher.md),

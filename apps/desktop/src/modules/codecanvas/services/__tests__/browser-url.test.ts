@@ -18,15 +18,15 @@ describe("normalizeBrowserUrl", () => {
   });
 
   it("keeps file:// URLs unchanged so local files are not treated as searches", () => {
-    expect(normalizeBrowserUrl("file:///Users/alwi/proj/index.html")).toBe(
-      "file:///Users/alwi/proj/index.html",
+    expect(normalizeBrowserUrl("file:///Users/dana/proj/index.html")).toBe(
+      "file:///Users/dana/proj/index.html",
     );
     expect(normalizeBrowserUrl("  FILE:///tmp/a.html  ")).toBe("file:///tmp/a.html");
   });
 
   it("promotes an absolute local path to a file:// URL", () => {
-    expect(normalizeBrowserUrl("/Users/alwi/proj/index.html")).toBe(
-      "file:///Users/alwi/proj/index.html",
+    expect(normalizeBrowserUrl("/Users/dana/proj/index.html")).toBe(
+      "file:///Users/dana/proj/index.html",
     );
   });
 });

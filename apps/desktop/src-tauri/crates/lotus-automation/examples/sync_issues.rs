@@ -2,7 +2,7 @@
 //!
 //! ```sh
 //! cargo run -p lotus-automation --example sync_issues -- <owner/repo> <gh-account>
-//! # e.g. ... cli/cli alwisofwan1
+//! # e.g. ... cli/cli acme-dev-01
 //! ```
 //!
 //! Syncs the way Tasks does: a first (full) read, a minute-later (incremental) one on that copy,

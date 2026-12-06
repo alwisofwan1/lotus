@@ -2,7 +2,7 @@
 
 - **Status:** Accepted — dipersempit oleh ADR-0036 (Swarm, konsumen opsional itu, sudah dihapus)
 - **Date:** 2026-06-26
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Supersedes the boundary implied by:** 0016 (swarm-workflow-evolves-canvas-team-template), 0017 (swarm-teams-global-catalog)
 - **Builds on:** ADR-0024 (live terminal personas), ADR-0025 (agent runtime kernel)
 - **Reference model:** [CNVS](https://cnvs.dev/release/) — "CNVS is not an app agents appear inside; it is a tool agents can operate."

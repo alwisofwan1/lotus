@@ -85,13 +85,13 @@ vi.mock("@/modules/codespace/components/workbench/WorkbenchDiffPreview", () => (
 
 const initial: WorkbenchCellData = {
   id: "workbench-1",
-  cwd: "/home/alwi/repo",
+  cwd: "/home/dana/repo",
   type: "workbench",
-  rootDir: "/home/alwi/repo",
+  rootDir: "/home/dana/repo",
   tabs: [
-    { id: "t1", kind: "file", filePath: "/home/alwi/repo/src/a.ts" },
-    { id: "t2", kind: "file", filePath: "/home/alwi/repo/src/deep/x.ts" },
-    { id: "t3", kind: "file", filePath: "/home/alwi/repo/srcx.ts" },
+    { id: "t1", kind: "file", filePath: "/home/dana/repo/src/a.ts" },
+    { id: "t2", kind: "file", filePath: "/home/dana/repo/src/deep/x.ts" },
+    { id: "t3", kind: "file", filePath: "/home/dana/repo/srcx.ts" },
   ],
   activeTabId: "t1",
 };
@@ -108,7 +108,7 @@ describe("WorkbenchCell rename and reveal", () => {
     mocks.editorListDirectoryFor.mockReset();
     mocks.editorListDirectoryFor.mockResolvedValue([]);
     mocks.editorRenameEntryFor.mockReset();
-    mocks.editorRenameEntryFor.mockImplementation(async (_l: unknown, _f: string, to: string) => ({ path: `/home/alwi/repo/${to}` }));
+    mocks.editorRenameEntryFor.mockImplementation(async (_l: unknown, _f: string, to: string) => ({ path: `/home/dana/repo/${to}` }));
     mocks.editorRevealEntry.mockReset();
     mocks.moveEditorFileBuffers.mockReset();
   });
@@ -116,45 +116,45 @@ describe("WorkbenchCell rename and reveal", () => {
   it("renames through the workspace dispatcher and moves the open tab with its edits", async () => {
     const user = userEvent.setup();
     render(<Harness />);
-    await waitFor(() => expect(tree()).toHaveAttribute("data-active", "/home/alwi/repo/src/a.ts"));
+    await waitFor(() => expect(tree()).toHaveAttribute("data-active", "/home/dana/repo/src/a.ts"));
 
     await user.click(screen.getByRole("button", { name: "rename file" }));
 
     expect(mocks.editorRenameEntryFor).toHaveBeenCalledWith(null, "src/a.ts", "src/b.ts", {
-      localRoot: "/home/alwi/repo",
-      remoteRoot: "/home/alwi/repo",
+      localRoot: "/home/dana/repo",
+      remoteRoot: "/home/dana/repo",
     });
-    await waitFor(() => expect(tree()).toHaveAttribute("data-active", "/home/alwi/repo/src/b.ts"));
-    expect(mocks.moveEditorFileBuffers).toHaveBeenCalledWith("/home/alwi/repo/src/a.ts", "/home/alwi/repo/src/b.ts");
+    await waitFor(() => expect(tree()).toHaveAttribute("data-active", "/home/dana/repo/src/b.ts"));
+    expect(mocks.moveEditorFileBuffers).toHaveBeenCalledWith("/home/dana/repo/src/a.ts", "/home/dana/repo/src/b.ts");
   });
 
   it("moves every tab under a renamed folder, and none that only share its prefix", async () => {
     const user = userEvent.setup();
     render(<Harness />);
-    await waitFor(() => expect(tree()).toHaveAttribute("data-active", "/home/alwi/repo/src/a.ts"));
+    await waitFor(() => expect(tree()).toHaveAttribute("data-active", "/home/dana/repo/src/a.ts"));
 
     await user.click(screen.getByRole("button", { name: "rename folder" }));
 
-    await waitFor(() => expect(tree()).toHaveAttribute("data-active", "/home/alwi/repo/lib/a.ts"));
+    await waitFor(() => expect(tree()).toHaveAttribute("data-active", "/home/dana/repo/lib/a.ts"));
     const entries = tree().getAttribute("data-entries");
-    expect(entries).toContain("/home/alwi/repo/lib/deep/x.ts");
-    expect(entries).toContain("/home/alwi/repo/srcx.ts");
-    expect(entries).not.toContain("/home/alwi/repo/src/");
-    expect(mocks.moveEditorFileBuffers).toHaveBeenCalledWith("/home/alwi/repo/src", "/home/alwi/repo/lib");
+    expect(entries).toContain("/home/dana/repo/lib/deep/x.ts");
+    expect(entries).toContain("/home/dana/repo/srcx.ts");
+    expect(entries).not.toContain("/home/dana/repo/src/");
+    expect(mocks.moveEditorFileBuffers).toHaveBeenCalledWith("/home/dana/repo/src", "/home/dana/repo/lib");
   });
 
   it("reveals a local entry in Finder", async () => {
     const user = userEvent.setup();
-    render(<Harness location={{ kind: "local", cwd: "/home/alwi/repo" }} />);
+    render(<Harness location={{ kind: "local", cwd: "/home/dana/repo" }} />);
     expect(tree()).toHaveAttribute("data-can-reveal", "true");
 
     await user.click(screen.getByRole("button", { name: "reveal" }));
 
-    expect(mocks.editorRevealEntry).toHaveBeenCalledWith("/home/alwi/repo", "src/a.ts");
+    expect(mocks.editorRevealEntry).toHaveBeenCalledWith("/home/dana/repo", "src/a.ts");
   });
 
   it("offers no Finder for an SSH workspace", () => {
-    render(<Harness location={{ kind: "ssh", host: "vps", user: "alwi", remoteCwd: "/home/alwi/repo" }} />);
+    render(<Harness location={{ kind: "ssh", host: "vps", user: "dana", remoteCwd: "/home/dana/repo" }} />);
     expect(tree()).toHaveAttribute("data-can-reveal", "false");
   });
 });

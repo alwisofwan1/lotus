@@ -232,13 +232,13 @@ describe("canvas-inspect builder", () => {
     const res = globalThis.__lotusInspect.performAction("a3", {
       type: "fill_form",
       fields: [
-        { ref: refFor("Nama"), value: "Alwi" },
+        { ref: refFor("Nama"), value: "Dana" },
         { ref: refFor("Email"), value: "a@b.co" },
       ],
     });
     expect(res.ok).toBe(true);
     expect(res.filled).toBe(2);
-    expect(document.getElementById("a").value).toBe("Alwi");
+    expect(document.getElementById("a").value).toBe("Dana");
     expect(document.getElementById("b").value).toBe("a@b.co");
     expect(refA).toBeTruthy();
   });

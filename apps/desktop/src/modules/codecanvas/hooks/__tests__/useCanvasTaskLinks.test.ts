@@ -10,7 +10,7 @@ const delegationArgs: unknown[][] = [];
 vi.mock("@/modules/tasks/hooks/useDelegation", () => ({
   useDelegation: (...args: unknown[]) => {
     delegationArgs.push(args);
-    return { presets: [{ id: "p1", name: "Alwi", agent: "claude", args: "", instructions: "" }], delegate, inFlight: new Set() };
+    return { presets: [{ id: "p1", name: "Dana", agent: "claude", args: "", instructions: "" }], delegate, inFlight: new Set() };
   },
 }));
 

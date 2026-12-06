@@ -51,7 +51,7 @@ fn page(status: &str, edited: &str) -> serde_json::Value {
         "properties": {
             "Name": { "id": "title", "type": "title", "title": [{ "plain_text": "One" }] },
             "Status": { "id": "st", "type": "status", "status": { "id": status, "name": status } },
-            "Assignee": { "id": "pp", "type": "people", "people": [{ "object": "user", "id": "u1", "name": "Alwi" }] },
+            "Assignee": { "id": "pp", "type": "people", "people": [{ "object": "user", "id": "u1", "name": "Dana" }] },
             "Tags": { "id": "tg", "type": "multi_select", "multi_select": [{ "name": "billing" }] }
         }
     })
@@ -229,7 +229,7 @@ async fn a_refused_write_is_write_refused_and_nothing_is_applied() {
 #[test]
 fn a_row_keeps_its_assignees_ids_so_they_can_be_written_back() {
     assert_eq!(seen().assignee_ids, vec!["u1".to_string()]);
-    assert_eq!(seen().assignees, vec!["Alwi".to_string()]);
+    assert_eq!(seen().assignees, vec!["Dana".to_string()]);
 }
 
 #[tokio::test]

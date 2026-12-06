@@ -5,11 +5,11 @@ describe("terminal-cwd-probe", () => {
 
   it("extracts absolute cwd OSC updates and removes them from visible output", () => {
     const result = extractTerminalCwdUpdates(
-      "before\x1b]777;lotus-cwd=/home/alwi/workspace/acme-main\x07after",
+      "before\x1b]777;lotus-cwd=/home/dana/workspace/acme-main\x07after",
     );
 
     expect(result.visibleData).toBe("beforeafter");
-    expect(result.cwdUpdates).toEqual(["/home/alwi/workspace/acme-main"]);
+    expect(result.cwdUpdates).toEqual(["/home/dana/workspace/acme-main"]);
   });
 
   it("ignores non-absolute cwd updates", () => {

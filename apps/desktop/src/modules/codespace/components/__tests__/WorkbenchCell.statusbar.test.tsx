@@ -56,7 +56,7 @@ vi.mock("@/modules/codespace/components/workbench/FileTree", () => ({
       data-create={props.createRequest ? `${props.createRequest.kind}:${props.createRequest.nonce}` : ""}
       data-reveal={String(props.revealActiveRequest ?? 0)}
     >
-      <button type="button" onClick={() => props.onOpenFile("/home/alwi/repo/src/a.ts")}>open a</button>
+      <button type="button" onClick={() => props.onOpenFile("/home/dana/repo/src/a.ts")}>open a</button>
       <button type="button" onClick={() => void props.onDeleteEntry?.("src/a.ts", "file")}>delete a</button>
     </div>
   ),
@@ -82,10 +82,10 @@ vi.mock("@/modules/codespace/components/workbench/WorkbenchDiffPreview", () => (
 
 const withFile: WorkbenchCellData = {
   id: "workbench-1",
-  cwd: "/home/alwi/repo",
+  cwd: "/home/dana/repo",
   type: "workbench",
-  rootDir: "/home/alwi/repo",
-  tabs: [{ id: "t1", kind: "file", filePath: "/home/alwi/repo/src/app/Main.kt" }],
+  rootDir: "/home/dana/repo",
+  tabs: [{ id: "t1", kind: "file", filePath: "/home/dana/repo/src/app/Main.kt" }],
   activeTabId: "t1",
 };
 

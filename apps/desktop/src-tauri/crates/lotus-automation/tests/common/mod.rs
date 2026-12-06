@@ -15,7 +15,7 @@ use lotus_automation::{
 use serde_json::{json, Value};
 
 pub const REPO: &str = "initech/orbit-app";
-pub const ME: &str = "alwisofwan1";
+pub const ME: &str = "acme-dev-01";
 pub const TEAM: &str = "initech/team-orbit";
 
 pub const DIFF: &str = "\
@@ -244,7 +244,7 @@ fn build(
     let dir = tempfile::tempdir().unwrap();
     let mut config = json!({
         "account": ME,
-        "preset_id": "preset_alwi",
+        "preset_id": "preset_dana",
         "repos": [REPO],
         "instructions": "Focus on security."
     });

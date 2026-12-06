@@ -8,7 +8,7 @@ function repo(full_name: string, over: Partial<GitHubRepoSummary> = {}): GitHubR
 }
 
 const ACCOUNTS = [
-  { login: "alwisofwan1", active: true },
+  { login: "acme-dev-01", active: true },
   { login: "work-login", active: false },
 ];
 
@@ -21,13 +21,13 @@ const addButton = () => screen.getByRole("button", { name: /^Add / }) as HTMLBut
 
 describe("Add a GitHub repo", () => {
   it("lists the active account's repos, filters them, and adds the picked one as that account", async () => {
-    const github = client({ alwisofwan1: [repo("initech/lotus"), repo("alwisofwan1/notes", { private: true })] });
+    const github = client({ "acme-dev-01": [repo("initech/lotus"), repo("acme-dev-01/notes", { private: true })] });
     const onAdd = vi.fn();
     render(<AddGitHubRepoSheet accounts={ACCOUNTS} client={github} isAdded={() => false} onAdd={onAdd} onClose={vi.fn()} />);
 
     await waitFor(() => expect(option(/initech\/lotus/)).toBeTruthy());
-    expect(github.listRepos).toHaveBeenCalledWith("alwisofwan1");
-    expect(option(/alwisofwan1\/notes/).textContent).toContain("Private");
+    expect(github.listRepos).toHaveBeenCalledWith("acme-dev-01");
+    expect(option(/acme-dev-01\/notes/).textContent).toContain("Private");
 
     fireEvent.change(screen.getByLabelText(/Search repositories/), { target: { value: "LOTUS" } });
     expect(screen.queryByRole("option", { name: /notes/ })).toBeNull();
@@ -38,14 +38,14 @@ describe("Add a GitHub repo", () => {
     expect(onAdd).toHaveBeenCalledWith({
       id: "github-initech-lotus",
       kind: "github",
-      account: "alwisofwan1",
+      account: "acme-dev-01",
       repo: "initech/lotus",
       name: "initech/lotus",
     });
   });
 
   it("reads the other account's repos when it is chosen, and adds as that account", async () => {
-    const github = client({ alwisofwan1: [repo("initech/lotus")], "work-login": [repo("acme/api")] });
+    const github = client({ "acme-dev-01": [repo("initech/lotus")], "work-login": [repo("acme/api")] });
     const onAdd = vi.fn();
     render(<AddGitHubRepoSheet accounts={ACCOUNTS} client={github} isAdded={() => false} onAdd={onAdd} onClose={vi.fn()} />);
     await waitFor(() => expect(option(/initech\/lotus/)).toBeTruthy());
@@ -60,7 +60,7 @@ describe("Add a GitHub repo", () => {
   });
 
   it("adds a repo typed as owner/name that the list does not hold", async () => {
-    const github = client({ alwisofwan1: [] });
+    const github = client({ "acme-dev-01": [] });
     const onAdd = vi.fn();
     render(<AddGitHubRepoSheet accounts={ACCOUNTS.slice(0, 1)} client={github} isAdded={() => false} onAdd={onAdd} onClose={vi.fn()} />);
     await waitFor(() => expect(screen.getByText(/No repository matches/)).toBeTruthy());
@@ -77,7 +77,7 @@ describe("Add a GitHub repo", () => {
   });
 
   it("refuses a repo that is already a source", async () => {
-    const github = client({ alwisofwan1: [repo("cli/cli")] });
+    const github = client({ "acme-dev-01": [repo("cli/cli")] });
     const onAdd = vi.fn();
     render(
       <AddGitHubRepoSheet

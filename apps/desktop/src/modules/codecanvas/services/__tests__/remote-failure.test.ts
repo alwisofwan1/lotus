@@ -7,7 +7,7 @@ describe("telling an operator why a machine did not answer", () => {
   it("turns the control-socket timeout into one sentence and one command", () => {
     const failure = describeRemoteFailure(
       new Error(
-        "SSH master did not create control socket within 8 s (target: alwi@devbox-vps). The host may be unreachable or authentication failed.",
+        "SSH master did not create control socket within 8 s (target: dana@devbox-vps). The host may be unreachable or authentication failed.",
       ),
       M,
     );

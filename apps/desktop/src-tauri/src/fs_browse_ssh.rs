@@ -283,7 +283,7 @@ mod tests {
 
     #[test]
     fn the_session_search_covers_profile_runners_too() {
-        let script = build_sessions_script("-Users-alwi-app");
+        let script = build_sessions_script("-Users-dana-app");
         assert!(script.contains("$HOME/.claude"));
         assert!(
             script.contains(".ccs/instances/*"),

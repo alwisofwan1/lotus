@@ -10,12 +10,12 @@ describe("verdictLine", () => {
   it("skips the hostname line gh prints first and takes the verdict under it", () => {
     const real = [
       "github.com",
-      "  ✓ Logged in to github.com account alwisofwan1 (keyring)",
+      "  ✓ Logged in to github.com account acme-dev-01 (keyring)",
       "  - Active account: true",
       "  - Token scopes: 'gist', 'repo'",
     ].join("\n");
 
-    expect(verdictLine(real)).toBe("Logged in to github.com account alwisofwan1 (keyring)");
+    expect(verdictLine(real)).toBe("Logged in to github.com account acme-dev-01 (keyring)");
   });
 
   it("finds the verdict when gh is not logged in", () => {

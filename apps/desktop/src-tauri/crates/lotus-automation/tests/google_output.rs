@@ -98,7 +98,7 @@ async fn run(s: &Setup) -> lotus_automation::Run {
 
 fn config(sheet: bool, drive: Option<&str>) -> Value {
     let mut c = json!({
-        "preset_id": "preset_alwi",
+        "preset_id": "preset_dana",
         "prompt": "Check every production service and report its health.",
         "dm_self": true,
     });
@@ -244,7 +244,7 @@ fn the_file_name_carries_the_date_and_time_in_the_automation_time_zone() {
 fn form() -> AgentPromptForm {
     serde_json::from_value(json!({
         "prompt": "Check every production service.",
-        "presetId": "preset_alwi",
+        "presetId": "preset_dana",
         "days": ["mon", "tue", "wed", "thu", "fri"],
         "time": "09:00",
         "timezone": "Asia/Jakarta",
@@ -291,7 +291,7 @@ mod ready_form {
         json!({
             "name": "Daily service monitoring",
             "prompt": "Check every production service.",
-            "presetId": "preset_alwi",
+            "presetId": "preset_dana",
             "days": ["mon"], "time": "09:00", "timezone": "Asia/Jakarta",
             "googleSheet": { "spreadsheetId": sheet_id, "tab": "Daily", "columns": ["Date", " Status "] },
             "googleDrive": { "folderId": "root" }

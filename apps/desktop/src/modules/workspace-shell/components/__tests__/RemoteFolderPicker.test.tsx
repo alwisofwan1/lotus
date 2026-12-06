@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/modules/codecanvas/components/panels/CanvasAddProjectPanel", () => ({
   CanvasAddProjectPanel: ({ onOpenProject, onPickLocalFolder }: { onOpenProject: (r: string, l: unknown) => void; onPickLocalFolder: () => void }) => (
     <div>
-      <button type="button" onClick={() => onOpenProject("/home/alwi/app/", { kind: "ssh", host: "devbox-vps", user: "alwi", port: 22 })}>vps</button>
+      <button type="button" onClick={() => onOpenProject("/home/dana/app/", { kind: "ssh", host: "devbox-vps", user: "dana", port: 22 })}>vps</button>
       <button type="button" onClick={() => onOpenProject("/x", { kind: "local" })}>local</button>
       <button type="button" onClick={onPickLocalFolder}>pick local</button>
     </div>
@@ -16,7 +16,7 @@ import { RemoteFolderPicker, remoteWorkspaceLabel } from "../RemoteFolderPicker"
 
 describe("RemoteFolderPicker", () => {
   it("names the workspace host:folder", () => {
-    expect(remoteWorkspaceLabel("devbox-vps", "/home/alwi/app/")).toBe("devbox-vps:app");
+    expect(remoteWorkspaceLabel("devbox-vps", "/home/dana/app/")).toBe("devbox-vps:app");
     expect(remoteWorkspaceLabel("vps", "/")).toBe("vps:/");
   });
 
@@ -25,7 +25,7 @@ describe("RemoteFolderPicker", () => {
     const onClose = vi.fn();
     render(<RemoteFolderPicker onOpen={onOpen} onClose={onClose} />);
     fireEvent.click(screen.getByRole("button", { name: "vps" }));
-    expect(onOpen).toHaveBeenCalledWith({ host: "devbox-vps", user: "alwi", port: 22 }, "/home/alwi/app/", "devbox-vps:app");
+    expect(onOpen).toHaveBeenCalledWith({ host: "devbox-vps", user: "dana", port: 22 }, "/home/dana/app/", "devbox-vps:app");
     fireEvent.click(screen.getByRole("button", { name: "local" }));
     expect(onOpen).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "pick local" }));

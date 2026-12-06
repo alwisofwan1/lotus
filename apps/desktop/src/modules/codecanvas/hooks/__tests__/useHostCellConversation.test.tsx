@@ -16,7 +16,7 @@ vi.mock("../../services/canvas-active-project", () => ({
 const { useHostCellConversation } = await import("../useHostCellConversation");
 const { BUSY_POLL_MS } = await import("../../services/host-conversation");
 
-const LOCATION = { kind: "ssh" as const, host: "devbox-vps", user: "alwi" };
+const LOCATION = { kind: "ssh" as const, host: "devbox-vps", user: "dana" };
 
 function pageWith(text: string, closed = true) {
   return {

@@ -44,14 +44,14 @@ const notionOff: NotionStatus = { state: "not_connected", kind: null, name: null
 const notionOn: NotionStatus = {
   state: "connected",
   kind: "personal",
-  name: "Alwi",
-  email: "alwi@company.com",
+  name: "Dana",
+  email: "dana@company.com",
   workspace: null,
   connectedAtMs: Date.UTC(2026, 8, 28, 11, 0),
 };
 
 const uses: AutomationUse[] = [
-  { id: "a1", name: "Orbit reviews", enabled: true, triggerKind: "slack", actionKind: "pr_review", config: { account: "alwisofwan1" }, prompt: null },
+  { id: "a1", name: "Orbit reviews", enabled: true, triggerKind: "slack", actionKind: "pr_review", config: { account: "acme-dev-01" }, prompt: null },
   {
     id: "a2",
     name: "Morning brief",
@@ -59,7 +59,7 @@ const uses: AutomationUse[] = [
     triggerKind: "schedule",
     actionKind: "agent_prompt",
     config: null,
-    prompt: { dmSelf: false, slackChannel: null, account: "alwisofwan1" },
+    prompt: { dmSelf: false, slackChannel: null, account: "acme-dev-01" },
   },
 ];
 
@@ -76,8 +76,8 @@ function fakeClient(overrides: Partial<ConnectorsClient> = {}): ConnectorsClient
     slackSetReactions: vi.fn(async (reactions: StatusReactions) => ({ ...reactionsView, reactions })),
     slackEmoji: vi.fn(async () => emojiView),
     ghAccounts: vi.fn(async () => [
-      { login: "alwisofwan1", active: true },
-      { login: "masjidubk13", active: false },
+      { login: "acme-dev-01", active: true },
+      { login: "acme-team-2", active: false },
     ]),
     googleStatus: vi.fn(async () => googleOff),
     googleConnect: vi.fn(async () => googleOn),
@@ -129,7 +129,7 @@ describe("Connectors", () => {
     expect(within(slack).getByText("Not connected")).toBeInTheDocument();
     expect(within(slack).getByText(/Used by 1 automation$/)).toBeInTheDocument();
     const github = screen.getByRole("listitem", { name: "GitHub" });
-    expect(within(github).getByText("alwisofwan1 and 1 more via gh")).toBeInTheDocument();
+    expect(within(github).getByText("acme-dev-01 and 1 more via gh")).toBeInTheDocument();
     expect(within(github).getByText(/Used by 2 automations/)).toBeInTheDocument();
   });
 
@@ -371,7 +371,7 @@ describe("Connectors", () => {
     renderSurface(fakeClient());
     await open("GitHub");
     const accounts = screen.getByRole("list", { name: "GitHub accounts" });
-    expect(within(accounts).getByRole("listitem", { name: "alwisofwan1" })).toHaveTextContent("Active in gh");
+    expect(within(accounts).getByRole("listitem", { name: "acme-dev-01" })).toHaveTextContent("Active in gh");
     expect(screen.getByText("gh auth login")).toBeInTheDocument();
     expect(screen.queryByLabelText(/token/i)).toBeNull();
   });
@@ -554,10 +554,10 @@ describe("Notion", () => {
     const client = fakeClient({ notionStatus: vi.fn(async () => notionOn) });
     renderSurface(client);
     const row = await screen.findByRole("listitem", { name: "Notion" });
-    expect(within(row).getByText("Connected as alwi@company.com")).toBeInTheDocument();
+    expect(within(row).getByText("Connected as dana@company.com")).toBeInTheDocument();
     await open("Notion");
     expect(screen.getByText("Personal access token")).toBeInTheDocument();
-    expect(screen.getByText("alwi@company.com")).toBeInTheDocument();
+    expect(screen.getByText("dana@company.com")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
     expect(client.notionDisconnect).not.toHaveBeenCalled();

@@ -366,7 +366,7 @@ fn quote_shell_arg(value: &str) -> String {
 /// **Measured against `devbox-vps` on 2026-09-15, asking for `claude` three ways:** a plain
 /// `ssh host 'claude'` (non-login) said `command not found`; `${SHELL:-bash} -lc` said the same,
 /// because zsh reads `.zprofile` when it is a login shell; only `-lic` found it, at
-/// `/home/alwi/.local/bin/claude`.
+/// `/home/dana/.local/bin/claude`.
 ///
 /// Every CLI installed by its own installer lands on a PATH that only the operator's `.zshrc` sets,
 /// so a probe that does not do this reports present tools as missing — and a picker built on that
@@ -579,11 +579,11 @@ mod tests {
         assert_eq!(
             format_ssh_target(&SshToolTarget {
                 host: "devbox-vps".into(),
-                user: Some("alwi".into()),
+                user: Some("dana".into()),
                 port: Some(2222),
             })
             .expect("valid target"),
-            "alwi@devbox-vps",
+            "dana@devbox-vps",
         );
         assert!(format_ssh_target(&SshToolTarget {
             host: "bad host".into(),
@@ -628,8 +628,8 @@ mod tests {
     #[test]
     fn rejects_unsafe_remote_cwd() {
         assert_eq!(
-            validate_remote_cwd("/home/alwi/project").unwrap(),
-            "/home/alwi/project"
+            validate_remote_cwd("/home/dana/project").unwrap(),
+            "/home/dana/project"
         );
         assert!(validate_remote_cwd("relative").is_err());
         assert!(validate_remote_cwd("/tmp/project; rm -rf /").is_err());
@@ -651,8 +651,8 @@ mod tests {
     #[test]
     fn resolve_cwd_command_uses_cd_for_absolute_hint() {
         assert_eq!(
-            build_ssh_resolve_cwd_command(Some("/home/alwi/acme-main")),
-            "cd '/home/alwi/acme-main' && pwd -P",
+            build_ssh_resolve_cwd_command(Some("/home/dana/acme-main")),
+            "cd '/home/dana/acme-main' && pwd -P",
         );
         // Single quote is escaped so command stays single argument.
         assert_eq!(
@@ -664,8 +664,8 @@ mod tests {
     #[test]
     fn resolve_cwd_parser_picks_first_absolute_line_after_shell_noise() {
         assert_eq!(
-            parse_ssh_resolve_cwd_output("/home/alwi\n").as_deref(),
-            Some("/home/alwi"),
+            parse_ssh_resolve_cwd_output("/home/dana\n").as_deref(),
+            Some("/home/dana"),
         );
         assert_eq!(
             parse_ssh_resolve_cwd_output("Welcome banner\n\n  /var/www  \nextra\n").as_deref(),

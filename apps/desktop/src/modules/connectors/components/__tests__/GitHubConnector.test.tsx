@@ -15,13 +15,13 @@ describe("GitHub connector page", () => {
     });
     render(
       <GitHubConnector
-        accounts={[{ login: "alwisofwan1", active: true }]}
+        accounts={[{ login: "acme-dev-01", active: true }]}
         usedBy={[]}
-        sources={[{ id: "github-cli-cli", name: "cli/cli", account: "alwisofwan1", health }]}
+        sources={[{ id: "github-cli-cli", name: "cli/cli", account: "acme-dev-01", health }]}
       />,
     );
     const row = within(screen.getByRole("listitem", { name: "cli/cli" }));
-    expect(row.getByText(/GitHub · no access · as alwisofwan1/)).toBeTruthy();
+    expect(row.getByText(/GitHub · no access · as acme-dev-01/)).toBeTruthy();
     expect(row.getByText(/gh auth login/)).toBeTruthy();
   });
 

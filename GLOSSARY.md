@@ -398,7 +398,7 @@ _Avoid_: retry, re-run, continuation
 - One trigger firing may produce several **Automation Runs** (one Slack message listing three PRs → three runs); the same idempotency key never produces a second run
 - A `pr_review` **Automation Run** reviews whatever was asked for — the Review button, the user's 👀, a Slack mention of the user or their Slack user group, or a **Request Source** — so no GitHub review request is needed. GitHub still gates the PR itself: open, non-draft, not authored by the user, head unchanged while the run waited (ADR-0041)
 - A team is named per place it is asked from: a Slack user group ID on the Slack trigger, a GitHub team slug on the `github` **Request Source** — the two systems name it independently
-- Every **Automation** names a GitHub account (e.g. `alwisofwan1`); its token is resolved per run via `gh auth token --user` and never changes the terminal's active account
+- Every **Automation** names a GitHub account (e.g. `acme-dev-01`); its token is resolved per run via `gh auth token --user` and never changes the terminal's active account
 - An **Automation** is created by an agent through the `lotus_automation_create` MCP tool only after the user confirms a summary in chat
 - An **Automation Ask** gets at most one **Automation Answer**; its idempotency key makes a double click start one **Follow-up Run**, even when the **Automation** is switched off
 - A failed **Follow-up Run** keeps the **Automation Answer** and returns the **Automation Ask** to "Waiting for you" with "Send again"

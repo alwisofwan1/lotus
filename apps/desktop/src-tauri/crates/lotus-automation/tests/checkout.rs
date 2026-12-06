@@ -14,7 +14,7 @@ fn machine() -> (HashMap<PathBuf, String>, HashMap<PathBuf, Vec<PathBuf>>) {
         (PathBuf::from("/w/acme-main"), "acme/acme-main".to_string()),
         (PathBuf::from("/w/acme-main/acme-web"), "acme/acme-web".to_string()),
         (PathBuf::from("/w/acme-main/acme-api"), "acme/acme-api".to_string()),
-        (PathBuf::from("/w/lotus"), "alwisofwan1/lotus".to_string()),
+        (PathBuf::from("/w/lotus"), "acme-dev-01/lotus".to_string()),
         (PathBuf::from("/w/front-alone"), "acme/acme-web".to_string()),
     ]);
     let children = HashMap::from([(
@@ -80,7 +80,7 @@ fn only_subfolders_holding_a_repository_are_looked_into() {
 fn an_issue_opens_in_the_one_checkout_of_a_namesake_repo_and_factory_still_does_not() {
     let origins = HashMap::from([
         (PathBuf::from("/w/flow-trader"), "mapantekno/e-coursetradding".to_string()),
-        (PathBuf::from("/w/lotus"), "alwisofwan1/lotus".to_string()),
+        (PathBuf::from("/w/lotus"), "acme-dev-01/lotus".to_string()),
         (PathBuf::from("/w/demo/lotus"), "someone/lotus".to_string()),
     ]);
     let children = HashMap::from([(PathBuf::from("/w/demo"), vec![PathBuf::from("/w/demo/lotus")])]);
@@ -99,7 +99,7 @@ fn an_issue_opens_in_the_one_checkout_of_a_namesake_repo_and_factory_still_does_
         })
     );
     // The owner's own checkout still wins over a namesake, and is not one.
-    let own = find_checkout_or_namesake("alwisofwan1/lotus", &rail, None, &repo_of, &children_of).unwrap();
+    let own = find_checkout_or_namesake("acme-dev-01/lotus", &rail, None, &repo_of, &children_of).unwrap();
     assert_eq!((own.cwd, own.namesake), (PathBuf::from("/w/lotus"), None));
     // Two namesakes and no exact match: no guess.
     assert_eq!(find_checkout_or_namesake("other/lotus", &rail, None, &repo_of, &children_of), None);

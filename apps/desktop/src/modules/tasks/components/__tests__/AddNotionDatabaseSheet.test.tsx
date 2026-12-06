@@ -4,7 +4,7 @@ import { AddNotionDatabaseSheet } from "@/modules/tasks/components/AddNotionData
 import { notionSourceId, type DataSourceSchema, type NotionSourceClient } from "@/modules/tasks/services/notion-source";
 import type { NotionStatus } from "@/modules/connectors/services/connectors-api";
 
-const account: NotionStatus = { state: "connected", kind: "personal", name: "Alwi", email: "alwi@company.com", workspace: null, connectedAtMs: 1 };
+const account: NotionStatus = { state: "connected", kind: "personal", name: "Dana", email: "dana@company.com", workspace: null, connectedAtMs: 1 };
 const DS = "248104cd-477e-80af-bc30-000bea2dd2a5";
 
 const schema: DataSourceSchema = {
@@ -57,7 +57,7 @@ describe("Add a Notion database", () => {
     const notion = client();
     render(<AddNotionDatabaseSheet account={account} client={notion} existingIds={new Set()} onAdd={onAdd} onClose={vi.fn()} />);
 
-    expect(screen.getByText("Signed in as Alwi · alwi@company.com")).toBeTruthy();
+    expect(screen.getByText("Signed in as Dana · dana@company.com")).toBeTruthy();
     fireEvent.click(await screen.findByRole("option", { name: /Orbit board/ }));
 
     expect(await screen.findByLabelText("Status")).toHaveValue("st");

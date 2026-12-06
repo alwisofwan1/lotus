@@ -554,8 +554,8 @@ mod tests {
 
     #[test]
     fn commit_script_escapes_message_with_quotes_and_apostrophes() {
-        let script = build_git_commit_script("/srv/repo", "fix: alwi's bug");
-        assert!(script.contains(r"git commit -m 'fix: alwi'\''s bug'"));
+        let script = build_git_commit_script("/srv/repo", "fix: dana's bug");
+        assert!(script.contains(r"git commit -m 'fix: dana'\''s bug'"));
     }
 
     #[test]

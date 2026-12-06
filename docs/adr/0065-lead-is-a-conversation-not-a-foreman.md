@@ -3,14 +3,14 @@
 - **Status:** Accepted; §3 diganti oleh [ADR-0070](0070-lotusbot-soul-and-approval-gate.md)
   (nama: LotusBot, dari Soul)
 - **Date:** 2026-11-06
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Memperkuat:** ADR-0051 §5 dan ADR-0056 — aksi engine tetap milik aturan di kode dan klik
   pengguna, bukan milik agen LLM yang hidup lama.
 - **Terkait:** `plans/lead-orchestrator/RESEARCH.md` (§7 opsi A, §11), `plans/lead-orchestrator/PLAN.md`
 
 ## Konteks
 
-Alwi ingin satu agen utama ala "Katana": cukup brainstorming dengan satu agen, lalu agen itu yang
+Maintainer ingin satu agen utama ala "Katana": cukup brainstorming dengan satu agen, lalu agen itu yang
 membagi kerja ke Claude Code, Codex, Factory Run, Automation, browser dan computer use, memantau, dan
 melapor balik. Sekitar 70% mesinnya sudah ada di Lotus (delegate, fleet, task, Factory Run, Voice Core,
 browser node, Automation, Pocket/Telegram, Notes). Yang kurang adalah satu wajah. ADR-0051/0056 menolak
@@ -45,10 +45,10 @@ agen LLM foreman yang hidup lama karena mahal, sulit dites, dan menyimpan state 
 
 - **Lead otonom penuh (opsi B)**: paling "effortless", tetapi membalik ADR-0051/0056; aksi berisiko
   (uang, merge, hapus) tanpa klik tidak bisa diulang dan tidak bisa dites.
-- **Lead per workspace atau per hari**: memecah satu wajah menjadi banyak; Alwi ingin satu tempat.
+- **Lead per workspace atau per hari**: memecah satu wajah menjadi banyak; Maintainer ingin satu tempat.
 - **Halaman rencana HTML bebas**: lebih mirip Katana, tetapi butuh renderer dan watcher baru, sementara
   Notes sudah ada dan bisa dibaca dari Pocket.
-- **Lead terkunci di Claude**: ditolak 2026-11-06; Alwi ingin bisa memindahkan Lead ke Codex seperti Katana.
+- **Lead terkunci di Claude**: ditolak 2026-11-06; Maintainer ingin bisa memindahkan Lead ke Codex seperti Katana.
 - **Nama persona baru (mis. Seroja, Padma)**: lebih berkarakter, tetapi menambah nama kedua untuk hal yang sama dengan "→ Lotus" di Live Voice.
 
 ## Konsekuensi

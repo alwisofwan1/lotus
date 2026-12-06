@@ -16,7 +16,7 @@ const issue: GitHubIssue = {
   state: "open",
   state_reason: null,
   labels: [{ name: "bug", color: "d73a4a" }, { name: "canvas", color: "000000" }],
-  assignees: ["alwi"],
+  assignees: ["dana"],
   author: "teammate",
   url: "https://github.com/initech/lotus/issues/123",
   body: "Steps:\n\n- open a run",
@@ -46,7 +46,7 @@ describe("a GitHub issue as a task to delegate (PLAN G17)", () => {
     const { knowledge } = taskDraftFromGitHubIssue(issue, [comment], "initech/lotus", "Lotus issues");
     expect(knowledge).toContain(issue.url);
     expect(knowledge).toContain("- Labels: bug, canvas");
-    expect(knowledge).toContain("- Assignee: alwi");
+    expect(knowledge).toContain("- Assignee: dana");
     expect(knowledge).toContain("Steps:\n\n- open a run");
     expect(knowledge).toContain("reviewer");
     expect(knowledge).toContain("Seen it twice.");

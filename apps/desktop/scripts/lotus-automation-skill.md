@@ -85,7 +85,7 @@ press Approve). Nothing is sent without the user.
   "kind": "pr_review",
   "form": {
     "name": "Orbit reviews",
-    "account": "alwisofwan1",
+    "account": "acme-dev-01",
     "presetId": "<preset id from options>",
     "repos": ["initech/orbit-app", "initech/*"],
     "instructions": "Focus on correctness and security.",
@@ -140,7 +140,7 @@ for the user to press Send.
     "time": "09:00",
     "timezone": "Asia/Jakarta",
     "includeReviewRequests": true,
-    "account": "alwisofwan1",
+    "account": "acme-dev-01",
     "repos": ["initech/*"],
     "dmSelf": true
   }

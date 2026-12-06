@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-09-28
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Mengubah:** `plans/automation/PLAN.md` § 2.4 Q12 ("AI tidak pernah Approve") — kini: AI tetap tidak
   pernah Approve; **reviewer** boleh, dengan satu tombol, hanya untuk review yang bersih
 - **Terkait:** ADR-0039 (review baca saja — tetap berlaku penuh), ADR-0041
@@ -10,7 +10,7 @@
 ## Konteks
 
 PR yang dinilai "looks good" tetap harus dikirim sebagai COMMENT, lalu reviewer membuka GitHub untuk
-Approve secara manual, dan thread Slack menerima reply panjang. Alwi ingin PR yang bersih selesai
+Approve secara manual, dan thread Slack menerima reply panjang. Maintainer ingin PR yang bersih selesai
 dalam satu klik: Approve di GitHub dan `@peminta LGTM ✅ repo#n` di thread.
 
 Risiko yang menentukan bentuknya: agent membaca teks PR yang ditulis orang lain. Isi PR bisa
@@ -43,7 +43,7 @@ akun reviewer dapat membuka merge di branch protection. Approval otomatis tanpa 
 ## Amandemen 2026-10-14 — saran (suggestion), Slack saja, template menurut verdict
 
 Retro 188 run (2026-10-14): PR yang "LGTM dengan saran kecil" tidak bisa di-Approve, karena satu
-komentar apa pun menutup Approve. Alwi juga ingin bisa membalas di Slack saja.
+komentar apa pun menutup Approve. Maintainer juga ingin bisa membalas di Slack saja.
 
 1. **Severity baru `suggestion`**: perbaikan opsional yang boleh dilewati penulis. Tidak pernah
    menaikkan verdict (`Verdict::at_least` mengabaikannya). Agent boleh menulisnya; prompt melarang
@@ -70,7 +70,7 @@ komentar apa pun menutup Approve. Alwi juga ingin bisa membalas di Slack saja.
 
 ## Amandemen 2026-10-14 (2) — mode otomatis, Request changes, dismiss
 
-Alwi ingin review bisa jalan penuh tanpa tombol Send, dan bisa memakai semua aksi review GitHub.
+Maintainer ingin review bisa jalan penuh tanpa tombol Send, dan bisa memakai semua aksi review GitHub.
 Ini mengganti "approval tetap keputusan manusia per PR" — **hanya** untuk automation yang menyalakan
 mode otomatis.
 

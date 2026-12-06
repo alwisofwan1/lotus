@@ -27,7 +27,7 @@ void main() {
 
     await tester.enterText(
       find.byKey(const Key('clone-url')),
-      'https://github.com/alwi/tkt-worker.git',
+      'https://github.com/dana/tkt-worker.git',
     );
     await tester.pump();
 
@@ -48,13 +48,13 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byKey(const Key('clone-url')), 'git@host:alwi/x.git');
+    await tester.enterText(find.byKey(const Key('clone-url')), 'git@host:dana/x.git');
     await tester.enterText(find.byKey(const Key('clone-branch')), 'feat/payments');
     await tester.pump();
     await tester.tap(find.byType(StartButton));
     await tester.pumpAndSettle();
 
-    expect(asked!.url, 'git@host:alwi/x.git');
+    expect(asked!.url, 'git@host:dana/x.git');
     expect(asked!.branch, 'feat/payments');
     expect(asked!.name, 'x');
   });

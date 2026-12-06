@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-09-28
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Menggantikan:** `plans/automation/PLAN.md` § 2.3 Q10 dan Q4 (gate reviewer GitHub), dan baris
   "`@team-orbit` disimpan dua kali" di § 2.5
 - **Terkait:** ADR-0038 (engine automation), ADR-0039 (review baca saja — tetap berlaku penuh)
@@ -12,7 +12,7 @@
 Q10 menjadikan GitHub sumber kebenaran: review hanya jalan kalau PR meminta akun atau tim
 (`reviewer_team`) sebagai reviewer. Pada 2026-09-28 dua PR yang diminta lewat `@team-orbit` di Slack
 (`acme/acme-api#2867`, `acme/acme-web#2506`) dilewati dengan "review not requested from
-alwisofwan1 or a watched team on GitHub". Bukti dari GitHub API:
+acme-dev-01 or a watched team on GitHub". Bukti dari GitHub API:
 
 - `requested_reviewers = []` dan `requested_teams = []` pada kedua PR;
 - timeline berisi `review_requested acme by ditdot`, lalu tiga anggota lain sudah APPROVE — GitHub

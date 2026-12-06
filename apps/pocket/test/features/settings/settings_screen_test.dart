@@ -496,23 +496,23 @@ void main() {
   group('naming a machine', () {
     testWidgets('the hostname leads until the operator has said otherwise',
         (tester) async {
-      await show(tester, hosts: [host(label: 'Alwis-MacBook-Air')]);
+      await show(tester, hosts: [host(label: 'Danas-MacBook-Air')]);
 
-      expect(find.text('Alwis-MacBook-Air'), findsOneWidget);
+      expect(find.text('Danas-MacBook-Air'), findsOneWidget);
     });
 
     testWidgets('a named machine leads with the name, and keeps its hostname below',
         (tester) async {
-      await show(tester, hosts: [host(label: 'Alwis-MacBook-Air', nickname: 'mac')]);
+      await show(tester, hosts: [host(label: 'Danas-MacBook-Air', nickname: 'mac')]);
 
       expect(find.text('mac'), findsOneWidget);
       // Two MacBooks on one tailnet are told apart by the hostname and nothing else,
       // so renaming must not be the same as hiding.
-      expect(find.textContaining('Alwis-MacBook-Air'), findsOneWidget);
+      expect(find.textContaining('Danas-MacBook-Air'), findsOneWidget);
     });
 
     testWidgets('renaming stores the word and asks for no fingerprint', (tester) async {
-      await show(tester, hosts: [host(label: 'Alwis-MacBook-Air')]);
+      await show(tester, hosts: [host(label: 'Danas-MacBook-Air')]);
 
       await tester.tap(find.text('Rename'));
       await tester.pumpAndSettle();
@@ -524,7 +524,7 @@ void main() {
     });
 
     testWidgets('the field opens on the name it already has', (tester) async {
-      await show(tester, hosts: [host(label: 'Alwis-MacBook-Air', nickname: 'mac')]);
+      await show(tester, hosts: [host(label: 'Danas-MacBook-Air', nickname: 'mac')]);
 
       await tester.tap(find.text('Rename'));
       await tester.pumpAndSettle();
@@ -539,7 +539,7 @@ void main() {
 
     testWidgets('clearing it goes back to the hostname rather than storing a blank',
         (tester) async {
-      await show(tester, hosts: [host(label: 'Alwis-MacBook-Air', nickname: 'mac')]);
+      await show(tester, hosts: [host(label: 'Danas-MacBook-Air', nickname: 'mac')]);
 
       await tester.tap(find.text('Rename'));
       await tester.pumpAndSettle();

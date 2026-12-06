@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-09-24
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Konteks plan:** `plans/automation/PLAN.md`, riset di `research/automation-pr-review.md`
 
 ## Konteks

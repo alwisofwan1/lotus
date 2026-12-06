@@ -20,8 +20,8 @@ const reviewer: Automation = {
   triggerKind: "manual",
   actionKind: "pr_review",
   config: {
-    account: "alwisofwan1",
-    presetId: "preset_alwi",
+    account: "acme-dev-01",
+    presetId: "preset_dana",
     repos: ["initech/orbit-app"],
     instructions: "Focus on security.",
   },
@@ -45,8 +45,8 @@ const brief: Automation = {
   schedule: { cron: "0 9 * * 1,2,3,4,5", timezone: "Asia/Jakarta" },
   prompt: {
     prompt: "Summarize the PRs waiting for me.",
-    presetId: "preset_alwi",
-    account: "alwisofwan1",
+    presetId: "preset_dana",
+    account: "acme-dev-01",
     repos: ["acme/*"],
     reviewerTeam: null,
     tools: [],
@@ -102,13 +102,13 @@ function fakeClient(overrides: Partial<AutomationClient> = {}): AutomationClient
   return {
     list: vi.fn(async () => [reviewer, brief]),
     presets: vi.fn(async () => [
-      { id: "preset_alwi", name: "Alwi", agent: "ccs acme", supported: true },
+      { id: "preset_dana", name: "Dana", agent: "ccs acme", supported: true },
       { id: "preset_codex", name: "Codex", agent: "codex", supported: false },
     ]),
     createPrReview: vi.fn(async () => reviewer),
     ghAccounts: vi.fn(async () => [
-      { login: "masjidubk13", active: false },
-      { login: "alwisofwan1", active: true },
+      { login: "acme-team-2", active: false },
+      { login: "acme-dev-01", active: true },
     ]),
     runNow: vi.fn(async () => ({ status: "started" as const, runId: "r9" })),
     runs: vi.fn(async () => [run]),
@@ -407,7 +407,7 @@ describe("PR review form", () => {
     renderSurface(client);
     fireEvent.click(await screen.findByRole("menuitem", { name: "PR review" }));
     const form = await screen.findByRole("form", { name: "New PR review" });
-    await within(form).findByText(/as alwisofwan1 · Alwi/);
+    await within(form).findByText(/as acme-dev-01 · Dana/);
     return form;
   }
 
@@ -421,8 +421,8 @@ describe("PR review form", () => {
     await waitFor(() =>
       expect(client.createPrReview).toHaveBeenCalledWith({
         name: "PR review · acme, initech/orbit-app",
-        account: "alwisofwan1",
-        presetId: "preset_alwi",
+        account: "acme-dev-01",
+        presetId: "preset_dana",
         repos: ["acme/*", "initech/orbit-app"],
         instructions: "",
         workdir: null,
@@ -455,11 +455,11 @@ describe("PR review form", () => {
   it("keeps account, preset and name under Advanced, and offers only tool-less presets", async () => {
     const client = fakeClient();
     const form = await openForm(client);
-    fireEvent.change(within(form).getByLabelText("GitHub account"), { target: { value: "masjidubk13" } });
+    fireEvent.change(within(form).getByLabelText("GitHub account"), { target: { value: "acme-team-2" } });
     expect(within(form).getByRole("option", { name: /Codex/ })).toBeDisabled();
     fireEvent.change(within(form).getByLabelText("Organization or repositories"), { target: { value: "acme" } });
     fireEvent.click(within(form).getByRole("button", { name: "Create automation" }));
-    await waitFor(() => expect(client.createPrReview).toHaveBeenCalledWith(expect.objectContaining({ account: "masjidubk13" })));
+    await waitFor(() => expect(client.createPrReview).toHaveBeenCalledWith(expect.objectContaining({ account: "acme-team-2" })));
   });
 
   it("does not ask for a GitHub team: a request in Slack or the Review button is enough", async () => {
@@ -476,7 +476,7 @@ describe("Scheduled prompt form", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Scheduled prompt" }));
     const form = await screen.findByRole("form", { name: "New scheduled prompt" });
     fireEvent.change(within(form).getByLabelText("Prompt"), { target: { value: "Summarize my queue." } });
-    await within(form).findByText(/Alwi · alwisofwan1/);
+    await within(form).findByText(/Dana · acme-dev-01/);
     expect(within(form).queryByRole("checkbox", { name: "Web search" })).toBeNull(); // every tool now
     fireEvent.change(within(form).getByRole("combobox", { name: "Project" }), { target: { value: "ws-orbit" } });
     fireEvent.click(within(form).getByRole("button", { name: "Create automation" }));
@@ -488,7 +488,7 @@ describe("Scheduled prompt form", () => {
           days: ["mon", "tue", "wed", "thu", "fri"],
           time: "09:00",
           includeReviewRequests: true,
-          account: "alwisofwan1",
+          account: "acme-dev-01",
           tools: [],
           workdir: null,
           workspaceId: "ws-orbit",
@@ -526,7 +526,7 @@ describe("Scheduled prompt form: Google outputs", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Scheduled prompt" }));
     const form = await screen.findByRole("form", { name: "New scheduled prompt" });
     fireEvent.change(within(form).getByLabelText("Prompt"), { target: { value: "Check every service." } });
-    await within(form).findByText(/Alwi · alwisofwan1/);
+    await within(form).findByText(/Dana · acme-dev-01/);
     return form;
   }
 
@@ -993,7 +993,7 @@ describe("A PR review's page", () => {
     const client = fakeClient({ list: vi.fn(async () => [watching, brief]) });
     renderSurface(client);
     await openAutomation("Review orbit PRs");
-    expect(screen.getByText(/Review requests to alwisofwan1 or acme\/acme/)).toBeInTheDocument();
+    expect(screen.getByText(/Review requests to acme-dev-01 or acme\/acme/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Stop watching GitHub" }));
     await waitFor(() => expect(client.setRequestSource).toHaveBeenCalledWith("a1", "github", null));
   });
@@ -1697,7 +1697,7 @@ describe("Inbox", () => {
     const client = fakeClient();
     renderSurface(client);
     const card = await inboxCard();
-    expect(within(card).getByRole("checkbox", { name: "Post on GitHub as alwisofwan1" })).toBeChecked();
+    expect(within(card).getByRole("checkbox", { name: "Post on GitHub as acme-dev-01" })).toBeChecked();
     fireEvent.click(within(card).getByRole("button", { name: "Edit comment on src/app.ts:11" }));
     fireEvent.change(within(card).getByLabelText("Comment on src/app.ts:11"), { target: { value: "Never eval input." } });
     fireEvent.click(within(card).getByRole("button", { name: "Done" }));
@@ -2748,7 +2748,7 @@ describe("New automation, built by saying it", () => {
     preview: { ...brief, id: "draft", enabled: false },
     ready: true,
     checks: [{ label: "Agent", ok: true, detail: "Claude · Sonnet" }],
-    form: { presetId: "preset_alwi", days: ["mon", "tue", "wed", "thu", "fri"], time: "09:00", dmSelf: false },
+    form: { presetId: "preset_dana", days: ["mon", "tue", "wed", "thu", "fri"], time: "09:00", dmSelf: false },
   };
   const builder = (over: Partial<AutomationClient> = {}) =>
     fakeClient({

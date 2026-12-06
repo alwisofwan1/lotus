@@ -220,10 +220,10 @@ describe("lotus-mcp-server handlers", () => {
     delete process.env.LOTUS_REVIEW_GH_ACCOUNT;
     try {
       await expect(mod.handlers.lotus_github_read({ path: "/repos/o/r/pulls/1" })).rejects.toThrow(/PR review run/);
-      process.env.LOTUS_REVIEW_GH_ACCOUNT = "alwisofwan1";
+      process.env.LOTUS_REVIEW_GH_ACCOUNT = "acme-dev-01";
       const result = await mod.handlers.lotus_github_read({ path: "/repos/o/r/pulls/1/files", paginate: true, account: "other" });
       expect(captured.url).toMatch(/\/v1\/github-read$/);
-      expect(captured.body).toEqual({ account: "alwisofwan1", path: "/repos/o/r/pulls/1/files", paginate: true });
+      expect(captured.body).toEqual({ account: "acme-dev-01", path: "/repos/o/r/pulls/1/files", paginate: true });
       expect(result.content[0].text).toBe('[{"filename":"a.rs"}]');
       await expect(mod.handlers.lotus_github_read({})).rejects.toThrow(/path/);
     } finally {

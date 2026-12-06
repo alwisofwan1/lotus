@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-19
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Terkait:** ADR-0060 (Canvas Dock), ADR-0003 (canvas terminal memakai runtime CodeSpace),
   ADR-0025 (shared kernel tanpa pemilik), `plans/canvas-code/PLAN.md` (S0 result, LOT2-227)
 

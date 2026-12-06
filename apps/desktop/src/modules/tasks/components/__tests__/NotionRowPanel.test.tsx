@@ -22,7 +22,7 @@ describe("a Notion ticket, delegated from its page", () => {
         position={null}
         onBack={vi.fn()}
         delegation={{
-          presets: [{ id: "a", name: "Alwi", agent: "ccs acme", args: "--dangerously-skip-permissions", instructions: "" }],
+          presets: [{ id: "a", name: "Dana", agent: "ccs acme", args: "--dangerously-skip-permissions", instructions: "" }],
           ready: true,
           busy: false,
           targets: [{ id: "w1", name: "Orbit" }],
@@ -37,7 +37,7 @@ describe("a Notion ticket, delegated from its page", () => {
     await screen.findByText("Note:");
 
     // The menu is a <details>; its preset rows are named by preset and command.
-    fireEvent.click(screen.getByRole("button", { name: /^Alwi/, hidden: true }));
+    fireEvent.click(screen.getByRole("button", { name: /^Dana/, hidden: true }));
 
     await waitFor(() => expect(onDelegate).toHaveBeenCalled());
     expect(onDelegate.mock.calls[0][1]).toBe(RAW);
@@ -53,8 +53,8 @@ describe("a Notion ticket in a Manage database (task \"Ticket Sources 09\")", ()
       { id: "g3", name: "Complete", optionIds: ["done"] },
     ],
   };
-  const ticket: NotionRow = { ...row, status: "todo", assignees: ["Alwi"], assigneeIds: ["u1"], labels: ["billing"] };
-  const people = [{ id: "u1", name: "Alwi" }, { id: "u2", name: "Doni" }];
+  const ticket: NotionRow = { ...row, status: "todo", assignees: ["Dana"], assigneeIds: ["u1"], labels: ["billing"] };
+  const people = [{ id: "u1", name: "Dana" }, { id: "u2", name: "Doni" }];
 
   function menuOf(name: string): HTMLElement {
     const details = screen.getByRole("group", { name }).querySelector("details")!;
@@ -135,17 +135,17 @@ describe("a Notion ticket in a Manage database (task \"Ticket Sources 09\")", ()
   });
 
   it("shows only who is assigned; the rest are one search away, and the choice is written once", async () => {
-    const write = vi.fn(async (): Promise<WriteOutcome> => ({ outcome: "saved", row: { ...ticket, assignees: ["Alwi", "Doni"], assigneeIds: ["u1", "u2"] } }));
+    const write = vi.fn(async (): Promise<WriteOutcome> => ({ outcome: "saved", row: { ...ticket, assignees: ["Dana", "Doni"], assigneeIds: ["u1", "u2"] } }));
     renderManaged(write);
 
     // Not a wall of everyone on the board: the assigned person, and the way to change it.
     const summary = () => screen.getByRole("group", { name: "Assignee" }).querySelector("summary")!;
-    expect(summary().getAttribute("aria-label")).toBe("Assignee: Alwi");
+    expect(summary().getAttribute("aria-label")).toBe("Assignee: Dana");
     expect(summary().textContent).not.toContain("Doni");
 
     const menu = openMenu("Assignee");
     fireEvent.change(within(menu).getByRole("searchbox", { name: "Find a person" }), { target: { value: "do" } });
-    expect(within(menu).queryByRole("menuitemcheckbox", { name: "Alwi" })).toBeNull();
+    expect(within(menu).queryByRole("menuitemcheckbox", { name: "Dana" })).toBeNull();
     fireEvent.click(within(menu).getByRole("menuitemcheckbox", { name: "Doni" }));
     expect(write).not.toHaveBeenCalled();
 
@@ -153,11 +153,11 @@ describe("a Notion ticket in a Manage database (task \"Ticket Sources 09\")", ()
 
     await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
     expect(write).toHaveBeenCalledWith({ field: "assignees", value: ["u1", "u2"] }, ticket);
-    await waitFor(() => expect(summary().getAttribute("aria-label")).toBe("Assignee: Alwi, Doni"));
+    await waitFor(() => expect(summary().getAttribute("aria-label")).toBe("Assignee: Dana, Doni"));
   });
 
   it("a click anywhere outside closes the menu, and that is when the choice is written", async () => {
-    const write = vi.fn(async (): Promise<WriteOutcome> => ({ outcome: "saved", row: { ...ticket, assignees: ["Alwi", "Doni"], assigneeIds: ["u1", "u2"] } }));
+    const write = vi.fn(async (): Promise<WriteOutcome> => ({ outcome: "saved", row: { ...ticket, assignees: ["Dana", "Doni"], assigneeIds: ["u1", "u2"] } }));
     renderManaged(write);
     const menu = openMenu("Assignee") as HTMLDetailsElement;
     fireEvent.click(within(menu).getByRole("menuitemcheckbox", { name: "Doni" }));

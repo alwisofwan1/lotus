@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (implemented — slice 01–07, diuji nyata 2026-10-05)
 - **Date:** 2026-10-04
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Terkait:** [ADR-0045](0045-ticket-sources-notion-and-obsidian.md) (bentuk ticket source; bullet
   terakhirnya: "GitHub dan Linear nanti menjadi sumber baru lewat bentuk yang sama"),
   [ADR-0039](0039-review-automation-read-only.md) / [ADR-0041](0041-review-request-sources.md)

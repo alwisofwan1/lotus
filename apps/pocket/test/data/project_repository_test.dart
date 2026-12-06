@@ -19,7 +19,7 @@ void main() {
 
     final started = await h.projects.startClone(
       mac,
-      url: 'https://github.com/alwi/tkt-worker.git',
+      url: 'https://github.com/dana/tkt-worker.git',
       branch: 'main',
     );
 
@@ -31,7 +31,7 @@ void main() {
     expect(request.method, 'POST');
     expect(request.uri.path, '/m/projects/clone');
     expect(request.json, {
-      'url': 'https://github.com/alwi/tkt-worker.git',
+      'url': 'https://github.com/dana/tkt-worker.git',
       'branch': 'main',
     });
   });

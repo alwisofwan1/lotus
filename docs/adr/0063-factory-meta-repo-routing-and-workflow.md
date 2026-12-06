@@ -2,7 +2,7 @@
 
 - **Status:** Accepted; tahap 1 sudah diimplementasi (satu run = satu sub-repo; lebih dari satu berhenti di Needs you), tahap 2 belum
 - **Date:** 2026-10-20
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Mengubah:** [ADR-0055](0055-factory-pr-open-when-gates-pass.md) §2 (repo tanpa gate).
 - **Terkait:** [ADR-0051](0051-factory-roles-and-intake.md) (roles, intake),
   [ADR-0049](0049-graph-run-factory-run-rust-engine.md) (satu run = satu worktree), `plans/factory-meta-repo/PLAN.md`.

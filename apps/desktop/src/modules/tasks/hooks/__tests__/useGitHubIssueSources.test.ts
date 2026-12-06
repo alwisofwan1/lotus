@@ -12,7 +12,7 @@ import type {
 const config: GitHubSourceConfig = {
   id: "github-initech-lotus",
   kind: "github",
-  account: "alwisofwan1",
+  account: "acme-dev-01",
   repo: "initech/lotus",
   name: "initech/lotus",
 };
@@ -23,7 +23,7 @@ const issue: GitHubIssue = {
   state: "open",
   state_reason: null,
   labels: [{ name: "bug", color: "d73a4a" }],
-  assignees: ["alwisofwan1"],
+  assignees: ["acme-dev-01"],
   author: "teammate",
   url: "https://github.com/initech/lotus/issues/123",
   body: "",
@@ -70,7 +70,7 @@ describe("GitHub repos as ticket sources", () => {
       number: 123,
       status: "open",
       labels: ["bug"],
-      assignees: [{ id: "alwisofwan1", name: "alwisofwan1" }],
+      assignees: [{ id: "acme-dev-01", name: "acme-dev-01" }],
     });
     expect(result.current.tasks[0].key).toBeUndefined();
     expect(result.current.tasks[1]).toMatchObject({ id: "7", status: "closed" });

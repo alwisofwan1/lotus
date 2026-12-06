@@ -52,7 +52,7 @@ describe("readClaudeTranscript", () => {
     });
     expect(steps[1]).toMatchObject({
       title: "Read",
-      toolTarget: "/home/alwi/trclean/catatan.txt",
+      toolTarget: "/home/dana/trclean/catatan.txt",
     });
   });
 

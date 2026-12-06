@@ -1729,10 +1729,10 @@ mod tests {
     #[test]
     fn apply_codex_notify_escapes_windows_backslashes() {
         // A raw `"C:\Users…"` is a TOML parse error: `\U` reads as a unicode escape.
-        let merged = apply_codex_notify_line("", &[r"C:\Users\alwi\.lotus\codex-notify.ps1"]);
+        let merged = apply_codex_notify_line("", &[r"C:\Users\dana\.lotus\codex-notify.ps1"]);
         assert_eq!(
             merged.config,
-            "notify = [\"C:\\\\Users\\\\alwi\\\\.lotus\\\\codex-notify.ps1\"]\n"
+            "notify = [\"C:\\\\Users\\\\dana\\\\.lotus\\\\codex-notify.ps1\"]\n"
         );
     }
 

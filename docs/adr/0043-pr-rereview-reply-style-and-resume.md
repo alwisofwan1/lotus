@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-09-28
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Terkait:** ADR-0039 (review baca saja), ADR-0041, ADR-0042
 
 ## Konteks

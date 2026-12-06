@@ -68,12 +68,12 @@ describe("GitHub issues as rows (ADR-0048)", () => {
     const client = createTauriGitHubIssuesClient(invoke as InvokeFn);
     await client.sync("github-x", { full: true });
     await client.readIssue("github-x", 7);
-    await client.listRepos("alwisofwan1");
+    await client.listRepos("acme-dev-01");
     await client.forget("github-x");
     expect(invoke.mock.calls).toEqual([
       ["github_issues_sync_source", { sourceId: "github-x", full: true }],
       ["github_issues_read_issue", { sourceId: "github-x", number: 7 }],
-      ["github_issues_list_repos", { account: "alwisofwan1" }],
+      ["github_issues_list_repos", { account: "acme-dev-01" }],
       ["github_issues_forget_source", { sourceId: "github-x" }],
     ]);
   });

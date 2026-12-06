@@ -305,8 +305,8 @@ describe("POST /v1/hook/turn — the CLI's own payload", () => {
 
   const CLAUDE_PAYLOAD = {
     session_id: "1f0b-aaaa",
-    transcript_path: "/home/alwi/.claude/projects/-home-alwi-proj/1f0b.jsonl",
-    cwd: "/home/alwi/proj",
+    transcript_path: "/home/dana/.claude/projects/-home-dana-proj/1f0b.jsonl",
+    cwd: "/home/dana/proj",
     hook_event_name: "Notification",
   };
 
@@ -321,9 +321,9 @@ describe("POST /v1/hook/turn — the CLI's own payload", () => {
     expect(sources).toEqual([[
       "pane-7",
       {
-        transcriptPath: "/home/alwi/.claude/projects/-home-alwi-proj/1f0b.jsonl",
+        transcriptPath: "/home/dana/.claude/projects/-home-dana-proj/1f0b.jsonl",
         sessionId: "1f0b-aaaa",
-        cwd: "/home/alwi/proj",
+        cwd: "/home/dana/proj",
       },
     ]]);
   });

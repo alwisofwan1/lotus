@@ -255,11 +255,11 @@ mod tests {
 
     #[test]
     fn blame_porcelain_reads_message_you_and_uncommitted_lines() {
-        let me = "alwi@example.com";
+        let me = "dana@example.com";
         let stdout = "\
 23855d8312345678901234567890123456789012 1 1 1
-author Alwi Sofwan
-author-mail <Alwi@Example.com>
+author Dev Example
+author-mail <Dana@Example.com>
 author-time 1763700000
 summary fix(chat): keep a review note
 filename a.ts

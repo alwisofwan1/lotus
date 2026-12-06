@@ -742,7 +742,7 @@ common file commands) for this session (shift+tab)";
             labels,
             vec![
                 "Yes",
-                "Yes, and always allow access to /home/alwi/lotus-probe from this project",
+                "Yes, and always allow access to /home/dana/lotus-probe from this project",
                 "Yes, and switch to auto mode · auto mode handles these prompts for you",
                 "No",
             ]

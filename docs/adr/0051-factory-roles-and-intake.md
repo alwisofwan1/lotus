@@ -2,7 +2,7 @@
 
 - **Status:** Proposed (belum diimplementasi)
 - **Date:** 2026-10-08
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Terkait:** [ADR-0049](0049-graph-run-factory-run-rust-engine.md) (Factory Run, mesin Rust),
   [ADR-0039](0039-review-automation-read-only.md) (resep read-only), `plans/factory-intake/PLAN.md`.
 

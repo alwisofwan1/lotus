@@ -9,7 +9,7 @@ describe("ssh-targets", () => {
     expect(normalizeSshConfigHosts([
       { alias: "orb" },
       { alias: "*" },
-      { alias: "devbox-vps", hostname: "10.0.0.12", user: "alwi", port: 2222 },
+      { alias: "devbox-vps", hostname: "10.0.0.12", user: "dana", port: 2222 },
       { alias: "devbox-vps" },
       { alias: "github-work", hostname: null, user: null, port: null },
       { alias: "github-personal", hostname: "github.com", user: "git", port: null },
@@ -32,7 +32,7 @@ describe("ssh-targets", () => {
         alias: "devbox-vps",
         host: "devbox-vps",
         hostname: "10.0.0.12",
-        user: "alwi",
+        user: "dana",
         port: 2222,
         capability: "shell",
       },
@@ -65,15 +65,15 @@ describe("ssh-targets", () => {
   it("parses a structured manual target", () => {
     expect(parseManualSshTarget({
       host: "server.example.com",
-      user: "alwi",
+      user: "dana",
       port: "2222",
       label: "Prod",
     })).toEqual({
-      id: "manual:alwi@server.example.com:2222",
+      id: "manual:dana@server.example.com:2222",
       label: "Prod",
       source: "manual",
       host: "server.example.com",
-      user: "alwi",
+      user: "dana",
       port: 2222,
       capability: "shell",
     });

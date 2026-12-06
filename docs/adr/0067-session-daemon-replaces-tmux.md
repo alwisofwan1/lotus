@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (2026-11-17, after phase 5 ran on devbox-vps and passed the phone smoke)
 - **Date:** 2026-11-15
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Menggantikan (bila Accepted):** ADR-B di `plans/pocket-without-laptop/PLAN.md` (durabilitas lewat tmux)
 - **Pelaksanaan:** host standalone lepas dari tmux sejak 2026-11-17 (fase 5 langkah 6): kode tmux dicabut,
   ADR-B tidak berlaku lagi untuk host. Desktop masih in-process / daemon opt-in (fase 6).
@@ -22,9 +22,9 @@ layar, input lewat `send-keys -H`, dependensi tmux di setiap VPS. Dua mesin sesi
 3. Daemon memegang layar (vt100) + ring + log append-only per sesi; `attach` mengirim snapshot layar
    lalu byte sejak `from_seq`, lalu live.
 4. Quit Lotus saat ada agent jalan **menanyakan** "Biarkan jalan" / "Hentikan semua", dengan opsi
-   "ingat pilihan". Tanpa agent jalan, quit langsung. (Diputuskan Alwi 2026-11-15; agent yang tetap
+   "ingat pilihan". Tanpa agent jalan, quit langsung. (Diputuskan Maintainer 2026-11-15; agent yang tetap
    jalan memakai kuota dan mengubah file, jadi tidak boleh terjadi diam-diam.) Logout/shutdown/update
-   tidak bisa bertanya → pakai pilihan yang diingat, tanpa pilihan = "Hentikan semua" (Alwi 2026-11-17).
+   tidak bisa bertanya → pakai pilihan yang diingat, tanpa pilihan = "Hentikan semua" (Maintainer 2026-11-17).
 
 ## Konsekuensi
 

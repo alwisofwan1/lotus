@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-15
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Mempersempit:** ADR-0041 keputusan 1 ("setiap pemicu sudah berarti permintaan") untuk balasan
   thread. Mention di pesan dengan link PR sendiri dan 👀 milik user tidak berubah.
 - **Terkait:** ADR-0039 (Send tetap manusia), ADR-0052 (run review)

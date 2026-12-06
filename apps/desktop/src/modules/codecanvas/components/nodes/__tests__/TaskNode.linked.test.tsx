@@ -21,7 +21,7 @@ const task: TrackerTask = {
   cellId: "canvas:cp_1:term-1",
   sourceRef: "donisapu/e-coursetradding#18",
 };
-const alwi = { id: "p1", name: "Alwi", agent: "claude", args: "", instructions: "" };
+const dana = { id: "p1", name: "Dana", agent: "claude", args: "", instructions: "" };
 
 function links(overrides: Partial<CanvasTaskLinks> = {}): CanvasTaskLinks {
   return {
@@ -33,7 +33,7 @@ function links(overrides: Partial<CanvasTaskLinks> = {}): CanvasTaskLinks {
     live: () => ({ state: { activity: "working", since: Date.now() - 4 * 60_000 }, nodeId: "term-1", label: "claude" }),
     setStatus: vi.fn(),
     setTitle: vi.fn(),
-    presets: [alwi],
+    presets: [dana],
     delegateUnavailable: null,
     inFlight: () => false,
     delegate: vi.fn(async () => null),
@@ -117,8 +117,8 @@ describe("a linked Task node", () => {
   it("delegates with a Tasks preset in one click, and keeps Agent Team under the chevron", async () => {
     const value = links();
     const { dispatchCommand } = renderNode(value);
-    fireEvent.click(screen.getByRole("button", { name: /Delegate · Alwi/ }));
-    await waitFor(() => expect(value.delegate).toHaveBeenCalledWith(task, alwi));
+    fireEvent.click(screen.getByRole("button", { name: /Delegate · Dana/ }));
+    await waitFor(() => expect(value.delegate).toHaveBeenCalledWith(task, dana));
     fireEvent.click(screen.getByRole("button", { name: "Delegate with" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Agent Team/ }));
     expect(dispatchCommand).toHaveBeenCalledWith({ kind: "dispatch-task", nodeId: "node-1", mode: "team" });
@@ -126,7 +126,7 @@ describe("a linked Task node", () => {
 
   it("says why a delegation did not happen", async () => {
     renderNode(links({ delegate: vi.fn(async () => "Only a Claude preset can be kept from writing to the ticket's source.") }));
-    fireEvent.click(screen.getByRole("button", { name: /Delegate · Alwi/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Delegate · Dana/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Only a Claude preset");
   });
 

@@ -153,11 +153,11 @@ describe("Notion sources in settings", () => {
 });
 
 describe("GitHub sources in settings (ADR-0048, PLAN G16)", () => {
-  const github = { id: "github-initech-lotus", kind: "github", account: "alwisofwan1", repo: "initech/lotus", name: "Lotus" };
+  const github = { id: "github-initech-lotus", kind: "github", account: "acme-dev-01", repo: "initech/lotus", name: "Lotus" };
 
   it("reads a hand-written entry as a source, after the vault and Notion in list order", () => {
     expect(resolveTicketSources(settings({ ticketSources: [github], vault: { path: "/v" } }))).toEqual([
-      { id: "github-initech-lotus", kind: "github", account: "alwisofwan1", repo: "initech/lotus", name: "Lotus" },
+      { id: "github-initech-lotus", kind: "github", account: "acme-dev-01", repo: "initech/lotus", name: "Lotus" },
       { id: OBSIDIAN_SOURCE_ID, kind: "obsidian", path: "/v" },
     ]);
   });
@@ -193,7 +193,7 @@ describe("GitHub sources in settings (ADR-0048, PLAN G16)", () => {
 });
 
 describe("writing GitHub sources", () => {
-  const repo = { id: "github-initech-lotus", kind: "github" as const, account: "alwisofwan1", repo: "initech/lotus", name: "initech/lotus" };
+  const repo = { id: "github-initech-lotus", kind: "github" as const, account: "acme-dev-01", repo: "initech/lotus", name: "initech/lotus" };
 
   it("adds a repo at the end and keeps every other key and entry", () => {
     const before = settings({ model: "opus", vault: { path: "/v" }, ticketSources: [{ id: "vault", kind: "obsidian" }, { id: "x", kind: "linear" }] });

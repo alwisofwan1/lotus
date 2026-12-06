@@ -31,7 +31,7 @@ const notionRow: NotionRow = {
   key: "TKT-1008",
   title: "Stripe webhook: tag events with their environment",
   status: "todo",
-  assignees: ["Alwi"], assigneeIds: [],
+  assignees: ["Dana"], assigneeIds: [],
   labels: ["billing"],
   parents: [],
   createdTime: "2026-09-01T10:00:00.000Z",
@@ -125,7 +125,7 @@ describe("a Notion ticket source in Tasks", () => {
     expect(await screen.findByRole("heading", { name: "Stripe webhook: tag events with their environment" })).toBeTruthy();
     const properties = within(screen.getByRole("complementary", { name: "Properties" }));
     expect(properties.getByText("Todo")).toBeTruthy();
-    expect(properties.getByText("Alwi")).toBeTruthy();
+    expect(properties.getByText("Dana")).toBeTruthy();
     expect(properties.getByRole("button", { name: /Open in Notion/ })).toBeTruthy();
     expect(properties.getByText(/read only here/)).toBeTruthy();
     expect(properties.getByText("Notion · synced 09:30")).toBeTruthy();
@@ -346,7 +346,7 @@ describe("a ticket in a Manage database, from Tasks (task \"Ticket Sources 09\")
     const saved = { ...notionRow, status: "todo", title: "Renamed" };
     const write = vi.fn(async () => ({ outcome: "saved" as const, row: saved }));
     const applyRow = vi.fn();
-    const notionRows = { peopleOf: () => [{ id: "u1", name: "Alwi" }], labelsOf: () => [], applyRow, rowOf: () => null, removeRow: vi.fn(), putRow: vi.fn(), subTicketsOf: () => 0, childrenOf: () => [] };
+    const notionRows = { peopleOf: () => [{ id: "u1", name: "Dana" }], labelsOf: () => [], applyRow, rowOf: () => null, removeRow: vi.fn(), putRow: vi.fn(), subTicketsOf: () => 0, childrenOf: () => [] };
     renderSurface(undefined, undefined, { notionRows }, { vault: { sources: [managed] }, write });
     fireEvent.click(screen.getByRole("button", { name: /Stripe webhook: tag events/ }));
 

@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (2026-11-23)
 - **Date:** 2026-11-23
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Terkait:** `plans/agent-naming/PLAN.md`, `mockups/agent-naming.html`, ADR-0026 §NP (auto-naming),
   `plans/codespace-agent-naming/PLAN.md`
 

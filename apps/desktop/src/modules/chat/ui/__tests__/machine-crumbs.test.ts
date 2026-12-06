@@ -2,24 +2,24 @@ import { describe, expect, it } from "vitest";
 
 import { crumbsOf, needsLogin, shortPath } from "../ChatMachines";
 
-const roots = [{ name: "workspace", path: "/home/alwi/workspace" }, { name: "srv", path: "/srv" }];
+const roots = [{ name: "workspace", path: "/home/dana/workspace" }, { name: "srv", path: "/srv" }];
 
 describe("the remote folder browser's breadcrumb", () => {
   it("starts at the root holding the folder, one step per folder below it", () => {
-    expect(crumbsOf(roots, "/home/alwi/workspace/acme-main/apps")).toEqual([
-      { name: "workspace", path: "/home/alwi/workspace" },
-      { name: "acme-main", path: "/home/alwi/workspace/acme-main" },
-      { name: "apps", path: "/home/alwi/workspace/acme-main/apps" },
+    expect(crumbsOf(roots, "/home/dana/workspace/acme-main/apps")).toEqual([
+      { name: "workspace", path: "/home/dana/workspace" },
+      { name: "acme-main", path: "/home/dana/workspace/acme-main" },
+      { name: "apps", path: "/home/dana/workspace/acme-main/apps" },
     ]);
   });
 
   it("is the root alone at the root, and empty outside every root", () => {
     expect(crumbsOf(roots, "/srv")).toEqual([{ name: "srv", path: "/srv" }]);
-    expect(crumbsOf(roots, "/home/alwi/workspace-old")).toEqual([]);
+    expect(crumbsOf(roots, "/home/dana/workspace-old")).toEqual([]);
   });
 
   it("shortens a home folder to ~", () => {
-    expect(shortPath("/home/alwi/workspace")).toBe("~/workspace");
+    expect(shortPath("/home/dana/workspace")).toBe("~/workspace");
     expect(shortPath("/srv/app")).toBe("/srv/app");
   });
 });

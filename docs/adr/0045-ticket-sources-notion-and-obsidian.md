@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-09-29
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Terkait:** `plans/ticket-sources/PLAN.md` (S1–S50), `plans/ticket-sources/CHECKPOINTS.md`,
   `research/notion-connector.md` (§7, §8), `plans/notion-connector/PLAN.md` (jalur A tetap; jalur B
   digantikan ADR ini). Nomor 0045 tadinya dipesan untuk Notion Connector; dipakai di sini karena
@@ -12,7 +12,7 @@
 
 Tasks dulu mengenal satu hal dari luar Lotus: satu vault Obsidian, lewat cabang
 `projectId === VAULT_PROJECT_ID` di beberapa tempat. Tim memegang tiket di Notion (source of truth),
-dan Alwi memakai vault sebagai lapisan pribadi. Pertanyaannya: bisakah Tasks memakai Notion tanpa
+dan Maintainer memakai vault sebagai lapisan pribadi. Pertanyaannya: bisakah Tasks memakai Notion tanpa
 Obsidian, Obsidian tanpa Notion, dua-duanya, atau tidak ada sama sekali, tanpa satu sumber bergantung
 pada yang lain — dan kemudian (revisi 2026-09-28) juga **mengelola** tiket di Notion, bukan hanya
 membacanya.

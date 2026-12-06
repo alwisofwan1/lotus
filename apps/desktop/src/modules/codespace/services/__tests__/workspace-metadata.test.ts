@@ -403,18 +403,18 @@ describe("workspace-metadata", () => {
     const stored = toStoredCodeSpaceSnapshot({
       workspaces: [{
         ...workspace,
-        cwd: "/home/alwi/workspace/acme-main",
+        cwd: "/home/dana/workspace/acme-main",
         location: {
           kind: "ssh",
           host: "devbox-vps",
-          user: "alwi",
+          user: "dana",
           port: 2222,
-          remoteCwd: "/home/alwi/workspace/acme-main",
+          remoteCwd: "/home/dana/workspace/acme-main",
           label: "Devbox VPS",
         },
         cells: [{
           ...terminalCell(workspace.cells[0]),
-          cwd: "/home/alwi/workspace/acme-main",
+          cwd: "/home/dana/workspace/acme-main",
           terminalCommand: ["ssh", "-t", "devbox-vps"],
         }],
       }],
@@ -425,9 +425,9 @@ describe("workspace-metadata", () => {
     expect(stored.workspaces[0]?.location).toEqual({
       kind: "ssh",
       host: "devbox-vps",
-      user: "alwi",
+      user: "dana",
       port: 2222,
-      remoteCwd: "/home/alwi/workspace/acme-main",
+      remoteCwd: "/home/dana/workspace/acme-main",
       label: "Devbox VPS",
     });
     expect(stored.workspaces[0]?.cells[0]?.terminalCommand).toBeNull();

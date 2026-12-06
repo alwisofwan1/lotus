@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (belum diimplementasi)
 - **Date:** 2026-10-13
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Memperkuat:** [ADR-0051](0051-factory-roles-and-intake.md) §5 (urutan tahap milik state machine
   Rust, bukan agen foreman).
 - **Terkait:** `plans/factory-chief-of-staff/issues/03-chief-of-staff-form.md`, riset

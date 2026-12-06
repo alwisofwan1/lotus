@@ -26,7 +26,7 @@ describe("ssh-command", () => {
   });
 
   it("builds an SSH command for a user host and port", () => {
-    expect(buildSshCommand({ target: { host: "server.example.com", user: "alwi", port: 2222 } })).toEqual([
+    expect(buildSshCommand({ target: { host: "server.example.com", user: "dana", port: 2222 } })).toEqual([
       "ssh",
       "-t",
       "-o",
@@ -35,7 +35,7 @@ describe("ssh-command", () => {
       "ServerAliveCountMax=3",
       "-p",
       "2222",
-      "alwi@server.example.com",
+      "dana@server.example.com",
       REMOTE_LOGIN_SHELL,
     ]);
   });
@@ -43,7 +43,7 @@ describe("ssh-command", () => {
   it("starts a login shell in a remote cwd", () => {
     expect(buildSshCommand({
       target: { host: "devbox-vps" },
-      remoteCwd: "/home/alwi/workspace/acme-main",
+      remoteCwd: "/home/dana/workspace/acme-main",
     })).toEqual([
       "ssh",
       "-t",
@@ -52,14 +52,14 @@ describe("ssh-command", () => {
       "-o",
       "ServerAliveCountMax=3",
       "devbox-vps",
-      `cd '/home/alwi/workspace/acme-main' && ${REMOTE_LOGIN_SHELL}`,
+      `cd '/home/dana/workspace/acme-main' && ${REMOTE_LOGIN_SHELL}`,
     ]);
   });
 
   it("runs an initial command in a remote cwd", () => {
     expect(buildSshCommand({
       target: { host: "devbox-vps" },
-      remoteCwd: "/home/alwi/workspace/acme main",
+      remoteCwd: "/home/dana/workspace/acme main",
       initialCommand: "claude",
     })).toEqual([
       "ssh",
@@ -69,14 +69,14 @@ describe("ssh-command", () => {
       "-o",
       "ServerAliveCountMax=3",
       "devbox-vps",
-      `cd '/home/alwi/workspace/acme main' && ${agentThenShell("claude")}`,
+      `cd '/home/dana/workspace/acme main' && ${agentThenShell("claude")}`,
     ]);
   });
 
   it("runs remote tools through the remote login shell so profile PATH is loaded", () => {
     expect(buildSshCommand({
       target: { host: "devbox-vps" },
-      remoteCwd: "/home/alwi/workspace/acme-main",
+      remoteCwd: "/home/dana/workspace/acme-main",
       initialCommand: "lazydocker",
     })).toEqual([
       "ssh",
@@ -86,12 +86,12 @@ describe("ssh-command", () => {
       "-o",
       "ServerAliveCountMax=3",
       "devbox-vps",
-      `cd '/home/alwi/workspace/acme-main' && ${agentThenShell("lazydocker")}`,
+      `cd '/home/dana/workspace/acme-main' && ${agentThenShell("lazydocker")}`,
     ]);
   });
 
   it("escapes single quotes in remote shell args", () => {
-    expect(quoteRemoteShellArg("/home/alwi/it's ok")).toBe("'/home/alwi/it'\\''s ok'");
+    expect(quoteRemoteShellArg("/home/dana/it's ok")).toBe("'/home/dana/it'\\''s ok'");
   });
 
   it("rejects unsafe host targets and ports", () => {
@@ -102,8 +102,8 @@ describe("ssh-command", () => {
 
   it("rejects unsafe remote folders", () => {
     expect(() => validateRemoteCwd("relative/path")).toThrow(/absolute/i);
-    expect(() => validateRemoteCwd("/home/alwi/workspace; rm -rf /")).toThrow(/unsupported/i);
-    expect(() => validateRemoteCwd("/home/alwi/$(whoami)")).toThrow(/unsupported/i);
+    expect(() => validateRemoteCwd("/home/dana/workspace; rm -rf /")).toThrow(/unsupported/i);
+    expect(() => validateRemoteCwd("/home/dana/$(whoami)")).toThrow(/unsupported/i);
   });
 });
 

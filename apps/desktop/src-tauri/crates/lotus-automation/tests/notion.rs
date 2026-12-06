@@ -74,13 +74,13 @@ fn the_token_never_prints() {
 async fn me_sends_the_token_and_the_pinned_version_to_users_me() {
     let (notion, api) = api(vec![Reply::json(
         200,
-        json!({ "object": "user", "id": "u1", "type": "person", "name": "Alwi", "person": { "email": "alwi@example.com" } }),
+        json!({ "object": "user", "id": "u1", "type": "person", "name": "Dana", "person": { "email": "dana@example.com" } }),
     )])
     .await;
 
     let who = api.me().await.unwrap();
 
-    assert_eq!(who, NotionIdentity::Person { name: Some("Alwi".into()), email: Some("alwi@example.com".into()) });
+    assert_eq!(who, NotionIdentity::Person { name: Some("Dana".into()), email: Some("dana@example.com".into()) });
     let seen = notion.seen();
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].method, "GET");
@@ -116,11 +116,11 @@ async fn an_expired_or_revoked_token_asks_to_connect_again() {
 async fn one_rate_limit_is_waited_out_then_the_call_goes_through() {
     let (notion, api) = api(vec![
         Reply::json(429, json!({ "object": "error", "code": "rate_limited", "message": "slow down" })).with_header("Retry-After", "0"),
-        Reply::json(200, json!({ "object": "user", "type": "person", "name": "Alwi", "person": {} })),
+        Reply::json(200, json!({ "object": "user", "type": "person", "name": "Dana", "person": {} })),
     ])
     .await;
 
-    assert_eq!(api.me().await.unwrap(), NotionIdentity::Person { name: Some("Alwi".into()), email: None });
+    assert_eq!(api.me().await.unwrap(), NotionIdentity::Person { name: Some("Dana".into()), email: None });
     assert_eq!(notion.seen().len(), 2);
 }
 
@@ -171,7 +171,7 @@ fn the_token_is_saved_read_back_and_forgotten() {
 
 #[test]
 fn the_summary_carries_who_it_is_and_never_the_token() {
-    let person = NotionAccountSummary::new(&NotionIdentity::Person { name: Some("Alwi".into()), email: Some("a@x.com".into()) }, 7);
+    let person = NotionAccountSummary::new(&NotionIdentity::Person { name: Some("Dana".into()), email: Some("a@x.com".into()) }, 7);
     assert_eq!(person.kind, "personal");
     assert_eq!(person.workspace, None);
     let bot = NotionAccountSummary::new(&NotionIdentity::Integration { name: None, workspace: Some("Initech".into()) }, 7);
@@ -247,7 +247,7 @@ fn page(id: &str, created: &str, key: i64, title: &str) -> serde_json::Value {
             "Name": { "id": "title", "type": "title", "title": [{ "plain_text": title }] },
             "ID": { "id": "a%3Ab", "type": "unique_id", "unique_id": { "number": key, "prefix": "TKT" } },
             "Status": { "id": "st%40t", "type": "status", "status": { "id": "o-progress", "name": "In progress" } },
-            "Assignee": { "id": "pp", "type": "people", "people": [{ "object": "user", "id": "u1", "name": "Alwi" }] },
+            "Assignee": { "id": "pp", "type": "people", "people": [{ "object": "user", "id": "u1", "name": "Dana" }] },
             "Tags": { "id": "tg", "type": "multi_select", "multi_select": [{ "name": "billing" }, { "name": "backend" }] },
             "Parent item": { "id": "par", "type": "relation", "relation": [{ "id": "parent-page" }] }
         }
@@ -285,7 +285,7 @@ fn a_page_is_read_as_a_row_through_the_mapping() {
     assert_eq!(row.key.as_deref(), Some("TKT-1008"));
     assert_eq!(row.title, "Stripe webhook");
     assert_eq!(row.status.as_deref(), Some("o-progress"));
-    assert_eq!(row.assignees, vec!["Alwi".to_string()]);
+    assert_eq!(row.assignees, vec!["Dana".to_string()]);
     assert_eq!(row.labels, vec!["billing".to_string(), "backend".to_string()]);
     assert_eq!(row.parents, vec!["parent-page".to_string()]);
 }

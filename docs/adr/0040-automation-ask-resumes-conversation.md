@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-09-27
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Terkait:** ADR-0038 (engine automation), ADR-0039 (review PR baca saja — tetap berlaku penuh)
 - **Konteks plan:** `plans/automation/PLAN.md` § 8 (grilling "Needs you" 2026-09-27)
 

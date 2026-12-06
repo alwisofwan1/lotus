@@ -19,7 +19,7 @@ fn issue_json(number: u64, state: &str, closed_at: Option<&str>) -> serde_json::
         "html_url": format!("https://github.com/initech/lotus/issues/{number}"),
         "user": { "login": "teammate" }, "body": null, "comments": 2,
         "labels": [{ "name": "bug", "color": "d73a4a" }],
-        "assignees": [{ "login": "alwisofwan1" }],
+        "assignees": [{ "login": "acme-dev-01" }],
         "created_at": "2026-09-01T10:00:00Z", "updated_at": "2026-10-03T10:00:00Z", "closed_at": closed_at,
     })
 }
@@ -40,7 +40,7 @@ fn an_issue_list_is_read_without_pull_requests() {
     assert_eq!(open.author, "teammate");
     assert_eq!(open.labels[0].name, "bug");
     assert_eq!(open.labels[0].color, "d73a4a");
-    assert_eq!(open.assignees, vec!["alwisofwan1"]);
+    assert_eq!(open.assignees, vec!["acme-dev-01"]);
     assert_eq!(open.comments, 2);
     assert_eq!(open.url, "https://github.com/initech/lotus/issues/1");
     let closed = &issues[1];
@@ -131,7 +131,7 @@ fn issue_comments_are_read_oldest_first() {
 fn an_accounts_repos_are_read() {
     let body = r#"[
       {"full_name": "initech/lotus", "description": null, "private": true, "archived": false, "has_issues": true, "pushed_at": "2026-10-04T00:00:00Z"},
-      {"full_name": "alwisofwan1/old", "description": "x", "private": false, "archived": true, "has_issues": false, "pushed_at": null}
+      {"full_name": "acme-dev-01/old", "description": "x", "private": false, "archived": true, "has_issues": false, "pushed_at": null}
     ]"#;
     let repos = parse_repos(body).unwrap();
     assert_eq!(repos.len(), 2);
@@ -155,7 +155,7 @@ fn failures_are_named_for_source_health() {
 
 // --- The gh-backed reader, against a fake `gh` ------------------------------------------------
 
-/// A `gh` stand-in: `auth token` prints a token for `alwisofwan1` only; `api --include <path>`
+/// A `gh` stand-in: `auth token` prints a token for `acme-dev-01` only; `api --include <path>`
 /// answers from canned responses. Every path it was asked for is appended to `calls.log`.
 fn fake_gh(dir: &std::path::Path) -> String {
     let issue = |n: u64, state: &str, closed: &str| {
@@ -172,7 +172,7 @@ fn fake_gh(dir: &std::path::Path) -> String {
     let script = format!(
         r#"#!/bin/sh
 if [ "$1" = "auth" ]; then
-  if [ "$6" = "alwisofwan1" ]; then echo "gho_FAKE"; exit 0; fi
+  if [ "$6" = "acme-dev-01" ]; then echo "gho_FAKE"; exit 0; fi
   echo "no account" >&2; exit 1
 fi
 path="$3"
@@ -199,7 +199,7 @@ async fn a_full_read_follows_pages_drops_pull_requests_and_old_closed_issues() {
     let dir = tempfile::tempdir().unwrap();
     let cli = GhCli::new(Gh::new(fake_gh(dir.path())));
 
-    let issues = cli.list_issues("alwisofwan1", "initech/lotus", IssueWindow::Full, at("2026-10-04T12:00:00Z")).await.unwrap();
+    let issues = cli.list_issues("acme-dev-01", "initech/lotus", IssueWindow::Full, at("2026-10-04T12:00:00Z")).await.unwrap();
 
     assert_eq!(issues.iter().map(|i| i.number).collect::<Vec<_>>(), vec![1, 2, 3]);
     let calls = std::fs::read_to_string(dir.path().join("calls.log")).unwrap();
@@ -219,10 +219,10 @@ async fn a_repo_that_is_gone_is_not_found_and_a_bad_repo_is_never_asked_for() {
     let dir = tempfile::tempdir().unwrap();
     let cli = GhCli::new(Gh::new(fake_gh(dir.path())));
 
-    let err = cli.list_issues("alwisofwan1", "gone/repo", IssueWindow::Full, Utc::now()).await.unwrap_err();
+    let err = cli.list_issues("acme-dev-01", "gone/repo", IssueWindow::Full, Utc::now()).await.unwrap_err();
     assert_eq!(err.kind, IssuesErrorKind::NotFound);
 
-    let err = cli.issue_comments("alwisofwan1", "../etc", 1).await.unwrap_err();
+    let err = cli.issue_comments("acme-dev-01", "../etc", 1).await.unwrap_err();
     assert_eq!(err.kind, IssuesErrorKind::Failed);
     let calls = std::fs::read_to_string(dir.path().join("calls.log")).unwrap_or_default();
     assert!(!calls.contains("etc"), "a refused repo makes no call: {calls}");

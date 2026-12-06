@@ -72,7 +72,7 @@ describe("adding a GitHub repo", () => {
   };
 
   function renderGitHub({
-    accounts = [{ login: "alwisofwan1", active: true }],
+    accounts = [{ login: "acme-dev-01", active: true }],
     projects = [project],
   }: { accounts?: { login: string; active: boolean }[]; projects?: TrackerProject[] } = {}) {
     const addGitHubSource = vi.fn();
@@ -111,7 +111,7 @@ describe("adding a GitHub repo", () => {
     fireEvent.click(await sheet.findByRole("option", { name: /cli\/cli/ }));
     fireEvent.click(sheet.getByRole("button", { name: "Add cli/cli" }));
 
-    expect(addGitHubSource).toHaveBeenCalledWith({ id: "github-cli-cli", kind: "github", account: "alwisofwan1", repo: "cli/cli", name: "cli/cli" });
+    expect(addGitHubSource).toHaveBeenCalledWith({ id: "github-cli-cli", kind: "github", account: "acme-dev-01", repo: "cli/cli", name: "cli/cli" });
     expect(screen.queryByRole("dialog", { name: "Add a GitHub repo" })).toBeNull();
   });
 

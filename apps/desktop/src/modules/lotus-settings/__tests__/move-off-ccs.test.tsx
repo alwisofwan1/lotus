@@ -60,10 +60,10 @@ describe("MoveOffCcs", () => {
   it("asks another machine's Lotus Host with its target", async () => {
     api.planCcsMigration.mockResolvedValue(before);
     api.runCcsMigration.mockResolvedValue(before);
-    render(<MoveOffCcs target="alwi@devbox-vps:22" />);
+    render(<MoveOffCcs target="dana@devbox-vps:22" />);
     fireEvent.click(await screen.findByRole("button", { name: "Move off ccs…" }));
     fireEvent.click(screen.getByRole("button", { name: "Move now?" }));
-    await waitFor(() => expect(api.runCcsMigration).toHaveBeenCalledWith("alwi@devbox-vps:22"));
-    expect(api.planCcsMigration).toHaveBeenCalledWith("alwi@devbox-vps:22");
+    await waitFor(() => expect(api.runCcsMigration).toHaveBeenCalledWith("dana@devbox-vps:22"));
+    expect(api.planCcsMigration).toHaveBeenCalledWith("dana@devbox-vps:22");
   });
 });

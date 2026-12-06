@@ -12,7 +12,7 @@ const String WIRE = '{"type":"notification","event":{"kind":"agent_stop",'
     '"pane_id":"e7c2ded4-495b-47b3-9393-9b1eb5a9f06e","agent_type":"claude",'
     '"event":"stop","status":"idle","title":"Finished working",'
     '"body":"Hi — ada yang bisa dibantu?","user_prompt":"","tool_target":"",'
-    '"cwd":"/home/alwi/lotus-probe","timestamp":1788712276908}}';
+    '"cwd":"/home/dana/lotus-probe","timestamp":1788712276908}}';
 
 void main() {
   const host = HostId('vps');

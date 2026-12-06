@@ -16,7 +16,7 @@ import type { BridgeTask } from "@/modules/codespace/services/bridge/task-store"
 
 const FAILED = "The agent could not be started: no shell.";
 const delegate = vi.fn(async (): Promise<string | null> => FAILED);
-const claude = { id: "c", name: "Alwi", agent: "claude", args: "", instructions: "" };
+const claude = { id: "c", name: "Dana", agent: "claude", args: "", instructions: "" };
 vi.mock("@/modules/tasks/hooks/useDelegation", () => ({
   DENY_NEEDS_CLAUDE: "",
   useDelegation: () => ({
@@ -96,7 +96,7 @@ function renderSurface() {
 async function delegateFrom(title: string) {
   fireEvent.click(screen.getByRole("button", { name: title }));
   const props = await screen.findByRole("complementary", { name: "Properties" });
-  fireEvent.click(within(props).getByRole("button", { name: /^Alwi/, hidden: true }));
+  fireEvent.click(within(props).getByRole("button", { name: /^Dana/, hidden: true }));
   await waitFor(() => expect(delegate).toHaveBeenCalled());
 }
 

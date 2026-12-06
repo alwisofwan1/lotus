@@ -67,7 +67,7 @@ vi.mock("@/modules/codespace/components/workbench/FileTree", () => ({
       data-count={String(props.fileCount)}
       data-search-files={props.searchFiles === null || props.searchFiles === undefined ? "none" : props.searchFiles.join(",")}
     >
-      <button type="button" onClick={() => props.onLoadDirectory?.("/home/alwi/repo/src")}>open src</button>
+      <button type="button" onClick={() => props.onLoadDirectory?.("/home/dana/repo/src")}>open src</button>
       <button type="button" onClick={() => props.onSearchStart?.()}>start search</button>
       <button type="button" onClick={() => props.onRefresh?.()}>refresh</button>
     </div>
@@ -95,9 +95,9 @@ vi.mock("@/modules/codespace/components/workbench/WorkbenchDiffPreview", () => (
 
 const cell: WorkbenchCellData = {
   id: "workbench-1",
-  cwd: "/home/alwi/repo",
+  cwd: "/home/dana/repo",
   type: "workbench",
-  rootDir: "/home/alwi/repo",
+  rootDir: "/home/dana/repo",
   tabs: [],
   activeTabId: null,
 };
@@ -105,13 +105,13 @@ const cell: WorkbenchCellData = {
 
 
 const dirEntries: Record<string, Array<{ path: string; kind: "file" | "directory" }>> = {
-  "/home/alwi/repo": [
-    { path: "/home/alwi/repo/src", kind: "directory" },
-    { path: "/home/alwi/repo/README.md", kind: "file" },
+  "/home/dana/repo": [
+    { path: "/home/dana/repo/src", kind: "directory" },
+    { path: "/home/dana/repo/README.md", kind: "file" },
   ],
-  "/home/alwi/repo/src": [
-    { path: "/home/alwi/repo/src/deep", kind: "directory" },
-    { path: "/home/alwi/repo/src/a.ts", kind: "file" },
+  "/home/dana/repo/src": [
+    { path: "/home/dana/repo/src/deep", kind: "directory" },
+    { path: "/home/dana/repo/src/a.ts", kind: "file" },
   ],
 };
 
@@ -120,9 +120,9 @@ const tree = () => screen.getByTestId("file-tree");
 describe("WorkbenchCell lazy tree", () => {
   beforeEach(() => {
     mocks.editorListEntriesFor.mockReset();
-    mocks.editorListEntriesFor.mockResolvedValue([{ path: "/home/alwi/repo/src/deep/x/y/z.ts", kind: "file" }]);
+    mocks.editorListEntriesFor.mockResolvedValue([{ path: "/home/dana/repo/src/deep/x/y/z.ts", kind: "file" }]);
     mocks.editorIndexFilesFor.mockReset();
-    mocks.editorIndexFilesFor.mockResolvedValue({ files: ["/home/alwi/repo/src/deep/x/y/z.ts"], truncated: false });
+    mocks.editorIndexFilesFor.mockResolvedValue({ files: ["/home/dana/repo/src/deep/x/y/z.ts"], truncated: false });
     mocks.editorListDirectoryFor.mockReset();
     mocks.editorListDirectoryFor.mockImplementation(async (_location: unknown, dir: string) => dirEntries[dir] ?? []);
     mocks.codespaceGitStatusFor.mockReset();
@@ -134,44 +134,44 @@ describe("WorkbenchCell lazy tree", () => {
   it("reads only the root folder when the pane opens, not the whole tree", async () => {
     render(<WorkbenchCell cell={cell} />);
 
-    await waitFor(() => expect(tree()).toHaveAttribute("data-entries", "/home/alwi/repo/README.md,/home/alwi/repo/src"));
+    await waitFor(() => expect(tree()).toHaveAttribute("data-entries", "/home/dana/repo/README.md,/home/dana/repo/src"));
     expect(mocks.editorListDirectoryFor).toHaveBeenCalledTimes(1);
-    expect(mocks.editorListDirectoryFor).toHaveBeenCalledWith(null, "/home/alwi/repo", expect.anything());
+    expect(mocks.editorListDirectoryFor).toHaveBeenCalledWith(null, "/home/dana/repo", expect.anything());
     expect(mocks.editorListEntriesFor).not.toHaveBeenCalled();
-    expect(tree()).toHaveAttribute("data-loaded", "/home/alwi/repo");
+    expect(tree()).toHaveAttribute("data-loaded", "/home/dana/repo");
     expect(tree()).toHaveAttribute("data-count", "null");
   });
 
   it("marks a local folder that hit the 10,000-entry listing cap (LOT2-211)", async () => {
-    const big = Array.from({ length: 10_000 }, (_, i) => ({ path: `/home/alwi/repo/src/f${i}.ts`, kind: "file" as const }));
+    const big = Array.from({ length: 10_000 }, (_, i) => ({ path: `/home/dana/repo/src/f${i}.ts`, kind: "file" as const }));
     mocks.editorListDirectoryFor.mockImplementation(async (_location: unknown, dir: string) =>
-      dir === "/home/alwi/repo/src" ? big : dirEntries[dir] ?? []);
+      dir === "/home/dana/repo/src" ? big : dirEntries[dir] ?? []);
     const user = userEvent.setup();
     render(<WorkbenchCell cell={cell} />);
-    await waitFor(() => expect(tree()).toHaveAttribute("data-loaded", "/home/alwi/repo"));
+    await waitFor(() => expect(tree()).toHaveAttribute("data-loaded", "/home/dana/repo"));
     expect(tree()).toHaveAttribute("data-truncated", "");
 
     await user.click(screen.getByRole("button", { name: "open src" }));
-    await waitFor(() => expect(tree()).toHaveAttribute("data-truncated", "/home/alwi/repo/src"));
+    await waitFor(() => expect(tree()).toHaveAttribute("data-truncated", "/home/dana/repo/src"));
   });
 
   it("adds a folder's children when the tree asks for them", async () => {
     const user = userEvent.setup();
     render(<WorkbenchCell cell={cell} />);
-    await waitFor(() => expect(tree()).toHaveAttribute("data-loaded", "/home/alwi/repo"));
+    await waitFor(() => expect(tree()).toHaveAttribute("data-loaded", "/home/dana/repo"));
 
     await user.click(screen.getByRole("button", { name: "open src" }));
 
-    await waitFor(() => expect(tree()).toHaveAttribute("data-loaded", "/home/alwi/repo,/home/alwi/repo/src"));
-    expect(tree().getAttribute("data-entries")).toContain("/home/alwi/repo/src/a.ts");
+    await waitFor(() => expect(tree()).toHaveAttribute("data-loaded", "/home/dana/repo,/home/dana/repo/src"));
+    expect(tree().getAttribute("data-entries")).toContain("/home/dana/repo/src/a.ts");
   });
 
   it("refresh reads every loaded folder again, forced", async () => {
     const user = userEvent.setup();
     render(<WorkbenchCell cell={cell} />);
-    await waitFor(() => expect(tree()).toHaveAttribute("data-loaded", "/home/alwi/repo"));
+    await waitFor(() => expect(tree()).toHaveAttribute("data-loaded", "/home/dana/repo"));
     await user.click(screen.getByRole("button", { name: "open src" }));
-    await waitFor(() => expect(tree()).toHaveAttribute("data-loaded", "/home/alwi/repo,/home/alwi/repo/src"));
+    await waitFor(() => expect(tree()).toHaveAttribute("data-loaded", "/home/dana/repo,/home/dana/repo/src"));
     mocks.editorListDirectoryFor.mockClear();
 
     await user.click(screen.getByRole("button", { name: "refresh" }));
@@ -183,12 +183,12 @@ describe("WorkbenchCell lazy tree", () => {
   it("reads the Go to file index when a filter starts, so the filter searches every file", async () => {
     const user = userEvent.setup();
     render(<WorkbenchCell cell={cell} />);
-    await waitFor(() => expect(tree()).toHaveAttribute("data-loaded", "/home/alwi/repo"));
+    await waitFor(() => expect(tree()).toHaveAttribute("data-loaded", "/home/dana/repo"));
     expect(tree()).toHaveAttribute("data-search-files", "none");
 
     await user.click(screen.getByRole("button", { name: "start search" }));
 
-    await waitFor(() => expect(tree()).toHaveAttribute("data-search-files", "/home/alwi/repo/src/deep/x/y/z.ts"));
+    await waitFor(() => expect(tree()).toHaveAttribute("data-search-files", "/home/dana/repo/src/deep/x/y/z.ts"));
     expect(mocks.editorIndexFilesFor).toHaveBeenCalledTimes(1);
     // The rows stay the folders you opened; the index is only searched.
     expect(tree().getAttribute("data-entries")).not.toContain("z.ts");
@@ -198,7 +198,7 @@ describe("WorkbenchCell lazy tree", () => {
   it("reads the index again on refresh once a filter has read it", async () => {
     const user = userEvent.setup();
     render(<WorkbenchCell cell={cell} />);
-    await waitFor(() => expect(tree()).toHaveAttribute("data-loaded", "/home/alwi/repo"));
+    await waitFor(() => expect(tree()).toHaveAttribute("data-loaded", "/home/dana/repo"));
     await user.click(screen.getByRole("button", { name: "refresh" }));
     expect(mocks.editorIndexFilesFor).not.toHaveBeenCalled();
 
@@ -211,33 +211,33 @@ describe("WorkbenchCell lazy tree", () => {
   it("keeps loaded folders while the pane is inactive", async () => {
     const user = userEvent.setup();
     const { rerender } = render(<WorkbenchCell cell={cell} />);
-    await waitFor(() => expect(tree()).toHaveAttribute("data-loaded", "/home/alwi/repo"));
+    await waitFor(() => expect(tree()).toHaveAttribute("data-loaded", "/home/dana/repo"));
     await user.click(screen.getByRole("button", { name: "open src" }));
-    await waitFor(() => expect(tree()).toHaveAttribute("data-loaded", "/home/alwi/repo,/home/alwi/repo/src"));
+    await waitFor(() => expect(tree()).toHaveAttribute("data-loaded", "/home/dana/repo,/home/dana/repo/src"));
     mocks.editorListDirectoryFor.mockClear();
 
     rerender(<WorkbenchCell cell={cell} enabled={false} />);
     rerender(<WorkbenchCell cell={cell} />);
 
-    expect(tree()).toHaveAttribute("data-loaded", "/home/alwi/repo,/home/alwi/repo/src");
+    expect(tree()).toHaveAttribute("data-loaded", "/home/dana/repo,/home/dana/repo/src");
     expect(mocks.editorListDirectoryFor).not.toHaveBeenCalled();
   });
 
   it("drops a folder listing that arrives after the pane moved to another folder", async () => {
     let finishOld: (entries: Array<{ path: string; kind: "file" | "directory" }>) => void = () => {};
     mocks.editorListDirectoryFor.mockImplementation(async (_location: unknown, dir: string) => {
-      if (dir === "/home/alwi/repo") return new Promise((resolve) => { finishOld = resolve; });
+      if (dir === "/home/dana/repo") return new Promise((resolve) => { finishOld = resolve; });
       return [{ path: `${dir}/new.ts`, kind: "file" }];
     });
     const { rerender } = render(<WorkbenchCell cell={cell} />);
-    await waitFor(() => expect(mocks.editorListDirectoryFor).toHaveBeenCalledWith(null, "/home/alwi/repo", expect.anything()));
+    await waitFor(() => expect(mocks.editorListDirectoryFor).toHaveBeenCalledWith(null, "/home/dana/repo", expect.anything()));
 
-    rerender(<WorkbenchCell cell={{ ...cell, rootDir: "/home/alwi/other", cwd: "/home/alwi/other" }} />);
-    await waitFor(() => expect(tree()).toHaveAttribute("data-entries", "/home/alwi/other/new.ts"));
-    finishOld([{ path: "/home/alwi/repo/stale.ts", kind: "file" }]);
+    rerender(<WorkbenchCell cell={{ ...cell, rootDir: "/home/dana/other", cwd: "/home/dana/other" }} />);
+    await waitFor(() => expect(tree()).toHaveAttribute("data-entries", "/home/dana/other/new.ts"));
+    finishOld([{ path: "/home/dana/repo/stale.ts", kind: "file" }]);
     await new Promise((resolve) => setTimeout(resolve, 20));
 
-    expect(tree()).toHaveAttribute("data-entries", "/home/alwi/other/new.ts");
-    expect(tree()).toHaveAttribute("data-loaded", "/home/alwi/other");
+    expect(tree()).toHaveAttribute("data-entries", "/home/dana/other/new.ts");
+    expect(tree()).toHaveAttribute("data-loaded", "/home/dana/other");
   });
 });

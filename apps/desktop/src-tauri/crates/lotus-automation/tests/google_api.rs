@@ -56,7 +56,7 @@ fn text_that_would_start_a_formula_stays_text() {
 #[test]
 fn a_tab_name_is_quoted_for_a1_notation() {
     assert_eq!(tab_range("Daily"), "'Daily'");
-    assert_eq!(tab_range("Alwi's log"), "'Alwi''s log'");
+    assert_eq!(tab_range("Dana's log"), "'Dana''s log'");
 }
 
 #[tokio::test]

@@ -166,7 +166,7 @@ void main() {
 
       await show(
         tester,
-        'berkasnya di /Users/alwisofwan/workspace/experiments/Lotus/apps/pocket/'
+        'berkasnya di /Users/devexample/workspace/experiments/Lotus/apps/pocket/'
         'lib/features/agent/widgets/agent_prose.dart:188 ya',
       );
 

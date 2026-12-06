@@ -51,7 +51,7 @@ function useMachineRows(): { rows: Row[]; readiness: Record<string, MachineReadi
   return { rows, readiness };
 }
 
-/** "/home/alwi/x" → "~/x". The host's home is not known here, so this is a guess for display only. */
+/** "/home/dana/x" → "~/x". The host's home is not known here, so this is a guess for display only. */
 export const shortPath = (path: string) => path.replace(/^\/(?:Users|home)\/[^/]+/, "~") || "/";
 
 /** Above this many machines the list gets a filter field; below it, reading is faster than typing. */

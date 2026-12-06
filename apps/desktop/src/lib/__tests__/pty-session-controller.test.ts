@@ -495,9 +495,9 @@ describe("PtySessionController", () => {
     const sshLocation = {
       kind: "ssh" as const,
       host: "alpha.example",
-      user: "alwi",
+      user: "dana",
       port: 22,
-      remoteCwd: "/home/alwi/repo",
+      remoteCwd: "/home/dana/repo",
     };
 
     // The Rust SSH PTY dispatcher was deleted on purpose (`067eca6d`, 461 lines). A remote session
@@ -509,11 +509,11 @@ describe("PtySessionController", () => {
       const { PtySessionController } = await import("../pty-session-controller");
       const ctrl = new PtySessionController();
 
-      await ctrl.connect("/home/alwi/repo", 100, 30, vi.fn(), "pane-ssh-1", sshLocation);
+      await ctrl.connect("/home/dana/repo", 100, 30, vi.fn(), "pane-ssh-1", sshLocation);
 
       expect(mockCreatePtySession).not.toHaveBeenCalled();
       const [cwd, argv] = mockCreateCommandPtySession.mock.calls[0];
-      expect(argv.slice(0, 9)).toEqual(["ssh", "-t", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-p", "22", "alwi@alpha.example"]);
+      expect(argv.slice(0, 9)).toEqual(["ssh", "-t", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-p", "22", "dana@alpha.example"]);
       expect(cwd).toBe("");
       expect(ctrl.getSessionId()).toBe("remote-shell-session");
     });

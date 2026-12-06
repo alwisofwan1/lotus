@@ -133,7 +133,7 @@ fn pane_input<'a>(pr: &'a PrRef, instructions: &'a str) -> lotus_automation::pr_
         pr,
         title: "Add b",
         instructions,
-        account: "alwi",
+        account: "dana",
         head_sha: "abc123",
         base_sha: "base9",
         guides: &[],

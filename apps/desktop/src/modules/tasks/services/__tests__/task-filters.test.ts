@@ -20,18 +20,18 @@ function task(id: string, patch: Partial<TrackerTask> = {}): TrackerTask {
   return { id, projectId: "ws", title: id, status: "todo", priority: "none", createdAt: 1, updatedAt: 1, ...patch };
 }
 
-const alwi = { id: "u-alwi", name: "Alwi Sofwan" };
+const dana = { id: "u-dana", name: "Dev Example" };
 const diva = { id: "u-diva", name: "Diva Puteri" };
 const rule = (patch: Partial<TaskFilterRule>): TaskFilterRule => ({ id: "r", property: "status", operator: "is", values: [], ...patch });
 
 describe("applyFilterRules", () => {
   const tasks = [
-    task("mine", { assignees: [alwi], labels: ["bug"] }),
+    task("mine", { assignees: [dana], labels: ["bug"] }),
     task("hers", { assignees: [diva], status: "in-review", labels: [] }),
     task("nobody", { assignees: [] }),
     task("lotus-task"),
   ];
-  const ids = (rules: TaskFilterRule[], me = alwi) => applyFilterRules(tasks, rules, me).map((t) => t.id);
+  const ids = (rules: TaskFilterRule[], me = dana) => applyFilterRules(tasks, rules, me).map((t) => t.id);
 
   it("a rule with no values yet hides nothing", () => {
     expect(ids([rule({ values: [] })])).toHaveLength(4);
@@ -39,7 +39,7 @@ describe("applyFilterRules", () => {
 
   it("ORs the values inside one rule and ANDs the rules", () => {
     expect(ids([rule({ values: ["todo", "in-review"] })])).toHaveLength(4);
-    expect(ids([rule({ values: ["todo"] }), rule({ id: "a", property: "assignee", operator: "contains", values: [alwi.id] })])).toEqual(["mine"]);
+    expect(ids([rule({ values: ["todo"] }), rule({ id: "a", property: "assignee", operator: "contains", values: [dana.id] })])).toEqual(["mine"]);
   });
 
   it("resolves Me at filter time, and matches nobody while Me is unknown", () => {
@@ -72,8 +72,8 @@ describe("filterOptions", () => {
   });
 
   it("lists the people in view by name, with how many tasks each is on", () => {
-    const options = filterOptions("assignee", [task("a", { assignees: [diva, alwi] }), task("b", { assignees: [alwi] })], [lotus]);
-    expect(options.map((o) => [o.label, o.count])).toEqual([["Alwi Sofwan", 2], ["Diva Puteri", 1]]);
+    const options = filterOptions("assignee", [task("a", { assignees: [diva, dana] }), task("b", { assignees: [dana] })], [lotus]);
+    expect(options.map((o) => [o.label, o.count])).toEqual([["Dev Example", 2], ["Diva Puteri", 1]]);
   });
 });
 

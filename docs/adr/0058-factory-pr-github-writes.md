@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (belum diimplementasi)
 - **Date:** 2026-10-13
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Mengganti sebagian:** [ADR-0049](0049-graph-run-factory-run-rust-engine.md) §4 (bagian "komentar ke
   orang lain tidak ada").
 - **Terkait:** [ADR-0052](0052-pr-review-agent-first-sandboxed.md) (model Send di PR-review Automation),

@@ -60,16 +60,16 @@ describe("canvas browser lifecycle adapter", () => {
     const ipc = fakeIpc();
     await openCanvasBrowserSession({
       nativeBrowserId: "term-1",
-      targetUrl: "file:///Users/alwi/proj/index.html",
+      targetUrl: "file:///Users/dana/proj/index.html",
       bounds: { x: 1, y: 2, width: 300, height: 200 },
-      allowedRoot: "/Users/alwi/proj",
+      allowedRoot: "/Users/dana/proj",
       ipc,
     });
     expect(ipc.open).toHaveBeenCalledWith(
       "term-1",
-      "file:///Users/alwi/proj/index.html",
+      "file:///Users/dana/proj/index.html",
       { x: 1, y: 2, width: 300, height: 200 },
-      "/Users/alwi/proj",
+      "/Users/dana/proj",
     );
   });
 
@@ -77,14 +77,14 @@ describe("canvas browser lifecycle adapter", () => {
     const ipc = fakeIpc();
     await navigateCanvasBrowserSession(
       "term-1",
-      "file:///Users/alwi/proj/page.html",
-      "/Users/alwi/proj",
+      "file:///Users/dana/proj/page.html",
+      "/Users/dana/proj",
       ipc,
     );
     expect(ipc.navigate).toHaveBeenCalledWith(
       "term-1",
-      "file:///Users/alwi/proj/page.html",
-      "/Users/alwi/proj",
+      "file:///Users/dana/proj/page.html",
+      "/Users/dana/proj",
     );
   });
 

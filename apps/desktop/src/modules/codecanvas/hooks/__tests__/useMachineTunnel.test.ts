@@ -27,7 +27,7 @@ describe("the way home", () => {
     machineTunnelStatus.mockResolvedValue(OPEN);
     machineTunnelClose.mockResolvedValue({ state: "closed", ports: [], detail: null });
     machineDisconnect.mockResolvedValue({ state: "closed", ports: [], detail: null });
-    machineInstallHooks.mockResolvedValue({ scriptPath: "/home/alwi/.lotus-remote-hook.sh", changed: true, events: 4 });
+    machineInstallHooks.mockResolvedValue({ scriptPath: "/home/dana/.lotus-remote-hook.sh", changed: true, events: 4 });
   });
   afterEach(() => vi.useRealTimers());
 
@@ -114,7 +114,7 @@ describe("teaching the machine to report back", () => {
     machineTunnelOpen.mockResolvedValue(OPEN);
     machineTunnelStatus.mockResolvedValue(OPEN);
     machineTunnelClose.mockResolvedValue({ state: "closed", ports: [], detail: null });
-    machineInstallHooks.mockResolvedValue({ scriptPath: "/home/alwi/.lotus-remote-hook.sh", changed: true, events: 4 });
+    machineInstallHooks.mockResolvedValue({ scriptPath: "/home/dana/.lotus-remote-hook.sh", changed: true, events: 4 });
   });
   afterEach(() => vi.useRealTimers());
 

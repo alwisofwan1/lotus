@@ -688,7 +688,7 @@ mod tests {
 
     #[test]
     fn a_branch_named_after_the_issue_is_found_and_others_are_not() {
-        for yes in ["7", "fix/7", "fix/7-copy", "feat/7_copy", "issue-7", "alwi/issue_7-x", "fix/issue7", "gh-7", "factory/7-ae23ab77", "Fix/Issue-7"] {
+        for yes in ["7", "fix/7", "fix/7-copy", "feat/7_copy", "issue-7", "dana/issue_7-x", "fix/issue7", "gh-7", "factory/7-ae23ab77", "Fix/Issue-7"] {
             assert!(branch_mentions_issue(yes, 7), "{yes}");
         }
         for no in ["main", "fix/17-copy", "fix/71", "issue-71", "tissue7", "fix/copy-7a", "v7.0", "gh-70", "7a-copy"] {

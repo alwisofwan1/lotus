@@ -7,10 +7,10 @@ import { LOTUS_VOCABULARY } from "@/modules/tasks/services/task-vocabulary";
 import type { TrackerProject, TrackerTask } from "@/modules/tasks/types";
 
 const board: TrackerProject = { id: "n", name: "Orbit Meeting Tasks", prefix: "", vocabulary: LOTUS_VOCABULARY };
-const alwi = { id: "u-alwi", name: "Alwi Sofwan" };
+const dana = { id: "u-dana", name: "Dev Example" };
 const diva = { id: "u-diva", name: "Diva Puteri" };
 const tasks: TrackerTask[] = [
-  { id: "a", projectId: "n", title: "a", status: "todo", priority: "none", createdAt: 1, updatedAt: 1, assignees: [alwi] },
+  { id: "a", projectId: "n", title: "a", status: "todo", priority: "none", createdAt: 1, updatedAt: 1, assignees: [dana] },
   { id: "b", projectId: "n", title: "b", status: "todo", priority: "none", createdAt: 1, updatedAt: 1, assignees: [diva] },
 ];
 
@@ -60,7 +60,7 @@ describe("TaskFilterBar", () => {
 
     const menu = screen.getByRole("group", { name: "Filter by assignee" });
     expect(menu.closest("details")!.open).toBe(true);
-    expect(within(menu).getByRole("button", { name: /Alwi Sofwan/ })).toBeTruthy();
+    expect(within(menu).getByRole("button", { name: /Dev Example/ })).toBeTruthy();
     expect(screen.getByLabelText("Assignee filter, not set")).toBeTruthy();
   });
 
@@ -71,15 +71,15 @@ describe("TaskFilterBar", () => {
     const menu = () => within(screen.getByRole("group", { name: "Filter by assignee" }));
 
     fireEvent.click(menu().getByRole("button", { name: /^Me/ }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Which one is you?" })).getByRole("button", { name: /Alwi Sofwan/ }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Which one is you?" })).getByRole("button", { name: /Dev Example/ }));
 
-    expect(onMe).toHaveBeenCalledWith(alwi);
+    expect(onMe).toHaveBeenCalledWith(dana);
     expect(rulesNow()).toEqual([{ property: "assignee", operator: "contains", values: [ME] }]);
     expect(screen.getByLabelText("Assignee: Me")).toBeTruthy();
   });
 
   it("types to narrow, Enter to pick, Backspace to take the last token back", () => {
-    render(<Harness initialMe={alwi} />);
+    render(<Harness initialMe={dana} />);
     addFilter(/Assignee/);
     const input = screen.getByLabelText("Search assignee");
 

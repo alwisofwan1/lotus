@@ -33,7 +33,7 @@ describe("ProjectCloner", () => {
     const git = fakeGit();
     const cloner = new ProjectCloner({ git, root });
 
-    const job = cloner.start({ url: "https://github.com/alwi/tkt-worker.git" });
+    const job = cloner.start({ url: "https://github.com/dana/tkt-worker.git" });
     await cloner.settled(job.taskId);
 
     expect(cloner.get(job.taskId)).toMatchObject({ state: "done", name: "tkt-worker" });
@@ -46,7 +46,7 @@ describe("ProjectCloner", () => {
     const git = fakeGit({ fail: "fatal: could not read from remote repository." });
     const cloner = new ProjectCloner({ git, root });
 
-    const job = cloner.start({ url: "https://github.com/alwi/nope.git" });
+    const job = cloner.start({ url: "https://github.com/dana/nope.git" });
     await cloner.settled(job.taskId);
 
     expect(cloner.get(job.taskId)).toMatchObject({
@@ -65,7 +65,7 @@ describe("ProjectCloner", () => {
     const git = fakeGit();
     const cloner = new ProjectCloner({ git, root });
 
-    expect(() => cloner.start({ url: "https://github.com/alwi/x.git", name })).toThrow(
+    expect(() => cloner.start({ url: "https://github.com/dana/x.git", name })).toThrow(
       InvalidCloneTargetError,
     );
     expect(git.calls).toEqual([]);
@@ -76,7 +76,7 @@ describe("ProjectCloner", () => {
     // string is a field the operator left alone, so the derived name stands.
     const cloner = new ProjectCloner({ git: fakeGit(), root });
 
-    const job = cloner.start({ url: "https://github.com/alwi/tkt-worker.git", name: "" });
+    const job = cloner.start({ url: "https://github.com/dana/tkt-worker.git", name: "" });
     await cloner.settled(job.taskId);
 
     expect(cloner.get(job.taskId)).toMatchObject({ state: "done", name: "tkt-worker" });
@@ -86,7 +86,7 @@ describe("ProjectCloner", () => {
     mkdirSync(join(root, "taken"));
     const cloner = new ProjectCloner({ git: fakeGit(), root });
 
-    expect(() => cloner.start({ url: "https://github.com/alwi/taken.git" })).toThrow(
+    expect(() => cloner.start({ url: "https://github.com/dana/taken.git" })).toThrow(
       CloneTargetExistsError,
     );
   });
@@ -114,7 +114,7 @@ describe("ProjectCloner", () => {
       root,
       ghAuth: async () => "not logged in",
     });
-    const job = failing.start({ url: "https://github.com/alwi/private.git" });
+    const job = failing.start({ url: "https://github.com/dana/private.git" });
     await failing.settled(job.taskId);
 
     expect(failing.get(job.taskId)!.error).toContain("repository not found");
@@ -125,7 +125,7 @@ describe("ProjectCloner", () => {
       git: fakeGit(), root,
       ghAuth: async () => { asked = true; return "logged in"; },
     });
-    await ok.settled(ok.start({ url: "https://github.com/alwi/fine.git" }).taskId);
+    await ok.settled(ok.start({ url: "https://github.com/dana/fine.git" }).taskId);
     expect(asked).toBe(false);
   });
 });

@@ -58,7 +58,7 @@ describe("a Notion page as a tracker row", () => {
     key: "TKT-1008",
     title: "Stripe webhook",
     status: "progress",
-    assignees: ["Alwi"], assigneeIds: [],
+    assignees: ["Dana"], assigneeIds: [],
     labels: [],
     parents: [],
     createdTime: "2026-09-01T10:00:00.000Z",

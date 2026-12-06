@@ -20,24 +20,24 @@ import { useCanvasBoard } from "../useCanvasBoard";
 describe("useCanvasBoard — picker home default", () => {
   beforeEach(() => {
     apiMocks.isTauri.mockReturnValue(true);
-    apiMocks.getHomedir.mockReset().mockResolvedValue("/Users/alwi");
+    apiMocks.getHomedir.mockReset().mockResolvedValue("/Users/dana");
   });
 
   it("prefills the picker with the home directory and a trailing slash", async () => {
     const repository = createInMemoryCodeCanvasProjectRepository();
     const { result } = renderHook(() => useCanvasBoard({ repository }));
-    await waitFor(() => expect(result.current.pickerInput).toBe("/Users/alwi/"));
+    await waitFor(() => expect(result.current.pickerInput).toBe("/Users/dana/"));
   });
 
   it("openPicker reopens with the home default after the field was cleared", async () => {
     const repository = createInMemoryCodeCanvasProjectRepository();
     const { result } = renderHook(() => useCanvasBoard({ repository }));
-    await waitFor(() => expect(result.current.pickerInput).toBe("/Users/alwi/"));
+    await waitFor(() => expect(result.current.pickerInput).toBe("/Users/dana/"));
 
     act(() => result.current.setPickerInput(""));
     act(() => result.current.openPicker());
 
-    expect(result.current.pickerInput).toBe("/Users/alwi/");
+    expect(result.current.pickerInput).toBe("/Users/dana/");
     expect(result.current.showPicker).toBe(true);
   });
 
@@ -49,7 +49,7 @@ describe("useCanvasBoard — picker home default", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
 
     act(() => result.current.setPickerInput("/tmp/work"));
-    await act(async () => { resolveHome("/Users/alwi"); await Promise.resolve(); });
+    await act(async () => { resolveHome("/Users/dana"); await Promise.resolve(); });
 
     expect(result.current.pickerInput).toBe("/tmp/work");
   });

@@ -13,7 +13,7 @@ const row: NotionRow = {
   key: "TKT-1008",
   title: "Stripe webhook: tag events with their environment",
   status: "progress",
-  assignees: ["Alwi"], assigneeIds: [],
+  assignees: ["Dana"], assigneeIds: [],
   labels: ["billing"],
   parents: [],
   createdTime: "2026-09-01T10:00:00.000Z",

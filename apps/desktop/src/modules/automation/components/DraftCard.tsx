@@ -50,7 +50,7 @@ export function sendLabel(github: boolean, approve: boolean, slack: boolean): st
 }
 
 /**
- * One quiet sentence of where Send puts the review (16b v2): "GitHub comment as alwi · #eng thread".
+ * One quiet sentence of where Send puts the review (16b v2): "GitHub comment as dana · #eng thread".
  * The button says what happens; this says where.
  */
 export function whereItGoes({ github, approve, slack, account, channel }: { github: boolean; approve: boolean; slack: boolean; account?: string | null; channel?: string | null }): string {

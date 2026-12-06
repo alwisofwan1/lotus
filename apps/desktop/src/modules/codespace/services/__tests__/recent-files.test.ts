@@ -8,7 +8,7 @@ import {
 } from "@/modules/codespace/services/recent-files";
 
 const A = "local|/repo";
-const B = "ssh:alwi@vps:|/repo";
+const B = "ssh:dana@vps:|/repo";
 
 describe("recent files", () => {
   beforeEach(() => {

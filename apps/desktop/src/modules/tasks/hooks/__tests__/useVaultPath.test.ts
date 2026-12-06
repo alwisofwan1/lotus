@@ -21,7 +21,7 @@ vi.mock("@/lib/tauri-api", () => ({
 
 import { useVaultPath } from "@/modules/tasks/hooks/useVaultPath";
 
-const repo = { id: "github-alwisofwan1-nyora", kind: "github" as const, account: "alwisofwan1", repo: "alwisofwan1/nyora", name: "alwisofwan1/nyora" };
+const repo = { id: "github-acme-dev-01-orbit", kind: "github" as const, account: "acme-dev-01", repo: "acme-dev-01/orbit", name: "acme-dev-01/orbit" };
 
 describe("adding a GitHub source", () => {
   beforeEach(() => {

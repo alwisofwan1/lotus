@@ -38,7 +38,7 @@ export type CommandLocation = { kind: "local" } | ({ kind: "ssh" } & SshTarget);
  * |---|---|
  * | plain `ssh host 'claude'` (non-login) | `command not found` — PATH lacks `~/.local/bin` |
  * | `${SHELL:-bash} -lc` | still not found: zsh reads `.zprofile` when it is a login shell |
- * | `${SHELL:-bash} -lic` | `/home/alwi/.local/bin/claude` |
+ * | `${SHELL:-bash} -lic` | `/home/dana/.local/bin/claude` |
  *
  * A runner installed by its own installer lives on a PATH that only the operator's `.zshrc` sets, so
  * the non-login form reports a perfectly present CLI as missing. `buildSshCommand` already used

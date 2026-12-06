@@ -56,10 +56,10 @@ import 'preview_host.dart';
 /// The ids a **real** host sends, not the mockup's invented `mac` / `vps`.
 ///
 /// A desktop identifies itself by machine hostname — measured 2026-08-06:
-/// `Alwis-MacBook-Air.local`. Keeping the short forms here is what let the Agent
+/// `Danas-MacBook-Air.local`. Keeping the short forms here is what let the Agent
 /// header's corner squeeze the persona to `A...` without any preview showing it. One
 /// long and one short on purpose, so both cases are on screen at once.
-const HostId mac = HostId('Alwis-MacBook-Air.local');
+const HostId mac = HostId('Danas-MacBook-Air.local');
 const HostId vps = HostId('vps-frankfurt');
 
 /// `close` and `spawn` are here so the row drawer and the composer's new-agent mode are
@@ -107,7 +107,7 @@ Cell _cell(
       // cell depends on — and so the opaque id was never once seen on screen.
       workspaceId: 'canvas:cp_${workspace.toLowerCase()}',
       workspaceLabel: null,
-      cwd: '/Users/alwisofwan/workspace/experiments/$workspace',
+      cwd: '/Users/devexample/workspace/experiments/$workspace',
       agentType: agentType,
       title: title,
       status: 'live',

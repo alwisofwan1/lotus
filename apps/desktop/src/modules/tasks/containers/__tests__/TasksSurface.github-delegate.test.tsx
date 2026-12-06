@@ -20,7 +20,7 @@ import type { FactoryRunClient } from "@/modules/factory";
 const delegate = vi.fn(async () => null);
 /** The workspace each render handed `useDelegation` — the mock is ready either way, so this is checked by hand. */
 const workspaceIds: (string | null)[] = [];
-const claude = { id: "c", name: "Alwi", agent: "claude", args: "", instructions: "" };
+const claude = { id: "c", name: "Dana", agent: "claude", args: "", instructions: "" };
 vi.mock("@/modules/tasks/hooks/useDelegation", () => ({
   DENY_NEEDS_CLAUDE: "",
   useDelegation: (workspaceId: string | null) => (workspaceIds.push(workspaceId), {
@@ -104,7 +104,7 @@ function renderSurface(b: TrackerBoard, factory: FactoryRunClient = factoryClien
     <TasksSurface
       vault={{
         path: "", connect: vi.fn(), disconnect: vi.fn(),
-        sources: [{ id: SOURCE, kind: "github", account: "alwi", repo: "initech/lotus", name: "initech/lotus" }],
+        sources: [{ id: SOURCE, kind: "github", account: "dana", repo: "initech/lotus", name: "initech/lotus" }],
       }}
       spawner={{ addPane: () => "pane_1", workspaces: () => [{ id: "ws-1", cwd: "/code", remote: false }, { id: "ws-2", cwd: "/far", remote: true }] }}
       activities={new Map()}
@@ -123,7 +123,7 @@ async function delegateIssue() {
   fireEvent.click(screen.getByRole("button", { name: issue.title }));
   await screen.findByRole("region", { name: "Comments" });
   const props = screen.getByRole("complementary", { name: "Properties" });
-  fireEvent.click(within(props).getByRole("button", { name: /^Alwi/, hidden: true }));
+  fireEvent.click(within(props).getByRole("button", { name: /^Dana/, hidden: true }));
   await waitFor(() => expect(delegate).toHaveBeenCalled());
 }
 
@@ -170,7 +170,7 @@ describe("delegating a GitHub issue", () => {
     fireEvent.click(screen.getByRole("button", { name: issue.title }));
     await screen.findByRole("region", { name: "Comments" });
     const props = screen.getByRole("complementary", { name: "Properties" });
-    fireEvent.click(within(props).getByRole("button", { name: /^Alwi/, hidden: true }));
+    fireEvent.click(within(props).getByRole("button", { name: /^Dana/, hidden: true }));
     expect(await screen.findByText(/repo this issue belongs to/)).toBeTruthy();
     expect(b.createFromTicket).not.toHaveBeenCalled();
     expect(delegate).not.toHaveBeenCalled();
@@ -205,7 +205,7 @@ describe("a GitHub issue's default target is its checkout", () => {
       <TasksSurface
         vault={{
           path: "", connect: vi.fn(), disconnect: vi.fn(),
-          sources: [{ id: SOURCE, kind: "github", account: "alwi", repo: "initech/lotus", name: "initech/lotus" }],
+          sources: [{ id: SOURCE, kind: "github", account: "dana", repo: "initech/lotus", name: "initech/lotus" }],
         }}
         spawner={{
           addPane: () => "pane_1",
@@ -226,7 +226,7 @@ describe("a GitHub issue's default target is its checkout", () => {
     expect(findCheckout).toHaveBeenCalledWith("initech/lotus", [{ id: "ws-1", cwd: "/code" }, { id: "ws-3", cwd: "/clients" }], null, { namesake: true });
     await waitFor(() => expect(workspaceIds.at(-1)).toBe("ws-3"));
     const props = screen.getByRole("complementary", { name: "Properties" });
-    fireEvent.click(within(props).getByRole("button", { name: /^Alwi/, hidden: true }));
+    fireEvent.click(within(props).getByRole("button", { name: /^Dana/, hidden: true }));
     await waitFor(() => expect(delegate).toHaveBeenCalled());
 
     expect((b.createFromTicket as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe("ws-3");
@@ -247,7 +247,7 @@ describe("delegating into a namesake clone of the issue's repo", () => {
       <TasksSurface
         vault={{
           path: "", connect: vi.fn(), disconnect: vi.fn(),
-          sources: [{ id: SOURCE, kind: "github", account: "alwi", repo: "initech/lotus", name: "initech/lotus" }],
+          sources: [{ id: SOURCE, kind: "github", account: "dana", repo: "initech/lotus", name: "initech/lotus" }],
         }}
         spawner={{ addPane: () => "pane_1", workspaces: () => [{ id: "ws-1", cwd: "/code", remote: false }] }}
         activities={new Map()}
@@ -278,7 +278,7 @@ describe("delegating into a namesake clone of the issue's repo", () => {
     surface(b);
     fireEvent.click(screen.getByRole("button", { name: earlier.title }));
     const props = await screen.findByRole("complementary", { name: "Properties" });
-    fireEvent.click(within(props).getByRole("button", { name: /^Alwi/, hidden: true }));
+    fireEvent.click(within(props).getByRole("button", { name: /^Dana/, hidden: true }));
     await waitFor(() => expect(delegate).toHaveBeenCalled());
     expect(findCheckout).toHaveBeenLastCalledWith("initech/lotus", [{ id: "ws-1", cwd: "/code" }], "ws-1", { namesake: true });
     expect(delegate).toHaveBeenCalledWith(fromIssue, claude, null, { denyTools: GITHUB_ISSUE_WRITE_DENY_RULES, note });
@@ -298,7 +298,7 @@ describe("running a GitHub issue as a Factory Run", () => {
     fireEvent.click(run);
     await waitFor(() => expect(factory.start).toHaveBeenCalled());
     const [input] = (factory.start as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(input.factory).toMatchObject({ repo: "initech/lotus", issue: 42, account: "alwi", checkout: "/code/lotus", implementer: "c" });
+    expect(input.factory).toMatchObject({ repo: "initech/lotus", issue: 42, account: "dana", checkout: "/code/lotus", implementer: "c" });
   });
 
   it("opens an issue's run in the Factory, by repo and issue", async () => {

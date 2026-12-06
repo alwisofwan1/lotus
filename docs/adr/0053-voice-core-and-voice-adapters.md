@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (sedang diimplementasi; kerangka Voice Core + Tauri Voice Port sejak Lotus #173)
 - **Date:** 2026-10-08
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Menggantikan sebagian:** baris "Realtime di luar scope" di ADR-0028/ADR-0031 — Live Voice sudah
   dikirim di CodeCanvas.
 - **Terkait:** `plans/voice-*` (ditandai digantikan oleh plan refactor voice core).
@@ -47,7 +47,7 @@ Perintah tutup lewat suara dijalankan persis seperti yang diucapkan, tanpa konfi
 sebelum menutup semua.
 
 *Revisi 2026-10-09:* versi awal ADR ini melarang suara menutup lebih dari satu node (Lotus #171).
-Dalam pemakaian, batas itu terasa aneh — user harus menutup agen satu per satu. Alwi memutuskan suara
+Dalam pemakaian, batas itu terasa aneh — user harus menutup agen satu per satu. Maintainer memutuskan suara
 mengikuti perintah apa adanya.
 
 *Pengaman sementara:* selama dikte Push-to-Talk masih bisa memotong ucapan, Push-to-Talk tetap meminta

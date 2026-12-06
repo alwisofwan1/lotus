@@ -78,7 +78,7 @@ vi.mock("@/modules/codespace/components/workbench/WorkbenchDiffPreview", () => (
   WorkbenchDiffPreview: ({ modifiedContent }: { modifiedContent: string }) => <div data-testid="diff-preview">{modifiedContent}</div>,
 }));
 
-const SSH: CodeSpaceStoredWorkspaceLocation = { kind: "ssh", host: "box", user: "alwi", port: 22, remoteCwd: "/srv/repo" };
+const SSH: CodeSpaceStoredWorkspaceLocation = { kind: "ssh", host: "box", user: "dana", port: 22, remoteCwd: "/srv/repo" };
 const A = "/srv/repo/a.ts";
 
 const cell: WorkbenchCellData = {

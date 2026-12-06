@@ -58,7 +58,7 @@ vi.mock("@/modules/codespace/components/workbench/FileTree", () => ({
       data-create={props.createRequest ? `${props.createRequest.kind}:${props.createRequest.nonce}` : ""}
       data-reveal={String(props.revealActiveRequest ?? 0)}
     >
-      <button type="button" onClick={() => props.onOpenFile("/home/alwi/repo/src/a.ts")}>open a</button>
+      <button type="button" onClick={() => props.onOpenFile("/home/dana/repo/src/a.ts")}>open a</button>
       <button type="button" onClick={() => void props.onDeleteEntry?.("src/a.ts", "file")}>delete a</button>
     </div>
   ),
@@ -79,12 +79,12 @@ vi.mock("@/modules/codespace/components/workbench/WorkbenchDiffPreview", () => (
   WorkbenchDiffPreview: () => <div data-testid="workbench-diff" />,
 }));
 
-const KEY = "local|/home/alwi/repo";
+const KEY = "local|/home/dana/repo";
 const empty: WorkbenchCellData = {
   id: "workbench-1",
-  cwd: "/home/alwi/repo",
+  cwd: "/home/dana/repo",
   type: "workbench",
-  rootDir: "/home/alwi/repo",
+  rootDir: "/home/dana/repo",
   tabs: [],
   activeTabId: null,
 };
@@ -101,9 +101,9 @@ describe("WorkbenchCell launcher and recent files", () => {
   beforeEach(() => {
     window.localStorage.clear();
     mocks.editorIndexFilesFor.mockReset();
-    mocks.editorIndexFilesFor.mockResolvedValue({ files: ["/home/alwi/repo/src/a.ts", "/home/alwi/repo/README.md"], truncated: false });
+    mocks.editorIndexFilesFor.mockResolvedValue({ files: ["/home/dana/repo/src/a.ts", "/home/dana/repo/README.md"], truncated: false });
     mocks.editorDeleteEntryFor.mockReset();
-    mocks.editorDeleteEntryFor.mockResolvedValue({ path: "/home/alwi/repo/src/a.ts" });
+    mocks.editorDeleteEntryFor.mockResolvedValue({ path: "/home/dana/repo/src/a.ts" });
     mocks.readEditorFile.mockReset();
     mocks.readEditorFile.mockImplementation(async (path: string) => ({
       path, content: "x", savedContent: "x", mtime: 1, sizeBytes: 1, binary: false, dirty: false,
@@ -111,7 +111,7 @@ describe("WorkbenchCell launcher and recent files", () => {
   });
 
   it("an empty pane is the launcher, with this workspace's recent files", () => {
-    recordRecentFile(KEY, "/home/alwi/repo/README.md", 1);
+    recordRecentFile(KEY, "/home/dana/repo/README.md", 1);
     recordRecentFile("local|/elsewhere", "/elsewhere/x.ts", 2);
     render(<Harness />);
 
@@ -128,30 +128,30 @@ describe("WorkbenchCell launcher and recent files", () => {
 
   it("opening a file records it first in Recent", async () => {
     const user = userEvent.setup();
-    recordRecentFile(KEY, "/home/alwi/repo/README.md", 1);
+    recordRecentFile(KEY, "/home/dana/repo/README.md", 1);
     render(<Harness />);
 
     await user.click(screen.getByRole("button", { name: "open a" }));
 
     await waitFor(() => expect(listRecentFiles(KEY).map((entry) => entry.path)).toEqual([
-      "/home/alwi/repo/src/a.ts",
-      "/home/alwi/repo/README.md",
+      "/home/dana/repo/src/a.ts",
+      "/home/dana/repo/README.md",
     ]));
     expect(screen.queryByRole("listbox", { name: "Recent files" })).not.toBeInTheDocument();
   });
 
   it("a recent file opens from the launcher", async () => {
     const user = userEvent.setup();
-    recordRecentFile(KEY, "/home/alwi/repo/README.md", 1);
+    recordRecentFile(KEY, "/home/dana/repo/README.md", 1);
     render(<Harness />);
     await user.click(launcherRows()[0]);
-    await waitFor(() => expect(tree()).toHaveAttribute("data-active", "/home/alwi/repo/README.md"));
+    await waitFor(() => expect(tree()).toHaveAttribute("data-active", "/home/dana/repo/README.md"));
   });
 
   it("a file deleted here leaves Recent", async () => {
     const user = userEvent.setup();
-    recordRecentFile(KEY, "/home/alwi/repo/src/a.ts", 2);
-    recordRecentFile(KEY, "/home/alwi/repo/README.md", 1);
+    recordRecentFile(KEY, "/home/dana/repo/src/a.ts", 2);
+    recordRecentFile(KEY, "/home/dana/repo/README.md", 1);
     render(<Harness />);
 
     await user.click(screen.getByRole("button", { name: "delete a" }));
@@ -162,7 +162,7 @@ describe("WorkbenchCell launcher and recent files", () => {
   it("a recent file that is gone when opened leaves Recent", async () => {
     const user = userEvent.setup();
     mocks.readEditorFile.mockRejectedValue(new Error("No such file or directory (os error 2)"));
-    recordRecentFile(KEY, "/home/alwi/repo/gone.ts", 1);
+    recordRecentFile(KEY, "/home/dana/repo/gone.ts", 1);
     render(<Harness />);
 
     await user.click(launcherRows()[0]);
@@ -172,8 +172,8 @@ describe("WorkbenchCell launcher and recent files", () => {
 
   it("files the ⌘P index no longer has are skipped", async () => {
     const user = userEvent.setup();
-    recordRecentFile(KEY, "/home/alwi/repo/deleted-elsewhere.ts", 2);
-    recordRecentFile(KEY, "/home/alwi/repo/README.md", 1);
+    recordRecentFile(KEY, "/home/dana/repo/deleted-elsewhere.ts", 2);
+    recordRecentFile(KEY, "/home/dana/repo/README.md", 1);
     render(<Harness />);
     expect(launcherRows()).toHaveLength(2);
 
@@ -189,7 +189,7 @@ describe("WorkbenchCell launcher and recent files", () => {
   });
 
   it("⌘P with an empty query lists recent files", async () => {
-    recordRecentFile(KEY, "/home/alwi/repo/README.md", 1);
+    recordRecentFile(KEY, "/home/dana/repo/README.md", 1);
     render(<Harness />);
     const field = screen.getByRole("combobox", { name: "Go to file" });
     act(() => field.focus());
@@ -230,13 +230,13 @@ describe("WorkbenchCell launcher and recent files", () => {
 describe("WorkbenchCell palette commands", () => {
   const withFile: WorkbenchCellData = {
     ...empty,
-    tabs: [{ id: "t1", kind: "file", filePath: "/home/alwi/repo/src/a.ts" }],
+    tabs: [{ id: "t1", kind: "file", filePath: "/home/dana/repo/src/a.ts" }],
     activeTabId: "t1",
   };
 
   beforeEach(() => {
     window.localStorage.clear();
-    mocks.editorIndexFilesFor.mockResolvedValue({ files: ["/home/alwi/repo/src/a.ts"], truncated: false });
+    mocks.editorIndexFilesFor.mockResolvedValue({ files: ["/home/dana/repo/src/a.ts"], truncated: false });
     mocks.readEditorFile.mockImplementation(async (path: string) => ({
       path, content: "x", savedContent: "x", mtime: 1, sizeBytes: 1, binary: false, dirty: false,
     }));

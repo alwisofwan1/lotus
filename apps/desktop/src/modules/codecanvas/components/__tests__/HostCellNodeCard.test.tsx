@@ -13,7 +13,7 @@ function draw(page: HostConversationPage | null, over: Partial<Parameters<typeof
   return render(
     <HostCellNodeCard
       label="Rowan"
-      cwd="/home/alwi/workspace"
+      cwd="/home/dana/workspace"
       provider="claude"
       page={page}
       error={null}

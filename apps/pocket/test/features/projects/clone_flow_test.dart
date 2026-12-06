@@ -25,7 +25,7 @@ void main() {
             projects: h.projects,
             host: mac,
             machine: 'vps',
-            ask: const CloneAsk(url: 'https://github.com/alwi/tkt-worker.git'),
+            ask: const CloneAsk(url: 'https://github.com/dana/tkt-worker.git'),
             onArrived: () async => arrived.add('read again'),
             poll: const Duration(milliseconds: 10),
           ),

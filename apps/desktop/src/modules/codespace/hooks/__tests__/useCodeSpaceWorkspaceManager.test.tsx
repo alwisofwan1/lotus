@@ -11,7 +11,7 @@ import {
 
 const sshResolveRemoteCwd = vi.fn(async (_target: unknown, hint?: string) => {
   const trimmed = hint?.trim();
-  return trimmed && trimmed.startsWith("/") ? trimmed : "/home/alwi";
+  return trimmed && trimmed.startsWith("/") ? trimmed : "/home/dana";
 });
 
 vi.mock("@/lib/tauri/codespace-editor-ssh", () => ({
@@ -32,7 +32,7 @@ beforeEach(() => {
   sshResolveRemoteCwd.mockClear();
   sshResolveRemoteCwd.mockImplementation(async (_target: unknown, hint?: string) => {
     const trimmed = hint?.trim();
-    return trimmed && trimmed.startsWith("/") ? trimmed : "/home/alwi";
+    return trimmed && trimmed.startsWith("/") ? trimmed : "/home/dana";
   });
 });
 
@@ -173,14 +173,14 @@ describe("useCodeSpaceWorkspaceManager", () => {
       const { result } = renderHook(() => useCodeSpaceWorkspaceManager());
 
       act(() => {
-        result.current.createWorkspace(template, "/work/hr-portal", ["claude"], "hr-portal");
+        result.current.createWorkspace(template, "/work/acme-api", ["claude"], "acme-api");
       });
       const first = result.current.workspaces[0]!.id;
       act(() => {
         result.current.closeWorkspace(first);
       });
       act(() => {
-        result.current.createWorkspace(template, "/work/hr-portal/", ["claude"], "hr-portal");
+        result.current.createWorkspace(template, "/work/acme-api/", ["claude"], "acme-api");
       });
 
       expect(result.current.workspaces.map((w) => w.id)).toEqual([first]);
@@ -208,14 +208,14 @@ describe("useCodeSpaceWorkspaceManager", () => {
             id: "ws-vps-old",
             label: "vps",
             cwd: "/srv/app",
-            location: { kind: "ssh", host: "vps", user: "alwi", port: 22, remoteCwd: "/srv/app" },
+            location: { kind: "ssh", host: "vps", user: "dana", port: 22, remoteCwd: "/srv/app" },
             lastSeenAt: 1,
           },
         ]);
       });
 
       await act(async () => {
-        await result.current.createSshWorkspace({ host: "vps", user: "alwi", port: 22 }, "vps", "/srv/app");
+        await result.current.createSshWorkspace({ host: "vps", user: "dana", port: 22 }, "vps", "/srv/app");
       });
 
       expect(result.current.workspaces[0]?.id).toBe("ws-vps-old");
@@ -574,9 +574,9 @@ describe("useCodeSpaceWorkspaceManager", () => {
 
     await act(async () => {
       await result.current.createSshWorkspace(
-        { host: "devbox-vps", user: "alwi", port: 2222 },
+        { host: "devbox-vps", user: "dana", port: 2222 },
         "Devbox VPS",
-        "/home/alwi/workspace/acme-main",
+        "/home/dana/workspace/acme-main",
       );
     });
 
@@ -584,14 +584,14 @@ describe("useCodeSpaceWorkspaceManager", () => {
     expect(result.current.workspaces).toHaveLength(1);
     expect(result.current.workspaces[0]).toEqual(
       expect.objectContaining({
-        cwd: "/home/alwi/workspace/acme-main",
+        cwd: "/home/dana/workspace/acme-main",
         label: "Devbox VPS",
         location: {
           kind: "ssh",
           host: "devbox-vps",
-          user: "alwi",
+          user: "dana",
           port: 2222,
-          remoteCwd: "/home/alwi/workspace/acme-main",
+          remoteCwd: "/home/dana/workspace/acme-main",
           label: "Devbox VPS",
         },
       }),
@@ -605,8 +605,8 @@ describe("useCodeSpaceWorkspaceManager", () => {
       "ServerAliveCountMax=3",
       "-p",
       "2222",
-      "alwi@devbox-vps",
-      `cd '/home/alwi/workspace/acme-main' && ${REMOTE_LOGIN_SHELL}`,
+      "dana@devbox-vps",
+      `cd '/home/dana/workspace/acme-main' && ${REMOTE_LOGIN_SHELL}`,
     ]);
     expect(result.current.activeWorkspaceId).toBe(result.current.workspaces[0]?.id);
     expect(result.current.focusedCellId).toBe(result.current.workspaces[0]?.cells[0]?.id);
@@ -617,7 +617,7 @@ describe("useCodeSpaceWorkspaceManager", () => {
     const quad = { id: "4", label: "4", sessions: 4, rows: 2, cols: 2 };
 
     await act(async () => {
-      await result.current.createSshWorkspace({ host: "devbox-vps", user: "alwi" }, "VPS", "/srv/app", quad, ["claude", "codex", "", ""]);
+      await result.current.createSshWorkspace({ host: "devbox-vps", user: "dana" }, "VPS", "/srv/app", quad, ["claude", "codex", "", ""]);
     });
 
     const ws = result.current.workspaces[0]!;
@@ -636,9 +636,9 @@ describe("useCodeSpaceWorkspaceManager", () => {
 
     await act(async () => {
       await result.current.createSshWorkspace(
-        { host: "devbox-vps", user: "alwi", port: 2222 },
+        { host: "devbox-vps", user: "dana", port: 2222 },
         "Devbox VPS",
-        "/home/alwi/workspace/app",
+        "/home/dana/workspace/app",
       );
     });
 
@@ -646,12 +646,12 @@ describe("useCodeSpaceWorkspaceManager", () => {
     expect(workspaceId).toBeTruthy();
 
     act(() => {
-      result.current.addPane(workspaceId!, "lazygit", "/home/alwi/workspace");
+      result.current.addPane(workspaceId!, "lazygit", "/home/dana/workspace");
     });
 
     expect(result.current.workspaces[0]?.cells[1]).toEqual(
       expect.objectContaining({
-        cwd: "/home/alwi/workspace",
+        cwd: "/home/dana/workspace",
         terminalCommand: [
           "ssh",
           "-t",
@@ -661,8 +661,8 @@ describe("useCodeSpaceWorkspaceManager", () => {
           "ServerAliveCountMax=3",
           "-p",
           "2222",
-          "alwi@devbox-vps",
-          `cd '/home/alwi/workspace' && exec \${SHELL:-bash} -lic ${quoteRemoteShellArg(`lazygit; printf "\\033]133;D\\007"; ${REMOTE_LOGIN_SHELL}`)}`,
+          "dana@devbox-vps",
+          `cd '/home/dana/workspace' && exec \${SHELL:-bash} -lic ${quoteRemoteShellArg(`lazygit; printf "\\033]133;D\\007"; ${REMOTE_LOGIN_SHELL}`)}`,
         ],
       }),
     );
@@ -671,12 +671,12 @@ describe("useCodeSpaceWorkspaceManager", () => {
   it("an SSH agent that exits to its remote prompt leaves a bare ssh login; a dead one is left alone", async () => {
     const { result } = renderHook(() => useCodeSpaceWorkspaceManager());
     await act(async () => {
-      await result.current.createSshWorkspace({ host: "devbox-vps", user: "alwi" }, "VPS", "/home/alwi/app");
+      await result.current.createSshWorkspace({ host: "devbox-vps", user: "dana" }, "VPS", "/home/dana/app");
     });
     const workspaceId = result.current.workspaces[0]!.id;
     let paneId = "";
     act(() => {
-      paneId = result.current.addPane(workspaceId, "claude", "/home/alwi/app");
+      paneId = result.current.addPane(workspaceId, "claude", "/home/dana/app");
     });
 
     act(() => result.current.fallBackToShell(workspaceId, paneId));
@@ -686,7 +686,7 @@ describe("useCodeSpaceWorkspaceManager", () => {
     expect(result.current.workspaces[0]?.cells[1]).toEqual(
       expect.objectContaining({
         agentCommand: undefined,
-        terminalCommand: ["ssh", "-t", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "alwi@devbox-vps", `cd '/home/alwi/app' && ${REMOTE_LOGIN_SHELL}`],
+        terminalCommand: ["ssh", "-t", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "dana@devbox-vps", `cd '/home/dana/app' && ${REMOTE_LOGIN_SHELL}`],
       }),
     );
   });
@@ -697,7 +697,7 @@ describe("useCodeSpaceWorkspaceManager", () => {
 
     await act(async () => {
       await result.current.createSshWorkspace(
-        { host: "devbox-vps", user: "alwi", port: 2222 },
+        { host: "devbox-vps", user: "dana", port: 2222 },
         "Devbox VPS",
       );
     });
@@ -723,7 +723,7 @@ describe("useCodeSpaceWorkspaceManager", () => {
       "ServerAliveCountMax=3",
       "-p",
       "2222",
-      "alwi@devbox-vps",
+      "dana@devbox-vps",
       REMOTE_LOGIN_SHELL,
     ]);
   });
@@ -735,7 +735,7 @@ describe("useCodeSpaceWorkspaceManager", () => {
 
     await act(async () => {
       await result.current.createSshWorkspace(
-        { host: "devbox-vps", user: "alwi", port: 2222 },
+        { host: "devbox-vps", user: "dana", port: 2222 },
         "Devbox VPS",
       );
     });
@@ -752,17 +752,17 @@ describe("useCodeSpaceWorkspaceManager", () => {
     );
 
     await act(async () => {
-      probe.resolve("/home/alwi");
+      probe.resolve("/home/dana");
       await probe.promise;
     });
 
     expect(result.current.workspaces[0]).toEqual(
       expect.objectContaining({
         id: workspaceId,
-        cwd: "/home/alwi",
+        cwd: "/home/dana",
         location: expect.objectContaining({
           kind: "ssh",
-          remoteCwd: "/home/alwi",
+          remoteCwd: "/home/dana",
         }),
       }),
     );
@@ -775,35 +775,35 @@ describe("useCodeSpaceWorkspaceManager", () => {
 
     await act(async () => {
       await result.current.createSshWorkspace(
-        { host: "devbox-vps", user: "alwi", port: 2222 },
+        { host: "devbox-vps", user: "dana", port: 2222 },
         "Devbox VPS",
-        "/home/alwi",
+        "/home/dana",
       );
     });
 
     const workspaceId = result.current.workspaces[0]?.id;
     const cellId = result.current.workspaces[0]?.cells[0]?.id;
     expect(workspaceId).toBeTruthy();
-    expect(result.current.workspaces[0]?.cwd).toBe("/home/alwi");
+    expect(result.current.workspaces[0]?.cwd).toBe("/home/dana");
 
     act(() => {
       result.current.updateSshWorkspaceCwd(
         workspaceId!,
-        "/home/alwi/workspace/acme-main",
+        "/home/dana/workspace/acme-main",
       );
     });
 
     expect(result.current.workspaces[0]).toEqual(
       expect.objectContaining({
-        cwd: "/home/alwi/workspace/acme-main",
+        cwd: "/home/dana/workspace/acme-main",
         location: expect.objectContaining({
           kind: "ssh",
-          remoteCwd: "/home/alwi/workspace/acme-main",
+          remoteCwd: "/home/dana/workspace/acme-main",
         }),
       }),
     );
     expect(result.current.workspaces[0]?.cells[0]?.id).toBe(cellId);
-    expect(result.current.workspaces[0]?.cells[0]?.cwd).toBe("/home/alwi");
+    expect(result.current.workspaces[0]?.cells[0]?.cwd).toBe("/home/dana");
   });
 
   it("selects a workspace and focuses its first cell", () => {

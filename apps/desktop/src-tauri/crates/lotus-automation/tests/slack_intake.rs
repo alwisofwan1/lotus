@@ -163,7 +163,7 @@ fn asked_model(reply: Reply) -> (Arc<FakeAgent>, Result<Intake, String>) {
         pr_authors: vec!["teammate".into()],
         root_text: Some("<@UME> please review https://github.com/o/r/pull/1".into()),
         last_lotus_reply: Some("Left 2 comments".into()),
-        preset_id: "preset_alwi".into(),
+        preset_id: "preset_dana".into(),
         ..from("UREQ", "the second endpoint still behaves differently on staging")
     };
     let got = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
@@ -180,7 +180,7 @@ fn the_model_is_asked_sealed_without_tools_with_the_thread_around_the_reply() {
     assert!(got.starts_review());
     let seen = agent.seen.lock().unwrap();
     let request = &seen[0];
-    assert_eq!(request.preset_id, "preset_alwi");
+    assert_eq!(request.preset_id, "preset_dana");
     assert!(request.tools.is_empty());
     assert!(matches!(request.access, Access::Sealed));
     assert!(request.session.is_none() && request.workspace.is_none(), "nothing is kept, no pane");

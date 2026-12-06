@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-08
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Mengganti:** ADR-0039 keputusan 2 (allow list baca saja untuk headless) dan batas 3000 baris di
   `PrReviewLimits`. Keputusan 6 ADR-0039 (tanpa konteks pribadi user) **tetap berlaku**.
 - **Konteks plan:** `plans/pr-review-large-diff/PLAN.md` (grilling 2026-10-08)
@@ -82,7 +82,7 @@ memang menerima branch baru.
      - GET tidak mengubah apa pun di GitHub. Push, approve dan komentar tidak mungkin, karena agent tidak
        punya token dan tidak punya jaringan.
      - Alasannya: fine-grained PAT hanya punya **satu** resource owner. PAT user tidak bisa membaca
-       `acme/*` dan `alwisofwan1/hr-portal` sekaligus (404), jadi kedua automation PR review tidak bisa
+       `acme/*` dan `acme-dev-01/acme-api` sekaligus (404), jadi kedua automation PR review tidak bisa
        jalan. Login `gh` sudah ada per automation, jadi user tidak perlu membuat token apa pun.
      - Commit PR sudah di-fetch Lotus sebelum run, jadi agent tidak perlu kredensial git.
    - **`--disallowedTools`** tetap dipakai sebagai saringan pertama, bukan sebagai pagar:

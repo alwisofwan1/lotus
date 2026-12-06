@@ -46,7 +46,7 @@ describe("Notion's page markdown as plain markdown", () => {
   });
 
   it("keeps the text of any tag it does not know, and never its markup", () => {
-    expect(clean('Ask <mention-user url="user://u1">Alwi</mention-user> first')).toBe("Ask Alwi first");
+    expect(clean('Ask <mention-user url="user://u1">Dana</mention-user> first')).toBe("Ask Dana first");
     expect(clean('<script>alert(1)</script><img src=x onerror="alert(2)">')).toBe("alert(1)");
   });
 
@@ -129,7 +129,7 @@ describe("a real Notion page, drawn", () => {
 });
 
 /*
-  TKT-996 again, as Notion sent it on 2026-09-29 (pasted by Alwi from "Copy Notion markdown"): a heading,
+  TKT-996 again, as Notion sent it on 2026-09-29 (pasted by Dana from "Copy Notion markdown"): a heading,
   two paragraphs one newline apart, two empty blocks, a callout. Notion's markdown puts every block on
   its own line with ONE newline between blocks; plain markdown reads one newline as the same paragraph.
 */

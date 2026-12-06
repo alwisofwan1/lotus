@@ -61,7 +61,7 @@ describe("an adopted cell across a reload", () => {
   it("brings a host cell node back whole", () => {
     const chat: Node = {
       id: "h1", type: "host-cell", position: { x: 40, y: 60 }, width: 480, height: 560,
-      data: { adoptedPaneId: "ss-2ff4c016", cwd: "/home/alwi/workspace", label: "Claude Code", provider: "claude" },
+      data: { adoptedPaneId: "ss-2ff4c016", cwd: "/home/dana/workspace", label: "Claude Code", provider: "claude" },
     };
 
     const { records, nodes } = roundTrip([chat]);
@@ -69,7 +69,7 @@ describe("an adopted cell across a reload", () => {
       type: "host-cell",
       id: "h1",
       adoptedPaneId: "ss-2ff4c016",
-      cwd: "/home/alwi/workspace",
+      cwd: "/home/dana/workspace",
       label: "Claude Code",
       provider: "claude",
     });

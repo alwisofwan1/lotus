@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-09-30
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Terkait:** ADR-0033 (bahasa visual Canvas Terminal — diganti **hanya untuk Note**), ADR-0014
   (note asset), ADR-0034 (voice selected-text transform), Lotus Task LOT2-67, mockup
   `mockups/lotus-canvas.pen` → board "07 · Note Node revamp".
@@ -18,7 +18,7 @@ idiom konsol tidak cocok untuknya.
 ## Keputusan
 
 1. Note menjadi **halaman kertas tetap**: token `--nv-*` (paper `#f7f4ec`, ink `#262b26`, sage
-   `#7d9170`, forest `#34463a`, …) berasal dari referensi desain yang dipilih Alwi. Nilainya literal,
+   `#7d9170`, forest `#34463a`, …) berasal dari referensi desain yang dipilih Maintainer. Nilainya literal,
    **sama di semua tema**, gelap maupun terang. Aksen per tema tidak lagi mewarnai note.
 2. Tipografi: judul **Source Serif 4** (self-hosted, `@fontsource-variable/source-serif-4`), badan dan
    UI **Inter**. Tidak ada font mono di note kecuali `code` inline.

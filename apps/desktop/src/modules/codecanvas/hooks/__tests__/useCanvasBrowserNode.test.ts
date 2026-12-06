@@ -631,18 +631,18 @@ describe("useCanvasBrowserNode", () => {
   });
 
   it("forwards the active project root as the confinement root when opening a local file", async () => {
-    setActiveProjectRootDir("/Users/alwi/proj");
+    setActiveProjectRootDir("/Users/dana/proj");
     const { result } = renderHook(() =>
       useCanvasBrowserNode({ nodeId: "node-1", initialUrl: "about:blank", initialState: "disconnected" }),
     );
     await act(async () => {
-      await result.current.openBrowser("file:///Users/alwi/proj/index.html");
+      await result.current.openBrowser("file:///Users/dana/proj/index.html");
     });
     expect(canvasBrowserApi.openCanvasBrowser).toHaveBeenCalledWith(
       "node-1",
-      "file:///Users/alwi/proj/index.html",
+      "file:///Users/dana/proj/index.html",
       expect.anything(),
-      "/Users/alwi/proj",
+      "/Users/dana/proj",
     );
   });
 });

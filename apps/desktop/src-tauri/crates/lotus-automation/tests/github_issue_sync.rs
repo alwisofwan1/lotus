@@ -50,7 +50,7 @@ impl FakeIssues {
 
 impl GitHubIssues for FakeIssues {
     fn list_issues(&self, account: &str, repo: &str, window: IssueWindow, _now: DateTime<Utc>) -> BoxFuture<Result<Vec<Issue>, IssuesError>> {
-        assert_eq!((account, repo), ("alwisofwan1", "initech/lotus"));
+        assert_eq!((account, repo), ("acme-dev-01", "initech/lotus"));
         self.asked.lock().unwrap().push(window);
         let answer = self.answer.clone();
         Box::pin(async move { answer })
@@ -80,7 +80,7 @@ fn ms(t: DateTime<Utc>) -> i64 {
 }
 
 async fn sync(api: &FakeIssues, kept: Option<IssueCopy>, request: IssueSyncRequest) -> lotus_automation::github_issues::sync::IssuesSynced {
-    sync_issues(api, "alwisofwan1", "initech/lotus", kept, request).await
+    sync_issues(api, "acme-dev-01", "initech/lotus", kept, request).await
 }
 
 #[tokio::test]

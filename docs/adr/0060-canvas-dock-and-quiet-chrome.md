@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-15
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Mencabut sebagian:** `plans/unified-workspace-shell/PLAN.md:273,342` ("CodeCanvas tidak berubah sama
   sekali"), **hanya untuk chrome canvas**: control cluster, panel Dock, dan corner controls. Perilaku
   graph (node, wire, frame, drag, zoom) tetap di luar keputusan ini.

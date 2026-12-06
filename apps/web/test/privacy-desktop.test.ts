@@ -123,7 +123,7 @@ describe("the page exists, is reachable, and keeps its placeholders visible", ()
   it("names a real controller and contact, with no placeholder left", () => {
     const found = [...POLICY.matchAll(/<[a-z][^>]*>/g)].map((m) => m[0]);
     expect(found, "Google reviews this page: every placeholder must be filled with a real value").toEqual([]);
-    expect(POLICY).toMatch(/controller of your data is Alwi Sofwan/);
+    expect(POLICY).toMatch(/controller of your data is Dev Example/);
   });
 
   it("gives the same contact email as the support email on Google's consent screen", () => {

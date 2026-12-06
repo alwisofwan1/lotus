@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-11
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Memperkuat:** ADR-0051 §5, ADR-0056, ADR-0065 §5–6 — loop dijalankan aturan di kode; merge tetap klik pengguna.
 - **Terkait:** `plans/chat-swarm/TRIAL.md`, `mockups/chat-swarm.html`, GLOSSARY › Chat Swarm
 

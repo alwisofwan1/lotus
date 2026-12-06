@@ -72,9 +72,9 @@ vi.mock("@/modules/codespace/components/workbench/WorkbenchDiffPreview", () => (
 
 const cell: WorkbenchCellData = {
   id: "workbench-1",
-  cwd: "/home/alwi/repo",
+  cwd: "/home/dana/repo",
   type: "workbench",
-  rootDir: "/home/alwi/repo",
+  rootDir: "/home/dana/repo",
   tabs: [],
   activeTabId: null,
 };
@@ -82,13 +82,13 @@ const cell: WorkbenchCellData = {
 
 const fileCell: WorkbenchCellData = {
   ...cell,
-  tabs: [{ id: "tab-index", kind: "file", filePath: "/home/alwi/repo/src/index.ts" }],
+  tabs: [{ id: "tab-index", kind: "file", filePath: "/home/dana/repo/src/index.ts" }],
   activeTabId: "tab-index",
 };
 
 const markdownCell: WorkbenchCellData = {
   ...cell,
-  tabs: [{ id: "tab-readme", kind: "file", filePath: "/home/alwi/repo/README.md" }],
+  tabs: [{ id: "tab-readme", kind: "file", filePath: "/home/dana/repo/README.md" }],
   activeTabId: "tab-readme",
 };
 
@@ -102,7 +102,7 @@ describe("WorkbenchCell chrome", () => {
     mocks.codespaceGitRepoSummaryFor.mockResolvedValue(null);
     mocks.readEditorFile.mockReset();
     mocks.readEditorFile.mockResolvedValue({
-      path: "/home/alwi/repo/README.md",
+      path: "/home/dana/repo/README.md",
       content: "hello",
       savedContent: "hello",
       mtime: 1,

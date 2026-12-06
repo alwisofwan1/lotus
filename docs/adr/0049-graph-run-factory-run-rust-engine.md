@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (belum diimplementasi — urutan irisan di bawah)
 - **Date:** 2026-10-06
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Terkait:** `plans/canvas-graph-run/PLAN.md` (P1–P6), [ADR-0036](0036-remove-swarm-module.md)
   (Swarm dihapus karena tidak dipakai), [ADR-0038](0038-automation-engine-rust-crate.md) (Automation
   di crate Rust, jendela boleh tertutup), [ADR-0039](0039-review-automation-read-only.md),

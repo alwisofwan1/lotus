@@ -124,7 +124,7 @@ describe("ConfigureLayoutView", () => {
   });
 
   it("a picked VPS folder stays in the form, launches with the layout and agents, and saves with its machine", async () => {
-    const remote = { kind: "ssh" as const, host: "devbox-vps", user: "alwi" };
+    const remote = { kind: "ssh" as const, host: "devbox-vps", user: "dana" };
     const onPickRemote = vi.fn().mockResolvedValue({ remote, cwd: "/srv/bot" });
     const onLaunch = vi.fn();
     render(<ConfigureLayoutView onCancel={vi.fn()} onPickRemote={onPickRemote} onLaunch={onLaunch} />);

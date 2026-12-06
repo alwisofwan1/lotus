@@ -59,11 +59,11 @@ describe("mobile clone routes", () => {
 
     const started = await call(
       router, "POST", "/m/projects/clone",
-      { url: "https://github.com/alwi/tkt-worker.git", branch: "main" }, bearer,
+      { url: "https://github.com/dana/tkt-worker.git", branch: "main" }, bearer,
     );
     expect(started.status).toBe(200);
     expect(started.json).toMatchObject({ taskId: "clone_1", name: "tkt-worker" });
-    expect(seen[0]).toEqual({ url: "https://github.com/alwi/tkt-worker.git", branch: "main" });
+    expect(seen[0]).toEqual({ url: "https://github.com/dana/tkt-worker.git", branch: "main" });
 
     const polled = await call(router, "GET", "/m/projects/clone/clone_1", undefined, bearer);
     expect(polled.status).toBe(200);

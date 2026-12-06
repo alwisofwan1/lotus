@@ -367,7 +367,7 @@ fn mentions_script(entry: &Value, script_path: &str) -> bool {
 mod tests {
     use super::*;
 
-    const SCRIPT: &str = "/home/alwi/.lotus-remote-hook.sh";
+    const SCRIPT: &str = "/home/dana/.lotus-remote-hook.sh";
 
     #[test]
     fn the_script_says_nothing_when_it_was_not_started_by_lotus() {
@@ -574,10 +574,10 @@ mod tests {
     #[test]
     fn shell_chatter_around_the_report_is_dropped() {
         let stdout = format!(
-            "Welcome to Ubuntu 24.04\n\x1b[1m\n{REPORT_BEGIN}\nHOME\t/home/alwi\nSETTINGS\n{{\"a\":1}}\n{REPORT_END}\nlogout\n"
+            "Welcome to Ubuntu 24.04\n\x1b[1m\n{REPORT_BEGIN}\nHOME\t/home/dana\nSETTINGS\n{{\"a\":1}}\n{REPORT_END}\nlogout\n"
         );
         let (home, settings) = parse_install_output(&stdout).expect("report");
-        assert_eq!(home, "/home/alwi");
+        assert_eq!(home, "/home/dana");
         assert_eq!(settings, "{\"a\":1}");
     }
 
@@ -585,7 +585,7 @@ mod tests {
     fn a_machine_that_said_nothing_is_an_error_not_an_empty_install() {
         assert!(parse_install_output("Permission denied\n").is_err());
         assert!(
-            parse_install_output(&format!("{REPORT_BEGIN}\nHOME\t/home/alwi\nSETTINGS\n")).is_err(),
+            parse_install_output(&format!("{REPORT_BEGIN}\nHOME\t/home/dana\nSETTINGS\n")).is_err(),
             "a truncated answer must not be read as an empty settings file"
         );
         assert!(
@@ -655,8 +655,8 @@ mod tests {
 
     #[test]
     fn a_home_becomes_the_absolute_path_settings_json_needs() {
-        assert_eq!(remote_hook_path_for("/home/alwi"), SCRIPT);
-        assert_eq!(remote_hook_path_for("/home/alwi/"), SCRIPT);
+        assert_eq!(remote_hook_path_for("/home/dana"), SCRIPT);
+        assert_eq!(remote_hook_path_for("/home/dana/"), SCRIPT);
     }
 
     #[test]

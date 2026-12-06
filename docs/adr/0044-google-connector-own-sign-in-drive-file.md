@@ -2,13 +2,13 @@
 
 - **Status:** Accepted
 - **Date:** 2026-09-28
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Terkait:** ADR-0038 (engine automation di crate Rust), `plans/google-connector/PLAN.md`,
   `research/google-workspace-connector.md`
 
 ## Konteks
 
-Alwi ingin automation terjadwal (mis. laporan monitoring harian) menyimpan hasilnya langsung ke
+Maintainer ingin automation terjadwal (mis. laporan monitoring harian) menyimpan hasilnya langsung ke
 Google Sheet dan Google Drive, dengan cara connect yang semudah Claude.ai / ChatGPT / Zapier.
 
 Dua jalan diteliti (riset § 3):

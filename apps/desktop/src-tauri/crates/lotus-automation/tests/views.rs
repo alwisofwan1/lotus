@@ -48,8 +48,8 @@ async fn what_the_ui_receives_is_an_explicit_list_of_fields() {
 fn form() -> PrReviewForm {
     PrReviewForm {
         name: "Review orbit PRs".into(),
-        account: "alwisofwan1".into(),
-        preset_id: "preset_alwi".into(),
+        account: "acme-dev-01".into(),
+        preset_id: "preset_dana".into(),
         repos: vec!["initech/orbit-app".into()],
         instructions: "Focus on security.".into(),
         workdir: None,
@@ -171,7 +171,7 @@ fn a_scheduled_prompt_shows_its_schedule_prompt_and_result() {
     let new = new_agent_prompt_automation(AgentPromptForm {
         name: "".into(),
         prompt: "Summarize my review queue.".into(),
-        preset_id: "preset_alwi".into(),
+        preset_id: "preset_dana".into(),
         days: vec!["mon".into(), "fri".into()],
         time: "09:00".into(),
         timezone: "Asia/Jakarta".into(),
@@ -180,7 +180,7 @@ fn a_scheduled_prompt_shows_its_schedule_prompt_and_result() {
         workdir: None,
         workspace_id: None,
         open_pane: false,
-        account: Some("alwisofwan1".into()),
+        account: Some("acme-dev-01".into()),
         repos: vec!["acme/*".into()],
         reviewer_team: None,
         include_review_requests: true,
@@ -256,7 +256,7 @@ fn a_working_folder_is_kept_as_a_full_path_with_home_expanded() {
     let form = AgentPromptForm {
         name: "".into(),
         prompt: "Write today's note.".into(),
-        preset_id: "preset_alwi".into(),
+        preset_id: "preset_dana".into(),
         days: vec!["mon".into()],
         time: "17:00".into(),
         timezone: "Asia/Jakarta".into(),

@@ -647,7 +647,7 @@ mod tests {
 
     #[test]
     fn a_socket_name_gives_back_its_owner_pid() {
-        let own = socket_path_for_target(&target("host", Some("alwi"), Some(22)));
+        let own = socket_path_for_target(&target("host", Some("dana"), Some(22)));
         assert_eq!(socket_owner(&own.file_name().unwrap().to_string_lossy()), Some(std::process::id()));
         assert_eq!(socket_owner("lotus-ssh-abc-00ff.sock"), None);
         assert_eq!(socket_owner("other-123-00ff.sock"), None);
@@ -680,8 +680,8 @@ mod tests {
 
     #[test]
     fn socket_path_is_deterministic_for_same_target() {
-        let a = socket_path_for_target(&target("myhost", Some("alwi"), Some(2222)));
-        let b = socket_path_for_target(&target("myhost", Some("alwi"), Some(2222)));
+        let a = socket_path_for_target(&target("myhost", Some("dana"), Some(2222)));
+        let b = socket_path_for_target(&target("myhost", Some("dana"), Some(2222)));
         assert_eq!(a, b);
     }
 
@@ -694,7 +694,7 @@ mod tests {
 
     #[test]
     fn socket_path_differs_for_different_users() {
-        let a = socket_path_for_target(&target("host", Some("alwi"), None));
+        let a = socket_path_for_target(&target("host", Some("dana"), None));
         let b = socket_path_for_target(&target("host", Some("bob"), None));
         assert_ne!(a, b);
     }
@@ -744,8 +744,8 @@ mod tests {
 
     #[test]
     fn key_normalises_host_to_lowercase_and_trims_whitespace() {
-        let key_a = TransportKey::from(&target("  MyHost  ", Some("  Alwi  "), Some(22)));
-        let key_b = TransportKey::from(&target("myhost", Some("alwi"), Some(22)));
+        let key_a = TransportKey::from(&target("  MyHost  ", Some("  Dana  "), Some(22)));
+        let key_b = TransportKey::from(&target("myhost", Some("dana"), Some(22)));
         assert_eq!(key_a, key_b);
     }
 
@@ -860,18 +860,18 @@ mod tests {
 
     #[test]
     fn a_probe_needs_a_socket_a_home_and_a_user() {
-        let p = parse_probe("/h/.lotus/host-sessiond/sessiond.sock\n/h\nalwi\n/bin/zsh\n").unwrap();
-        assert_eq!((p.home.as_str(), p.user.as_str(), p.shell.as_str()), ("/h", "alwi", "/bin/zsh"));
+        let p = parse_probe("/h/.lotus/host-sessiond/sessiond.sock\n/h\ndana\n/bin/zsh\n").unwrap();
+        assert_eq!((p.home.as_str(), p.user.as_str(), p.shell.as_str()), ("/h", "dana", "/bin/zsh"));
         // No shell reported: POSIX sh, as sshd would use.
-        assert_eq!(parse_probe("/s.sock\n/h\nalwi\n").unwrap().shell, "/bin/sh");
+        assert_eq!(parse_probe("/s.sock\n/h\ndana\n").unwrap().shell, "/bin/sh");
         assert!(parse_probe("").is_none());
         assert!(parse_probe("/s.sock\n").is_none());
-        assert!(parse_probe("motd text\n/h\nalwi\n").is_none());
+        assert!(parse_probe("motd text\n/h\ndana\n").is_none());
     }
 
     #[test]
     fn a_forward_name_gives_back_its_owner_pid_and_differs_from_the_master() {
-        let key = TransportKey::from(&target("host", Some("alwi"), Some(22)));
+        let key = TransportKey::from(&target("host", Some("dana"), Some(22)));
         let forward = forward_path_for(&key);
         let name = forward.file_name().unwrap().to_string_lossy().into_owned();
         assert!(name.starts_with("lotus-sd-"), "{name}");

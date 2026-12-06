@@ -66,11 +66,11 @@ describe("parseLayoutPreferences", () => {
           all: [{ id: "r1", property: "assignee", operator: "contains", values: ["@me"] }],
           broken: [{ property: "nope" }],
         },
-        taskMe: { id: "u-1", name: "Alwi Sofwan" },
+        taskMe: { id: "u-1", name: "Dev Example" },
       }),
     );
     expect(parsed.taskFilters).toEqual({ all: [{ id: "r1", property: "assignee", operator: "contains", values: ["@me"] }] });
-    expect(parsed.taskMe).toEqual({ id: "u-1", name: "Alwi Sofwan" });
+    expect(parsed.taskMe).toEqual({ id: "u-1", name: "Dev Example" });
     expect(parseLayoutPreferences(JSON.stringify({ taskMe: "me" })).taskMe).toBeNull();
   });
 });

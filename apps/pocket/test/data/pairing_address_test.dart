@@ -31,7 +31,7 @@ void main() {
   /// one screen where a wrong guess is the whole experience — so an explicit scheme
   /// brings its own default, and 8787 stays what a bare host means.
   test('an explicit scheme brings its own default port', () {
-    expect(uriOf('https://lotus-alwi.example-vps.com')!.port, 443);
+    expect(uriOf('https://lotus-dana.example-vps.com')!.port, 443);
     expect(uriOf('http://lotus.example.com')!.port, 80);
   });
 

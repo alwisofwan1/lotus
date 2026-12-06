@@ -15,8 +15,8 @@ describe("Terminal File Drop policy", () => {
   });
 
   it("quotes Windows paths for PowerShell and cmd", () => {
-    expect(quoteDroppedPath("C:\\Users\\Alwi\\it's.txt", "powershell")).toBe("'C:\\Users\\Alwi\\it''s.txt'");
-    expect(quoteDroppedPath("C:\\Users\\Alwi\\a b.txt", "cmd")).toBe('"C:\\Users\\Alwi\\a b.txt"');
+    expect(quoteDroppedPath("C:\\Users\\Dana\\it's.txt", "powershell")).toBe("'C:\\Users\\Dana\\it''s.txt'");
+    expect(quoteDroppedPath("C:\\Users\\Dana\\a b.txt", "cmd")).toBe('"C:\\Users\\Dana\\a b.txt"');
   });
 
   it("rejects directories and non-files from inspected native paths", () => {

@@ -2,15 +2,15 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PresetEditorModal } from "@/modules/tasks/components/PresetEditorModal";
 
-const alwi = {
+const dana = {
   id: "preset_mue1m27tt1ssy",
-  name: "Alwi",
+  name: "Dana",
   agent: "ccs acme",
   args: "--dangerously-skip-permissions",
   instructions: "",
 };
 
-function open(preset = alwi) {
+function open(preset = dana) {
   const onSave = vi.fn().mockResolvedValue(null);
   const onRemove = vi.fn();
   render(<PresetEditorModal preset={preset} onSave={onSave} onRemove={onRemove} onClose={() => {}} />);
@@ -41,7 +41,7 @@ describe("the preset editor", () => {
   });
 
   it("offers no model or reasoning an agent cannot take", () => {
-    open({ ...alwi, agent: "gemini", args: "" });
+    open({ ...dana, agent: "gemini", args: "" });
     fireEvent.click(screen.getByLabelText("Agent and model"));
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
       expect.stringContaining("CLI default"),
@@ -50,7 +50,7 @@ describe("the preset editor", () => {
   });
 
   it("warns when an extra flag overrides a picker", () => {
-    open({ ...alwi, args: "--verbose" });
+    open({ ...dana, args: "--verbose" });
     fireEvent.change(screen.getByPlaceholderText("--verbose"), { target: { value: "--model opus" } });
     expect(screen.getByText(/overrides the picker above/)).toBeTruthy();
   });

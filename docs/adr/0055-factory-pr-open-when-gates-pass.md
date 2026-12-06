@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (belum diimplementasi)
 - **Date:** 2026-10-13
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Mengganti sebagian:** [ADR-0049](0049-graph-run-factory-run-rust-engine.md) §4 (bagian "Draft PR" dan
   "Ready for review") dan [ADR-0051](0051-factory-roles-and-intake.md) §8 (bagian "tidak pernah menandai
   PR Ready").

@@ -14,15 +14,15 @@ describe("parseCliHookPayload", () => {
   it("reads the transcript path Claude sends on every event", () => {
     const body = JSON.stringify({
       session_id: "1f0b0d2e-aaaa-bbbb-cccc-000000000001",
-      transcript_path: "/home/alwi/.claude/projects/-home-alwi-proj/1f0b0d2e.jsonl",
-      cwd: "/home/alwi/proj",
+      transcript_path: "/home/dana/.claude/projects/-home-dana-proj/1f0b0d2e.jsonl",
+      cwd: "/home/dana/proj",
       hook_event_name: "Notification",
     });
 
     expect(parseCliHookPayload(body)).toEqual({
       sessionId: "1f0b0d2e-aaaa-bbbb-cccc-000000000001",
-      transcriptPath: "/home/alwi/.claude/projects/-home-alwi-proj/1f0b0d2e.jsonl",
-      cwd: "/home/alwi/proj",
+      transcriptPath: "/home/dana/.claude/projects/-home-dana-proj/1f0b0d2e.jsonl",
+      cwd: "/home/dana/proj",
     });
   });
 

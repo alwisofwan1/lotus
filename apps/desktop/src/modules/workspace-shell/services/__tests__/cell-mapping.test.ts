@@ -11,7 +11,7 @@ import {
 
 const terminal: GridCell = {
   id: "t1",
-  cwd: "/Users/alwi/workspace/Lotus/apps/desktop",
+  cwd: "/Users/dana/workspace/Lotus/apps/desktop",
   type: "terminal",
   runtimeSessionId: "r1",
   runtimeStatus: "live",
@@ -110,7 +110,7 @@ describe("livePaneCount", () => {
 describe("toRailWorkspaces", () => {
   it("names a workspace by its label, falling back to its folder", () => {
     const workspaces = [
-      { id: "w1", label: "  ", color: "#fff", cwd: "/Users/alwi/pocket", rows: 1, cols: 1, cells: [terminal] },
+      { id: "w1", label: "  ", color: "#fff", cwd: "/Users/dana/pocket", rows: 1, cols: 1, cells: [terminal] },
     ] as Workspace[];
     expect(toRailWorkspaces(workspaces)[0]).toMatchObject({ name: "pocket", liveCount: 1 });
   });
@@ -199,7 +199,7 @@ describe("a rail row says something new on its second line", () => {
   it("does not repeat the folder under a title that is already the folder", () => {
     const cell: GridCell = {
       id: "t1",
-      cwd: "/Users/alwi/workspace/interview-hss",
+      cwd: "/Users/dana/workspace/interview-hss",
       type: "terminal",
       runtimeSessionId: "s1",
       runtimeStatus: "live",

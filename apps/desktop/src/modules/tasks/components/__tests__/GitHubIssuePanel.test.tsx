@@ -9,7 +9,7 @@ const issue: GitHubIssue = {
   state: "closed",
   state_reason: "not_planned",
   labels: [{ name: "bug", color: "d73a4a" }, { name: "canvas", color: "000000" }],
-  assignees: ["alwi", "doni"],
+  assignees: ["dana", "doni"],
   author: "teammate",
   url: "https://github.com/initech/lotus/issues/42",
   body: "Steps:\n\n- open a **run**\n- wait",
@@ -48,7 +48,7 @@ describe("a GitHub issue's panel (LOT2-100, PLAN G9 + G18)", () => {
     const props = screen.getByRole("complementary", { name: "Properties" });
     expect(within(props).getByText("Closed · not planned")).toBeTruthy();
     expect(within(props).getByText("bug, canvas")).toBeTruthy();
-    expect(within(props).getByText("alwi, doni")).toBeTruthy();
+    expect(within(props).getByText("dana, doni")).toBeTruthy();
     expect(within(props).getByText("teammate")).toBeTruthy();
     await screen.findByText("No comments yet.");
   });
@@ -84,10 +84,10 @@ describe("a GitHub issue's panel (LOT2-100, PLAN G9 + G18)", () => {
 
   it("keeps the synced issue on screen and says why when GitHub cannot be read", async () => {
     renderPanel(async () => {
-      throw "gh is not logged in to account alwi";
+      throw "gh is not logged in to account dana";
     });
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("The comments could not be read: gh is not logged in to account alwi");
+    expect(alert.textContent).toContain("The comments could not be read: gh is not logged in to account dana");
     expect(screen.getByRole("heading", { name: "Run Node loses its gate" })).toBeTruthy();
   });
 
@@ -128,7 +128,7 @@ describe("a GitHub issue's panel (LOT2-100, PLAN G9 + G18)", () => {
 });
 
 describe("delegating a GitHub issue from its panel (LOT2-101, PLAN G7)", () => {
-  const claude = { id: "c", name: "Alwi", agent: "claude", args: "--model opus", instructions: "" };
+  const claude = { id: "c", name: "Dana", agent: "claude", args: "--model opus", instructions: "" };
   const codex = { id: "x", name: "Codex", agent: "codex", args: "", instructions: "" };
 
   function renderWithDelegation(overrides: Partial<GitHubIssueDelegation> = {}) {
@@ -161,7 +161,7 @@ describe("delegating a GitHub issue from its panel (LOT2-101, PLAN G7)", () => {
   it("offers only Claude presets, and says why", async () => {
     renderWithDelegation();
     await screen.findByRole("region", { name: "Comments" });
-    expect(screen.getByRole("button", { name: /^Alwi/, hidden: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Dana/, hidden: true })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Codex/, hidden: true })).toBeNull();
     expect(screen.getByText(/cannot write to the issue/)).toBeTruthy();
   });
@@ -169,7 +169,7 @@ describe("delegating a GitHub issue from its panel (LOT2-101, PLAN G7)", () => {
   it("hands on the issue and its comments as GitHub answered them", async () => {
     const delegation = renderWithDelegation();
     await screen.findByRole("region", { name: "Comments" });
-    fireEvent.click(screen.getByRole("button", { name: /^Alwi/, hidden: true }));
+    fireEvent.click(screen.getByRole("button", { name: /^Dana/, hidden: true }));
     await waitFor(() => expect(delegation.onDelegate).toHaveBeenCalled());
     const [preset, read] = (delegation.onDelegate as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(preset).toBe(claude);

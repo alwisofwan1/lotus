@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-25
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Memperluas:** ADR-0034 — dikte yang ditahan menunggu di prompt agent itu sendiri, sekarang juga di
   Code. ADR-0053 tetap berlaku; ini menambah aturan di atas Voice Adapter.
 - **Terkait:** `plans/composer-voice-ux/AUDIT.md`
@@ -40,7 +40,7 @@ butuh arti per mode; yang perlu terlihat hanya ke mana Enter pergi, dan itu tuga
 - **Live Voice sebagai panel/fitur terpisah.** Kotak kedua yang juga menerima bahasa, dengan konteks
   fokusnya sendiri; prinsip yang sama yang membuat ⌘K tinggal di composer.
 - **Dikte selalu ditahan di composer** (keputusan awal grilling ini, dibalik hari yang sama). Satu
-  tempat untuk Undo dan alasan, tapi hasil dikte tidak terlihat di agent yang dituju; Alwi memilih
+  tempat untuk Undo dan alasan, tapi hasil dikte tidak terlihat di agent yang dituju; Maintainer memilih
   teks muncul langsung di Agent Node/pane supaya terasa seamless.
 - **Langsung terkirim dengan jeda batal ~2 detik.** Paling sedikit langkah, tapi salah dengar menjadi
   kerja agent yang mahal, dan teks di PTY tidak bisa ditarik setelah jeda.

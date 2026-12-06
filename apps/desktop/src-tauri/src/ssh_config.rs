@@ -380,12 +380,12 @@ mod tests {
     #[test]
     fn a_cloudflared_proxy_names_the_access_application_to_sign_in_to() {
         let hosts = parse_ssh_config_hosts(
-            "Host devbox-vps\n  HostName ssh-alwi.example-vps.com\n  User alwi\n  ProxyCommand /usr/local/bin/cloudflared access ssh --hostname %h\n",
+            "Host devbox-vps\n  HostName ssh-dana.example-vps.com\n  User dana\n  ProxyCommand /usr/local/bin/cloudflared access ssh --hostname %h\n",
         );
         assert_eq!(hosts.len(), 1);
         assert_eq!(
             hosts[0].access_hostname.as_deref(),
-            Some("ssh-alwi.example-vps.com"),
+            Some("ssh-dana.example-vps.com"),
             "%h resolves to HostName, which is the name `cloudflared access login` takes"
         );
     }
@@ -419,7 +419,7 @@ Host *
 
 Host orb github-personal
   HostName 10.0.0.5
-  User alwi
+  User dana
   Port 2222
 
 Host !excluded *.internal devbox-vps
@@ -433,14 +433,14 @@ Host !excluded *.internal devbox-vps
                 SshConfigHost {
                     alias: "orb".into(),
                     hostname: Some("10.0.0.5".into()),
-                    user: Some("alwi".into()),
+                    user: Some("dana".into()),
                     port: Some(2222),
                 access_hostname: None,
                 },
                 SshConfigHost {
                     alias: "github-personal".into(),
                     hostname: Some("10.0.0.5".into()),
-                    user: Some("alwi".into()),
+                    user: Some("dana".into()),
                     port: Some(2222),
                 access_hostname: None,
                 },
@@ -476,7 +476,7 @@ Host main-vps
             include_dir.join("work.conf"),
             r#"
 Host work-vps
-  User alwi
+  User dana
   Port 2200
             "#,
         )
@@ -499,7 +499,7 @@ Host work-vps
                 SshConfigHost {
                     alias: "work-vps".into(),
                     hostname: None,
-                    user: Some("alwi".into()),
+                    user: Some("dana".into()),
                     port: Some(2200),
                 access_hostname: None,
                 },

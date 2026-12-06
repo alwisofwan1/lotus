@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-09-20
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Konteks plan:** `plans/unified-workspace-shell/PLAN.md` §3, bukti di `VERIFICATION.md`
 
 ## Konteks

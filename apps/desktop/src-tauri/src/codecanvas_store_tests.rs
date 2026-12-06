@@ -125,7 +125,7 @@ fn memory_write_list_search_archive_and_cascade() {
             tags: vec!["architecture".into()],
             metadata: serde_json::json!({ "sourcePlan": "codecanvas-project-memory" }),
             source: "human".into(),
-            actor_id: Some("alwi".into()),
+            actor_id: Some("dana".into()),
             actor_kind: "human".into(),
             node_id: None,
             run_id: None,

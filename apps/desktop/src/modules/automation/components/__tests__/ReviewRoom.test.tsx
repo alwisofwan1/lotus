@@ -66,8 +66,8 @@ describe("review room", () => {
 describe("whereItGoes — the sentence beside Send (16b v2)", () => {
   it("names each destination, and says so when there is none", async () => {
     const { whereItGoes } = await import("../DraftCard");
-    expect(whereItGoes({ github: true, approve: false, slack: true, account: "alwi", channel: "#eng" })).toBe("GitHub comment as alwi · #eng thread");
-    expect(whereItGoes({ github: true, approve: true, slack: false, account: "alwi" })).toBe("GitHub approval as alwi");
+    expect(whereItGoes({ github: true, approve: false, slack: true, account: "dana", channel: "#eng" })).toBe("GitHub comment as dana · #eng thread");
+    expect(whereItGoes({ github: true, approve: true, slack: false, account: "dana" })).toBe("GitHub approval as dana");
     expect(whereItGoes({ github: false, approve: false, slack: true, channel: "#eng" })).toBe("#eng thread");
     expect(whereItGoes({ github: false, approve: false, slack: false })).toMatch(/^Nowhere yet/);
   });

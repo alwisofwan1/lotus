@@ -30,17 +30,17 @@ import {
 const SSH: CodeSpaceStoredWorkspaceLocation = {
   kind: "ssh",
   host: "devbox-vps",
-  user: "alwi",
+  user: "dana",
   port: 2222,
   remoteCwd: "/srv/repo",
 };
 
 const LOCAL: CodeSpaceStoredWorkspaceLocation = {
   kind: "local",
-  cwd: "/Users/alwi/repo",
+  cwd: "/Users/dana/repo",
 };
 
-const TARGET = { host: "devbox-vps", user: "alwi", port: 2222 };
+const TARGET = { host: "devbox-vps", user: "dana", port: 2222 };
 
 describe("codespaceGitStatusFor", () => {
   beforeEach(() => {
@@ -59,7 +59,7 @@ describe("codespaceGitStatusFor", () => {
   it("dispatches to status (local) for local workspaces", async () => {
     await codespaceGitStatusFor(LOCAL);
     expect(mocks.invoke).toHaveBeenCalledWith("codespace_git_status", {
-      repoRoot: "/Users/alwi/repo",
+      repoRoot: "/Users/dana/repo",
     });
   });
 
@@ -83,7 +83,7 @@ describe("codespaceGitStatusFor", () => {
     const incomplete: CodeSpaceStoredWorkspaceLocation = {
       kind: "ssh",
       host: "devbox-vps",
-      user: "alwi",
+      user: "dana",
       port: 2222,
     };
 
@@ -119,7 +119,7 @@ describe("codespaceGitRepoSummaryFor", () => {
   it("dispatches to repo_summary (local) for local workspaces", async () => {
     await codespaceGitRepoSummaryFor(LOCAL);
     expect(mocks.invoke).toHaveBeenCalledWith("codespace_git_repo_summary", {
-      repoRoot: "/Users/alwi/repo",
+      repoRoot: "/Users/dana/repo",
     });
   });
 });
@@ -142,7 +142,7 @@ describe("codespaceGitStageFileFor / UnstageFileFor / CommitFor", () => {
   it("stage-file routes through local for local workspaces", async () => {
     await codespaceGitStageFileFor(LOCAL, "src/main.rs");
     expect(mocks.invoke).toHaveBeenCalledWith("codespace_git_stage_file", {
-      repoRoot: "/Users/alwi/repo",
+      repoRoot: "/Users/dana/repo",
       filePath: "src/main.rs",
     });
   });
@@ -199,7 +199,7 @@ describe("stage-all / unstage-all / discard-all / push", () => {
     ["push-local", () => codespaceGitPushFor(LOCAL), "codespace_git_push"],
   ])("local: %s dispatches to the right command", async (_, run, expected) => {
     await run();
-    expect(mocks.invoke).toHaveBeenCalledWith(expected, { repoRoot: "/Users/alwi/repo" });
+    expect(mocks.invoke).toHaveBeenCalledWith(expected, { repoRoot: "/Users/dana/repo" });
   });
 
   it("throws when neither location nor repoRoot is provided to a mutation", async () => {
@@ -233,7 +233,7 @@ describe("codespaceGitPanelRefreshFor", () => {
   it("dispatches single local call for local workspaces", async () => {
     await codespaceGitPanelRefreshFor(LOCAL);
     expect(mocks.invoke).toHaveBeenCalledWith("codespace_git_panel_refresh", {
-      repoRoot: "/Users/alwi/repo",
+      repoRoot: "/Users/dana/repo",
     });
   });
 
@@ -257,10 +257,10 @@ describe("per-file discard, diff and AI suggest (Editor Revamp 15)", () => {
       repoRoot: "/srv/repo",
       filePath: "/srv/repo/a.ts",
     });
-    await codespaceGitDiscardFileFor(LOCAL, "/Users/alwi/repo/a.ts");
+    await codespaceGitDiscardFileFor(LOCAL, "/Users/dana/repo/a.ts");
     expect(mocks.invoke).toHaveBeenCalledWith("codespace_git_discard_file", {
-      repoRoot: "/Users/alwi/repo",
-      filePath: "/Users/alwi/repo/a.ts",
+      repoRoot: "/Users/dana/repo",
+      filePath: "/Users/dana/repo/a.ts",
     });
   });
 
@@ -282,10 +282,10 @@ describe("per-file discard, diff and AI suggest (Editor Revamp 15)", () => {
   });
 
   it("diff stays local for local workspaces", async () => {
-    await codespaceGitDiffFileFor(LOCAL, "/Users/alwi/repo/a.ts", "unstaged", { repoRoot: "/Users/alwi/repo" });
+    await codespaceGitDiffFileFor(LOCAL, "/Users/dana/repo/a.ts", "unstaged", { repoRoot: "/Users/dana/repo" });
     expect(mocks.invoke).toHaveBeenCalledWith("codespace_git_diff_file", {
-      repoRoot: "/Users/alwi/repo",
-      filePath: "/Users/alwi/repo/a.ts",
+      repoRoot: "/Users/dana/repo",
+      filePath: "/Users/dana/repo/a.ts",
       target: "unstaged",
     });
   });
@@ -298,6 +298,6 @@ describe("per-file discard, diff and AI suggest (Editor Revamp 15)", () => {
       repoRoot: "/srv/repo",
     });
     await codespaceGitAiSuggestCommitFor(LOCAL);
-    expect(mocks.invoke).toHaveBeenCalledWith("codespace_git_ai_suggest_commit", { repoRoot: "/Users/alwi/repo" });
+    expect(mocks.invoke).toHaveBeenCalledWith("codespace_git_ai_suggest_commit", { repoRoot: "/Users/dana/repo" });
   });
 });

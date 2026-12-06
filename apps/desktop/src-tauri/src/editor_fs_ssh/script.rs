@@ -351,8 +351,8 @@ mod tests {
 
     #[test]
     fn list_script_pins_root_and_uses_default_depth() {
-        let script = build_remote_list_script("/home/alwi/project", None);
-        assert!(script.contains("ROOT='/home/alwi/project'"));
+        let script = build_remote_list_script("/home/dana/project", None);
+        assert!(script.contains("ROOT='/home/dana/project'"));
         assert!(script.contains("git -C \"$ROOT\" ls-files -co --exclude-standard"));
         assert!(script.contains("-maxdepth 3"));
         assert!(script.contains("-printf 'file\\t%p\\n'"));

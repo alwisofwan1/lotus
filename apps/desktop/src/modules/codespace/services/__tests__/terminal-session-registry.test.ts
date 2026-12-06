@@ -748,7 +748,7 @@ describe("terminal-session-registry", () => {
     const session = createTerminalSession({
       paneId: "pane-ssh",
       workspaceId: "workspace-ssh",
-      cwd: "/home/alwi/repo",
+      cwd: "/home/dana/repo",
       cols: 100,
       rows: 30,
       onOutput: vi.fn(),
@@ -756,16 +756,16 @@ describe("terminal-session-registry", () => {
       location: {
         kind: "ssh",
         host: "alpha.example",
-        user: "alwi",
+        user: "dana",
         port: 22,
-        remoteCwd: "/home/alwi/repo",
+        remoteCwd: "/home/dana/repo",
       },
     });
 
     await session.connectPromise;
 
     expect(controller.connect).toHaveBeenCalledWith(
-      "/home/alwi/repo",
+      "/home/dana/repo",
       100,
       30,
       expect.any(Function),

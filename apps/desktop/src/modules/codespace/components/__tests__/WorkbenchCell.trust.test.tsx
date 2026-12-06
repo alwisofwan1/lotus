@@ -70,7 +70,7 @@ vi.mock("@/modules/codespace/components/workbench/FileTree", () => ({
       data-create={props.createRequest ? `${props.createRequest.kind}:${props.createRequest.nonce}` : ""}
       data-reveal={String(props.revealActiveRequest ?? 0)}
     >
-      <button type="button" onClick={() => props.onOpenFile("/home/alwi/repo/src/a.ts")}>open a</button>
+      <button type="button" onClick={() => props.onOpenFile("/home/dana/repo/src/a.ts")}>open a</button>
       <button type="button" onClick={() => void props.onDeleteEntry?.("src/a.ts", "file")}>delete a</button>
     </div>
   ),
@@ -93,9 +93,9 @@ vi.mock("@/modules/codespace/components/workbench/WorkbenchDiffPreview", () => (
 
 const empty: WorkbenchCellData = {
   id: "workbench-1",
-  cwd: "/home/alwi/repo",
+  cwd: "/home/dana/repo",
   type: "workbench",
-  rootDir: "/home/alwi/repo",
+  rootDir: "/home/dana/repo",
   tabs: [],
   activeTabId: null,
 };
@@ -125,7 +125,7 @@ describe("WorkbenchCell folder trust", () => {
     expect(banner).toHaveTextContent("Trust repo?");
 
     await user.click(screen.getByRole("button", { name: "Trust folder" }));
-    expect(mocks.updatePreferences).toHaveBeenCalledWith({ trustedFolders: ["local:/home/alwi/repo"] });
+    expect(mocks.updatePreferences).toHaveBeenCalledWith({ trustedFolders: ["local:/home/dana/repo"] });
   });
 
   it("Not now hides the question; the status bar brings it back", async () => {

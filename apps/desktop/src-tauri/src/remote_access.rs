@@ -276,8 +276,8 @@ mod tests {
     #[test]
     fn a_bare_hostname_becomes_the_url_the_login_subcommand_requires() {
         assert_eq!(
-            access_url("ssh-alwi.example-vps.com"),
-            "https://ssh-alwi.example-vps.com"
+            access_url("ssh-dana.example-vps.com"),
+            "https://ssh-dana.example-vps.com"
         );
         assert_eq!(access_url("  vps.example.com/ "), "https://vps.example.com");
     }

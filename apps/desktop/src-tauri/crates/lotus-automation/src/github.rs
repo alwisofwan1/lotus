@@ -149,9 +149,9 @@ pub fn gh_config_dir(env: &[(String, String)], windows: bool) -> Option<std::pat
 /// ```yaml
 /// github.com:
 ///     users:
-///         alwisofwan1:
-///         masjidubk13:
-///     user: alwisofwan1
+///         acme-dev-01:
+///         acme-team-2:
+///     user: acme-dev-01
 /// ```
 ///
 /// No `github.com` section is no account (gh removes the host with its last account). `None` when

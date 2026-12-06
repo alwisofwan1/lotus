@@ -50,7 +50,7 @@ void main() {
     final p = present([
       cell(mac, 'p-1',
           workspace: 'canvas:cp_2c7308855b8de2c9',
-          cwd: '/Users/alwisofwan/workspace/experiments/codespace-demo'),
+          cwd: '/Users/devexample/workspace/experiments/codespace-demo'),
     ]);
 
     expect(p.label, 'codespace-demo');

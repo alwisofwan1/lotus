@@ -2,7 +2,7 @@ import { EMPTY_BLOCK } from "@/modules/tasks/services/notion-markdown";
 
 /**
  * Notion blocks that plain markdown has no word for, drawn the way Notion draws them (2026-09-29,
- * from Alwi's side-by-side of TKT-996). A rehype plugin for `TaskMarkdown`, acting only on the
+ * from Dana's side-by-side of TKT-996). A rehype plugin for `TaskMarkdown`, acting only on the
  * markers `cleanNotionMarkdown` leaves — any other page draws exactly as before:
  *
  * - a quote whose first line is `[!callout] <icon> <colour>` → a tinted box with the icon;

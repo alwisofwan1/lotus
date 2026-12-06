@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-09-26
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Mengganti sebagian:** ADR-0038 (aturan "`--dangerously-skip-permissions` tidak pernah dipakai") dan
   keputusan "Opsi B" 2026-09-25 untuk `pr_review`
 - **Konteks plan:** `plans/automation/PLAN.md` § 7 (grilling blind spot 2026-09-26)

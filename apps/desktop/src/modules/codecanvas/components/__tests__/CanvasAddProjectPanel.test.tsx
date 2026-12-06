@@ -151,7 +151,7 @@ describe("Add project", () => {
   it("keeps our internals out of the headline but one click away", async () => {
     listSshHosts.mockResolvedValue([{ alias: "devbox-vps", hostname: "x", user: "root", port: null }]);
     listDirEntriesSsh.mockRejectedValue(
-      new Error("SSH master did not create control socket within 8 s (target: alwi@devbox-vps)."),
+      new Error("SSH master did not create control socket within 8 s (target: dana@devbox-vps)."),
     );
     panel();
 

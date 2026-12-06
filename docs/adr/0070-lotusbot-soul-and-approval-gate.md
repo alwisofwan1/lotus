@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (belum diimplementasi)
 - **Date:** 2026-12-05
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Mengganti:** [ADR-0065](0065-lead-is-a-conversation-not-a-foreman.md) §3 (nama "Lotus").
   Bagian lain ADR-0065 tetap berlaku.
 - **Memperkuat:** ADR-0051 §5, ADR-0056, ADR-0065 §5–6.
@@ -11,7 +11,7 @@
 ## Konteks
 
 ADR-0065 memutuskan satu asisten global di Chat (internal: "Lead", nama terlihat: "Lotus"), tetapi
-belum dibangun. Alwi ingin asisten ini seperti ChatGPT/Grok: persona yang bisa diatur user, ingatan,
+belum dibangun. Maintainer ingin asisten ini seperti ChatGPT/Grok: persona yang bisa diatur user, ingatan,
 kabar proaktif, dan nanti computer use. Riset (ChatGPT, Grok, OpenClaw, Claude Code) menunjukkan pola
 yang sama: persona dan memory hanyalah teks prompt yang bisa dilihat user, sedangkan keamanan adalah
 lapisan terpisah yang ditegakkan host. Docs Claude Code sendiri menyebut CLAUDE.md dan memory "bukan
@@ -105,7 +105,7 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - **Vector store / ekstraksi fakta otomatis untuk memory**: lebih mahal dan tidak bisa dilihat user.
 - **Mode Code (TUI di PTY)**: tool delegate hanya ada di Chat, approval TUI rapuh, dan suntikan teks
   per giliran terbaca sebagai paste. Satu kelebihannya (computer use bawaan) ditutup oleh keputusan 8.
-- **Anak delegasi bersarang di bawah LotusBot**: rail LotusBot jadi daftar kerja kedua; Alwi ingin
+- **Anak delegasi bersarang di bawah LotusBot**: rail LotusBot jadi daftar kerja kedua; Maintainer ingin
   kerja yang didelegasikan tampil di rail biasa.
 - **Diskusi sebagai ruang bersama (Board)**: sudah ditolak di ADR-0066.
 - **GitHub lewat anak dengan `gh`**: lambat, sekitar 4× token, dan gate-nya hanya pencocokan pola.
@@ -114,7 +114,7 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
   hanya menangkap perintah yang dikenal.
 - **Tanpa batas biaya, hanya tampilan pemakaian**: agent kira-kira 4× token, multi-agent sekitar 15×;
   tanpa batas, satu giliran bisa memulai banyak thread sekaligus.
-- **Nama tetap "Lotus"**: bentrok dengan nama app; Alwi memilih nama yang bisa diganti user.
+- **Nama tetap "Lotus"**: bentrok dengan nama app; Maintainer memilih nama yang bisa diganti user.
 
 ## Konsekuensi
 

@@ -26,14 +26,14 @@ import {
 const SSH_LOCATION: CodeSpaceStoredWorkspaceLocation = {
   kind: "ssh",
   host: "devbox-vps",
-  user: "alwi",
+  user: "dana",
   port: 2222,
-  remoteCwd: "/home/alwi/project",
+  remoteCwd: "/home/dana/project",
 };
 
 const LOCAL_LOCATION: CodeSpaceStoredWorkspaceLocation = {
   kind: "local",
-  cwd: "/Users/alwi/project",
+  cwd: "/Users/dana/project",
 };
 
 describe("editorReadFileFor", () => {
@@ -47,8 +47,8 @@ describe("editorReadFileFor", () => {
 
     expect(mocks.invoke).toHaveBeenCalledTimes(1);
     expect(mocks.invoke).toHaveBeenCalledWith("editor_read_file_ssh", {
-      target: { host: "devbox-vps", user: "alwi", port: 2222 },
-      remoteCwd: "/home/alwi/project",
+      target: { host: "devbox-vps", user: "dana", port: 2222 },
+      remoteCwd: "/home/dana/project",
       relativePath: "src/main.rs",
     });
   });
@@ -57,7 +57,7 @@ describe("editorReadFileFor", () => {
     await editorReadFileFor(LOCAL_LOCATION, "src/main.rs");
 
     expect(mocks.invoke).toHaveBeenCalledWith("editor_read_file", {
-      path: "/Users/alwi/project/src/main.rs",
+      path: "/Users/dana/project/src/main.rs",
     });
   });
 
@@ -94,18 +94,18 @@ describe("editorListEntriesFor", () => {
     await editorListEntriesFor(SSH_LOCATION, 4);
 
     expect(mocks.invoke).toHaveBeenCalledWith("editor_list_entries_ssh", {
-      target: { host: "devbox-vps", user: "alwi", port: 2222 },
-      remoteCwd: "/home/alwi/project",
+      target: { host: "devbox-vps", user: "dana", port: 2222 },
+      remoteCwd: "/home/dana/project",
       maxDepth: 4,
     });
   });
 
   it("uses remoteRoot override for ssh tree listing", async () => {
-    await editorListEntriesFor(SSH_LOCATION, 4, { remoteRoot: "/home/alwi/project/packages/app" });
+    await editorListEntriesFor(SSH_LOCATION, 4, { remoteRoot: "/home/dana/project/packages/app" });
 
     expect(mocks.invoke).toHaveBeenCalledWith("editor_list_entries_ssh", {
-      target: { host: "devbox-vps", user: "alwi", port: 2222 },
-      remoteCwd: "/home/alwi/project/packages/app",
+      target: { host: "devbox-vps", user: "dana", port: 2222 },
+      remoteCwd: "/home/dana/project/packages/app",
       maxDepth: 4,
     });
   });
@@ -114,8 +114,8 @@ describe("editorListEntriesFor", () => {
     await editorListEntriesFor(SSH_LOCATION, 4, { remoteRoot: "~" });
 
     expect(mocks.invoke).toHaveBeenCalledWith("editor_list_entries_ssh", {
-      target: { host: "devbox-vps", user: "alwi", port: 2222 },
-      remoteCwd: "/home/alwi/project",
+      target: { host: "devbox-vps", user: "dana", port: 2222 },
+      remoteCwd: "/home/dana/project",
       maxDepth: 4,
     });
   });
@@ -124,8 +124,8 @@ describe("editorListEntriesFor", () => {
     await editorListEntriesFor(SSH_LOCATION, 4, { remoteRoot: "src/packages/app" });
 
     expect(mocks.invoke).toHaveBeenCalledWith("editor_list_entries_ssh", {
-      target: { host: "devbox-vps", user: "alwi", port: 2222 },
-      remoteCwd: "/home/alwi/project",
+      target: { host: "devbox-vps", user: "dana", port: 2222 },
+      remoteCwd: "/home/dana/project",
       maxDepth: 4,
     });
   });
@@ -134,15 +134,15 @@ describe("editorListEntriesFor", () => {
     const incomplete: CodeSpaceStoredWorkspaceLocation = {
       kind: "ssh",
       host: "devbox-vps",
-      user: "alwi",
+      user: "dana",
       port: 2222,
     };
 
-    await editorListEntriesFor(incomplete, 4, { remoteRoot: "/home/alwi/project" });
+    await editorListEntriesFor(incomplete, 4, { remoteRoot: "/home/dana/project" });
 
     expect(mocks.invoke).toHaveBeenCalledWith("editor_list_entries_ssh", {
-      target: { host: "devbox-vps", user: "alwi", port: 2222 },
-      remoteCwd: "/home/alwi/project",
+      target: { host: "devbox-vps", user: "dana", port: 2222 },
+      remoteCwd: "/home/dana/project",
       maxDepth: 4,
     });
   });
@@ -151,7 +151,7 @@ describe("editorListEntriesFor", () => {
     await editorListEntriesFor(LOCAL_LOCATION, 2);
 
     expect(mocks.invoke).toHaveBeenCalledWith("editor_list_entries", {
-      root: "/Users/alwi/project",
+      root: "/Users/dana/project",
       maxDepth: 2,
     });
   });
@@ -178,15 +178,15 @@ describe("editorListEntriesFor", () => {
   });
 
   it("serves cached SSH listings within the cache window", async () => {
-    mocks.invoke.mockResolvedValueOnce([{ path: "/home/alwi/project/cache/src", kind: "directory" }]);
+    mocks.invoke.mockResolvedValueOnce([{ path: "/home/dana/project/cache/src", kind: "directory" }]);
 
     const first = await editorListEntriesFor(SSH_LOCATION, 4, {
       cache: true,
-      remoteRoot: "/home/alwi/project/cache",
+      remoteRoot: "/home/dana/project/cache",
     });
     const second = await editorListEntriesFor(SSH_LOCATION, 4, {
       cache: true,
-      remoteRoot: "/home/alwi/project/cache",
+      remoteRoot: "/home/dana/project/cache",
     });
 
     expect(first).toEqual(second);
@@ -195,20 +195,20 @@ describe("editorListEntriesFor", () => {
 
   it("bypasses cached SSH listings when force is requested", async () => {
     mocks.invoke
-      .mockResolvedValueOnce([{ path: "/home/alwi/project/cache-force/src", kind: "directory" }])
-      .mockResolvedValueOnce([{ path: "/home/alwi/project/cache-force/src/app.ts", kind: "file" }]);
+      .mockResolvedValueOnce([{ path: "/home/dana/project/cache-force/src", kind: "directory" }])
+      .mockResolvedValueOnce([{ path: "/home/dana/project/cache-force/src/app.ts", kind: "file" }]);
 
     await editorListEntriesFor(SSH_LOCATION, 4, {
       cache: true,
-      remoteRoot: "/home/alwi/project/cache-force",
+      remoteRoot: "/home/dana/project/cache-force",
     });
     const refreshed = await editorListEntriesFor(SSH_LOCATION, 4, {
       cache: true,
       force: true,
-      remoteRoot: "/home/alwi/project/cache-force",
+      remoteRoot: "/home/dana/project/cache-force",
     });
 
-    expect(refreshed).toEqual([{ path: "/home/alwi/project/cache-force/src/app.ts", kind: "file" }]);
+    expect(refreshed).toEqual([{ path: "/home/dana/project/cache-force/src/app.ts", kind: "file" }]);
     expect(mocks.invoke).toHaveBeenCalledTimes(2);
   });
 });
@@ -223,8 +223,8 @@ describe("editorWriteFileFor", () => {
     await editorWriteFileFor(SSH_LOCATION, "src/main.rs", "hello");
 
     expect(mocks.invoke).toHaveBeenCalledWith("editor_write_file_ssh", {
-      target: { host: "devbox-vps", user: "alwi", port: 2222 },
-      remoteCwd: "/home/alwi/project",
+      target: { host: "devbox-vps", user: "dana", port: 2222 },
+      remoteCwd: "/home/dana/project",
       relativePath: "src/main.rs",
       content: "hello",
       expectedMtime: null,
@@ -244,7 +244,7 @@ describe("editorWriteFileFor", () => {
     await editorWriteFileFor(LOCAL_LOCATION, "src/main.rs", "hello", 7);
 
     expect(mocks.invoke).toHaveBeenCalledWith("editor_write_file", {
-      path: "/Users/alwi/project/src/main.rs",
+      path: "/Users/dana/project/src/main.rs",
       content: "hello",
       expectedMtime: 7,
     });
@@ -266,8 +266,8 @@ describe("editorCreateFileFor / editorCreateDirectoryFor / editorDeleteEntryFor"
     await editorCreateFileFor(SSH_LOCATION, "src/new.rs");
 
     expect(mocks.invoke).toHaveBeenCalledWith("editor_create_file_ssh", {
-      target: { host: "devbox-vps", user: "alwi", port: 2222 },
-      remoteCwd: "/home/alwi/project",
+      target: { host: "devbox-vps", user: "dana", port: 2222 },
+      remoteCwd: "/home/dana/project",
       relativePath: "src/new.rs",
     });
   });
@@ -276,7 +276,7 @@ describe("editorCreateFileFor / editorCreateDirectoryFor / editorDeleteEntryFor"
     await editorCreateFileFor(LOCAL_LOCATION, "src/new.rs");
 
     expect(mocks.invoke).toHaveBeenCalledWith("editor_create_file", {
-      root: "/Users/alwi/project",
+      root: "/Users/dana/project",
       relativePath: "src/new.rs",
     });
   });
@@ -314,44 +314,44 @@ describe("editorListDirectoryFor", () => {
   });
 
   it("lists one local folder: that folder as the root, depth 0 (its direct children)", async () => {
-    await editorListDirectoryFor(LOCAL_LOCATION, "/Users/alwi/project/src/deep");
+    await editorListDirectoryFor(LOCAL_LOCATION, "/Users/dana/project/src/deep");
     expect(mocks.invoke).toHaveBeenCalledWith("editor_list_entries", {
-      root: "/Users/alwi/project/src/deep",
+      root: "/Users/dana/project/src/deep",
       maxDepth: 0,
     });
   });
 
   it("lists one remote folder: find counts its depth from 1, so it asks for 1", async () => {
-    await editorListDirectoryFor(SSH_LOCATION, "/home/alwi/project/src/deep");
+    await editorListDirectoryFor(SSH_LOCATION, "/home/dana/project/src/deep");
     expect(mocks.invoke).toHaveBeenCalledWith("editor_list_entries_ssh", {
-      target: { host: "devbox-vps", user: "alwi", port: 2222 },
-      remoteCwd: "/home/alwi/project/src/deep",
+      target: { host: "devbox-vps", user: "dana", port: 2222 },
+      remoteCwd: "/home/dana/project/src/deep",
       maxDepth: 1,
     });
   });
 
   it("does not serve a folder from the cache after a forced refresh", async () => {
-    await editorListDirectoryFor(LOCAL_LOCATION, "/Users/alwi/project/a", { cache: true });
-    await editorListDirectoryFor(LOCAL_LOCATION, "/Users/alwi/project/a", { cache: true });
-    await editorListDirectoryFor(LOCAL_LOCATION, "/Users/alwi/project/a", { cache: true, force: true });
+    await editorListDirectoryFor(LOCAL_LOCATION, "/Users/dana/project/a", { cache: true });
+    await editorListDirectoryFor(LOCAL_LOCATION, "/Users/dana/project/a", { cache: true });
+    await editorListDirectoryFor(LOCAL_LOCATION, "/Users/dana/project/a", { cache: true, force: true });
     expect(mocks.invoke).toHaveBeenCalledTimes(2);
   });
 
   it("keeps only direct children when the remote list returns a whole subtree (git ls-files)", async () => {
     mocks.invoke.mockResolvedValueOnce([
-      { path: "/home/alwi/project/src/a.ts", kind: "file" },
-      { path: "/home/alwi/project/src/lib/b.ts", kind: "file" },
-      { path: "/home/alwi/project/src/lib/deep/c.ts", kind: "file" },
-      { path: "/home/alwi/project/src/ui", kind: "directory" },
-      { path: "/home/alwi/project/src/ui/x.tsx", kind: "file" },
+      { path: "/home/dana/project/src/a.ts", kind: "file" },
+      { path: "/home/dana/project/src/lib/b.ts", kind: "file" },
+      { path: "/home/dana/project/src/lib/deep/c.ts", kind: "file" },
+      { path: "/home/dana/project/src/ui", kind: "directory" },
+      { path: "/home/dana/project/src/ui/x.tsx", kind: "file" },
     ]);
 
-    const entries = await editorListDirectoryFor(SSH_LOCATION, "/home/alwi/project/src");
+    const entries = await editorListDirectoryFor(SSH_LOCATION, "/home/dana/project/src");
 
     expect(entries).toEqual([
-      { path: "/home/alwi/project/src/a.ts", kind: "file" },
-      { path: "/home/alwi/project/src/lib", kind: "directory" },
-      { path: "/home/alwi/project/src/ui", kind: "directory" },
+      { path: "/home/dana/project/src/a.ts", kind: "file" },
+      { path: "/home/dana/project/src/lib", kind: "directory" },
+      { path: "/home/dana/project/src/ui", kind: "directory" },
     ]);
   });
 
@@ -401,9 +401,9 @@ describe("editorIndexFilesFor", () => {
 
   it("asks Rust for the whole local index and joins its relative paths back onto the root", async () => {
     mocks.invoke.mockResolvedValueOnce({ files: ["a.ts", "src/b.ts"], truncated: false });
-    const index = await editorIndexFilesFor(LOCAL_LOCATION, "/Users/alwi/project/");
-    expect(mocks.invoke).toHaveBeenCalledWith("editor_index_files", { root: "/Users/alwi/project/" });
-    expect(index.files).toEqual(["/Users/alwi/project/a.ts", "/Users/alwi/project/src/b.ts"]);
+    const index = await editorIndexFilesFor(LOCAL_LOCATION, "/Users/dana/project/");
+    expect(mocks.invoke).toHaveBeenCalledWith("editor_index_files", { root: "/Users/dana/project/" });
+    expect(index.files).toEqual(["/Users/dana/project/a.ts", "/Users/dana/project/src/b.ts"]);
   });
 
   it("joins a Windows index with backslashes, as the tree and tabs spell those paths", async () => {
@@ -414,42 +414,42 @@ describe("editorIndexFilesFor", () => {
 
   it("uses the remote list, deep, files only", async () => {
     mocks.invoke.mockResolvedValueOnce([
-      { path: "/home/alwi/project/src", kind: "directory" },
-      { path: "/home/alwi/project/src/a.ts", kind: "file" },
+      { path: "/home/dana/project/src", kind: "directory" },
+      { path: "/home/dana/project/src/a.ts", kind: "file" },
     ]);
-    const index = await editorIndexFilesFor(SSH_LOCATION, "/home/alwi/project");
-    expect(mocks.invoke).toHaveBeenCalledWith("editor_list_entries_ssh", expect.objectContaining({ maxDepth: 10, remoteCwd: "/home/alwi/project" }));
-    expect(index).toEqual({ files: ["/home/alwi/project/src/a.ts"], truncated: false });
+    const index = await editorIndexFilesFor(SSH_LOCATION, "/home/dana/project");
+    expect(mocks.invoke).toHaveBeenCalledWith("editor_list_entries_ssh", expect.objectContaining({ maxDepth: 10, remoteCwd: "/home/dana/project" }));
+    expect(index).toEqual({ files: ["/home/dana/project/src/a.ts"], truncated: false });
   });
 
   it("skips heavy folders remotely too, like the local walk, and keeps dot-folders", async () => {
     mocks.invoke.mockResolvedValueOnce([
-      { path: "/home/alwi/p-hidden/.venv/lib/x.py", kind: "file" },
-      { path: "/home/alwi/p-hidden/.env", kind: "file" },
-      { path: "/home/alwi/p-hidden/.github/ci.yml", kind: "file" },
-      { path: "/home/alwi/p-hidden/web/node_modules/z.js", kind: "file" },
-      { path: "/home/alwi/p-hidden/src/a.ts", kind: "file" },
+      { path: "/home/dana/p-hidden/.venv/lib/x.py", kind: "file" },
+      { path: "/home/dana/p-hidden/.env", kind: "file" },
+      { path: "/home/dana/p-hidden/.github/ci.yml", kind: "file" },
+      { path: "/home/dana/p-hidden/web/node_modules/z.js", kind: "file" },
+      { path: "/home/dana/p-hidden/src/a.ts", kind: "file" },
     ]);
-    const index = await editorIndexFilesFor(SSH_LOCATION, "/home/alwi/p-hidden");
+    const index = await editorIndexFilesFor(SSH_LOCATION, "/home/dana/p-hidden");
     expect(index.files).toEqual([
-      "/home/alwi/p-hidden/.env",
-      "/home/alwi/p-hidden/.github/ci.yml",
-      "/home/alwi/p-hidden/src/a.ts",
+      "/home/dana/p-hidden/.env",
+      "/home/dana/p-hidden/.github/ci.yml",
+      "/home/dana/p-hidden/src/a.ts",
     ]);
   });
 
   it("caps the remote index like the local one and says so", async () => {
-    const many = Array.from({ length: 200_005 }, (_, i) => ({ path: `/home/alwi/p-cap/f${i}.ts`, kind: "file" as const }));
+    const many = Array.from({ length: 200_005 }, (_, i) => ({ path: `/home/dana/p-cap/f${i}.ts`, kind: "file" as const }));
     mocks.invoke.mockResolvedValueOnce(many);
-    const index = await editorIndexFilesFor(SSH_LOCATION, "/home/alwi/p-cap");
+    const index = await editorIndexFilesFor(SSH_LOCATION, "/home/dana/p-cap");
     expect(index.files).toHaveLength(200_000);
     expect(index.truncated).toBe(true);
   });
 
   it("uses the list cache for the remote index", async () => {
     mocks.invoke.mockResolvedValue([]);
-    await editorIndexFilesFor(SSH_LOCATION, "/home/alwi/p-cache");
-    await editorIndexFilesFor(SSH_LOCATION, "/home/alwi/p-cache");
+    await editorIndexFilesFor(SSH_LOCATION, "/home/dana/p-cache");
+    await editorIndexFilesFor(SSH_LOCATION, "/home/dana/p-cache");
     expect(mocks.invoke).toHaveBeenCalledTimes(1);
   });
 });
@@ -461,11 +461,11 @@ describe("editorRenameEntryFor / editorRevealEntry", () => {
   });
 
   it("renames over SSH with both paths relative to the remote root", async () => {
-    await editorRenameEntryFor(SSH_LOCATION, "src/a.rs", "src/b.rs", { remoteRoot: "/home/alwi/project/app" });
+    await editorRenameEntryFor(SSH_LOCATION, "src/a.rs", "src/b.rs", { remoteRoot: "/home/dana/project/app" });
 
     expect(mocks.invoke).toHaveBeenCalledWith("editor_rename_entry_ssh", {
-      target: { host: "devbox-vps", user: "alwi", port: 2222 },
-      remoteCwd: "/home/alwi/project/app",
+      target: { host: "devbox-vps", user: "dana", port: 2222 },
+      remoteCwd: "/home/dana/project/app",
       fromRelativePath: "src/a.rs",
       toRelativePath: "src/b.rs",
     });
@@ -475,7 +475,7 @@ describe("editorRenameEntryFor / editorRevealEntry", () => {
     await editorRenameEntryFor(LOCAL_LOCATION, "src/a.rs", "src/b.rs");
 
     expect(mocks.invoke).toHaveBeenCalledWith("editor_rename_entry", {
-      root: "/Users/alwi/project",
+      root: "/Users/dana/project",
       fromRelativePath: "src/a.rs",
       toRelativePath: "src/b.rs",
     });
@@ -488,9 +488,9 @@ describe("editorRenameEntryFor / editorRevealEntry", () => {
 
   it("reveals a local entry in Finder", async () => {
     mocks.invoke.mockResolvedValue(undefined);
-    await editorRevealEntry("/Users/alwi/project", "src/a.rs");
+    await editorRevealEntry("/Users/dana/project", "src/a.rs");
     expect(mocks.invoke).toHaveBeenCalledWith("editor_reveal_entry", {
-      root: "/Users/alwi/project",
+      root: "/Users/dana/project",
       relativePath: "src/a.rs",
     });
   });

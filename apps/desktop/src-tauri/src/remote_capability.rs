@@ -737,12 +737,12 @@ mod tests {
         let store = RemoteCapabilityStore::new();
         let t1 = SshToolTarget {
             host: "  MyHost  ".into(),
-            user: Some("  Alwi  ".into()),
+            user: Some("  Dana  ".into()),
             port: Some(22),
         };
         let t2 = SshToolTarget {
             host: "myhost".into(),
-            user: Some("alwi".into()),
+            user: Some("dana".into()),
             port: Some(22),
         };
         let profile = RemoteCapabilityProfile {

@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-01
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Terkait:** ADR-0046 (Note Node tampilan kertas), ADR-0038 (Automation sebagai service
   module-neutral — pola yang ditiru di sini), ADR-0014 (note asset), Lotus Task LOT2-67.
 
@@ -14,7 +14,7 @@ yang di-wire hanya masuk ke prompt lewat `buildAgentRunPrompt`, dan itu hanya di
 dimulai atau saat live agent punya *role*. Agent runner-first yang diajak bicara langsung tidak
 pernah menerima teks note, dan tidak ada tool MCP untuk memintanya.
 
-Alwi meminta tool-nya bisa dipakai di mode Canvas, Code, maupun Chat — bukan khusus canvas.
+Maintainer meminta tool-nya bisa dipakai di mode Canvas, Code, maupun Chat — bukan khusus canvas.
 
 ## Keputusan
 
@@ -55,7 +55,7 @@ Alwi meminta tool-nya bisa dipakai di mode Canvas, Code, maupun Chat — bukan k
 
 ## Tambahan 2026-10-01 — menulis: `lotus_notes_write`
 
-Alwi meminta agent juga bisa menulis. Masalah satu-satunya adalah race: selama canvas membuka project,
+Maintainer meminta agent juga bisa menulis. Masalah satu-satunya adalah race: selama canvas membuka project,
 note hidup di editor dan autosave canvas menyimpan node di memori — tulisan langsung ke store akan
 tertimpa sedetik kemudian.
 

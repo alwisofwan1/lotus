@@ -151,7 +151,7 @@ async fn run(s: &Setup) -> lotus_automation::Run {
 
 fn base_config() -> Value {
     json!({
-        "preset_id": "preset_alwi",
+        "preset_id": "preset_dana",
         "prompt": "Summarize what waits for my review, most urgent first.",
         "tools": [],
         "account": ME,
@@ -689,7 +689,7 @@ async fn a_scheduled_prompt_runs_as_a_full_agent_in_its_own_folder_and_keeps_its
 
     let recorded = s.w.store.run_session(&run.id).unwrap().expect("recorded on the run");
     assert_eq!(recorded.id, session.id);
-    assert_eq!(recorded.preset_id, "preset_alwi");
+    assert_eq!(recorded.preset_id, "preset_dana");
     let listed = s.w.store.list_runs(1).unwrap().remove(0);
     assert_eq!(listed.session, Some(recorded));
 }

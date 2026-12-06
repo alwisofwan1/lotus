@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (belum diimplementasi)
 - **Date:** 2026-10-11
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Terkait:** ADR-0053 (Voice Core — setting suara mode-neutral), Lotus #174 / #180 (mockup dan tab Voice).
 
 ## Keputusan

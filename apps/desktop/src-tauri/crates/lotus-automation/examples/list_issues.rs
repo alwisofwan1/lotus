@@ -2,7 +2,7 @@
 //!
 //! ```sh
 //! cargo run -p lotus-automation --example list_issues -- <owner/repo> <gh-account> [issue-number]
-//! # e.g. ... cli/cli alwisofwan1 1
+//! # e.g. ... cli/cli acme-dev-01 1
 //! ```
 //!
 //! Uses the current shell's environment (PATH must find `gh`).

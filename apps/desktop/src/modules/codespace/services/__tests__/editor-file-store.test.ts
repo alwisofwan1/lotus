@@ -37,15 +37,15 @@ import type { CodeSpaceStoredWorkspaceLocation } from "@/lib/tauri/codespace";
 const SSH_LOCATION: CodeSpaceStoredWorkspaceLocation = {
   kind: "ssh",
   host: "devbox-vps",
-  user: "alwi",
+  user: "dana",
   port: 2222,
-  remoteCwd: "/home/alwi",
+  remoteCwd: "/home/dana",
 };
 
 describe("editor-file-store", () => {
   beforeEach(() => {
     mocks.invoke.mockReset();
-    clearEditorFileBuffer("/home/alwi/project/src/main.ts");
+    clearEditorFileBuffer("/home/dana/project/src/main.ts");
   });
 
   it("reads SSH files relative to the active editor root", async () => {
@@ -56,15 +56,15 @@ describe("editor-file-store", () => {
       binary: false,
     });
 
-    const buffer = await readEditorFile("/home/alwi/project/src/main.ts", {
+    const buffer = await readEditorFile("/home/dana/project/src/main.ts", {
       location: SSH_LOCATION,
-      rootDir: "/home/alwi/project",
+      rootDir: "/home/dana/project",
     });
 
     expect(buffer.content).toBe("hello");
     expect(mocks.invoke).toHaveBeenCalledWith("editor_read_file_ssh", {
-      target: { host: "devbox-vps", user: "alwi", port: 2222 },
-      remoteCwd: "/home/alwi/project",
+      target: { host: "devbox-vps", user: "dana", port: 2222 },
+      remoteCwd: "/home/dana/project",
       relativePath: "src/main.ts",
     });
   });
@@ -79,21 +79,21 @@ describe("editor-file-store", () => {
       })
       .mockResolvedValueOnce({ mtime: 20 });
 
-    await readEditorFile("/home/alwi/project/src/main.ts", {
+    await readEditorFile("/home/dana/project/src/main.ts", {
       location: SSH_LOCATION,
-      rootDir: "/home/alwi/project",
+      rootDir: "/home/dana/project",
     });
-    updateEditorFileBuffer("/home/alwi/project/src/main.ts", "hello world");
+    updateEditorFileBuffer("/home/dana/project/src/main.ts", "hello world");
 
-    const buffer = await saveEditorFile("/home/alwi/project/src/main.ts", {
+    const buffer = await saveEditorFile("/home/dana/project/src/main.ts", {
       location: SSH_LOCATION,
-      rootDir: "/home/alwi/project",
+      rootDir: "/home/dana/project",
     });
 
     expect(buffer?.dirty).toBe(false);
     expect(mocks.invoke).toHaveBeenLastCalledWith("editor_write_file_ssh", {
-      target: { host: "devbox-vps", user: "alwi", port: 2222 },
-      remoteCwd: "/home/alwi/project",
+      target: { host: "devbox-vps", user: "dana", port: 2222 },
+      remoteCwd: "/home/dana/project",
       relativePath: "src/main.ts",
       content: "hello world",
       expectedMtime: 10,
@@ -264,9 +264,9 @@ describe("media viewer reads", () => {
 
   it("reads an SSH workspace file's bytes through the remote command", async () => {
     mocks.invoke.mockResolvedValueOnce(new ArrayBuffer(0));
-    await readEditorFileBytes("/home/alwi/project/a.png", { location: SSH_LOCATION, rootDir: "/home/alwi/project" });
+    await readEditorFileBytes("/home/dana/project/a.png", { location: SSH_LOCATION, rootDir: "/home/dana/project" });
     expect(mocks.invoke).toHaveBeenCalledWith("editor_read_file_bytes_ssh", expect.objectContaining({
-      remoteCwd: "/home/alwi/project",
+      remoteCwd: "/home/dana/project",
       relativePath: "a.png",
     }));
   });
@@ -381,18 +381,18 @@ describe("a file outside the workspace root", () => {
 
   it("is read over SSH from its own folder", async () => {
     mocks.invoke.mockResolvedValueOnce({ content: "x", mtime: 1, sizeBytes: 1, binary: false });
-    await readDiskFile("/home/alwi/other/b.ts", { location: SSH_LOCATION, rootDir: "/home/alwi/project" });
+    await readDiskFile("/home/dana/other/b.ts", { location: SSH_LOCATION, rootDir: "/home/dana/project" });
     expect(mocks.invoke).toHaveBeenCalledWith("editor_read_file_ssh", expect.objectContaining({
-      remoteCwd: "/home/alwi/other",
+      remoteCwd: "/home/dana/other",
       relativePath: "b.ts",
     }));
   });
 
   it("inside the root still goes by the root and the path below it", async () => {
     mocks.invoke.mockResolvedValueOnce({ content: "x", mtime: 1, sizeBytes: 1, binary: false });
-    await readDiskFile("/home/alwi/project/src/c.ts", { location: SSH_LOCATION, rootDir: "/home/alwi/project" });
+    await readDiskFile("/home/dana/project/src/c.ts", { location: SSH_LOCATION, rootDir: "/home/dana/project" });
     expect(mocks.invoke).toHaveBeenCalledWith("editor_read_file_ssh", expect.objectContaining({
-      remoteCwd: "/home/alwi/project",
+      remoteCwd: "/home/dana/project",
       relativePath: "src/c.ts",
     }));
   });

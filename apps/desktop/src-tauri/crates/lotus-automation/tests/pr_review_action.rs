@@ -191,7 +191,7 @@ async fn the_agent_gets_the_preset_the_schema_and_a_fenced_prompt_with_diff_and_
 
     let seen = w.agent.seen.lock().unwrap();
     let request = &seen[0];
-    assert_eq!(request.preset_id, "preset_alwi");
+    assert_eq!(request.preset_id, "preset_dana");
     // A review, or instead one question for the reviewer (PLAN §8 Q16, Q22).
     assert!(request.schema.get("required").is_none(), "{}", request.schema);
     assert!(request.schema["properties"]["summary"].is_object() && request.schema["properties"]["comments"].is_object());

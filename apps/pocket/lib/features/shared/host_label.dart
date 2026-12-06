@@ -15,7 +15,7 @@ String hostQualifier(String hostLabel, {required int pairedHosts}) =>
     pairedHosts < 2 ? '' : shortHostLabel(hostLabel);
 
 /// What to pre-fill the "name this machine" field with: drop `.local`, keep the first segment
-/// before a `-` (`Alwis-MacBook-Air.local` → `Alwis`). Deliberately not clever; the field is
+/// before a `-` (`Danas-MacBook-Air.local` → `Danas`). Deliberately not clever; the field is
 /// editable when offered, so a bad guess costs one tap.
 String suggestedNickname(String hostLabel) {
   final base = shortHostLabel(hostLabel);

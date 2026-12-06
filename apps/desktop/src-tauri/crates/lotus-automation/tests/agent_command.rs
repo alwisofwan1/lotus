@@ -217,7 +217,7 @@ fn a_status_line_a_wrapper_prints_before_the_result_is_skipped() {
 
 fn fence() -> lotus_automation::agent::ReviewFence {
     let config = json!({"mcpServers": {"context7": {"command": "c7"}, "lotus": {"command": "bun"}}});
-    lotus_automation::agent::ReviewFence::new(&["mcp__context7".to_string()], &config, "lotus", Some("alwisofwan1")).unwrap()
+    lotus_automation::agent::ReviewFence::new(&["mcp__context7".to_string()], &config, "lotus", Some("acme-dev-01")).unwrap()
 }
 
 /// ADR-0052 §3 (revised 2026-10-08): a headless review may run anything, but inside the Claude
@@ -240,7 +240,7 @@ fn a_headless_review_runs_sandboxed_without_a_token_and_reads_github_through_lot
     let allowed = format!("{},mcp__context7,mcp__lotus__lotus_github_read,mcp__lotus__lotus_notion_read", REVIEW_TOOLS.join(","));
     let servers = json!({"mcpServers": {
         "context7": {"command": "c7"},
-        "lotus": {"command": "bun", "env": {"LOTUS_REVIEW_GH_ACCOUNT": "alwisofwan1", "LOTUS_PROFILE_KEY": "lotus"}},
+        "lotus": {"command": "bun", "env": {"LOTUS_REVIEW_GH_ACCOUNT": "acme-dev-01", "LOTUS_PROFILE_KEY": "lotus"}},
     }})
     .to_string();
     let settings = review_settings(false, &[]).to_string();
@@ -307,7 +307,7 @@ fn a_review_starts_only_the_mcp_servers_its_tools_name() {
 fn a_review_that_reads_github_needs_the_lotus_server_and_one_that_does_not_starts_none() {
     use lotus_automation::agent::ReviewFence;
     let without = json!({"mcpServers": {"context7": {"url": "u"}}});
-    let err = ReviewFence::new(&[], &without, "lotus-dev", Some("alwisofwan1")).unwrap_err();
+    let err = ReviewFence::new(&[], &without, "lotus-dev", Some("acme-dev-01")).unwrap_err();
     assert!(err.contains("lotus-dev") && err.contains("restart Lotus"), "{err}");
     let quiet = ReviewFence::new(&[], &without, "lotus-dev", None).unwrap();
     assert_eq!((quiet.mcp_servers, quiet.tools), (json!({"mcpServers": {}}), vec![]));
@@ -441,7 +441,7 @@ async fn a_review_without_the_lotus_mcp_server_fails_before_the_agent_starts() {
             prompt: "x".into(),
             schema: json!({"type":"object"}),
             tools: vec![],
-            access: Access::ReadOnly { mcp_tools: vec![], github_account: Some("alwisofwan1".into()), run_tests: false },
+            access: Access::ReadOnly { mcp_tools: vec![], github_account: Some("acme-dev-01".into()), run_tests: false },
             session: None,
             workspace: None,
             repo: None,

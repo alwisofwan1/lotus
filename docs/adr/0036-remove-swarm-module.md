@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-09-19
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Supersedes:** 0016 (swarm-workflow-evolves-canvas-team-template), 0017 (swarm-teams-are-global-catalog-not-project-scoped)
 - **Menyempitkan:** 0026 (codecanvas-standalone-ade-swarm-optional-consumer) — konsumen opsionalnya sudah tidak ada
 

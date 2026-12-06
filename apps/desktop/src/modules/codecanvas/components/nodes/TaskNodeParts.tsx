@@ -161,7 +161,7 @@ export interface SplitMenuItem {
 }
 
 /**
- * One primary action with its choices behind a chevron: Delegate · Alwi ▾ on a linked task, Run ▾
+ * One primary action with its choices behind a chevron: Delegate · Dana ▾ on a linked task, Run ▾
  * on a local one. `items` are grouped; a group boundary draws a rule.
  */
 export function TaskSplitButton({

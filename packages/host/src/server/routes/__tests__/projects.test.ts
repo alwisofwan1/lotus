@@ -154,7 +154,7 @@ describe("POST /api/projects/clone", () => {
     });
 
   it("answers with a task id the caller can come back to", async () => {
-    const started = await post({ url: "https://github.com/alwi/tkt-worker.git" });
+    const started = await post({ url: "https://github.com/dana/tkt-worker.git" });
     expect(started.status).toBe(200);
     const { taskId } = (await started.json()) as { taskId: string };
     expect(taskId).toBeTruthy();
@@ -180,11 +180,11 @@ describe("POST /api/projects/clone", () => {
   });
 
   it("tells a bad name apart from a name already taken", async () => {
-    const bad = await post({ url: "https://github.com/alwi/x.git", name: ".hidden" });
+    const bad = await post({ url: "https://github.com/dana/x.git", name: ".hidden" });
     expect(bad.status).toBe(400);
 
     mkdirSync(join(root, "taken"));
-    const clash = await post({ url: "https://github.com/alwi/taken.git" });
+    const clash = await post({ url: "https://github.com/dana/taken.git" });
     expect(clash.status).toBe(409);
   });
 
@@ -205,7 +205,7 @@ describe("POST /api/projects/clone — a host with no workspace root", () => {
     const res = await fetch(`${url}/api/projects/clone`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_KEY}` },
-      body: JSON.stringify({ url: "https://github.com/alwi/x.git" }),
+      body: JSON.stringify({ url: "https://github.com/dana/x.git" }),
     });
     expect(res.status).toBe(503);
   });

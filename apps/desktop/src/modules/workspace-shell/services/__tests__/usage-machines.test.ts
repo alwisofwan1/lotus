@@ -64,7 +64,7 @@ describe("machineGroups", () => {
   });
 
   it("labels a machine by host, keeping a port only when it is not 22", () => {
-    expect(machineLabel("alwi@devbox-vps:22")).toBe("devbox-vps");
+    expect(machineLabel("dana@devbox-vps:22")).toBe("devbox-vps");
     expect(machineLabel("devbox-vps")).toBe("devbox-vps");
     expect(machineLabel("root@10.0.0.5:2222")).toBe("10.0.0.5:2222");
   });

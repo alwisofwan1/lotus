@@ -1,7 +1,7 @@
 # 0069 — Lampiran chat di mesin lain adalah salinan di folder data host
 
 - **Status:** Accepted (2026-11-23)
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Terkait:** `plans/chat-remote-host/PARITY-RESEARCH.md` (bagian 5), ADR untuk Chat di VPS (Opsi B)
 
 Di chat lokal, file yang di-drop dikirim dengan path aslinya, jadi agent mengubah file milik user.

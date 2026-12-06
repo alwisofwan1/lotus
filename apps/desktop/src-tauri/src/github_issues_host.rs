@@ -172,15 +172,15 @@ mod tests {
     fn settings() -> serde_json::Value {
         json!({ "ticketSources": [
             { "id": "notion-x", "kind": "notion", "dataSourceId": "d", "mapping": {} },
-            { "id": "github-initech-lotus", "kind": "github", "account": "alwisofwan1", "repo": "initech/lotus", "name": "lotus" },
-            { "id": "github-bad", "kind": "github", "account": "alwisofwan1", "repo": "initech/../x", "name": "bad" },
+            { "id": "github-initech-lotus", "kind": "github", "account": "acme-dev-01", "repo": "initech/lotus", "name": "lotus" },
+            { "id": "github-bad", "kind": "github", "account": "acme-dev-01", "repo": "initech/../x", "name": "bad" },
         ]})
     }
 
     #[test]
     fn a_github_source_is_read_from_settings_by_id() {
         let source = github_source_in(&settings(), "github-initech-lotus").unwrap();
-        assert_eq!(source, GitHubSourceSettings { account: "alwisofwan1".into(), repo: "initech/lotus".into() });
+        assert_eq!(source, GitHubSourceSettings { account: "acme-dev-01".into(), repo: "initech/lotus".into() });
     }
 
     #[test]

@@ -5,9 +5,9 @@ const TOKEN: &str = "gho_SECRETSECRETSECRET";
 #[test]
 fn the_account_token_is_fetched_for_that_account_only() {
     let gh = Gh::new("gh");
-    let inv = gh.token_invocation("alwisofwan1").unwrap();
+    let inv = gh.token_invocation("acme-dev-01").unwrap();
     assert_eq!(inv.program, "gh");
-    assert_eq!(inv.args, vec!["auth", "token", "--hostname", "github.com", "--user", "alwisofwan1"]);
+    assert_eq!(inv.args, vec!["auth", "token", "--hostname", "github.com", "--user", "acme-dev-01"]);
 }
 
 #[test]
@@ -28,7 +28,7 @@ fn an_api_call_carries_the_token_in_the_environment_never_in_arguments_or_logs()
 #[test]
 fn an_account_name_that_could_act_as_a_flag_is_refused() {
     let gh = Gh::new("gh");
-    for account in ["--hostname=evil.dev", "", "a b", "alwi;rm"] {
+    for account in ["--hostname=evil.dev", "", "a b", "dana;rm"] {
         assert!(matches!(gh.token_invocation(account), Err(GhRefusal::BadAccount(_))), "{account:?}");
     }
 }
@@ -40,7 +40,7 @@ fn a_github_pull_request_response_is_read_into_the_gate_facts() {
         "state": "closed", "merged": true, "draft": false,
         "user": { "login": "teammate" }, "head": { "sha": "abc123" },
         "title": "Fix", "body": null,
-        "requested_reviewers": [{ "login": "alwisofwan1" }],
+        "requested_reviewers": [{ "login": "acme-dev-01" }],
         "requested_teams": [{ "slug": "team-orbit" }]
     });
 
@@ -50,7 +50,7 @@ fn a_github_pull_request_response_is_read_into_the_gate_facts() {
     assert_eq!(pr.author, "teammate");
     assert_eq!(pr.head_sha, "abc123");
     assert_eq!(pr.body, "", "a null body reads as empty");
-    assert_eq!(pr.requested_users, vec!["alwisofwan1"]);
+    assert_eq!(pr.requested_users, vec!["acme-dev-01"]);
     assert_eq!(pr.requested_teams, vec!["initech/team-orbit"], "teams are qualified by the repo's org");
 }
 
@@ -81,12 +81,12 @@ fn the_logged_in_gh_accounts_are_read_from_hosts_yml_without_any_token() {
 github.com:
     git_protocol: ssh
     users:
-        alwisofwan1:
-        masjidubk13:
+        acme-dev-01:
+        acme-team-2:
             oauth_token: gho_SHOULD_NEVER_BE_READ
             nested:
                 deeper: value
-    user: alwisofwan1
+    user: acme-dev-01
 ghe.example.com:
     users:
         someone:
@@ -95,8 +95,8 @@ ghe.example.com:
     assert_eq!(
         parse_gh_hosts(hosts),
         vec![
-            GhAccount { login: "alwisofwan1".into(), active: true },
-            GhAccount { login: "masjidubk13".into(), active: false },
+            GhAccount { login: "acme-dev-01".into(), active: true },
+            GhAccount { login: "acme-team-2".into(), active: false },
         ],
         "github.com accounts only, active one marked"
     );
@@ -122,8 +122,8 @@ fn the_threads_of_our_review_are_read_with_their_replies_oldest_first() {
     // Shaped like GET /repos/acme/acme-web/pulls/2511/comments on 2026-09-28.
     let body = r#"[
       {"id": 10, "pull_request_review_id": 1, "in_reply_to_id": null, "path": "a.tsx", "line": null, "original_line": 824, "user": {"login": "someone-else"}, "body": "Not ours"},
-      {"id": 20, "pull_request_review_id": 7, "in_reply_to_id": null, "path": "b.tsx", "line": null, "original_line": 1394, "user": {"login": "alwisofwan1"}, "body": "**[should-fix]** Name overflows."},
-      {"id": 21, "pull_request_review_id": 7, "in_reply_to_id": null, "path": "c.tsx", "line": 238, "original_line": 238, "user": {"login": "alwisofwan1"}, "body": "**[should-fix]** Hard-coded 960px."},
+      {"id": 20, "pull_request_review_id": 7, "in_reply_to_id": null, "path": "b.tsx", "line": null, "original_line": 1394, "user": {"login": "acme-dev-01"}, "body": "**[should-fix]** Name overflows."},
+      {"id": 21, "pull_request_review_id": 7, "in_reply_to_id": null, "path": "c.tsx", "line": 238, "original_line": 238, "user": {"login": "acme-dev-01"}, "body": "**[should-fix]** Hard-coded 960px."},
       {"id": 31, "pull_request_review_id": 8, "in_reply_to_id": 20, "path": "b.tsx", "line": null, "original_line": 1394, "user": {"login": "doni255"}, "body": "Good catch, fixed in 927ad011."},
       {"id": 30, "pull_request_review_id": 9, "in_reply_to_id": 10, "path": "a.tsx", "line": null, "original_line": 824, "user": {"login": "doni255"}, "body": "reply to someone else"},
       {"id": 32, "pull_request_review_id": 9, "in_reply_to_id": 20, "path": "b.tsx", "line": null, "original_line": 1394, "user": {"login": "orange-devbox[bot]"}, "body": "Confirmed."}
@@ -152,10 +152,10 @@ const HOSTS: &str = "\
 github.com:
     git_protocol: ssh
     users:
-        alwisofwan1:
-        masjidubk13:
+        acme-dev-01:
+        acme-team-2:
             oauth_token: gho_kept_in_file
-    user: alwisofwan1
+    user: acme-dev-01
 ghe.example.com:
     users:
         someone:
@@ -165,14 +165,14 @@ ghe.example.com:
 #[test]
 fn gh_accounts_are_read_from_the_github_com_section_only() {
     use lotus_automation::github::gh_hosts_accounts;
-    assert_eq!(gh_hosts_accounts(HOSTS), Some(vec!["alwisofwan1".to_string(), "masjidubk13".to_string()]));
+    assert_eq!(gh_hosts_accounts(HOSTS), Some(vec!["acme-dev-01".to_string(), "acme-team-2".to_string()]));
 }
 
 #[test]
 fn an_account_list_that_cannot_be_read_is_unknown_not_empty() {
     use lotus_automation::github::gh_hosts_accounts;
     // Before gh 2.40 there was no `users:` map: say nothing rather than lock every account out.
-    assert_eq!(gh_hosts_accounts("github.com:\n    user: alwi\n    oauth_token: x\n"), None);
+    assert_eq!(gh_hosts_accounts("github.com:\n    user: dana\n    oauth_token: x\n"), None);
     assert_eq!(gh_hosts_accounts("github.com: [not, a, map]\n"), None);
 }
 
@@ -202,16 +202,16 @@ fn gh_config_dir_follows_gh_precedence_in_the_environment_gh_runs_in() {
 #[test]
 fn an_account_gh_logged_out_is_known_as_logged_out() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("hosts.yml"), HOSTS.replace("        masjidubk13:\n            oauth_token: gho_kept_in_file\n", "")).unwrap();
+    std::fs::write(dir.path().join("hosts.yml"), HOSTS.replace("        acme-team-2:\n            oauth_token: gho_kept_in_file\n", "")).unwrap();
     let gh = Gh::new("gh").with_base_env([("GH_CONFIG_DIR".to_string(), dir.path().display().to_string())]);
-    assert!(gh.is_logged_out("masjidubk13"));
-    assert!(!gh.is_logged_out("alwisofwan1"));
+    assert!(gh.is_logged_out("acme-team-2"));
+    assert!(!gh.is_logged_out("acme-dev-01"));
 }
 
 #[test]
 fn without_a_readable_hosts_file_no_account_is_called_logged_out() {
     let dir = tempfile::tempdir().unwrap();
     let gh = Gh::new("gh").with_base_env([("GH_CONFIG_DIR".to_string(), dir.path().display().to_string())]);
-    assert!(!gh.is_logged_out("alwisofwan1"), "no file: leave it to gh");
-    assert!(!Gh::new("gh").is_logged_out("alwisofwan1"), "no environment: leave it to gh");
+    assert!(!gh.is_logged_out("acme-dev-01"), "no file: leave it to gh");
+    assert!(!Gh::new("gh").is_logged_out("acme-dev-01"), "no environment: leave it to gh");
 }

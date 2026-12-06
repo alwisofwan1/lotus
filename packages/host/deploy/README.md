@@ -19,7 +19,7 @@ one path is dead, try the other before concluding the machine is unreachable:
 
 ```bash
 ssh devbox-vps 'echo ok'                       # Cloudflare Access
-ssh -i ~/.ssh/devbox-vps-alwi alwi@100.64.0.10 'echo ok'   # tailnet
+ssh -i ~/.ssh/devbox-vps-dana dana@100.64.0.10 'echo ok'   # tailnet
 ```
 
 | File | What it is |
@@ -93,9 +93,9 @@ scp packages/host/dist/lotus-remote-bin-linux-x64 devbox-vps:/tmp/
 ssh devbox-vps 'bash ~/lotus-deploy/install.sh --binary /tmp/lotus-remote-bin-linux-x64'
 
 # Or over the tailnet, when the Access token has expired:
-scp -i ~/.ssh/devbox-vps-alwi \
-    packages/host/dist/lotus-remote-bin-linux-x64 alwi@100.64.0.10:/tmp/
-ssh -i ~/.ssh/devbox-vps-alwi alwi@100.64.0.10 \
+scp -i ~/.ssh/devbox-vps-dana \
+    packages/host/dist/lotus-remote-bin-linux-x64 dana@100.64.0.10:/tmp/
+ssh -i ~/.ssh/devbox-vps-dana dana@100.64.0.10 \
     'bash ~/lotus-deploy/install.sh --binary /tmp/lotus-remote-bin-linux-x64'
 ```
 
@@ -179,7 +179,7 @@ diff <(ssh devbox-vps 'S=$(grep LOTUS_MOBILE_ADMIN_SECRET /etc/lotus-host.env | 
   && echo "VPS is running this commit"
 ```
 
-Swap `devbox-vps` for `-i ~/.ssh/devbox-vps-alwi alwi@100.64.0.10` when Access is down.
+Swap `devbox-vps` for `-i ~/.ssh/devbox-vps-dana dana@100.64.0.10` when Access is down.
 
 **The secret is read out of `/etc/lotus-host.env`, not out of the shell.** systemd hands it to
 the unit; an interactive `ssh` gets no such thing, so the older form of this snippet sent an

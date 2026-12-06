@@ -14,7 +14,7 @@ import { CLAUDE_EFFORTS, CODEX_EFFORTS_XHIGH } from "@/config/models/catalog";
  * `args`; a separate `model` field would be a setting those runs never see. So the pickers are a
  * way of WRITING flags, and reading a preset means lifting the flags they own back out of `args`.
  *
- * Lifting is also what keeps an old preset honest: `Alwi` was saved as
+ * Lifting is also what keeps an old preset honest: `Dana` was saved as
  * `ccs acme` + `--dangerously-skip-permissions`, and must open as Full access, not Ask first.
  */
 

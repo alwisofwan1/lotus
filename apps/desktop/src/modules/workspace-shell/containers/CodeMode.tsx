@@ -1470,7 +1470,7 @@ export function CodeMode({
         The prompt names the pane.
 
         A pane called after its folder tells you where it is and nothing about why it is open, and
-        with two shells in one folder it does not even do that ("alwisofwan", "alwisofwan 2"). The
+        with two shells in one folder it does not even do that ("devexample", "devexample 2"). The
         name is written BEFORE the write goes out, so it is there while the agent is still starting,
         and `paneTitleSeed` refuses whenever the pane already has one — the first ask is what a pane
         is called, not the latest one. See `services/pane-title.ts` for why that is `bb`'s rule.

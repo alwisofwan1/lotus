@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (desain; belum diimplementasi)
 - **Date:** 2026-10-06
-- **Deciders:** Alwi
+- **Deciders:** maintainer
 - **Terkait:** `plans/codecanvas-frames/AUDIT.md`, `plans/codecanvas-frames/DECISIONS.md`,
   `plans/codecanvas-grouping/plan.md` (group lama), mockup `mockups/lotus-canvas.pen` (Spaces).
 

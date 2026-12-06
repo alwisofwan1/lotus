@@ -71,9 +71,9 @@ vi.mock("@/modules/codespace/components/workbench/WorkbenchDiffPreview", () => (
 
 const cell: WorkbenchCellData = {
   id: "workbench-1",
-  cwd: "/home/alwi/repo",
+  cwd: "/home/dana/repo",
   type: "workbench",
-  rootDir: "/home/alwi/repo",
+  rootDir: "/home/dana/repo",
   tabs: [],
   activeTabId: null,
 };
@@ -81,8 +81,8 @@ const cell: WorkbenchCellData = {
 const sshLocation: WorkspaceLocation = {
   kind: "ssh",
   host: "devbox-vps",
-  user: "alwi",
-  remoteCwd: "/home/alwi/repo",
+  user: "dana",
+  remoteCwd: "/home/dana/repo",
 };
 
 describe("WorkbenchCell SSH performance", () => {
@@ -95,7 +95,7 @@ describe("WorkbenchCell SSH performance", () => {
     mocks.codespaceGitRepoSummaryFor.mockResolvedValue(null);
     mocks.readEditorFile.mockReset();
     mocks.readEditorFile.mockResolvedValue({
-      path: "/home/alwi/repo/README.md",
+      path: "/home/dana/repo/README.md",
       content: "hello",
       savedContent: "hello",
       mtime: 1,
@@ -153,7 +153,7 @@ describe("WorkbenchCell SSH performance", () => {
       <WorkbenchCell
         cell={{
           ...cell,
-          tabs: [{ id: "tab-readme", kind: "file", filePath: "/home/alwi/repo/README.md" }],
+          tabs: [{ id: "tab-readme", kind: "file", filePath: "/home/dana/repo/README.md" }],
           activeTabId: "tab-readme",
         }}
         enabled={false}
