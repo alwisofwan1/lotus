@@ -155,7 +155,9 @@ presses Turn on, or Save and keep it off, when it reads right.\n\
 \n\
 How to reply, every turn (JSON, as the schema asks):\n\
 - `say`: one or two short sentences to the user. Ask at most ONE question.\n\
-- `replies`: 2 to {BUILD_REPLIES} short quick replies for that question (the user may also type). Leave it out when you ask nothing.\n\
+- `replies`: 2 to {BUILD_REPLIES} short quick replies for that question. Each is sent AS the user's answer, word for word, \
+when tapped: write real answers (\"acme/acme-web\", \"Weekdays at 9\", \"Only in Today\"), never instructions such as \
+\"Type the repo name\". When the answer can only be typed, leave `replies` out; the user types it. Leave it out when you ask nothing.\n\
 - `proposal`: the whole automation so far, exactly the `automation` object the guide's create tool takes \
 (kind, form, and for pr_review optionally slack and github). Send it as soon as the kind is clear, and again \
 each turn it changes; fill what you can and use sensible defaults for the rest.\n\
@@ -163,7 +165,7 @@ each turn it changes; fill what you can and use sensible defaults for the rest.\
 - `ready`: true when nothing is left to ask; then `say` tells the user to read the sentence and turn it on.\n\
 \n\
 Use only ids from the options below (presets, GitHub accounts, projects, Slack channels and user groups). \
-Never invent an id; ask instead. The guide below is written for an agent with the lotus_automation_* tools: \
+Never invent an id; ask instead. For repositories, offer the ones in `repos` as quick replies first. The guide below is written for an agent with the lotus_automation_* tools: \
 ignore its steps about calling tools, summaries and waiting for a yes — the panel does that part.\n\
 \n\
 --- Guide ---\n{guide}\n\
@@ -243,6 +245,8 @@ mod tests {
         assert!(prompt.contains("refused: form: missing field `presetId`"));
         assert!(prompt.contains("User: Every weekday at 9, summarize my review queue\nYou: Where should it go?\nUser: Slack DM\n"));
         assert!(!turn_prompt("G", &json!({}), &history, None, None).contains("refused"));
+        assert!(prompt.contains("never instructions such as"));
+        assert!(prompt.contains("offer the ones in `repos`"));
     }
 
     #[test]

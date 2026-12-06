@@ -609,6 +609,7 @@ impl AutomationRuntime {
             "presets": list_presets(),
             "githubAccounts": list_gh_accounts(),
             "projects": projects_option(&self.workspaces.all()),
+            "repos": repos_option(&self.workspaces.all()).await,
             "mcpServers": {
                 "allow": list_mcp_servers(),
                 "note": "Values for pr_review mcpTools: a whole server (mcp__server) or one tool (mcp__server__tool). \
@@ -1656,6 +1657,35 @@ fn projects_option(workspaces: &[WorkspaceFolder]) -> serde_json::Value {
     })
 }
 
+/// GitHub repositories of the rail's projects (`owner/name`, from each folder's `origin`), so an
+/// agent offers repos the user works in rather than asking them to type one.
+async fn repos_option(workspaces: &[WorkspaceFolder]) -> serde_json::Value {
+    let folders: Vec<String> = workspaces.iter().map(|w| w.cwd.clone()).collect();
+    let found = tokio::task::spawn_blocking(move || {
+        folders.iter().map(|f| crate::git_graph::github_repo(std::path::Path::new(f))).collect::<Vec<_>>()
+    })
+    .await
+    .unwrap_or_default();
+    repos_list(workspaces, found)
+}
+
+fn repos_list(workspaces: &[WorkspaceFolder], found: Vec<Option<String>>) -> serde_json::Value {
+    let mut seen = std::collections::HashSet::new();
+    let list: Vec<serde_json::Value> = workspaces
+        .iter()
+        .zip(found)
+        .filter_map(|(w, repo)| repo.map(|r| (w, r)))
+        .filter(|(_, r)| seen.insert(r.clone()))
+        .map(|(w, r)| serde_json::json!({ "repo": r, "projectId": w.id }))
+        .collect();
+    serde_json::json!({
+        "list": list,
+        "note": "owner/name of the GitHub repositories the user's Lotus projects are clones of. Offer these for \
+                 pr_review repos (and owner/* for a whole org) before asking the user to type one; any other \
+                 owner/name the user gives is fine too.",
+    })
+}
+
 /// Said plainly when Slack is not connected, so the agent tells the user before
 /// saving an automation that depends on it; `None` when connected.
 fn slack_warning(state: &str) -> Option<String> {
@@ -1816,6 +1846,23 @@ mod tests {
             ])
         );
         assert!(options["note"].as_str().unwrap().contains("workspaceId"));
+    }
+
+    #[test]
+    fn repos_come_from_the_projects_once_each_and_skip_folders_without_github() {
+        let ws = |id: &str| WorkspaceFolder { id: id.into(), cwd: format!("/w/{id}"), name: None };
+        let options = super::repos_list(
+            &[ws("ws-1"), ws("ws-2"), ws("ws-3"), ws("ws-4")],
+            vec![Some("acme/acme-web".into()), None, Some("acme/acme-api".into()), Some("acme/acme-web".into())],
+        );
+        assert_eq!(
+            options["list"],
+            serde_json::json!([
+                { "repo": "acme/acme-web", "projectId": "ws-1" },
+                { "repo": "acme/acme-api", "projectId": "ws-3" },
+            ])
+        );
+        assert!(options["note"].as_str().unwrap().contains("pr_review repos"));
     }
 
     #[test]

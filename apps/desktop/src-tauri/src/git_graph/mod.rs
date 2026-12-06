@@ -293,6 +293,12 @@ fn github_url(repo: &Path) -> Option<String> {
     try_text(repo, &["remote", "get-url", "origin"]).and_then(|url| parse::github_web_url(&url))
 }
 
+/// The `owner/name` of a folder's `origin` on GitHub, for automations that name repositories.
+/// Not a git folder, no origin, or another host: `None`.
+pub(crate) fn github_repo(folder: &Path) -> Option<String> {
+    github_url(folder).and_then(|url| url.strip_prefix("https://github.com/").map(str::to_string))
+}
+
 /// `diff-tree --root <sha>` prints the commit's own hash first; two trees do not.
 fn strip_root_sha<'a>(raw: &'a str, sha: &str) -> &'a str {
     raw.strip_prefix(sha).map_or(raw, |rest| rest.trim_start_matches(['\0', '\n']))
