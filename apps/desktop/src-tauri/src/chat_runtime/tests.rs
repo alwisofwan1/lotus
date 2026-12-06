@@ -857,6 +857,20 @@ fn a_queued_delegation_survives_a_restart_and_starts_after_it() {
 }
 
 // Sync on purpose: with a runtime around, the finished turn below would start `next` by itself.
+#[tokio::test]
+async fn deleting_a_running_chat_under_lotusbot_starts_the_next_queued_one() {
+    // Its `session/ended` cannot be stored once the chat is gone, so delete itself frees the slot.
+    let (rt, _) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+    let busy = child_of(&rt, &bot);
+    assert!(!rt.admit_or_queue(first_message(&busy), 1).unwrap());
+    feed(&rt, &busy, json!({"type": "turn/started", "turnId": "t", "input": null}));
+    let waiting = child_of(&rt, &bot);
+    assert!(rt.admit_or_queue(first_message(&waiting), 1).unwrap());
+    rt.delete_thread(&busy).await.unwrap();
+    assert!(!rt.is_queued(&waiting), "the queued chat was taken to start");
+}
+
 #[test]
 fn a_deleted_queued_delegation_does_not_hold_up_the_rest() {
     let (rt, _) = runtime();
@@ -867,7 +881,8 @@ fn a_deleted_queued_delegation_does_not_hold_up_the_rest() {
     let next = child_of(&rt, &bot);
     assert!(rt.admit_or_queue(first_message(&gone), 1).unwrap());
     assert!(rt.admit_or_queue(first_message(&next), 1).unwrap());
-    tokio::runtime::Runtime::new().unwrap().block_on(rt.delete_thread(&gone)).unwrap();
+    // Straight from the store: `delete_thread` would drain the queue itself, with the settings' cap.
+    rt.inner.core.lock().store().unwrap().delete_thread(&gone).unwrap();
     feed(&rt, &first, json!({"type": "turn/started", "turnId": "t", "input": null}));
     feed(&rt, &first, json!({"type": "turn/completed", "turnId": "t", "status": "completed", "error": null, "usage": null}));
     assert_eq!(rt.take_admitted(1), Some(first_message(&next)));

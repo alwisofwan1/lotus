@@ -1185,6 +1185,11 @@ impl ChatRuntime {
             named
         };
         self.inner.starting.lock().remove(thread_id);
+        // Its `session/ended` can no longer be stored, so that event frees no LotusBot slot: free it here.
+        let queued = !self.inner.core.lock().lotusbot_queue.is_empty();
+        if queued {
+            self.drain_lotusbot_queue();
+        }
         if let Some(worktree) = worktree {
             let this = self.clone();
             tokio::task::spawn_blocking(move || this.reap_worktrees(Some(vec![worktree])));
