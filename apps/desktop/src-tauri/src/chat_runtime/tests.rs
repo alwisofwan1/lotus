@@ -769,10 +769,12 @@ fn lotusbot_must_name_the_project_it_delegates_into() {
     assert!(delegation_cwd(own, Some(Kind::Bot), None).unwrap_err().contains("pass cwd"));
     assert!(delegation_cwd(own, Some(Kind::Bot), Some(own)).unwrap_err().contains("own folder"));
     assert!(delegation_cwd(own, Some(Kind::Bot), Some("/no/such/folder")).unwrap_err().contains("not a folder"));
-    // Anyone else's child works where its parent does, unless the parent names a folder.
+    // Anyone else's child works where its parent does: only LotusBot may send one elsewhere.
     assert_eq!(delegation_cwd(project, None, None).unwrap(), project);
     assert_eq!(delegation_cwd(project, Some(Kind::Descendant), None).unwrap(), project);
-    assert_eq!(delegation_cwd(project, None, Some(own)).unwrap(), own);
+    assert_eq!(delegation_cwd(project, None, Some(project)).unwrap(), project, "naming its own folder is harmless");
+    assert!(delegation_cwd(project, None, Some(own)).unwrap_err().contains("only LotusBot"));
+    assert!(delegation_cwd(project, Some(Kind::Descendant), Some(own)).unwrap_err().contains("only LotusBot"));
 }
 
 fn first_message(child: &str) -> lotusbot::Queued {

@@ -20985,7 +20985,7 @@ var TOOLS = [
         worktree: { type: "boolean", description: "Give the child its own git worktree and branch (default false)." },
         cwd: {
           type: "string",
-          description: "Absolute path of the project folder the child works in. Omit to use this chat's folder; LotusBot must always pass it."
+          description: "LotusBot only, and always: absolute path of the project folder the child works in. Any other chat leaves it out; its child works in its own folder."
         },
         verify: {
           description: "true, or { model, effort, rounds } for the verifier (other provider; effort defaults to high, else medium; rounds 1-5, default 2).",

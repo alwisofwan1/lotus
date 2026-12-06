@@ -87,14 +87,15 @@ pub(super) fn lineage(threads: &[(String, Option<String>, Option<String>)], id: 
 }
 
 /// The folder a delegated thread works in. LotusBot must name the project (its own folder is never
-/// one); any other chat may, and otherwise its child works where it does.
+/// one). Any other chat's child works where that chat does: only LotusBot works across projects.
 pub(super) fn delegation_cwd(parent_cwd: &str, parent: Option<Kind>, requested: Option<&str>) -> Result<String, String> {
     match requested.map(str::trim).filter(|c| !c.is_empty()) {
         Some(cwd) if !Path::new(cwd).is_dir() => Err(format!("{cwd} is not a folder")),
         Some(cwd) if parent == Some(Kind::Bot) && Path::new(cwd) == Path::new(parent_cwd) => {
             Err("that is LotusBot's own folder: pass the project's folder as cwd".into())
         }
-        Some(cwd) => Ok(cwd.to_string()),
+        Some(cwd) if parent == Some(Kind::Bot) || Path::new(cwd) == Path::new(parent_cwd) => Ok(cwd.to_string()),
+        Some(_) => Err("only LotusBot passes cwd: your delegated chat works in your own folder, so leave cwd out".into()),
         None if parent == Some(Kind::Bot) => Err("LotusBot delegates into a project: pass cwd, the project's absolute path".into()),
         None => Ok(parent_cwd.to_string()),
     }
