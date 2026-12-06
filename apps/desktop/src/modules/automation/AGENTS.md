@@ -81,11 +81,12 @@ Components and API projections live here; native review/dispatch invariants belo
   never waits for it: a scheduled prompt runs ONCE for real through `trial_action` (an
   AgentPromptAction without history, sessions or Google) with `dry_run` in its payload, so it is
   headless, keeps nothing and sends no DM, Sheet or Drive — the agent's own tools still run, and
-  the UI says so; a PR review only reads each repo as its account (`GhCli::repo_access`). A trial
+  a warning note above the button says so in full (not a hint): point it at a test channel or
+  repo first. A PR review only reads each repo as its account (`GhCli::repo_access`). A trial
   is dropped when the proposal changes; closing the build aborts it, and its agent with it.
   "Open in an agent pane instead" stays offered when the host passes `onCreateWithAgent`.
-- The right pane opens on a user action (a row's click/Enter) and closes with its X or Esc. One exception (decided 2026-12-05): Today on a surface wide
-  enough for both columns opens its first waiting item on its own; an X/Esc keeps it closed until
+- The right pane opens on a user action (a row's click/Enter) and closes with its X or Esc.
+  One exception (decided 2026-12-05): Today on a surface wide enough for both columns opens its first waiting item on its own; an X/Esc keeps it closed until
   the next tab change, and j/k then move the selection without opening it. Overlay widths and the
   Dock never auto-open: list → item.
 - A run's conversation is a chat thread in Lotus (`RunThread`), never a terminal pane: under a

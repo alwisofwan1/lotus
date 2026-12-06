@@ -2749,7 +2749,9 @@ describe("New automation, built by saying it", () => {
     const side = await screen.findByRole("complementary", { name: "The automation" });
     expect(within(side).getByRole("button", { name: "Turn on" })).toBeEnabled();
     const dry = within(side).getByRole("region", { name: "Dry run" });
-    expect(dry).toHaveTextContent("Nothing is sent or kept");
+    // The agent's own tools run for real: said up front, before the button, not in a hint.
+    expect(within(dry).getByRole("note")).toHaveTextContent("This really runs.");
+    expect(within(dry).getByRole("note")).toHaveTextContent("Point it at a test channel or repo first.");
     fireEvent.click(within(dry).getByRole("button", { name: "Try it once" }));
     await waitFor(() => expect(client.buildTry).toHaveBeenCalledWith("b1"));
     expect(await within(dry).findByText("3 PRs wait for you.")).toBeInTheDocument();
@@ -2777,6 +2779,7 @@ describe("New automation, built by saying it", () => {
     fireEvent.click(within(screen.getByRole("list", { name: "Templates" })).getAllByRole("button")[0]);
     const dry = await screen.findByRole("region", { name: "Dry run" });
     expect(dry).toHaveTextContent("Reads each repository as its GitHub account");
+    expect(within(dry).queryByRole("note")).toBeNull();
     expect(within(dry).getByRole("list", { name: "Repositories" })).toHaveTextContent("acme/secret");
     expect(dry).toHaveAttribute("data-ok", "false");
   });

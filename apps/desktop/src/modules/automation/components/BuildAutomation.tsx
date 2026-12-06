@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, Check, CircleX, FlaskConical, Loader2, Power, Save, X } from "lucide-react";
+import { ArrowUp, Check, CircleX, FlaskConical, Loader2, Power, Save, TriangleAlert, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { AgentPreset, Automation, AutomationClient, BuildChange, BuildTrial, BuildView, GhAccount } from "../services/automation-api";
@@ -421,13 +421,22 @@ function WhenEditor({ form, cron, onChange }: { form: Record<string, unknown>; c
 function Trial({ trial, trying, prompt, disabled, onTry }: { trial: BuildTrial | null; trying: boolean; prompt: boolean; disabled: boolean; onTry: () => void }) {
   return (
     <section className="au-build-trial" aria-label="Dry run" data-ok={trial ? String(trial.ok) : undefined}>
+      {prompt ? (
+        <p className="au-build-trial-warn" role="note">
+          <TriangleAlert size={14} aria-hidden />
+          <span>
+            <strong>This really runs.</strong> Lotus sends no DM, Sheet or Drive, but the agent keeps its own tools: if the
+            prompt posts, comments or changes something, that happens now. Point it at a test channel or repo first.
+          </span>
+        </p>
+      ) : null}
       <div className="au-build-trial-head">
         <button type="button" className="rs-button" disabled={disabled || trying} onClick={onTry}>
           {trying ? <Loader2 size={13} className="rs-status--busy" aria-hidden /> : <FlaskConical size={13} aria-hidden />}
           {trying ? "Trying it…" : trial ? "Try it again" : "Try it once"}
         </button>
         <span className="au-hint">
-          {prompt ? "Runs it now with its agent. Nothing is sent or kept; the agent's own tools still run." : "Reads each repository as its GitHub account."}
+          {prompt ? "Runs it once now with its agent and shows what it would deliver. Nothing is kept." : "Reads each repository as its GitHub account."}
         </span>
       </div>
       {trial && !trying ? (

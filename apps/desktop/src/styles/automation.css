@@ -2433,6 +2433,9 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
 .au-build-check-detail { overflow: hidden; color: var(--text-muted); text-overflow: ellipsis; white-space: nowrap; }
 /* The dry run (redesign › 8c): optional; its result reads as the delivery would. */
 .au-build-trial { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--ws-line, var(--border)); }
+.au-build-trial-warn { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 8px 10px; border: 1px solid color-mix(in oklab, var(--rs-warn) 45%, transparent); border-radius: 8px; background: color-mix(in oklab, var(--rs-warn) 10%, transparent); color: var(--fg); font-size: var(--ds-t-small, 13px); line-height: 1.45; }
+.au-build-trial-warn > svg { flex: none; margin-top: 2px; color: var(--rs-warn); }
+.au-build-trial-warn strong { font-weight: 600; }
 .au-build-trial-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .au-build-trial-head .au-hint { flex: 1 1 180px; margin: 0; }
 .au-build-trial-summary { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--fg); font-size: var(--ds-t-small, 13px); }
