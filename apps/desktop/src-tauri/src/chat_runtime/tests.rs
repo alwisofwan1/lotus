@@ -890,6 +890,32 @@ fn an_archived_queued_delegation_waits_until_it_is_unarchived() {
 }
 
 #[tokio::test]
+async fn a_follow_up_to_lotusbots_chat_waits_while_its_tree_is_full() {
+    let (rt, _) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+    // The cap the runtime reads; fill it with running chats.
+    let cap = lotusbot::max_running(&crate::settings::get_settings());
+    for _ in 0..cap {
+        let busy = child_of(&rt, &bot);
+        feed(&rt, &busy, json!({"type": "turn/started", "turnId": "t", "input": null}));
+    }
+    let done = child_of(&rt, &bot);
+    feed(&rt, &done, json!({"type": "turn/started", "turnId": "d", "input": null}));
+    feed(&rt, &done, json!({"type": "turn/completed", "turnId": "d", "status": "completed", "error": null, "usage": null}));
+
+    let tell = serde_json::from_value::<ChatChildRequest>(json!({ "parentId": bot, "chatId": done, "action": "tell", "text": "next step" })).unwrap();
+    let reply = rt.child_action(tell).await.unwrap();
+    assert_eq!(reply["result"]["queued"], true);
+    assert!(rt.is_queued(&done));
+    // The lead waits for it instead of reading the old answer as done.
+    let waited = rt.wait_children(std::slice::from_ref(&done), std::time::Duration::from_millis(1)).await.unwrap();
+    assert_eq!(waited["children"][0]["status"], "queued");
+    // A second follow-up is refused while the first waits.
+    let again = serde_json::from_value::<ChatChildRequest>(json!({ "parentId": bot, "chatId": done, "action": "tell", "text": "more" })).unwrap();
+    assert!(rt.child_action(again).await.unwrap_err().contains("queued"));
+}
+
+#[tokio::test]
 async fn deleting_a_running_chat_under_lotusbot_starts_the_next_queued_one() {
     // Its `session/ended` cannot be stored once the chat is gone, so delete itself frees the slot.
     let (rt, _) = runtime();

@@ -75,14 +75,18 @@ impl ChatRuntime {
             "tell" => {
                 let text = req.text.as_deref().map(str::trim).filter(|t| !t.is_empty()).ok_or("text is required")?;
                 busy("tell it more")?;
+                if self.is_queued(&req.chat_id) {
+                    return Err(format!("chat {} is queued: wait for it with lotus_chat_wait before you tell it more", req.chat_id));
+                }
                 let short = uuid::Uuid::new_v4().simple().to_string()[..6].to_string();
                 let text = format!(
                     "<lotus-delegation from=\"{}\">A follow-up from the agent that delegated your task. End with a short, \
                      complete report again.</lotus-delegation>\n\n{text}",
                     req.parent_id
                 );
-                self.send(&req.chat_id, &text, &format!("tell-{short}"), Vec::new()).await?;
-                json!({ "sent": true })
+                let item = super::lotusbot::Queued { child_id: req.chat_id.clone(), text, client_request_id: format!("tell-{short}") };
+                let queued = self.send_or_queue(item).await?;
+                json!({ "sent": true, "queued": queued })
             }
             "merge" => {
                 busy("merge it")?;
@@ -289,13 +293,7 @@ impl ChatRuntime {
         let short = uuid::Uuid::new_v4().simple().to_string()[..6].to_string();
         let first = super::lotusbot::Queued { child_id: record.id.clone(), text: text.to_string(), client_request_id: format!("delegate-{short}") };
         // Under LotusBot only a few run at once (ADR-0070 §14); the rest wait for a free slot.
-        let cap = super::lotusbot::max_running(&crate::settings::get_settings());
-        if !self.admit_or_queue(first.clone(), cap)? {
-            if let Err(error) = self.send(&record.id, text, &first.client_request_id, Vec::new()).await {
-                self.inner.core.lock().lotusbot_starting.remove(&record.id);
-                return Err(error);
-            }
-        }
+        self.send_or_queue(first).await?;
         self.rail_changed();
         Ok(record.id)
     }
@@ -316,6 +314,8 @@ impl ChatRuntime {
                 // Not started yet: the message is sent but its turn has not begun.
                 let state = match thread.status {
                     Some(status) => status,
+                    // Waiting for a free slot under LotusBot (ADR-0070 §14).
+                    None if self.is_queued(id) => "queued",
                     None if thread.last_turn_ended_at.is_none() => "starting",
                     // Out of quota: Lotus sends it on when the limit resets.
                     None if self.paused_until(id).is_some() => "paused",
@@ -330,7 +330,7 @@ impl ChatRuntime {
                     .and_then(|v| v.verifier_id.as_ref())
                     .and_then(|v| threads.iter().find(|t| &t.id == v))
                     .is_some_and(|v| v.status == Some("waiting"));
-                busy |= (verifying.is_some() && state != "waiting" && !verifier_waits) || matches!(state, "working" | "starting" | "paused");
+                busy |= (verifying.is_some() && state != "waiting" && !verifier_waits) || matches!(state, "working" | "starting" | "paused" | "queued");
                 rows.push((thread.clone(), state));
             }
             if busy && Instant::now() < deadline {

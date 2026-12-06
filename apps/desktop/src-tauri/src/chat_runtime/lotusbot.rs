@@ -255,6 +255,22 @@ impl ChatRuntime {
         Ok(true)
     }
 
+    /// Sends a message to a chat now, or queues it while LotusBot's tree is full (ADR-0070 §14): a
+    /// delegation's first message, a follow-up (`tell`), or the resume after a quota reset. Returns
+    /// true when it was queued. Outside LotusBot's tree it is always sent.
+    pub(super) async fn send_or_queue(&self, item: Queued) -> Result<bool, String> {
+        let cap = max_running(&crate::settings::get_settings());
+        if self.admit_or_queue(item.clone(), cap)? {
+            self.rail_changed();
+            return Ok(true);
+        }
+        if let Err(error) = self.send(&item.child_id, &item.text, &item.client_request_id, Vec::new()).await {
+            self.inner.core.lock().lotusbot_starting.remove(&item.child_id);
+            return Err(error);
+        }
+        Ok(false)
+    }
+
     pub(super) fn is_queued(&self, thread_id: &str) -> bool {
         self.inner.core.lock().lotusbot_queue.iter().any(|q| q.child_id == thread_id)
     }

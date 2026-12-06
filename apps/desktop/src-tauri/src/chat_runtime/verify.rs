@@ -233,7 +233,9 @@ impl ChatRuntime {
             let text = "<lotus-delegation from=\"lotus\">Your usage limit has reset. Continue the task where you \
                         left off, and end with a short, complete report.</lotus-delegation>";
             let short = uuid::Uuid::new_v4().simple().to_string()[..6].to_string();
-            if let Err(error) = runtime.send(&id, text, &format!("resume-{short}"), Vec::new()).await {
+            // Under LotusBot it waits for a free slot like any other message (ADR-0070 §14).
+            let item = super::lotusbot::Queued { child_id: id.clone(), text: text.to_string(), client_request_id: format!("resume-{short}") };
+            if let Err(error) = runtime.send_or_queue(item).await {
                 eprintln!("[chat-runtime] resume of {id} after its quota reset failed: {error}");
             }
         });

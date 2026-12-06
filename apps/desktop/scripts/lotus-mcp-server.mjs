@@ -1402,7 +1402,7 @@ const TOOLS = [
       "finished turns; delegatedTokens is the same for every chat below it (its verifiers included). A child delegated with verify counts as working until its " +
       "verify loop ends; verify is { status, round, rounds, verifierId, reasons }, or null if Lotus restarted " +
       "and the loop was lost. A waitingOn entry with a chatId is the verifier's. status is done (text is its last message), working (call again), paused (out of quota; Lotus " +
-      "sends it on by itself at resetsAt, ms, so call again), " +
+      "sends it on by itself at resetsAt, ms, so call again), queued (waits for a free slot under LotusBot; call again), " +
       "or waiting: waitingOn lists what it waits for, a question you may answer with lotus_chat_answer or a " +
       "permission only the user can grant in that chat (it is in the rail under this one). Read a child's " +
       "whole conversation with lotus_chat_read.",
@@ -1437,7 +1437,8 @@ const TOOLS = [
     description:
       "Send a follow-up to a sub-agent you started with lotus_chat_delegate, instead of delegating a new one: " +
       "a correction, the next step, or a reply to what it reported. Only once it is done (lotus_chat_wait), " +
-      "never while it works. It answers in the same chat; collect it with lotus_chat_wait again.",
+      "never while it works. It answers in the same chat; collect it with lotus_chat_wait again. " +
+      "Under LotusBot the reply may say queued: true: only a few of its chats run at once, and this one starts when a slot frees.",
     inputSchema: {
       type: "object",
       required: ["chatId", "text"],
