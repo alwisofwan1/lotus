@@ -308,7 +308,12 @@ export type BuildView = {
   problem: string | null;
   ready: boolean;
   checks: BuildCheck[];
+  /** The proposal's form (camelCase fields), so the sentence's editors start from what it holds. */
+  form: Record<string, unknown> | null;
 };
+
+/** A word of a build's sentence, changed by the user: the form fields it sets. */
+export type BuildChange = { presetId?: string; days?: string[]; time?: string; dmSelf?: boolean; account?: string };
 
 /** What an action waiting in the outbox (Undo after Send) is. */
 export type HeldKind = "send" | "send_all" | "approve" | "post_result" | "discard" | "answer";
@@ -452,6 +457,8 @@ export interface AutomationClient {
   buildStart?(request: string): Promise<BuildView>;
   /** The user's next message in a build (typed, or a quick reply); resolves after the agent's turn. */
   buildSay?(buildId: string, text: string): Promise<BuildView>;
+  /** The user changes a word of the build's sentence themselves; the agent hears of it next turn. */
+  buildEdit?(buildId: string, change: BuildChange): Promise<BuildView>;
   /** Turn on, or Save keep off: the one way a build is saved. */
   buildFinish?(buildId: string, turnOn: boolean): Promise<Automation>;
   /** Drops a build; nothing was saved. */
@@ -582,6 +589,7 @@ export function createTauriAutomationClient(invokeFn: InvokeFn = tauriInvoke as 
     undoHeld: (draftId) => invokeFn<boolean>("automation_undo_held", { draftId }),
     buildStart: (request) => invokeFn<BuildView>("automation_build_start", { request }),
     buildSay: (buildId, text) => invokeFn<BuildView>("automation_build_say", { buildId, text }),
+    buildEdit: (buildId, change) => invokeFn<BuildView>("automation_build_edit", { buildId, change }),
     buildFinish: (buildId, turnOn) => invokeFn<Automation>("automation_build_finish", { buildId, turnOn }),
     buildCancel: (buildId) => invokeFn<void>("automation_build_cancel", { buildId }),
     onOutbox: (listener) => {

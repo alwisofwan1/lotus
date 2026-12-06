@@ -2614,6 +2614,9 @@ a.au-draft-title:hover { text-decoration: underline; text-underline-offset: 2px;
 .au-build-shimmer > span:nth-child(2) { width: 82%; }
 .au-build-shimmer > span:nth-child(3) { width: 56%; }
 @keyframes au-build-shimmer { 50% { opacity: 0.45; } }
+/* The builder's word editors (redesign › 8b: tap a word to change it yourself). */
+.au-when { display: flex; flex-direction: column; gap: 8px; }
+.au-when-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .au-build-checks { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 8px 0 0; border-top: 1px solid var(--ws-line, var(--border)); list-style: none; }
 .au-build-checks > li { display: grid; grid-template-columns: 16px auto 1fr; gap: 8px; align-items: center; font-size: var(--ds-t-small, 13px); }
 .au-build-checks > li > svg { color: var(--rs-fail); }

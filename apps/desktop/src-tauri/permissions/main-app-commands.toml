@@ -472,6 +472,7 @@ commands.allow = [
   "automation_build_start",
   "automation_build_say",
   "automation_build_finish",
+  "automation_build_edit",
   "automation_build_cancel",
   "automation_reply_now",
   "automation_slack_preview",

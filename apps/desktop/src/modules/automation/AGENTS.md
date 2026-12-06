@@ -71,8 +71,13 @@ Components and API projections live here; native review/dispatch invariants belo
   turn): the first turn sends the guide, options and conversation, later turns only the new
   message; a dead process restarts with the whole conversation. Builds live in memory. Nothing is
   saved until Turn on or Save keep off (`automation_build_finish`), the user's own click — the agent
-  still can never save or switch anything on. Without `client.buildStart` (or in the Dock) the old
-  composer hands the request to an agent pane; "Open in an agent pane instead" stays offered.
+  still can never save or switch anything on. The agent, when, where and account words open a
+  small editor (`automation_build_edit`, crate `apply_edit`): the change is the user's, LOCKED in
+  code over every later proposal (`keep_locked` — the agent re-sends the whole automation each
+  turn, so a prompt note alone let it quietly undo the change), and told to the agent next turn.
+  The Dock builds the same way, unless it still watches an agent it opened earlier (`DockNew`).
+  Without `client.buildStart` the old composer hands the request to an agent pane; "Open in an
+  agent pane instead" stays offered.
 - The right pane opens on a user action (a row's click/Enter, the composer, a Browse
   card) and closes with its X or Esc. One exception (decided 2026-12-05): Today on a surface wide
   enough for both columns opens its first waiting item on its own; an X/Esc keeps it closed until

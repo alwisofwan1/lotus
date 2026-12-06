@@ -107,6 +107,12 @@ struct Build {
     /// Why the agent's latest proposal was refused, for its next turn.
     problem: Option<String>,
     ready: bool,
+    /// What the user changed in the sentence themselves since the agent's last turn, told to it next.
+    edits: Vec<String>,
+    /// Form fields the user set in the panel: kept over every later proposal of the agent's.
+    locked: serde_json::Map<String, serde_json::Value>,
+    /// The agent is answering: a change made now would be overwritten by its turn.
+    turning: bool,
 }
 
 /// A build as the surface draws it: the conversation, the sentence so far and its checks.
@@ -120,6 +126,8 @@ pub struct BuildView {
     pub problem: Option<String>,
     pub ready: bool,
     pub checks: Vec<BuildCheck>,
+    /// The proposal's form, so the sentence's own editors start from what it holds.
+    pub form: Option<serde_json::Value>,
 }
 
 /// Something that must hold before an automation can work, checked on this machine.
@@ -1174,9 +1182,16 @@ impl AutomationRuntime {
         if text.is_empty() || text.chars().count() > BUILD_MESSAGE_CHARS {
             return Err(format!("a message needs 1 to {BUILD_MESSAGE_CHARS} characters"));
         }
-        let mut build = self.builds_lock().get(build_id).cloned().ok_or("this build is gone; start again")?;
-        build.messages.push(BuildMessage::user(text));
-        self.builds_lock().insert(build_id.to_string(), build.clone());
+        let mut build = {
+            let mut builds = self.builds_lock();
+            let build = builds.get_mut(build_id).ok_or("this build is gone; start again")?;
+            if build.turning {
+                return Err("the agent is still answering".into());
+            }
+            build.messages.push(BuildMessage::user(text));
+            build.turning = true;
+            build.clone()
+        };
 
         // A refused proposal gets one more turn straight away, with the reason.
         for attempt in 0..2 {
@@ -1186,9 +1201,20 @@ impl AutomationRuntime {
                 Ok(reply) => reply,
                 Err(e) => {
                     // The user's message stays; they can send again.
+                    if let Some(kept) = self.builds_lock().get_mut(build_id) {
+                        kept.turning = false;
+                    }
                     return Err(format!("the agent did not answer: {e}"));
                 }
             };
+            build.edits.clear();
+            // What the user set in the panel stands over whatever the agent re-sent.
+            let mut reply = reply;
+            if let Some(proposal) = reply.proposal.take() {
+                let (kept, undone) = lotus_automation::builder::keep_locked(&proposal, &build.locked);
+                build.edits.extend(undone);
+                reply.proposal = Some(kept);
+            }
             if let Some(name) = reply.name.clone() {
                 build.name = Some(name);
             }
@@ -1216,6 +1242,7 @@ impl AutomationRuntime {
             break;
         }
         // Cancelled meanwhile: nothing to keep.
+        build.turning = false;
         let mut builds = self.builds_lock();
         if !builds.contains_key(build_id) {
             return Err("this build was closed".into());
@@ -1223,6 +1250,36 @@ impl AutomationRuntime {
         builds.insert(build_id.to_string(), build.clone());
         drop(builds);
         Ok(self.build_view(build_id, &build))
+    }
+
+    /// The user changes a word of the sentence themselves (`change`: form fields → values). It
+    /// lands in the proposal at once when the result still validates, and the agent hears of it
+    /// on its next turn.
+    pub fn build_edit(&self, build_id: &str, change: &serde_json::Value) -> Result<BuildView, String> {
+        let build = {
+            let builds = self.builds_lock();
+            builds.get(build_id).cloned().ok_or("this build is gone; start again")?
+        };
+        if build.turning {
+            return Err("the agent is still answering; change it after its reply".into());
+        }
+        let proposal = build.proposal.as_ref().ok_or("nothing to change yet")?;
+        let (next, notes) = lotus_automation::builder::apply_edit(proposal, change)?;
+        self.preview_proposal(&next, build.name.as_deref())?;
+        let mut builds = self.builds_lock();
+        let kept = builds.get_mut(build_id).ok_or("this build was closed")?;
+        if kept.turning {
+            return Err("the agent is still answering; change it after its reply".into());
+        }
+        if let Some(fields) = change.as_object() {
+            kept.locked.extend(fields.iter().map(|(k, v)| (k.clone(), v.clone())));
+        }
+        kept.proposal = Some(next);
+        kept.problem = None;
+        kept.edits.extend(notes);
+        let kept = kept.clone();
+        drop(builds);
+        Ok(self.build_view(build_id, &kept))
     }
 
     /// Saves the build's automation — on, or kept off — and ends the build.
@@ -1263,7 +1320,7 @@ impl AutomationRuntime {
         use lotus_automation::builder;
         let existing = self.build_agents_lock().get(build_id).cloned();
         let (agent, prompt) = match existing {
-            Some(agent) => (agent, builder::follow_prompt(message, build.problem.as_deref())),
+            Some(agent) => (agent, builder::follow_prompt(message, build.problem.as_deref(), &build.edits)),
             None => {
                 let preset = builder_preset().ok_or("no Claude agent preset can run headless; add one in Settings › Agents")?;
                 let started = self.builder_runner.start_stream(&preset, &builder::reply_schema())?;
@@ -1304,7 +1361,8 @@ impl AutomationRuntime {
     fn build_view(&self, build_id: &str, build: &Build) -> BuildView {
         let preview = build.proposal.as_ref().and_then(|p| self.preview_proposal(p, build.name.as_deref()).ok());
         let checks = build.proposal.as_ref().map(|p| self.build_checks(p)).unwrap_or_default();
-        BuildView { id: build_id.to_string(), messages: build.messages.clone(), preview, problem: build.problem.clone(), ready: build.ready, checks }
+        let form = build.proposal.as_ref().map(|p| p["form"].clone());
+        BuildView { id: build_id.to_string(), messages: build.messages.clone(), preview, problem: build.problem.clone(), ready: build.ready, checks, form }
     }
 
     /// Whether what the automation needs is there: its agent, its GitHub account, Slack, Google.

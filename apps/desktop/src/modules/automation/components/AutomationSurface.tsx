@@ -206,8 +206,9 @@ export function AutomationSurface({
   // Today on a wide surface reads its first item without being asked (decided 2026-12-05).
   const autoRead = view?.kind === "inbox" && !dock && !overlay && !readerDismissed && waiting.length > 0;
   // Built by saying it, in the main area (redesign › 08), where the backend offers it; otherwise
-  // the composer in the pane hands the request to an agent pane.
-  const buildsHere = Boolean(client.buildStart) && !dock;
+  // the composer in the pane hands the request to an agent pane. The Dock builds the same way,
+  // unless it is still watching an agent it opened earlier.
+  const buildsHere = Boolean(client.buildStart) && !(dock && watch);
   const paneShown = (composing && !dock && !buildsHere) || (!composing && (paneOpen || autoRead) && reads);
 
   const paneRoom = body.width;
@@ -341,6 +342,7 @@ export function AutomationSurface({
         <BuildAutomation
           client={client}
           presets={state.presets}
+          accounts={state.ghAccounts}
           onClose={() => setComposing(false)}
           onOpenInPane={onCreateWithAgent ? (request) => onCreateWithAgent(agentPromptFor(request)) : undefined}
           onSaved={(saved) => {

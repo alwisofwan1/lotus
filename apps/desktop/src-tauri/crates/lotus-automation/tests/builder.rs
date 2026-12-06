@@ -1,7 +1,7 @@
 //! A build's agent replies with a proposal; it must be exactly what `authoring` saves.
 
 use lotus_automation::authoring::{build, parse_proposal};
-use lotus_automation::builder::parse_reply;
+use lotus_automation::builder::{apply_edit, parse_reply};
 use serde_json::json;
 
 /// A first turn as the real `claude` replied to "Every weekday at 9, summarize the PRs waiting for my
@@ -44,4 +44,15 @@ fn a_proposal_the_forms_refuse_is_refused_with_the_field_at_fault() {
     let err =
         build(parse_proposal(parse_reply(&turn).unwrap().proposal.unwrap()).unwrap()).unwrap_err();
     assert!(err.starts_with("form:"), "{err}");
+}
+
+#[test]
+fn a_word_the_user_changes_still_builds_and_changes_the_schedule() {
+    let proposal = parse_reply(&first_turn()).unwrap().proposal.unwrap();
+    let (edited, notes) = apply_edit(&proposal, &json!({ "days": ["sat"], "time": "07:30", "dmSelf": true })).unwrap();
+    assert_eq!(notes.len(), 3);
+    let new = build(parse_proposal(edited).unwrap()).unwrap();
+    let saved = serde_json::to_string(&new.trigger).unwrap();
+    assert!(saved.contains("30 7 * * 6"), "{saved}");
+    assert_eq!(new.action.config["dm_self"], true);
 }

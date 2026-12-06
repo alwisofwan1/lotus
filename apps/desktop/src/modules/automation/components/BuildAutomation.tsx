@@ -3,26 +3,38 @@
 import { ArrowUp, Check, CircleX, Loader2, Power, Save, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import type { AgentPreset, Automation, AutomationClient, BuildView } from "../services/automation-api";
+import type { AgentPreset, Automation, AutomationClient, BuildChange, BuildView, GhAccount } from "../services/automation-api";
+import { splitSimpleCron } from "../services/format";
 import { TEMPLATES } from "../services/templates";
 import { useSlackChannelNames } from "../hooks/useSlackChannelNames";
-import { Recipe } from "./Recipe";
+import { AgentField } from "./AgentField";
+import { DAYS } from "./AutomationForms";
+import { Recipe, type RecipeTarget, type RecipeWord } from "./Recipe";
+import { RecipePopover } from "./RecipePopover";
+
+/** Words the user may change in the sentence themselves; the rest are said to the agent. */
+const EDITABLE: ReadonlySet<RecipeWord> = new Set(["agent", "when", "where", "account"]);
 
 /**
  * New automation, built by saying it (mockup › 08). Start: one box and the templates. Building:
  * the conversation on the left, the automation's sentence assembling on the right with its checks.
  * It ends on Turn on, or Save keep off — nothing is saved before either, and the agent can do
- * neither. "Open in a pane instead" hands the request to an agent pane, as before.
+ * neither. "Open in a pane instead" hands the request to an agent pane, as before. The agent, when,
+ * where and account words open a small editor: the change is the user's own, kept over whatever the
+ * agent proposes next, and told to it on its next turn.
  */
 export function BuildAutomation({
   client,
   presets,
+  accounts = [],
   onClose,
   onSaved,
   onOpenInPane,
 }: {
   client: AutomationClient;
   presets: AgentPreset[];
+  /** GitHub accounts a review may comment as. */
+  accounts?: GhAccount[];
   onClose: () => void;
   /** Saved: on (`turnedOn`) or kept off. */
   onSaved: (automation: Automation, turnedOn: boolean) => void;
@@ -34,6 +46,8 @@ export function BuildAutomation({
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState<"on" | "off" | null>(null);
+  const [pop, setPop] = useState<{ word: RecipeWord; anchor: HTMLElement } | null>(null);
+  const [popError, setPopError] = useState<string | null>(null);
   const buildId = useRef<string | null>(null);
   const log = useRef<HTMLOListElement>(null);
   const preview = build?.preview ?? null;
@@ -67,6 +81,17 @@ export function BuildAutomation({
       setText(words);
     } finally {
       setPending(null);
+    }
+  };
+
+  const edit = async (change: BuildChange) => {
+    if (!buildId.current || !client.buildEdit) return;
+    setPopError(null);
+    try {
+      setBuild(await client.buildEdit(buildId.current, change));
+      setPop(null);
+    } catch (e) {
+      setPopError(String(e));
     }
   };
 
@@ -209,7 +234,15 @@ export function BuildAutomation({
         <span className="au-build-kicker">The automation</span>
         <h2 className="au-build-name">{preview?.name || "Taking shape…"}</h2>
         {preview ? (
-          <Recipe automation={preview} presets={presets} channelName={(id) => channels.get(id) ?? id} />
+          <Recipe
+            automation={preview}
+            presets={presets}
+            channelName={(id) => channels.get(id) ?? id}
+            onJump={client.buildEdit ? (_target, anchor, word) => setPop({ word, anchor }) : undefined}
+            editable={(word) => EDITABLE.has(word) && !pending && !saving}
+            inPlace={() => true}
+            opened={pop ? (pop.anchor.dataset.target as RecipeTarget) : null}
+          />
         ) : (
           <p className="au-recipe au-build-shimmer" aria-label="Not proposed yet">
             <span />
@@ -217,6 +250,23 @@ export function BuildAutomation({
             <span />
           </p>
         )}
+        {pop && preview && !pending ? (
+          <RecipePopover
+            anchor={pop.anchor}
+            label={pop.anchor.getAttribute("aria-label") ?? "Change"}
+            onClose={() => {
+              setPop(null);
+              setPopError(null);
+            }}
+          >
+            <WordEditor word={pop.word} build={build!} preview={preview} presets={presets} accounts={accounts} onChange={edit} />
+            {popError ? (
+              <p className="au-error" role="alert">
+                {popError}
+              </p>
+            ) : null}
+          </RecipePopover>
+        ) : null}
         {checks.length ? (
           <ul className="au-build-checks" aria-label="Checks">
             {checks.map((c) => (
@@ -248,5 +298,79 @@ export function BuildAutomation({
         <p className="au-hint">Nothing is saved, and nothing runs, until you press one of these.</p>
       </aside>
     </section>
+  );
+}
+
+/** The editor under one word of the builder's sentence; each pick is one change. */
+function WordEditor({
+  word,
+  build,
+  preview,
+  presets,
+  accounts,
+  onChange,
+}: {
+  word: RecipeWord;
+  build: BuildView;
+  preview: Automation;
+  presets: AgentPreset[];
+  accounts: GhAccount[];
+  onChange: (change: BuildChange) => Promise<void>;
+}) {
+  const form = build.form ?? {};
+  const text = (key: string) => (typeof form[key] === "string" ? (form[key] as string) : "");
+  if (word === "agent") return <AgentField presets={presets} value={text("presetId")} onChange={(presetId) => onChange({ presetId })} />;
+  if (word === "where") {
+    return (
+      <label className="au-check">
+        <input type="checkbox" checked={form.dmSelf === true} onChange={(e) => void onChange({ dmSelf: e.target.checked })} />
+        Also send it to my Slack DM
+      </label>
+    );
+  }
+  if (word === "account") {
+    return (
+      <select className="au-input" aria-label="GitHub account" value={text("account")} onChange={(e) => void onChange({ account: e.target.value })}>
+        {accounts.some((a) => a.login === text("account")) ? null : <option value={text("account")}>{text("account") || "Choose an account"}</option>}
+        {accounts.map((a) => (
+          <option key={a.login} value={a.login}>
+            {a.login}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  return <WhenEditor form={form} cron={preview.schedule?.cron ?? null} onChange={onChange} />;
+}
+
+/** Days and a time, set together: a time typed half-way is not a change yet. */
+function WhenEditor({ form, cron, onChange }: { form: Record<string, unknown>; cron: string | null; onChange: (change: BuildChange) => Promise<void> }) {
+  const simple = cron ? splitSimpleCron(cron) : null;
+  const [days, setDays] = useState<string[]>(() =>
+    Array.isArray(form.days) && form.days.length ? (form.days as string[]) : (simple?.days ?? ["mon", "tue", "wed", "thu", "fri"]),
+  );
+  const [time, setTime] = useState(() => (typeof form.time === "string" && form.time ? form.time : (simple?.time ?? "09:00")));
+  return (
+    <div className="au-when">
+      <div className="au-daypicker" role="group" aria-label="Days">
+        {DAYS.map((d) => (
+          <button
+            key={d.key}
+            type="button"
+            className="au-day"
+            aria-pressed={days.includes(d.key)}
+            onClick={() => setDays((list) => (list.includes(d.key) ? list.filter((k) => k !== d.key) : [...list, d.key]))}
+          >
+            {d.label}
+          </button>
+        ))}
+      </div>
+      <div className="au-when-foot">
+        <input className="au-input au-input--time" type="time" aria-label="Time" value={time} onChange={(e) => setTime(e.target.value)} />
+        <button type="button" className="rs-button rs-button--primary" disabled={!days.length || !time} onClick={() => void onChange({ days, time })}>
+          Set
+        </button>
+      </div>
+    </div>
   );
 }

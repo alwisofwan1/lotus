@@ -8,7 +8,9 @@
 //!
 //! One agent process lives for the whole build and keeps the conversation itself (the user chose
 //! this, 2026-12-05): its first turn is [`turn_prompt`] — the guide, the options and what was said
-//! so far — and every later turn only [`follow_prompt`]. Should the process die, the next turn
+//! so far — and every later turn only [`follow_prompt`]. Words the user changes in the sentence
+//! themselves ([`apply_edit`]) go into the proposal at once, stay locked over every later
+//! proposal ([`keep_locked`]), and are told to the agent next turn. Should the process die, the next turn
 //! starts a new one with [`turn_prompt`] again, so nothing said is lost. Nothing is kept on disk.
 
 use serde::Serialize;
@@ -176,10 +178,83 @@ ignore its steps about calling tools, summaries and waiting for a yes — the pa
     )
 }
 
-/// A later turn of the same agent: only what is new — the user's message, and why its last
-/// proposal was refused when it was.
-pub fn follow_prompt(message: Option<&str>, problem: Option<&str>) -> String {
+/// Form fields the user may change themselves, by tapping a word of the sentence, per kind.
+const EDITABLE: &[(&str, &[&str])] = &[
+    ("agent_prompt", &["presetId", "days", "time", "dmSelf"]),
+    ("pr_review", &["presetId", "account"]),
+];
+
+/// The user's own change to the proposal (`change`: form fields → values), and a line per field
+/// for the agent's next turn, so it keeps the change. Picking days or a time drops a raw `cron`,
+/// which would otherwise win over them.
+pub fn apply_edit(proposal: &Value, change: &Value) -> Result<(Value, Vec<String>), String> {
+    let kind = proposal["kind"].as_str().unwrap_or_default();
+    let allowed = EDITABLE.iter().find(|(k, _)| *k == kind).map(|(_, f)| *f).ok_or("nothing to change yet")?;
+    let fields = change.as_object().filter(|c| !c.is_empty()).ok_or("a change names at least one field")?;
+    let mut next = proposal.clone();
+    if !next["form"].is_object() {
+        next["form"] = json!({});
+    }
+    let mut notes = Vec::new();
+    for (field, value) in fields {
+        if !allowed.contains(&field.as_str()) {
+            return Err(format!("{field} cannot be changed here; say it to the agent"));
+        }
+        let fits = match field.as_str() {
+            "days" => value.as_array().is_some_and(|d| d.iter().all(Value::is_string)),
+            "dmSelf" => value.is_boolean(),
+            _ => value.as_str().is_some_and(|v| !v.trim().is_empty()),
+        };
+        if !fits {
+            return Err(format!("{field}: {value} is not a value it takes"));
+        }
+        next["form"][field] = value.clone();
+        if field == "days" || field == "time" {
+            if let Some(form) = next["form"].as_object_mut() {
+                form.remove("cron");
+            }
+        }
+        notes.push(format!("form.{field} = {value}"));
+    }
+    Ok((next, notes))
+}
+
+/// Puts the fields the user set in the panel (`locked`) back over the agent's `proposal`: the
+/// agent re-sends the whole automation every turn and could otherwise quietly undo them. Returns
+/// the proposal and a line per field the agent had changed, for its next turn.
+pub fn keep_locked(proposal: &Value, locked: &serde_json::Map<String, Value>) -> (Value, Vec<String>) {
+    let mut next = proposal.clone();
+    let mut undone = Vec::new();
+    if locked.is_empty() || !next["form"].is_object() {
+        return (next, undone);
+    }
+    for (field, value) in locked {
+        if next["form"].get(field) != Some(value) {
+            undone.push(format!("form.{field} stays {value}"));
+            next["form"][field] = value.clone();
+        }
+    }
+    if locked.contains_key("days") || locked.contains_key("time") {
+        if let Some(form) = next["form"].as_object_mut() {
+            if form.remove("cron").is_some() {
+                undone.push("form.cron stays out (the user picked days and a time)".into());
+            }
+        }
+    }
+    (next, undone)
+}
+
+/// A later turn of the same agent: only what is new — the user's message, why its last
+/// proposal was refused when it was, and what the user changed in the panel themselves.
+pub fn follow_prompt(message: Option<&str>, problem: Option<&str>, edits: &[String]) -> String {
     let mut prompt = String::new();
+    if !edits.is_empty() {
+        prompt.push_str(&format!(
+            "The user set these in the panel themselves, and the panel keeps them whatever your proposal says: {}. \
+Propose them as they are. If the user asks you to change one of them, tell them to tap that word in the sentence.\n",
+            edits.join("; ")
+        ));
+    }
     if let Some(problem) = problem {
         prompt.push_str(&format!(
             "Your last proposal was refused: {problem}\nFix it in this turn's proposal.\n"
@@ -252,12 +327,55 @@ mod tests {
     #[test]
     fn a_later_turn_carries_only_what_is_new() {
         assert_eq!(
-            follow_prompt(Some("Only in Today"), None),
+            follow_prompt(Some("Only in Today"), None, &[]),
             "User: Only in Today\n"
         );
-        let retry = follow_prompt(None, Some("form: unknown field `colour`"));
+        let retry = follow_prompt(None, Some("form: unknown field `colour`"), &[]);
         assert!(retry.starts_with("Your last proposal was refused: form: unknown field `colour`"));
         assert!(!retry.contains("User:"));
+    }
+
+    #[test]
+    fn the_users_own_change_lands_in_the_form_and_is_told_to_the_agent() {
+        let proposal = json!({ "kind": "agent_prompt", "form": { "presetId": "p1", "cron": "0 9 * * 1", "time": "09:00" } });
+        let (next, notes) = apply_edit(&proposal, &json!({ "presetId": "p2", "days": ["mon", "fri"] })).unwrap();
+        assert_eq!(next["form"]["presetId"], "p2");
+        assert_eq!(next["form"]["days"], json!(["mon", "fri"]));
+        assert!(next["form"].get("cron").is_none(), "picked days drop the raw pattern");
+        assert_eq!(next["form"]["time"], "09:00");
+        let said = follow_prompt(Some("Looks good"), None, &notes);
+        assert!(said.starts_with("The user set these in the panel themselves"));
+        assert!(said.contains("form.presetId = \"p2\"") && said.contains("form.days = [\"mon\",\"fri\"]"));
+        assert!(said.ends_with("User: Looks good\n"));
+    }
+
+    #[test]
+    fn only_the_words_the_panel_offers_can_change_and_only_to_values_they_take() {
+        let review = json!({ "kind": "pr_review", "form": { "account": "dev" } });
+        assert!(apply_edit(&review, &json!({ "account": "acme-bot" })).is_ok());
+        assert!(apply_edit(&review, &json!({ "repos": ["acme/acme-web"] })).unwrap_err().contains("say it to the agent"));
+        assert!(apply_edit(&review, &json!({ "dmSelf": true })).is_err(), "a review has no DM word");
+        let prompt = json!({ "kind": "agent_prompt", "form": {} });
+        assert!(apply_edit(&prompt, &json!({ "dmSelf": "yes" })).is_err());
+        assert!(apply_edit(&prompt, &json!({ "presetId": "  " })).is_err());
+        assert!(apply_edit(&prompt, &json!({})).is_err());
+        assert!(apply_edit(&json!({}), &json!({ "presetId": "p1" })).is_err());
+    }
+
+    #[test]
+    fn the_agent_cannot_quietly_undo_what_the_user_set() {
+        let mut locked = serde_json::Map::new();
+        locked.insert("presetId".into(), json!("p2"));
+        locked.insert("days".into(), json!(["sat"]));
+        let agents = json!({ "kind": "agent_prompt", "form": { "presetId": "p1", "days": ["sat"], "cron": "0 9 * * 1", "prompt": "x" } });
+        let (kept, undone) = keep_locked(&agents, &locked);
+        assert_eq!(kept["form"]["presetId"], "p2");
+        assert!(kept["form"].get("cron").is_none());
+        assert_eq!(kept["form"]["prompt"], "x", "the agent's other fields stand");
+        assert_eq!(undone.len(), 2, "{undone:?}");
+        let (same, none) = keep_locked(&kept, &locked);
+        assert_eq!(same, kept);
+        assert!(none.is_empty());
     }
 
     #[test]

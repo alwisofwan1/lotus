@@ -2740,6 +2740,7 @@ describe("New automation, built by saying it", () => {
     problem: null,
     ready: false,
     checks: [],
+    form: null,
   };
   const proposed: BuildView = {
     ...asked,
@@ -2747,6 +2748,7 @@ describe("New automation, built by saying it", () => {
     preview: { ...brief, id: "draft", enabled: false },
     ready: true,
     checks: [{ label: "Agent", ok: true, detail: "Claude · Sonnet" }],
+    form: { presetId: "preset_alwi", days: ["mon", "tue", "wed", "thu", "fri"], time: "09:00", dmSelf: false },
   };
   const builder = (over: Partial<AutomationClient> = {}) =>
     fakeClient({
@@ -2807,6 +2809,40 @@ describe("New automation, built by saying it", () => {
     expect(screen.getByRole("textbox", { name: "Message the agent" })).toHaveValue("Slack DM");
     fireEvent.click(within(screen.getByRole("region", { name: "New automation" })).getAllByRole("button", { name: "Close" })[0]);
     await waitFor(() => expect(client.buildCancel).toHaveBeenCalledWith("b1"));
+  });
+
+  it("changes a word of the sentence in place, as the user's own change", async () => {
+    const weekend = { ...proposed, preview: { ...proposed.preview!, schedule: { cron: "30 7 * * 6", timezone: "Asia/Jakarta" } } };
+    const client = builder({ buildStart: vi.fn(async () => proposed), buildEdit: vi.fn(async () => weekend) });
+    renderSurface(client);
+    fireEvent.click(await screen.findByRole("button", { name: "New automation" }));
+    fireEvent.click(within(screen.getByRole("list", { name: "Templates" })).getAllByRole("button")[0]);
+    const side = await screen.findByRole("complementary", { name: "The automation" });
+    // The channel and other words are said to the agent; only these open an editor.
+    fireEvent.click(within(side).getByRole("button", { name: "Change when it runs" }));
+    const editor = screen.getByRole("dialog", { name: "Change when it runs" });
+    const days = within(editor).getByRole("group", { name: "Days" });
+    for (const d of ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]) fireEvent.click(within(days).getByRole("button", { name: d }));
+    fireEvent.change(within(editor).getByLabelText("Time"), { target: { value: "07:30" } });
+    fireEvent.click(within(editor).getByRole("button", { name: "Set" }));
+    await waitFor(() => expect(client.buildEdit).toHaveBeenCalledWith("b1", { days: ["sat"], time: "07:30" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Change when it runs" })).toBeNull());
+    expect(client.buildSay).not.toHaveBeenCalled();
+    fireEvent.click(within(side).getByRole("button", { name: "Change where results go" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Change where results go" })).getByRole("checkbox", { name: "Also send it to my Slack DM" }));
+    await waitFor(() => expect(client.buildEdit).toHaveBeenCalledWith("b1", { dmSelf: true }));
+  });
+
+  it("is how the Dock makes one too", async () => {
+    const client = builder();
+    renderSurface(client, { variant: "dock" });
+    fireEvent.click(within(screen.getByRole("menu", { hidden: true })).getAllByRole("menuitem", { hidden: true })[0]);
+    expect(screen.getByRole("region", { name: "New automation" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Examples" })).toBeNull();
+    fireEvent.change(await screen.findByRole("textbox", { name: "Describe an automation" }), { target: { value: "brief me" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(client.buildStart).toHaveBeenCalledWith("brief me"));
+    expect(await screen.findByRole("group", { name: "Quick replies" })).toBeInTheDocument();
   });
 
   it("can still hand the request to an agent pane", async () => {

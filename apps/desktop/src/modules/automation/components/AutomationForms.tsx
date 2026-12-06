@@ -27,7 +27,7 @@ import { autosaveLabel, useAutosave, type AutosaveStatus } from "../hooks/useAut
  * Advanced. Editing keeps whether the automation is on; the engine decides nothing else changed.
  */
 
-const DAYS: { key: string; label: string }[] = [
+export const DAYS: { key: string; label: string }[] = [
   { key: "mon", label: "Mon" },
   { key: "tue", label: "Tue" },
   { key: "wed", label: "Wed" },
