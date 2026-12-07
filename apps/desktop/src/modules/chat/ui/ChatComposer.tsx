@@ -171,8 +171,9 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
   editorFocusRef.current = onEditorFocus;
   const slashRef = useRef(slash);
   slashRef.current = slash;
+  // LotusBot's approval card says Reject, and typing never approves it.
   const placeholder = request
-    ? `Add a note — ${agentName} gets it only if you Deny…`
+    ? `Add a note — ${agentName} gets it only if you ${request.kind === "gate" ? "Reject" : "Deny"}…`
     : slash.skill
       ? (slash.skill.argumentHint ?? "Add details, or send as is…")
       : running
