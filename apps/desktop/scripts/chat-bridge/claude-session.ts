@@ -22,6 +22,7 @@ import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { lotusMcpServers } from "./acp-session";
+import { gateHooks, type GateAnswer, type GateAsk } from "./gate";
 import { LOTUSBOT_DISALLOWED_TOOLS, LOTUSBOT_NOTE, lotusBotHooks, type LotusBotKind } from "./lotusbot";
 
 import { IMAGE_MIME_TYPES, type AttachmentParams, type InteractionDecision, type SessionAuth, type ToolPermissionRequest } from "./protocol";
@@ -175,13 +176,16 @@ export function claudeSystemNote(options: { conciseReplies?: boolean; subAgent?:
 
 /**
  * Tool options beyond the settings layers. LotusBot loses Bash, writes only in its folder (a hook,
- * so no allow rule or mode skips it) and loads only this app's Lotus MCP (ADR-0070 §9, §12).
+ * so no allow rule or mode skips it) and loads only this app's Lotus MCP (ADR-0070 §9, §12). A chat
+ * under it keeps its tools, but a risky Bash command waits for the approval card (`gate.ts`).
  */
 export function claudeToolOptions(input: {
   lotusbot?: LotusBotKind;
+  threadId?: string;
   cwd: string;
   env: Record<string, string | undefined>;
   readClaudeJson?: () => unknown;
+  askGate?: (ask: GateAsk) => Promise<GateAnswer>;
 }): {
   disallowedTools?: string[];
   hooks?: { PreToolUse: HookCallbackMatcher[] };
@@ -189,6 +193,9 @@ export function claudeToolOptions(input: {
   mcpServers?: ReturnType<typeof settingsFor>["mcpServers"];
 } {
   const hidden = otherLotusHidden(input.env.LOTUS_PROFILE_KEY)?.disallowedTools ?? [];
+  if (input.lotusbot === "descendant" && input.threadId && input.askGate) {
+    return { ...(hidden.length ? { disallowedTools: hidden } : {}), hooks: { PreToolUse: gateHooks(input.threadId, input.askGate) } };
+  }
   if (input.lotusbot !== "bot") return hidden.length ? { disallowedTools: hidden } : {};
   return {
     disallowedTools: [...hidden, ...LOTUSBOT_DISALLOWED_TOOLS],
@@ -281,6 +288,8 @@ export interface ClaudeSessionOptions {
   /** A resumed chat's earlier messages that may name outside paths (`outsideReadRules`). */
   priorInputs?: readonly { text: string; attachments: readonly Pick<AttachmentParams, "kind" | "path">[] }[];
   requestPermission: (request: ToolPermissionRequest) => Promise<InteractionDecision>;
+  /** LotusBot's approval gate, answered by the host (`gate.ts`). */
+  askGate?: (ask: GateAsk) => Promise<GateAnswer>;
   onMessage: (message: SDKMessage) => void;
   onEnded: (error: Error | null) => void;
 }
@@ -334,7 +343,13 @@ export class ClaudeSession {
         systemPrompt: { type: "preset", preset: "claude_code", append: claudeSystemNote(this.options) },
         ...settingsFor(this.options.strictPermissions === true, this.options.env),
         // After the settings layers: LotusBot's own MCP list replaces a strict chat's.
-        ...claudeToolOptions({ lotusbot: this.options.lotusbot, cwd: this.options.cwd, env: this.options.env }),
+        ...claudeToolOptions({
+          lotusbot: this.options.lotusbot,
+          threadId: this.options.threadId,
+          cwd: this.options.cwd,
+          env: this.options.env,
+          askGate: this.options.askGate,
+        }),
         includePartialMessages: true,
         // Echoes each input when the CLI takes it in, so a steer is placed where it landed.
         extraArgs: { "replay-user-messages": null },

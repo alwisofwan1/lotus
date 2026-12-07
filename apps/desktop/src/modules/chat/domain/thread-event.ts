@@ -128,6 +128,19 @@ export const interactionSchema = z.discriminatedUnion("kind", [
   }),
   // The agent asks the user to choose; answered with one text per question.
   z.object({ id: z.string(), kind: z.literal("question"), itemId: z.string().nullable(), questions: z.array(questionSchema) }),
+  // LotusBot's approval gate (ADR-0070 §4): a risky action waits for a click on this card. Made by
+  // Lotus itself, not the agent; only Approve runs it, and it expires after 30 minutes.
+  z.object({
+    id: z.string(),
+    kind: z.literal("gate"),
+    itemId: z.string().nullable(),
+    // The tool as the card names it, e.g. "lotus_chat_manage · delete" or "Bash".
+    toolName: z.string(),
+    // What would happen, e.g. "Delete chat “Old experiment”".
+    title: z.string(),
+    target: z.string(),
+    reason: z.string().nullable(),
+  }),
 ]);
 export type Interaction = z.infer<typeof interactionSchema>;
 
@@ -179,7 +192,8 @@ export const threadEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("interaction/resolved"),
     interactionId: z.string(),
-    decision: z.enum(["allowed", "denied", "answered"]),
+    // "expired": an approval card nobody answered in time (LotusBot's gate).
+    decision: z.enum(["allowed", "denied", "answered", "expired"]),
     message: z.string().nullable(),
     // For "answered": question text → the chosen labels joined with ", ", or the user's own words.
     answers: z.record(z.string(), z.string()).nullable().default(null),

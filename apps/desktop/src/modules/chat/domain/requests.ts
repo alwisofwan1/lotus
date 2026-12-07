@@ -7,6 +7,8 @@ import { displayPath } from "./timeline";
 
 /** Sent with Deny when the user typed no note. */
 export const DENIED_WITHOUT_NOTE = "The user denied this.";
+/** Sent with Reject on an approval card when the user typed no note. */
+export const GATE_REJECTED = "The user rejected this.";
 /** Sent when the user skips a question. */
 export const SKIPPED_QUESTION = "The user skipped the question.";
 
@@ -35,6 +37,7 @@ const TOOL_TITLES: Record<string, string> = {
 
 export function requestTitle(interaction: Interaction): string {
   if (interaction.kind === "question") return interaction.questions[0]?.header || "A question";
+  if (interaction.kind === "gate") return interaction.title;
   const title = TOOL_TITLES[interaction.toolName] ?? `Use ${interaction.toolName}?`;
   return interaction.blockedPath ? title.replace(/\?$/, " outside the folder?") : title;
 }
@@ -93,6 +96,13 @@ export function planOf(interaction: Extract<Interaction, { kind: "toolPermission
 /** The one line a decided request leaves in the timeline. */
 export function decisionRecord(interaction: Interaction, resolution: NonNullable<InteractionState["resolution"]>): string {
   const { decision, message, answers } = resolution;
+  // LotusBot's approval card (mockups/lotusbot.html, state 02): one line saying what was decided about what.
+  if (interaction.kind === "gate") {
+    if (decision === "allowed") return `Approved · ${interaction.title}`;
+    if (decision === "expired") return `Timed out after 30 min · ${interaction.title}`;
+    return message && message !== GATE_REJECTED ? `Rejected · ${interaction.title} — “${message}”` : `Rejected · ${interaction.title}`;
+  }
+  if (decision === "expired") return "Timed out";
   if (decision === "allowed") return "Allowed";
   if (decision === "answered") {
     const header = interaction.kind === "question" ? interaction.questions[0]?.header : null;

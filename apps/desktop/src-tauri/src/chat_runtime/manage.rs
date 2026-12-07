@@ -29,6 +29,9 @@ pub struct ManageRequest {
     /// The new name, for `rename`; empty goes back to the first message's line.
     #[serde(default)]
     pub title: Option<String>,
+    /// Why the agent asks, shown on the approval card when the action is gated (ADR-0070 §4).
+    #[serde(default)]
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -55,6 +58,11 @@ impl ChatRuntime {
     pub async fn manage_threads(&self, req: ManageRequest) -> Result<Value, String> {
         let threads = self.list_threads()?;
         check_manage(&threads, &req)?;
+        // LotusBot and its chats delete only after the user clicks Approve (ADR-0070 §4–5).
+        let verdict = self.gate(req.caller_id.as_deref(), Some(req.action_name()), gate_ask(&threads, &req)).await?;
+        if let Some(refusal) = verdict.refusal(&format!("nothing was {}d", req.action_name())) {
+            return Ok(json!({ "action": req.action_name(), "done": [], "failed": [], "refused": refusal }));
+        }
         let mut done = Vec::new();
         let mut failed = Vec::new();
         for id in &req.chat_ids {
@@ -89,6 +97,29 @@ impl ManageRequest {
             ManageAction::Rename => "rename",
             ManageAction::Delete => "delete",
         }
+    }
+}
+
+/// The approval card for a manage call: its chats by title.
+fn gate_ask(threads: &[ThreadRecord], req: &ManageRequest) -> super::gate::Ask {
+    let titles: Vec<String> = req
+        .chat_ids
+        .iter()
+        .map(|id| threads.iter().find(|t| &t.id == id).and_then(|t| t.title.clone()).unwrap_or_else(|| id.clone()))
+        .collect();
+    let verb = match req.action_name() {
+        "delete" => "Delete",
+        other => other,
+    };
+    let title = match titles.as_slice() {
+        [one] => format!("{verb} chat “{one}”"),
+        many => format!("{verb} {} chats", many.len()),
+    };
+    super::gate::Ask {
+        tool: format!("lotus_chat_manage · {}", req.action_name()),
+        title,
+        target: titles.iter().map(|t| format!("“{t}”")).collect::<Vec<_>>().join(", "),
+        reason: req.reason.clone().filter(|r| !r.trim().is_empty()),
     }
 }
 
@@ -184,6 +215,7 @@ mod tests {
             action,
             chat_ids: ids.iter().map(|s| s.to_string()).collect(),
             title: title.map(str::to_string),
+            reason: None,
         }
     }
 

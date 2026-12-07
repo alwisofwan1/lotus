@@ -19969,6 +19969,7 @@ var IPC_ROUTE_TIMEOUTS_MS = {
   "/v1/list-fleet": 5000,
   "/v1/chat-delegate": 180000,
   "/v1/chat-wait": 31 * 60000,
+  "/v1/chat-manage": 31 * 60000,
   "/v1/github-read": 90000,
   "/v1/spawn-cell": 12000,
   "/v1/close-cell": 8000,
@@ -21086,14 +21087,15 @@ var TOOLS = [
   },
   {
     name: "lotus_chat_manage",
-    description: "Tidy the Lotus Chat sidebar when the user asks: archive or unarchive, pin or unpin, rename, or " + "delete chats, the same as the sidebar's menu. Find the chatIds with lotus_chat_list first, and act " + "only on the chats the user meant. delete is permanent (the chat's history and pasted files go; its " + "folder is never touched): delete only when the user asked to delete, and name the chats you are " + 'about to delete when the request was vague; prefer archive for "clean up" or "close". A chat ' + "cannot delete itself. Any unknown chatId refuses the whole call before anything changes. Returns " + "{ action, done: [{ chatId, title }], failed: [{ chatId, title, error }] }.",
+    description: "Tidy the Lotus Chat sidebar when the user asks: archive or unarchive, pin or unpin, rename, or " + "delete chats, the same as the sidebar's menu. Find the chatIds with lotus_chat_list first, and act " + "only on the chats the user meant. delete is permanent (the chat's history and pasted files go; its " + "folder is never touched): delete only when the user asked to delete, and name the chats you are " + 'about to delete when the request was vague; prefer archive for "clean up" or "close". A chat ' + "cannot delete itself. Any unknown chatId refuses the whole call before anything changes. For LotusBot " + "and chats it started, delete waits for the user to click Approve on a card (pass reason); if they do " + "not, nothing changes and `refused` says why. Returns " + "{ action, done: [{ chatId, title }], failed: [{ chatId, title, error }], refused? }.",
     inputSchema: {
       type: "object",
       required: ["action", "chatIds"],
       properties: {
         action: { type: "string", enum: ["archive", "unarchive", "pin", "unpin", "rename", "delete"] },
         chatIds: { type: "array", items: { type: "string" }, minItems: 1 },
-        title: { type: "string", description: "The new name, for rename (one chat only); empty goes back to the first message's line." }
+        title: { type: "string", description: "The new name, for rename (one chat only); empty goes back to the first message's line." },
+        reason: { type: "string", description: "One sentence on why, shown to the user on the approval card." }
       },
       additionalProperties: false
     }
@@ -22445,6 +22447,8 @@ var handlers = {
       body.callerId = process.env.LOTUS_CHAT_THREAD_ID;
     if (typeof args.title === "string")
       body.title = args.title;
+    if (typeof args.reason === "string")
+      body.reason = args.reason;
     return textResult(await callLotus("/v1/chat-manage", body));
   },
   async lotus_spawn_cell(args) {

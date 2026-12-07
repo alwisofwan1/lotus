@@ -38,7 +38,7 @@ export interface InteractionState {
   turnId: string | null;
   requestedAt: number;
   resolution: {
-    decision: "allowed" | "denied" | "answered";
+    decision: "allowed" | "denied" | "answered" | "expired";
     message: string | null;
     answers: Record<string, string> | null;
     at: number;

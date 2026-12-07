@@ -155,3 +155,33 @@ describe("optionLabel", () => {
     expect(optionLabel("No")).toEqual({ label: "No", recommended: false });
   });
 });
+
+describe("LotusBot's approval card", () => {
+  const gate: Interaction = {
+    id: "gate-1",
+    kind: "gate",
+    itemId: null,
+    toolName: "lotus_chat_manage · delete",
+    title: "Delete chat “Old experiment”",
+    target: "“Old experiment”",
+    reason: "No open work.",
+  };
+  const at = 1;
+
+  it("waits in the running turn like any request, titled by its action", () => {
+    expect(waitingRequests(state([started, requested(gate)])).map((r) => r.interaction.id)).toEqual(["gate-1"]);
+    expect(requestTitle(gate)).toBe("Delete chat “Old experiment”");
+  });
+
+  it("leaves one line saying what was decided about what", () => {
+    expect(decisionRecord(gate, { decision: "allowed", message: null, answers: null, at })).toBe("Approved · Delete chat “Old experiment”");
+    expect(decisionRecord(gate, { decision: "denied", message: "The user rejected this.", answers: null, at })).toBe("Rejected · Delete chat “Old experiment”");
+    expect(decisionRecord(gate, { decision: "denied", message: "keep it", answers: null, at })).toBe("Rejected · Delete chat “Old experiment” — “keep it”");
+    expect(decisionRecord(gate, { decision: "expired", message: null, answers: null, at })).toBe("Timed out after 30 min · Delete chat “Old experiment”");
+  });
+
+  it("an expired card is resolved, so it no longer waits", () => {
+    const s = state([started, requested(gate), { type: "interaction/resolved", interactionId: "gate-1", decision: "expired", message: null, answers: null }]);
+    expect(waitingRequests(s)).toEqual([]);
+  });
+});

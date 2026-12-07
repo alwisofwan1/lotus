@@ -14,6 +14,7 @@ mod auth;
 mod bridge;
 pub(crate) mod changes;
 mod delegate;
+mod gate;
 mod import;
 mod launch;
 mod lotusbot;
@@ -64,7 +65,7 @@ pub struct ImportReport {
 /// Gets each envelope; returns false once it can no longer deliver (closed webview).
 pub type Sink = Box<dyn Fn(&Envelope) -> bool + Send>;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "behavior", rename_all = "camelCase")]
 pub enum Decision {
     /// `answers` answers a question: question text → the chosen labels, or the user's own words.
@@ -98,6 +99,8 @@ struct Inner {
     remote: Mutex<remote::Remote>,
     /// Held while LotusBot is looked up or made, so two quick opens make one.
     lotusbot_open: Mutex<()>,
+    /// Whether a Lotus window can show an approval card (`gate.rs`); unset means none can.
+    gate_ui: Mutex<Option<Box<dyn Fn() -> bool + Send + Sync>>>,
 }
 
 struct Core {
@@ -118,6 +121,10 @@ struct Core {
     lotusbot_queue: VecDeque<lotusbot::Queued>,
     /// Chats under LotusBot whose first message is sent but whose turn has not started yet.
     lotusbot_starting: HashSet<String>,
+    /// Approval cards waiting for a click, by interaction id (`gate.rs`).
+    gates: HashMap<String, gate::Pending>,
+    /// How long a card waits; `gate::TIMEOUT` except in tests.
+    gate_timeout: std::time::Duration,
 }
 
 fn short(id: &str) -> &str {
@@ -155,6 +162,8 @@ impl ChatRuntime {
             resumes: HashSet::new(),
             lotusbot_queue,
             lotusbot_starting: HashSet::new(),
+            gates: HashMap::new(),
+            gate_timeout: gate::TIMEOUT,
         };
         Self {
             inner: Arc::new(Inner {
@@ -165,6 +174,7 @@ impl ChatRuntime {
                 auth: ChatAuth::open(),
                 remote: Mutex::new(remote::Remote::default()),
                 lotusbot_open: Mutex::new(()),
+                gate_ui: Mutex::new(None),
             }),
         }
     }
@@ -1229,6 +1239,10 @@ impl ChatRuntime {
         interaction_id: &str,
         decision: Decision,
     ) -> Result<(), String> {
+        // An approval card of the gate: only this click answers it, never the bridge.
+        if self.answer_gate(thread_id, interaction_id, decision.clone())? {
+            return Ok(());
+        }
         let waiting = self
             .inner
             .core
@@ -1441,6 +1455,10 @@ fn on_bridge_message(inner: &Weak<Inner>, generation: u64, message: BridgeMessag
                 std::thread::spawn(move || runtime.snapshot(&thread_id, Phase::After));
             }
         }
+        BridgeMessage::GateRequest { id, params } => {
+            drop(core);
+            ChatRuntime { inner }.gate_from_bridge(id, params);
+        }
         BridgeMessage::Exited { error } => {
             // A bridge replaced by a newer one has nothing left to close.
             if generation != core.bridge_generation {
@@ -1507,6 +1525,10 @@ impl Core {
         run.observe(envelope.seq, envelope.at, &envelope.event);
         if matches!(store::event_type(&envelope.event), "turn/started" | "turn/completed" | "session/ended") {
             self.lotusbot_starting.remove(thread_id);
+        }
+        // A card left open by a stopped turn can no longer be answered.
+        if matches!(store::event_type(&envelope.event), "turn/completed" | "session/ended") {
+            gate::close_cards_of(&mut self.gates, thread_id);
         }
         if let Some(from_seq) = finished_turn {
             self.store()?.compact_turn(thread_id, from_seq)?;

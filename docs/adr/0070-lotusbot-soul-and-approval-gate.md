@@ -96,6 +96,19 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
     bersamaan; delegasi berikutnya menunggu giliran. LotusBot Memory paling besar 8 KB; kalau penuh,
     LotusBot harus merangkum dan memberi tahu user. Angka ini bisa diubah di Settings › LotusBot.
 
+## Implementasi gate (tracer #384, 2026-12-07)
+
+- Registry risiko dan gate ada di `apps/desktop/src-tauri/src/chat_runtime/gate.rs`. Handler tool Lotus
+  memanggil `ChatRuntime::gate` sebelum aksi; tracer: `lotus_chat_manage` delete.
+- Kartu adalah interaction `kind: "gate"` di thread yang **meminta** aksi (LotusBot sendiri atau
+  turunannya), bukan di thread LotusBot. Hanya klik di kartu yang menjawabnya; `lotus_chat_tell`
+  answer dan voice assistant tidak bisa.
+- Jalur terminal: daftar pola di `apps/desktop/scripts/chat-bridge/gate.ts`; hook PreToolUse anak
+  mengirim `gate/request` ke host lewat stdio bridge, jadi kartu, timeout 30 menit dan penolakannya
+  sama dengan tool Lotus. Approve mengembalikan `allow`, jadi perintah tidak ditanya dua kali.
+- "Tanpa UI" berarti jendela utama Lotus tidak ada. Kartu yang turn-nya berhenti ditutup sebagai
+  ditolak.
+
 ## Alternatif yang ditolak
 
 - **Konfirmasi lewat prompt (ADR-0065 fase 1)**: bisa dilewati oleh allow rule, bypass mode, atau Soul

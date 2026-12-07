@@ -567,6 +567,9 @@ describe("lotus-mcp-server handlers", () => {
       delete process.env.LOTUS_CHAT_THREAD_ID;
       await mod.handlers.lotus_chat_manage({ action: "archive", chatIds: ["a", "b"] });
       expect(captured).toEqual({ action: "archive", chatIds: ["a", "b"] });
+      // The reason goes on LotusBot's approval card.
+      await mod.handlers.lotus_chat_manage({ action: "delete", chatIds: ["old"], reason: "No open work." });
+      expect(captured).toEqual({ action: "delete", chatIds: ["old"], reason: "No open work." });
       await expect(mod.handlers.lotus_chat_manage({ action: "delete", chatIds: [] })).rejects.toThrow("chatIds is required");
     } finally {
       if (saved === undefined) delete process.env.LOTUS_CHAT_THREAD_ID;

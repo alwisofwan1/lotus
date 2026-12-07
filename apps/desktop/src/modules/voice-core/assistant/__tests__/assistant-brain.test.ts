@@ -161,6 +161,19 @@ describe("assistant brain", () => {
     expect(h.resolved[0].decision.behavior).toBe("deny");
   });
 
+  it("never answers LotusBot's approval card: only a click in Chat does", async () => {
+    const h = harness();
+    void h.brain.ask("/repo", "clean up");
+    await h.flush();
+    h.emit("t1", {
+      type: "interaction/requested",
+      turnId: "u1",
+      interaction: { id: "g1", kind: "gate", itemId: null, toolName: "Bash", title: "Merge a pull request", target: "gh pr merge 1", reason: null },
+    });
+    await h.flush();
+    expect(h.resolved).toEqual([]);
+  });
+
   it("says still working after the wait", async () => {
     vi.useFakeTimers();
     const h = harness();

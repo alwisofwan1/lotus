@@ -163,6 +163,8 @@ export function createAssistantBrain({ client, store, settings, waitMs = ASSISTA
           void resolveInteraction(threadId, interaction.id, { behavior: "deny", message: DENY_QUESTION });
           return;
         }
+        // LotusBot's approval card is answered only by a click in Chat, never by voice.
+        if (interaction.kind === "gate") return;
         if (classifyBrainAction(interaction.toolName, interaction.input, settings().confirm) === "allow") {
           void resolveInteraction(threadId, interaction.id, { behavior: "allow" });
           return;

@@ -28,6 +28,9 @@ pub enum BridgeMessage {
     /// A translated ThreadEvent (`thread/event`). The bridge's own seq is dropped; the store
     /// numbers events.
     Event { thread_id: String, event: Value },
+    /// The bridge's PreToolUse hook asks the approval gate about a risky command (`gate.rs`);
+    /// answered through `reply` with `id`.
+    GateRequest { id: String, params: Value },
     /// The process is gone. Carries the end of its stderr.
     Exited { error: String },
 }
@@ -221,6 +224,14 @@ fn route_line(line: &str, pending: &Pending, on_message: &impl Fn(BridgeMessage)
                 });
             }
         }
+        (Some("gate/request"), Some(id)) => {
+            if let Some(id) = id.as_str() {
+                on_message(BridgeMessage::GateRequest {
+                    id: id.to_string(),
+                    params: message.get("params").cloned().unwrap_or(Value::Null),
+                });
+            }
+        }
         // `interaction/request` arrives right after the `interaction/requested` event that the UI
         // answers; `thread/ended` right after `session/ended`; `thread/raw` is for scripts only.
         _ => {}
@@ -282,5 +293,27 @@ mod tests {
             &|_| {},
         );
         assert_eq!(rx.try_recv().unwrap(), Err("bad params".to_string()));
+    }
+}
+
+#[cfg(test)]
+mod gate_routing_tests {
+    use super::*;
+
+    #[test]
+    fn a_gate_request_from_the_bridge_reaches_the_runtime_with_its_id() {
+        let pending: Pending = Mutex::default();
+        let seen = Mutex::new(Vec::new());
+        let on = |m: BridgeMessage| {
+            if let BridgeMessage::GateRequest { id, params } = m {
+                seen.lock().push((id, params["target"].as_str().unwrap_or_default().to_string()));
+            }
+        };
+        route_line(
+            r#"{"id":"gate-request-1","method":"gate/request","params":{"threadId":"t","toolName":"Bash","title":"Merge a pull request","target":"gh pr merge 1","reason":null}}"#,
+            &pending,
+            &on,
+        );
+        assert_eq!(*seen.lock(), vec![("gate-request-1".to_string(), "gh pr merge 1".to_string())]);
     }
 }

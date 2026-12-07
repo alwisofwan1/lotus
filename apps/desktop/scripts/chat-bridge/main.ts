@@ -34,6 +34,7 @@ import {
   type ToolPermissionRequest,
 } from "./protocol";
 import { agentNameNote } from "./delegation-note";
+import { gateAnswerOf, type GateAnswer, type GateAsk } from "./gate";
 import { resolveAgentExecutable, resolveClaudeExecutable, resolveCodexExecutable } from "./resolve-claude";
 
 type RpcId = string | number;
@@ -58,6 +59,8 @@ interface Thread {
 const SEND_RAW = process.env.LOTUS_CHAT_BRIDGE_RAW === "1";
 const threads = new Map<string, Thread>();
 const pendingHostReplies = new Map<RpcId, (decision: InteractionDecision) => void>();
+// LotusBot's approval gate (`gate.ts`): the host shows the card and answers when it is decided.
+const pendingGates = new Map<RpcId, (answer: GateAnswer) => void>();
 let claudePath: string | null = null;
 let codexPath: string | null = null;
 // One model list per sign-in for the bridge's life, like bb's memo; a failed read is retried.
@@ -85,6 +88,15 @@ async function requestPermission(request: ToolPermissionRequest): Promise<Intera
   });
   if (thread) emit(request.threadId, thread, thread.translator.interactionResolved(id, decision));
   return decision;
+}
+
+/** No timeout here: the host rejects an unanswered card after 30 minutes itself. */
+function askGate(ask: GateAsk): Promise<GateAnswer> {
+  const id = `gate-request-${crypto.randomUUID()}`;
+  return new Promise<GateAnswer>((resolve) => {
+    pendingGates.set(id, resolve);
+    write({ id, method: "gate/request", params: ask });
+  });
 }
 
 function requireThread(threadId: string): Thread {
@@ -131,6 +143,7 @@ async function handle(method: string, rawParams: unknown): Promise<unknown> {
         lotusbot: params.lotusbot,
         priorInputs: params.priorInputs,
         requestPermission,
+        askGate,
         onMessage: (message) => {
           if (SEND_RAW) {
             thread.rawSeq += 1;
@@ -385,6 +398,12 @@ function onLine(line: string): void {
     return;
   }
 
+  const gate = pendingGates.get(message.id);
+  if (gate) {
+    pendingGates.delete(message.id);
+    gate(gateAnswerOf("error" in message ? null : message.result, "error" in message ? message.error.message : null));
+    return;
+  }
   const reply = pendingHostReplies.get(message.id);
   if (!reply) return;
   pendingHostReplies.delete(message.id);

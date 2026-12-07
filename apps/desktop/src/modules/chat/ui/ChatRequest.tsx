@@ -3,7 +3,7 @@
 import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { DENIED_WITHOUT_NOTE, SKIPPED_QUESTION, optionLabel, planOf, requestDetail, requestTitle, splitQuestion } from "../domain/requests";
+import { DENIED_WITHOUT_NOTE, GATE_REJECTED, SKIPPED_QUESTION, optionLabel, planOf, requestDetail, requestTitle, splitQuestion } from "../domain/requests";
 import type { Interaction } from "../domain/thread-event";
 import type { ApprovalDecision } from "../runtime/chat-runtime-client";
 import { ChatMarkdown } from "./timeline/ChatMarkdown";
@@ -30,6 +30,8 @@ export function ChatRequest({ interaction, count, cwd, text, busy, onDecide }: C
     <div ref={ref} className="chat-request" role="group" aria-label={requestTitle(interaction)} tabIndex={-1}>
       {interaction.kind === "question" ? (
         <QuestionPanel key={interaction.id} interaction={interaction} busy={busy} onDecide={onDecide} />
+      ) : interaction.kind === "gate" ? (
+        <GatePanel interaction={interaction} count={count} text={text} busy={busy} onDecide={onDecide} />
       ) : (
         <PermissionPanel interaction={interaction} count={count} cwd={cwd} text={text} busy={busy} onDecide={onDecide} />
       )}
@@ -98,6 +100,45 @@ function PermissionPanel({
         )}
         <button type="button" className="chat-btn chat-btn--primary" disabled={busy} onClick={() => onDecide({ behavior: "allow" })}>
           {plan ? "Start building" : "Allow"}
+        </button>
+      </div>
+    </>
+  );
+}
+
+/**
+ * LotusBot's approval card (ADR-0070 §4, mockups/lotusbot.html state 02): the action, the agent's
+ * reason, the tool and its exact target. Reject is not red: the danger is the action, not saying no.
+ * What the user typed goes with Reject as a note; nothing typed ever approves.
+ */
+function GatePanel({
+  interaction,
+  count,
+  text,
+  busy,
+  onDecide,
+}: Pick<ChatRequestProps, "count" | "text" | "busy" | "onDecide"> & { interaction: Extract<Interaction, { kind: "gate" }> }) {
+  return (
+    <>
+      <div className="chat-request-head">
+        <span className="chat-request-kicker">Needs your approval</span>
+        {count > 1 && <span className="chat-request-count">1 of {count}</span>}
+      </div>
+      <span className="chat-request-title">{interaction.title}</span>
+      {interaction.reason && <p className="chat-request-why">{`“${interaction.reason}”`}</p>}
+      <div className="chat-request-body">
+        <div className="chat-request-target">
+          <span className="chat-request-tool">{interaction.toolName}</span>
+          {interaction.target && <code className="chat-request-code">{interaction.target}</code>}
+        </div>
+      </div>
+      <div className="chat-request-actions">
+        <span className="chat-request-scope">Only a click approves</span>
+        <button type="button" className="chat-btn" disabled={busy} onClick={() => onDecide({ behavior: "deny", message: text || GATE_REJECTED })}>
+          Reject
+        </button>
+        <button type="button" className="chat-btn chat-btn--primary" disabled={busy} onClick={() => onDecide({ behavior: "allow" })}>
+          Approve
         </button>
       </div>
     </>
