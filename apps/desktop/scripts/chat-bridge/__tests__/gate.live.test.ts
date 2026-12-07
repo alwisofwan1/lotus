@@ -14,7 +14,7 @@ import { resolveClaudeExecutable } from "../resolve-claude";
 
 const live = process.env.LOTUS_LIVE_SDK === "1";
 
-async function runTurn(command: string, verdict: GateAnswer["verdict"]) {
+async function runTurn(command: string, verdict: GateAnswer["verdict"], permissionMode: "default" | "bypassPermissions" = "default") {
   const root = mkdtempSync(join(tmpdir(), "lotus-gate-live-"));
   const bin = join(root, "bin");
   const work = join(root, "work");
@@ -38,7 +38,8 @@ async function runTurn(command: string, verdict: GateAnswer["verdict"]) {
       pathToClaudeCodeExecutable: claudePath,
       env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
       model: "haiku",
-      permissionMode: "default",
+      permissionMode,
+      ...(permissionMode === "bypassPermissions" ? { allowDangerouslySkipPermissions: true } : {}),
       settingSources: [],
       extraArgs: { settings },
       hooks: {
@@ -62,6 +63,13 @@ async function runTurn(command: string, verdict: GateAnswer["verdict"]) {
 describe.skipIf(!live)("gate hook on the SDK path (live)", () => {
   it("holds gh pr merge despite an allow rule for gh, and nothing runs on reject", async () => {
     const result = await runTurn("gh pr merge 999", "rejected");
+    expect(result.asked.map((a) => a.target)).toEqual(["gh pr merge 999"]);
+    expect(result.ran).toBe(false);
+    expect(result.canUseToolCalls).toEqual([]);
+  }, 180_000);
+
+  it("holds it in Allow everything too, where LotusBot and its chats start", async () => {
+    const result = await runTurn("gh pr merge 999", "rejected", "bypassPermissions");
     expect(result.asked.map((a) => a.target)).toEqual(["gh pr merge 999"]);
     expect(result.ran).toBe(false);
     expect(result.canUseToolCalls).toEqual([]);
