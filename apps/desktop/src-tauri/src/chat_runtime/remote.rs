@@ -125,10 +125,15 @@ impl ChatRuntime {
         if core.run(thread_id).is_err() {
             return;
         }
+        let ended = events.iter().any(|e| matches!(super::store::event_type(e), "turn/completed" | "session/ended"));
         for event in events {
             if let Err(error) = core.ingest(thread_id, event) {
                 eprintln!("[chat-runtime] dropped a remote event for {thread_id}: {error}");
             }
+        }
+        drop(core);
+        if ended {
+            self.after_turn_end(thread_id);
         }
     }
 

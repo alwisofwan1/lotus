@@ -1219,3 +1219,128 @@ async fn a_stopped_turn_closes_its_card_as_rejected() {
     assert!(call.await.unwrap()["refused"].as_str().unwrap().contains("rejected"));
     assert!(exists(&rt, &old));
 }
+
+// LotusBot hears when a chat it started stops (#393).
+
+fn turn(rt: &ChatRuntime, id: &str, turn_id: &str) {
+    feed(rt, id, json!({"type": "turn/started", "turnId": turn_id, "input": null}));
+    feed(rt, id, json!({"type": "turn/completed", "turnId": turn_id, "status": "completed", "error": null, "usage": null}));
+}
+
+/// As if the chat's last event were long ago: it is no longer settling.
+fn settle(rt: &ChatRuntime, id: &str) {
+    rt.inner.core.lock().runs.get_mut(id).unwrap().last_event_at = 0;
+}
+
+#[test]
+fn lotusbot_is_told_once_when_a_chat_it_started_finishes_while_it_is_idle() {
+    let (rt, _) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+    let child = child_of(&rt, &bot);
+    rt.rename_thread(&child, "Git push dry-run").unwrap();
+    turn(&rt, &child, "t1");
+    settle(&rt, &child);
+    let (note, soon) = rt.take_wake(&bot);
+    let note = note.expect("a note for the idle LotusBot");
+    assert!(!soon);
+    assert!(note.starts_with("<lotus-notice shown=\"Finished: Git push dry-run\">"), "{note}");
+    assert!(note.contains(&child) && note.contains("lotus_chat_wait"));
+    assert_eq!(rt.take_wake(&bot), (None, false), "told once");
+}
+
+#[test]
+fn children_that_finish_together_make_one_note() {
+    let (rt, _) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+    let (a, b) = (child_of(&rt, &bot), child_of(&rt, &bot));
+    rt.rename_thread(&a, "Alpha").unwrap();
+    rt.rename_thread(&b, "Beta").unwrap();
+    for id in [&a, &b] {
+        turn(&rt, id, "t1");
+        settle(&rt, id);
+    }
+    let note = rt.take_wake(&bot).0.unwrap();
+    assert!(note.contains("shown=\"2 chats finished: Alpha, Beta\""), "{note}");
+    assert!(note.contains(&a) && note.contains(&b));
+}
+
+#[test]
+fn a_running_lotusbot_is_not_woken_and_hears_once_its_own_turn_ends() {
+    let (rt, _) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+    let child = child_of(&rt, &bot);
+    feed(&rt, &bot, json!({"type": "turn/started", "turnId": "b1", "input": null}));
+    turn(&rt, &child, "t1");
+    settle(&rt, &child);
+    assert_eq!(rt.take_wake(&bot).0, None, "it may still collect the child with lotus_chat_wait");
+    feed(&rt, &bot, json!({"type": "turn/completed", "turnId": "b1", "status": "completed", "error": null, "usage": null}));
+    assert!(rt.take_wake(&bot).0.is_some(), "its turn ended without collecting the child");
+}
+
+#[test]
+fn a_child_lotusbot_already_collected_is_not_reported_again() {
+    let (rt, _) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+    let child = child_of(&rt, &bot);
+    turn(&rt, &child, "t1");
+    settle(&rt, &child);
+    let tokio = tokio::runtime::Runtime::new().unwrap();
+    let waited = tokio.block_on(rt.wait_children(std::slice::from_ref(&child), std::time::Duration::ZERO)).unwrap();
+    assert_eq!(waited["children"][0]["status"], "done");
+    assert_eq!(rt.take_wake(&bot), (None, false));
+}
+
+#[test]
+fn a_child_still_settling_or_running_is_reported_only_once_it_is_done() {
+    let (rt, _) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+    let child = child_of(&rt, &bot);
+    turn(&rt, &child, "t1");
+    // Just ended: background work may still wake it.
+    assert_eq!(rt.take_wake(&bot), (None, true), "look again soon");
+    // A follow-up started meanwhile: its own end is the next look.
+    feed(&rt, &child, json!({"type": "turn/started", "turnId": "t2", "input": null}));
+    assert_eq!(rt.take_wake(&bot), (None, false));
+    feed(&rt, &child, json!({"type": "turn/completed", "turnId": "t2", "status": "completed", "error": null, "usage": null}));
+    settle(&rt, &child);
+    assert!(rt.take_wake(&bot).0.is_some());
+}
+
+#[test]
+fn a_child_stopped_by_a_rejected_card_wakes_lotusbot_like_any_other() {
+    let (rt, _) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+    let child = child_of(&rt, &bot);
+    feed(&rt, &child, json!({"type": "turn/started", "turnId": "t1", "input": null}));
+    feed(&rt, &child, json!({"type": "interaction/requested", "turnId": "t1", "interaction": {"id": "g1", "kind": "gate"}}));
+    feed(&rt, &child, json!({"type": "interaction/resolved", "interactionId": "g1", "decision": "denied"}));
+    feed(&rt, &child, json!({"type": "turn/completed", "turnId": "t1", "status": "completed", "error": null, "usage": null}));
+    settle(&rt, &child);
+    assert!(rt.take_wake(&bot).0.is_some());
+}
+
+#[test]
+fn only_lotusbots_own_children_are_reported() {
+    let (rt, ordinary) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+    let child = child_of(&rt, &bot);
+    let grandchild = child_of(&rt, &child);
+    let strangers = child_of(&rt, &ordinary);
+    for id in [&grandchild, &strangers] {
+        turn(&rt, id, "t1");
+        settle(&rt, id);
+    }
+    assert_eq!(rt.take_wake(&bot), (None, false), "its child reports the grandchild");
+    assert!(rt.inner.core.lock().wake_pending.is_empty(), "an ordinary chat's child is never tracked");
+}
+
+#[test]
+fn a_deleted_or_archived_lotusbot_is_not_woken() {
+    let (rt, _) = runtime();
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+    let child = child_of(&rt, &bot);
+    turn(&rt, &child, "t1");
+    settle(&rt, &child);
+    rt.inner.core.lock().store().unwrap().set_archived(&bot, true).unwrap();
+    assert_eq!(rt.take_wake(&bot).0, None);
+}

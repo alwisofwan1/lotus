@@ -311,18 +311,7 @@ impl ChatRuntime {
             let mut busy = false;
             for id in ids {
                 let thread = threads.iter().find(|t| &t.id == id).ok_or_else(|| format!("no chat {id}"))?;
-                // Not started yet: the message is sent but its turn has not begun.
-                let state = match thread.status {
-                    Some(status) => status,
-                    // Waiting for a free slot under LotusBot (ADR-0070 §14).
-                    None if self.is_queued(id) => "queued",
-                    None if thread.last_turn_ended_at.is_none() => "starting",
-                    // Out of quota: Lotus sends it on when the limit resets.
-                    None if self.paused_until(id).is_some() => "paused",
-                    // Its turn ended but background work runs on, or just settled: it wakes by itself.
-                    None if self.still_busy(id) => "working",
-                    None => "done",
-                };
+                let state = self.chat_state(thread);
                 let verifying = self.verify_state(id).filter(|v| v.status == "verifying");
                 // Its verifier stuck on a permission is reported like the child's own.
                 let verifier_waits = verifying
@@ -337,6 +326,13 @@ impl ChatRuntime {
                 tokio::time::sleep(POLL).await;
                 continue;
             }
+            // Handed to the lead now: LotusBot need not be told about these again (#393).
+            let finished: Vec<String> = rows
+                .iter()
+                .filter(|(t, state)| *state == "done" && self.verify_state(&t.id).is_none_or(|v| v.status != "verifying"))
+                .map(|(t, _)| t.id.clone())
+                .collect();
+            self.collected(&finished);
             let links: Vec<(String, Option<String>)> = threads.iter().map(|t| (t.id.clone(), t.parent_id.clone())).collect();
             let children = rows
                 .into_iter()

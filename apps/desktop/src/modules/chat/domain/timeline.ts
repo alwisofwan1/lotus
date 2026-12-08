@@ -150,7 +150,11 @@ export function buildTimelineRows(state: ThreadState): TimelineRow[] {
     const first = turn.items[0]?.item;
     const opener = turn.input ?? (first?.kind === "userMessage" ? first : null);
     const command = opener && ran ? CONTEXT_COMMANDS[opener.text.trim()] : undefined;
-    if (command) {
+    const notice = opener ? lotusNotice(opener.text) : null;
+    if (notice !== null) {
+      // Lotus waking LotusBot (#393): the person reads one line, the agent the whole note.
+      rows.push({ kind: "notice", id: `${turn.id}:input`, turnId: turn.id, tone: "info", text: notice });
+    } else if (command) {
       // A context command shows as a line, not a message; the history above stays on screen.
       rows.push({ kind: "notice", id: `${turn.id}:input`, turnId: turn.id, tone: "info", text: turn.status === "running" ? command.running : command.done });
     } else if (turn.input) {
@@ -177,6 +181,15 @@ export function buildTimelineRows(state: ThreadState): TimelineRow[] {
     for (const entry of turn.items) {
       if (entry.item.kind === "userMessage") {
         if (command && entry.item === opener) continue;
+        const itemNotice = lotusNotice(entry.item.text);
+        if (itemNotice !== null) {
+          // The turn's own note is already the line above; Claude may report it again as an item.
+          if (notice === null) {
+            flush();
+            rows.push({ kind: "notice", id: entry.item.id, turnId: turn.id, tone: "info", text: itemNotice });
+          }
+          continue;
+        }
         flush();
         rows.push({
           kind: "user",
@@ -346,6 +359,12 @@ function workStatus(steps: WorkStep[]): WorkStatus {
   if (own.has("failed")) return "failed";
   if (own.has("interrupted")) return "interrupted";
   return "completed";
+}
+
+/** A note Lotus sent the agent on its own (`wake.rs`): the line the person reads, or null. */
+export function lotusNotice(text: string): string | null {
+  const match = /^<lotus-notice shown="([^"]*)">[\s\S]*<\/lotus-notice>\s*$/.exec(text);
+  return match ? match[1] : null;
 }
 
 /** A delegated chat's first message opens with Lotus's note to the agent; the person reads the task. */

@@ -127,6 +127,22 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
   mode bypass bisa memanggil Lotus langsung. Gate ini pengaman dari salah langkah, bukan dari agen
   yang sengaja menghindar; yang menutupnya hanya mencabut bypass dari turunan LotusBot.
 
+## LotusBot dibangunkan saat anaknya selesai (#393, 2026-12-08)
+
+- Anak langsung LotusBot yang mengakhiri giliran dicatat sebagai belum dilaporkan
+  (`chat_runtime/wake.rs`). Termasuk anak yang berhenti karena kartunya ditolak atau kedaluwarsa,
+  karena giliran anak itu juga berakhir.
+- Saat LotusBot idle dan anak sudah selesai, Lotus mengirim satu pesan `<lotus-notice shown="…">` ke
+  LotusBot. Pesan itu berisi nama dan chatId setiap anak, dan LotusBot membaca hasilnya dengan
+  `lotus_chat_wait`. Anak yang selesai hampir bersamaan (jeda 3 detik) masuk satu pesan.
+- Anak yang sudah diambil lewat `lotus_chat_wait` tidak dilaporkan lagi. Kalau LotusBot sedang jalan,
+  ia tidak dibangunkan; pengecekan berikutnya terjadi saat gilirannya berakhir.
+- Anak yang masih settling atau masih verify dicek lagi sebentar kemudian. Anak yang jalan, menunggu
+  user, antre, atau kehabisan kuota dicek lagi saat gilirannya berakhir.
+- Timeline menampilkan pesan itu sebagai satu baris ("Finished: …"), bukan bubble dari user.
+- Biaya: satu giliran LotusBot per kelompok anak yang selesai. Daftar ini hanya di memori, jadi
+  restart melupakan yang belum dilaporkan.
+
 ## Alternatif yang ditolak
 
 - **Konfirmasi lewat prompt (ADR-0065 fase 1)**: bisa dilewati oleh allow rule, bypass mode, atau Soul

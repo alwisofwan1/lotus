@@ -22,6 +22,7 @@ mod lotusbot;
 mod manage;
 mod run_state;
 mod verify;
+mod wake;
 mod remote;
 mod remote_map;
 mod store;
@@ -128,6 +129,12 @@ struct Core {
     gate_timeout: std::time::Duration,
     /// Chats under LotusBot that read outside content this turn (ADR-0070 §13); cleared when a turn starts.
     outside_seen: HashSet<String>,
+    /// LotusBot's own children that ended a turn it has not been told about, by LotusBot's id (`wake.rs`).
+    wake_pending: HashMap<String, Vec<String>>,
+    /// LotusBots with a look at `wake_pending` already scheduled.
+    wake_scheduled: HashSet<String>,
+    /// How long that look waits; `wake::DELAY` except in tests.
+    wake_delay: std::time::Duration,
 }
 
 fn short(id: &str) -> &str {
@@ -168,6 +175,9 @@ impl ChatRuntime {
             gates: HashMap::new(),
             gate_timeout: gate::TIMEOUT,
             outside_seen: HashSet::new(),
+            wake_pending: HashMap::new(),
+            wake_scheduled: HashSet::new(),
+            wake_delay: wake::DELAY,
         };
         Self {
             inner: Arc::new(Inner {
@@ -1447,6 +1457,12 @@ fn on_bridge_message(inner: &Weak<Inner>, generation: u64, message: BridgeMessag
                 ChatRuntime { inner: Arc::clone(&inner) }.drain_lotusbot_queue();
                 core = inner.core.lock();
             }
+            if frees_slot {
+                // LotusBot hears about a child that stopped after its own turn ended (#393).
+                drop(core);
+                ChatRuntime { inner: Arc::clone(&inner) }.after_turn_end(&thread_id);
+                core = inner.core.lock();
+            }
             if limited {
                 drop(core);
                 ChatRuntime { inner }.schedule_resume(&thread_id);
@@ -1474,13 +1490,22 @@ fn on_bridge_message(inner: &Weak<Inner>, generation: u64, message: BridgeMessag
                 .iter()
                 .map(|(id, run)| (id.clone(), run.crash_events(&error)))
                 .collect();
+            let mut ended = Vec::new();
             for (thread_id, events) in open {
+                if !events.is_empty() {
+                    ended.push(thread_id.clone());
+                }
                 for event in events {
                     let _ = core.ingest(&thread_id, event);
                 }
                 if let Some(run) = core.runs.get_mut(&thread_id) {
                     run.session_live = false;
                 }
+            }
+            drop(core);
+            let runtime = ChatRuntime { inner };
+            for thread_id in ended {
+                runtime.after_turn_end(&thread_id);
             }
         }
     }

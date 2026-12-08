@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ThreadEvent, ThreadEventEnvelope } from "../thread-event";
 import { applyThreadEvents, emptyThreadState } from "../thread-state";
-import { buildTimelineRows, displayPath, lastLine, GAP_MS, gapDuration, sameTimelineRow, screenshotOf, shownText, stepTitle, summarizeSteps, toolParts, type WorkStep } from "../timeline";
+import { buildTimelineRows, displayPath, lotusNotice, lastLine, GAP_MS, gapDuration, sameTimelineRow, screenshotOf, shownText, stepTitle, summarizeSteps, toolParts, type WorkStep } from "../timeline";
 
 function envelopes(events: ThreadEvent[]): ThreadEventEnvelope[] {
   return events.map((event, i) => ({ threadId: "t", seq: i + 1, at: 1000 + i, event }));
@@ -407,6 +407,25 @@ describe("/clear", () => {
       { type: "turn/completed", turnId: "u1", status: "completed", error: null, usage: null },
     ]);
     expect(buildTimelineRows(state).map((row) => row.kind)).toEqual(["user", "assistant"]);
+  });
+});
+
+describe("a note Lotus sends LotusBot (#393)", () => {
+  const note = '<lotus-notice shown="Finished: Git push dry-run">Lotus, not the user: chats you started have stopped.\n- "Git push dry-run" (chatId c1)</lotus-notice>';
+
+  it("shows as one line above LotusBot's reply, not as a message from the user", () => {
+    const state = stateOf([
+      { type: "turn/started", turnId: "u1", input: { text: note, clientRequestId: "wake-1" } },
+      { type: "item/completed", turnId: "u1", item: { id: "m", kind: "userMessage", status: "completed", text: note, clientRequestId: "wake-1" } },
+      { type: "item/completed", turnId: "u1", item: { id: "a", kind: "agentMessage", status: "completed", text: "Push ditolak." } },
+      { type: "turn/completed", turnId: "u1", status: "completed", error: null, usage: null },
+    ]);
+    expect(buildTimelineRows(state).map((row) => (row.kind === "notice" ? row.text : row.kind))).toEqual(["Finished: Git push dry-run", "assistant"]);
+  });
+
+  it("leaves a message that only mentions the tag as the user's", () => {
+    expect(lotusNotice('Why did <lotus-notice shown="x"> appear?')).toBeNull();
+    expect(lotusNotice(note)).toBe("Finished: Git push dry-run");
   });
 });
 
