@@ -6894,6 +6894,23 @@ pub fn run() {
                                             .to_string(),
                                     );
                                 }
+                                // The approval gate for Codex chats LotusBot starts (#394): until
+                                // trusted, those chats ask through Codex approvals instead, and a
+                                // command the user's Codex rules allow is not held.
+                                if matches!(
+                                    codex_hooks::gate_trust_state_on_disk(),
+                                    Some(codex_hooks::CodexHookTrust::AwaitingApproval)
+                                ) {
+                                    mcp_telemetry::emit(
+                                        Some(&app),
+                                        mcp_telemetry::Level::Warn,
+                                        "codex-hooks",
+                                        "Lotus's Codex approval gate (codex-gate.sh) is not trusted \
+                                         yet — approve it in Codex once (/hooks). Until then a \
+                                         command your Codex rules allow is not held for a click."
+                                            .to_string(),
+                                    );
+                                }
                             }
                             Err(err) => mcp_telemetry::emit(
                                 Some(&app),

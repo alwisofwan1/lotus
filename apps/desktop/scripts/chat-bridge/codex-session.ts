@@ -7,7 +7,9 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
 
+import { fallbackAnswer, gateHookTrusted } from "./codex-gate";
 import { lotusNote, subAgentNote } from "./delegation-note";
+import type { GateAnswer, GateAsk } from "./gate";
 import { codexPolicy, type CodexPermission } from "../../src/modules/chat/providers/codex/translate";
 import { IMAGE_MIME_TYPES, type AttachmentParams, type InteractionDecision, type ToolPermissionRequest } from "./protocol";
 
@@ -218,6 +220,11 @@ export interface CodexSessionOptions {
   conciseReplies?: boolean;
   /** A chat Lotus delegated; it gets the sub-agent note instead of the delegation note. */
   subAgent?: "worker" | "verifier";
+  /**
+   * A chat LotusBot started (#394): its risky commands wait for the approval card. `script` is this
+   * instance's `codex-gate.sh`; when Codex has not trusted it, approvals stand in for the hook.
+   */
+  gate?: { script: string; askGate: (ask: GateAsk) => Promise<GateAnswer> };
   describe: (method: string, params: Record<string, unknown>) => CodexPermission | null;
   requestPermission: (request: ToolPermissionRequest) => Promise<InteractionDecision>;
   onMessage: (message: unknown) => void;
@@ -287,6 +294,8 @@ export class CodexSession {
   private account: unknown = null;
   // A session that never started reports its failure from `start()`, not as an ended session.
   private started = false;
+  /** Gated, but Codex will not run the gate hook: its approval requests stand in (`codex-gate.ts`). */
+  private gateFallback = false;
 
   constructor(private readonly options: CodexSessionOptions) {
     this.codexThreadId = options.resumeSessionId ?? null;
@@ -328,6 +337,13 @@ export class CodexSession {
     const { account, requiresOpenaiAuth } = await server.request<{ account: unknown; requiresOpenaiAuth: boolean }>("account/read", {});
     if (!account && requiresOpenaiAuth) throw new Error(CODEX_NOT_SIGNED_IN);
     this.account = account;
+    if (options.gate) {
+      const listed = await server.request<unknown>("hooks/list", { cwds: [options.cwd] }).catch(() => null);
+      this.gateFallback = !gateHookTrusted(listed, options.gate.script);
+      if (this.gateFallback) {
+        process.stderr.write(`[chat-bridge] Codex has not trusted ${options.gate.script}; chat ${options.threadId} asks through approvals instead (#394)\n`);
+      }
+    }
     await this.openThread(server, this.codexThreadId);
     this.started = true;
   }
@@ -339,6 +355,8 @@ export class CodexSession {
     const params = {
       cwd: options.cwd,
       ...codexPolicy(options.permissionMode),
+      // Without the hook, Codex must ask before a command so a risky one can get the card.
+      ...(this.gateFallback ? { approvalPolicy: "untrusted" } : {}),
       ...(this.model ? { model: this.model } : {}),
       config: lotusMcpConfig(options.env, user.mcpServers),
       developerInstructions: withUserInstructions(user.developerInstructions, lotusNote(options.conciseReplies, subAgentNote(options.subAgent))),
@@ -380,6 +398,16 @@ export class CodexSession {
   }
 
   private async answer(method: string, params: Record<string, unknown>): Promise<unknown> {
+    const { gate } = this.options;
+    if (gate && this.gateFallback) {
+      const fullAccess = this.options.permissionMode === "bypassPermissions";
+      if (method === "item/commandExecution/requestApproval") {
+        const decided = await fallbackAnswer(this.options.threadId, params, fullAccess, gate.askGate);
+        if (decided) return decided;
+      }
+      // Full access asked nothing before the fallback made Codex ask: an edit is accepted as it was.
+      if (method === "item/fileChange/requestApproval" && fullAccess) return { decision: "accept" };
+    }
     const notice = this.options.describe(method, params);
     // An elicitation answers with `action`, not `decision`.
     const elicitation = method === "mcpServer/elicitation/request";

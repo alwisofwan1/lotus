@@ -214,11 +214,148 @@ pub fn apply_codex_hooks(mut root: Value, script_path: &Path) -> Value {
             *slot = json!([]);
         }
         let arr = slot.as_array_mut().expect("event slot is array");
-        arr.retain(|g| !group_mentions(g, &script_str));
-        arr.push(entry);
+        upsert_group(arr, &script_str, entry);
     }
 
     root
+}
+
+/// Puts `entry` where this instance's group already sits, or at the end when there is none, and
+/// drops any duplicate. An unchanged group stays exactly where it was: Codex's trust keys are
+/// positional (`path:event:group:hook`), so moving it, or a group before another of ours, would
+/// make Codex ask the user to trust hooks again. Found adding the gate hook (#394): moving to the
+/// end on every start would push the gate group's index down and untrust it.
+fn upsert_group(arr: &mut Vec<Value>, needle: &str, entry: Value) {
+    let Some(at) = arr.iter().position(|g| group_mentions(g, needle)) else {
+        arr.push(entry);
+        return;
+    };
+    arr[at] = entry;
+    let mut index = 0;
+    arr.retain(|g| {
+        let keep = index == at || !group_mentions(g, needle);
+        index += 1;
+        keep
+    });
+}
+
+/// Filename of this instance's Codex approval-gate hook (#394).
+const LOTUS_CODEX_GATE_NAME: &str = "codex-gate.sh";
+
+/// How long the gate hook may wait: an approval card's 30 minutes (`chat_runtime::gate::TIMEOUT`)
+/// plus a margin, so the card times out before Codex gives up on the hook.
+const GATE_TIMEOUT_SECS: u64 = 1900;
+
+/// Absolute path of this instance's gate hook. The chat bridge gets it as `LOTUS_CODEX_GATE_SCRIPT`.
+pub fn codex_gate_script_path() -> Result<PathBuf, McpConfigError> {
+    Ok(lotus_dir()?.join(LOTUS_CODEX_GATE_NAME))
+}
+
+/// The gate hook: a Codex chat LotusBot started (ADR-0070 §9) posts each Bash call to its chat
+/// bridge, which shows the approval card for a risky command and answers when the user clicks.
+///
+/// Its own entry rather than a branch in `codex-hook.sh`, because that one is registered with a
+/// 10-second timeout and the card waits up to 30 minutes; changing an entry's timeout untrusts it.
+/// Probed against Codex 0.174 (`scripts/chat-bridge/codex-gate.ts`): only a hook in `hooks.json`
+/// the user trusted runs, and a trusted one runs in full access and for rule-allowed commands.
+///
+/// Fails closed: a gated chat whose bridge cannot answer gets a refusal, never a silent pass.
+/// Every other Codex session (no `LOTUS_CODEX_GATE_URL`) pays one shell spawn and exits.
+pub fn build_codex_gate_script() -> String {
+    "#!/bin/sh\n\
+     # Lotus Codex approval gate — managed by Lotus, do not edit manually.\n\
+     [ -n \"$LOTUS_CODEX_GATE_URL\" ] || exit 0\n\
+     # The dev and the release app both register this hook; only the one whose bridge started\n\
+     # the chat answers for it.\n\
+     [ \"$LOTUS_CODEX_GATE_SCRIPT\" = \"$0\" ] || exit 0\n\
+     # The bridge answers nothing to let the command run, or a refusal; Codex reads that JSON.\n\
+     curl -sf --max-time 1890 -H \"Authorization: Bearer $LOTUS_CODEX_GATE_TOKEN\" \\\n  \
+     -H \"content-type: application/json\" --data-binary @- \"$LOTUS_CODEX_GATE_URL\" && exit 0\n\
+     printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Lotus could not show the approval card, so this command did not run.\"}}'\n\
+     exit 0\n"
+        .to_string()
+}
+
+/// Pure: add this instance's gate entry to `PreToolUse`, in place when it is there already.
+pub fn apply_codex_gate_hook(mut root: Value, gate_path: &Path) -> Value {
+    if !root.is_object() {
+        root = json!({});
+    }
+    let hooks = root.as_object_mut().expect("root is an object").entry("hooks".to_string()).or_insert_with(|| json!({}));
+    if !hooks.is_object() {
+        *hooks = json!({});
+    }
+    let slot = hooks.as_object_mut().expect("hooks is an object").entry("PreToolUse".to_string()).or_insert_with(|| json!([]));
+    if !slot.is_array() {
+        *slot = json!([]);
+    }
+    let entry = json!({
+        "matcher": "Bash",
+        "hooks": [{
+            "type": "command",
+            "command": format!("\"{}\"", gate_path.display()),
+            "timeout": GATE_TIMEOUT_SECS,
+        }]
+    });
+    upsert_group(slot.as_array_mut().expect("event slot is array"), &gate_path.display().to_string(), entry);
+    root
+}
+
+/// Pure: remove this instance's gate entry; an emptied `PreToolUse` and `hooks` are pruned.
+pub fn strip_codex_gate_hook(mut root: Value, gate_path: &Path) -> Value {
+    let needle = gate_path.display().to_string();
+    let Some(obj) = root.as_object_mut() else { return root };
+    let mut prune = false;
+    if let Some(hooks) = obj.get_mut("hooks").and_then(|h| h.as_object_mut()) {
+        if let Some(arr) = hooks.get_mut("PreToolUse").and_then(|s| s.as_array_mut()) {
+            arr.retain(|g| !group_mentions(g, &needle));
+            if arr.is_empty() {
+                hooks.remove("PreToolUse");
+            }
+        }
+        prune = hooks.is_empty();
+    }
+    if prune {
+        obj.remove("hooks");
+    }
+    root
+}
+
+/// Whether Codex has a trust record for this instance's gate entry (see [`trust_state`]).
+pub fn gate_trust_state(hooks_json: &Value, config_toml: &str, gate_path: &Path) -> CodexHookTrust {
+    let needle = gate_path.display().to_string();
+    let index = hooks_json
+        .pointer("/hooks/PreToolUse")
+        .and_then(|a| a.as_array())
+        .and_then(|arr| arr.iter().position(|g| group_mentions(g, &needle)));
+    match index {
+        None => CodexHookTrust::NotInstalled,
+        Some(i) if config_toml.contains(&format!(":pre_tool_use:{i}:0\"")) => CodexHookTrust::Trusted,
+        Some(_) => CodexHookTrust::AwaitingApproval,
+    }
+}
+
+/// Convenience: [`gate_trust_state`] from the files on disk.
+pub fn gate_trust_state_on_disk() -> Option<CodexHookTrust> {
+    let gate_path = codex_gate_script_path().ok()?;
+    let hooks = read_json_object_or_empty(&codex_hooks_path().ok()?).unwrap_or_else(|_| json!({}));
+    let config = std::fs::read_to_string(codex_config_path().ok()?).unwrap_or_default();
+    Some(gate_trust_state(&hooks, &config, &gate_path))
+}
+
+fn write_executable(path: &Path, body: &str) -> Result<(), McpConfigError> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(path, body)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = std::fs::metadata(path)?.permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(path, perms)?;
+    }
+    Ok(())
 }
 
 /// Pure: strip THIS instance's entries. The other instance's registration and every other
@@ -289,8 +426,10 @@ pub fn install_codex_hooks() -> Result<PathBuf, McpConfigError> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
+    let gate_path = codex_gate_script_path()?;
+    write_executable(&gate_path, &build_codex_gate_script())?;
     let root = read_json_object_or_empty(&path)?;
-    let next = apply_codex_hooks(root, &script_path);
+    let next = apply_codex_gate_hook(apply_codex_hooks(root, &script_path), &gate_path);
     atomic_write(&path, &to_pretty_bytes(&next)?)?;
     Ok(path)
 }
@@ -302,10 +441,12 @@ pub fn uninstall_codex_hooks() -> Result<(), McpConfigError> {
     if !path.exists() {
         return Ok(());
     }
+    let gate_path = codex_gate_script_path()?;
     let root = read_json_object_or_empty(&path)?;
-    let next = strip_codex_hooks(root, &script_path);
+    let next = strip_codex_gate_hook(strip_codex_hooks(root, &script_path), &gate_path);
     atomic_write(&path, &to_pretty_bytes(&next)?)?;
     let _ = std::fs::remove_file(script_path);
+    let _ = std::fs::remove_file(gate_path);
     Ok(())
 }
 
@@ -642,6 +783,96 @@ trusted_hash = "sha256:aaa"
         }
         assert!(body.contains("*) exit 0 ;;"), "unknown event is ignored");
     }
+
+    // The approval gate for Codex chats LotusBot starts (#394).
+
+    fn gate() -> PathBuf {
+        PathBuf::from("/Users/x/.lotus/codex-gate.sh")
+    }
+
+    #[test]
+    fn the_gate_is_appended_once_and_never_moves_on_a_restart() {
+        let other = json!({"matcher": null, "hooks": [{"type": "command", "command": "heard pre"}]});
+        let root = json!({"hooks": {"PreToolUse": [other.clone()]}});
+        let once = apply_codex_gate_hook(apply_codex_hooks(root, &script()), &gate());
+        let pre = once["hooks"]["PreToolUse"].as_array().unwrap().clone();
+        assert_eq!(pre.len(), 3);
+        assert_eq!(pre[0], other, "someone else's hook stays first");
+        assert!(group_mentions(&pre[2], "codex-gate.sh"));
+        assert_eq!(pre[2]["matcher"], "Bash");
+        assert_eq!(pre[2]["hooks"][0]["timeout"], GATE_TIMEOUT_SECS);
+        // Every app start runs both again: nothing may move, or Codex would untrust it.
+        let again = apply_codex_gate_hook(apply_codex_hooks(once.clone(), &script()), &gate());
+        assert_eq!(again, once);
+    }
+
+    #[test]
+    fn a_changed_entry_is_replaced_where_it_sits() {
+        let mut root = apply_codex_gate_hook(apply_codex_hooks(json!({}), &script()), &gate());
+        root["hooks"]["PreToolUse"][0]["hooks"][0]["timeout"] = json!(99);
+        let fixed = apply_codex_gate_hook(apply_codex_hooks(root, &script()), &gate());
+        let pre = fixed["hooks"]["PreToolUse"].as_array().unwrap();
+        assert_eq!(pre.len(), 2);
+        assert!(group_mentions(&pre[0], "codex-hook.sh"), "still first");
+        assert_eq!(pre[0]["hooks"][0]["timeout"], HOOK_TIMEOUT_SECS);
+    }
+
+    #[test]
+    fn the_dev_and_release_gates_live_side_by_side_and_strip_alone() {
+        let dev = PathBuf::from("/Users/x/.lotus-dev/codex-gate.sh");
+        let both = apply_codex_gate_hook(apply_codex_gate_hook(json!({}), &gate()), &dev);
+        assert_eq!(both["hooks"]["PreToolUse"].as_array().unwrap().len(), 2);
+        let release_only = strip_codex_gate_hook(both, &dev);
+        let pre = release_only["hooks"]["PreToolUse"].as_array().unwrap();
+        assert_eq!(pre.len(), 1);
+        assert!(group_mentions(&pre[0], "/.lotus/codex-gate.sh"));
+        assert_eq!(strip_codex_gate_hook(release_only, &gate()), json!({}));
+    }
+
+    #[test]
+    fn the_gate_reads_as_trusted_only_with_a_record_at_its_own_index() {
+        let root = apply_codex_gate_hook(apply_codex_hooks(json!({}), &script()), &gate());
+        assert_eq!(gate_trust_state(&json!({}), "", &gate()), CodexHookTrust::NotInstalled);
+        let codex_hook_only = "[hooks.state.\"/Users/x/.codex/hooks.json:pre_tool_use:0:0\"]\n";
+        assert_eq!(gate_trust_state(&root, codex_hook_only, &gate()), CodexHookTrust::AwaitingApproval);
+        let both = format!("{codex_hook_only}[hooks.state.\"/Users/x/.codex/hooks.json:pre_tool_use:1:0\"]\n");
+        assert_eq!(gate_trust_state(&root, &both, &gate()), CodexHookTrust::Trusted);
+    }
+
+    /// Runs the real gate script with `sh`, as Codex does, and returns what it printed.
+    #[cfg(unix)]
+    fn run_gate(env: &[(&str, &str)]) -> String {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("lotus-gate-{}", uuid::Uuid::new_v4().simple()));
+        let path = dir.join("codex-gate.sh");
+        write_executable(&path, &build_codex_gate_script()).unwrap();
+        let mut child = std::process::Command::new(&path)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .envs(env.iter().map(|(k, v)| (k.to_string(), v.replace("$SCRIPT", &path.display().to_string()))))
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(br#"{"tool_name":"Bash","tool_input":{"command":"git push"}}"#).unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success(), "a PreToolUse hook must exit 0");
+        let _ = std::fs::remove_dir_all(dir);
+        String::from_utf8(out.stdout).unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_gate_script_leaves_other_sessions_alone_and_refuses_when_lotus_cannot_answer() {
+        assert_eq!(run_gate(&[]), "", "a session Lotus does not gate");
+        let elsewhere = [("LOTUS_CODEX_GATE_URL", "http://127.0.0.1:9/gate/t"), ("LOTUS_CODEX_GATE_SCRIPT", "/Users/x/.lotus-dev/codex-gate.sh")];
+        assert_eq!(run_gate(&elsewhere), "", "the other instance's hook stays quiet");
+        // Port 9 (discard) refuses the connection: the bridge is gone, so the command must not run.
+        let mine = [("LOTUS_CODEX_GATE_URL", "http://127.0.0.1:9/gate/t"), ("LOTUS_CODEX_GATE_SCRIPT", "$SCRIPT"), ("LOTUS_CODEX_GATE_TOKEN", "x")];
+        let out: Value = serde_json::from_str(run_gate(&mine).trim()).unwrap();
+        assert_eq!(out["hookSpecificOutput"]["permissionDecision"], "deny");
+    }
+
 }
 
 #[cfg(test)]

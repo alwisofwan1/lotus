@@ -34,6 +34,7 @@ import {
   type ToolPermissionRequest,
 } from "./protocol";
 import { agentNameNote } from "./delegation-note";
+import { CodexGate } from "./codex-gate";
 import { gateAnswerOf, type GateAnswer, type GateAsk } from "./gate";
 import { resolveAgentExecutable, resolveClaudeExecutable, resolveCodexExecutable } from "./resolve-claude";
 
@@ -259,6 +260,16 @@ async function handle(method: string, rawParams: unknown): Promise<unknown> {
   }
 }
 
+// The endpoint gated Codex chats' hooks post to (#394); made on the first one. Rust passes the
+// path of this instance's `codex-gate.sh`; without it nothing is gated beyond the Lotus tools.
+let codexGate: CodexGate | null = null;
+function codexGateFor(): CodexGate | null {
+  const script = process.env.LOTUS_CODEX_GATE_SCRIPT;
+  if (!script) return null;
+  codexGate ??= new CodexGate(askGate, script);
+  return codexGate;
+}
+
 async function startCodex(params: z.infer<(typeof bridgeRequestSchemas)["thread/start"]>): Promise<unknown> {
   // Looked up again: Codex may have been installed since the bridge started.
   codexPath ??= resolveCodexExecutable({ env: process.env });
@@ -266,6 +277,8 @@ async function startCodex(params: z.infer<(typeof bridgeRequestSchemas)["thread/
   if (threads.has(params.threadId)) throw new Error(`thread ${params.threadId} already started`);
   const threadId = params.threadId;
   const translator = new CodexTranslator();
+  const gate = params.lotusbot === "descendant" ? codexGateFor() : null;
+  const gateEnv = gate ? await gate.envFor(threadId) : {};
   const session: CodexSession = new CodexSession({
     threadId,
     cwd: params.cwd,
@@ -275,7 +288,9 @@ async function startCodex(params: z.infer<(typeof bridgeRequestSchemas)["thread/
       ...childEnv(process.env),
       ...(params.auth?.mode === "login" && params.auth.configDir ? { CODEX_HOME: params.auth.configDir } : {}),
       LOTUS_CHAT_THREAD_ID: params.threadId,
+      ...gateEnv,
     },
+    ...(gate ? { gate: { script: process.env.LOTUS_CODEX_GATE_SCRIPT!, askGate } } : {}),
     model: params.model,
     effort: params.effort,
     permissionMode: params.permissionMode,
@@ -289,6 +304,7 @@ async function startCodex(params: z.infer<(typeof bridgeRequestSchemas)["thread/
     onEnded: (error) => {
       emit(threadId, thread, translator.end(error?.message ?? null));
       threads.delete(threadId);
+      gate?.forget(threadId);
       notify("thread/ended", { threadId, providerSessionId: session.providerSessionId, error: error?.message ?? null });
     },
   });
@@ -298,6 +314,7 @@ async function startCodex(params: z.infer<(typeof bridgeRequestSchemas)["thread/
     await session.start();
   } catch (error) {
     threads.delete(threadId);
+    gate?.forget(threadId);
     throw error;
   }
   return { started: true };

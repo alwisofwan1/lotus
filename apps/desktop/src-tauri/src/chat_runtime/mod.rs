@@ -1373,7 +1373,8 @@ impl ChatRuntime {
                 "cwd": record.cwd,
                 "permissionMode": permission_mode,
             });
-            if let (Some(kind), "claude") = (lotusbot, record.runner.as_str()) {
+            // Claude gets its gate hook in-process; Codex through `codex-gate.sh` (#394).
+            if let (Some(kind), "claude" | "codex") = (lotusbot, record.runner.as_str()) {
                 params["lotusbot"] = json!(kind.as_str());
             }
             // Codex signs in with its own `codex login`; the saved key is Claude's. Its account is a

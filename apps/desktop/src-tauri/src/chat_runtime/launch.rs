@@ -71,6 +71,11 @@ fn bridge_env(login: &HashMap<String, String>) -> HashMap<String, String> {
     // A Lotus started from another instance's terminal inherits that instance's key; the agent's
     // MCP sidecar would then refuse this instance's tools ("profile mismatch"). Same reset as pty.rs.
     env.insert("LOTUS_PROFILE_KEY".into(), crate::mcp_config::mcp_server_key().into());
+    // This instance's Codex gate hook (#394): the dev and the release app both register one, and
+    // only the one whose bridge started a chat may answer for it.
+    if let Ok(script) = crate::codex_hooks::codex_gate_script_path() {
+        env.insert("LOTUS_CODEX_GATE_SCRIPT".into(), script.display().to_string());
+    }
     env
 }
 

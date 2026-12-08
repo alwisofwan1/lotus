@@ -97,6 +97,39 @@ export function gateAnswerOf(result: unknown, error: string | null): GateAnswer 
 }
 
 /**
+ * Asks the card about one Bash command when it is risky. Null when it runs as usual (not on the
+ * list, or Lotus does not gate this chat). A failed ask refuses: never runs by default.
+ */
+export async function askAboutCommand(
+  threadId: string,
+  command: string,
+  description: string | null,
+  cwd: string | null,
+  askGate: (ask: GateAsk) => Promise<GateAnswer>,
+  branchOf: (cwd: string) => string | null = currentBranch,
+): Promise<GateAnswer | null> {
+  // The branch only matters to a merge, so git is asked only then.
+  const branch = /\bmerge\b/.test(command) && cwd ? branchOf(cwd) : null;
+  const title = riskyCommand(command, { branch });
+  if (!title) return null;
+  const answer = await askGate({ threadId, toolName: "Bash", title, target: command, reason: description?.trim() ? description : null }).catch(
+    (error: Error): GateAnswer => ({ verdict: "rejected", message: `The approval gate failed (${error.message}); the command did not run.` }),
+  );
+  return answer.verdict === "notGated" ? null : answer;
+}
+
+/** A PreToolUse hook's refusal, in the shape both Claude and Codex read. */
+export function denyOutput(answer: GateAnswer): { hookSpecificOutput: Record<string, string> } {
+  return {
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "deny",
+      permissionDecisionReason: answer.message ?? "Not approved; the command did not run.",
+    },
+  };
+}
+
+/**
  * The hook for a chat under LotusBot: a risky Bash command waits for the card. Approve runs it
  * without a second question; anything else denies it with words the agent can read.
  */
@@ -113,27 +146,13 @@ export function gateHooks(
           if (input.hook_event_name !== "PreToolUse" || input.tool_name !== "Bash") return {};
           const tool = (input.tool_input ?? {}) as { command?: unknown; description?: unknown };
           const command = typeof tool.command === "string" ? tool.command : "";
-          // The branch only matters to a merge, so git is asked only then.
-          const branch = /\bmerge\b/.test(command) && typeof input.cwd === "string" ? branchOf(input.cwd) : null;
-          const title = riskyCommand(command, { branch });
-          if (!title) return {};
-          const answer = await askGate({
-            threadId,
-            toolName: "Bash",
-            title,
-            target: command,
-            reason: typeof tool.description === "string" && tool.description.trim() ? tool.description : null,
-          }).catch((error: Error): GateAnswer => ({ verdict: "rejected", message: `The approval gate failed (${error.message}); the command did not run.` }));
-          if (answer.verdict === "notGated") return {};
+          const description = typeof tool.description === "string" ? tool.description : null;
+          const cwd = typeof input.cwd === "string" ? input.cwd : null;
+          const answer = await askAboutCommand(threadId, command, description, cwd, askGate, branchOf);
+          if (!answer) return {};
           return answer.verdict === "approved"
             ? { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: "Approved on the approval card" } }
-            : {
-                hookSpecificOutput: {
-                  hookEventName: "PreToolUse",
-                  permissionDecision: "deny",
-                  permissionDecisionReason: answer.message ?? "Not approved; the command did not run.",
-                },
-              };
+            : denyOutput(answer);
         },
       ],
     },

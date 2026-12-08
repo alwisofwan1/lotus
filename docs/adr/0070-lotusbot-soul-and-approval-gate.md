@@ -42,7 +42,7 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
    (ditambahkan 2026-12-05).
 6. **Proaktif lewat Automation**, dengan output baru "→ LotusBot". Isi ringkasan dirakit aturan tetap;
    LLM dipanggil hanya bila ada hal baru (ADR-0056).
-7. **MVP: mode Chat, runner Claude saja.** Codex menyusul.
+7. **MVP: mode Chat, runner Claude saja.** Codex menyusul (gate terminal Codex: #394, di bawah).
 8. **Computer use di slice 2**, lewat MCP macOS yang dikelola Lotus (kandidat: Peekaboo), karena
    computer use bawaan Claude Code tidak jalan di mode SDK. Mulai dengan probe izin macOS (Screen
    Recording, Accessibility) untuk proses anak Lotus.app. Membaca layar bebas; klik dan ketik hanya di
@@ -144,6 +144,29 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - Timeline menampilkan pesan itu sebagai satu baris ("Finished: …"), bukan bubble dari user.
 - Biaya: satu giliran LotusBot per kelompok anak yang selesai. Daftar ini hanya di memori, jadi
   restart melupakan yang belum dilaporkan.
+
+## Gate terminal untuk anak Codex (#394, 2026-12-08)
+
+- Codex menjalankan tool di prosesnya sendiri, jadi hook SDK tidak bisa dipakai. Diprobe di Codex
+  0.174: hook dari config sesi tercatat `untrusted` dan tidak pernah jalan. Hanya hook di
+  `~/.codex/hooks.json` yang sudah di-trust user yang jalan. Hook itu jalan juga di full access dan
+  untuk perintah yang diizinkan rules user (`git push -u origin`), dan `deny`-nya menghentikan
+  perintah. `permissionDecision: "ask"` diabaikan di full access.
+- Lotus mendaftarkan hook sendiri, `codex-gate.sh` (PreToolUse, matcher `Bash`, timeout 1900 detik),
+  lewat `codex_hooks.rs`. User men-trust-nya sekali di `/hooks` Codex. Entri diganti di tempat, jadi
+  kunci trust (berdasar posisi) tidak bergeser.
+- Script hanya bekerja di proses Codex yang dijalankan bridge untuk turunan LotusBot (env
+  `LOTUS_CODEX_GATE_URL`). Ia mengirim payload ke endpoint lokal bridge (`codex-gate.ts`, token
+  acak per bridge), yang memakai pola dan kartu yang sama dengan `gate.ts`, lalu mencetak jawabannya.
+  Kalau endpoint gagal, script menolak perintahnya.
+- Selama hook belum di-trust (dicek dengan `hooks/list` saat sesi dibuka), chat memakai
+  `approvalPolicy: "untrusted"` sebagai cadangan. Perintah berisiko dapat kartu, sisanya diterima
+  sesuai mode chat. Perintah yang diizinkan rules user lolos di jalur cadangan; hanya hook yang
+  menangkapnya. Lotus mencatat peringatan di log kalau hook belum di-trust.
+- Dicek e2e dengan Codex asli di `CODEX_HOME` sementara: kartu ditunggu 70 detik tanpa terpotong,
+  `deny` menghentikan `git push`, perintah aman lewat dalam ~40 ms. Jalur cadangan menolak push dan
+  menjalankan `touch`/`git status`.
+- Chat remote (SSH) belum di-gate: #395.
 
 ## Alternatif yang ditolak
 
