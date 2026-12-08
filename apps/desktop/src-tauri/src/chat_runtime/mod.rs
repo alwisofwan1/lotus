@@ -1220,6 +1220,7 @@ impl ChatRuntime {
     pub async fn delete_thread(&self, thread_id: &str) -> Result<(), String> {
         let threads = self.list_threads()?;
         let worktree = threads.iter().find(|t| t.id == thread_id).and_then(|t| chat_worktree(&t.cwd));
+        let host_worktree = remote_worktree_freed(&threads, thread_id);
         let links: Vec<(String, Option<String>)> = threads.into_iter().map(|t| (t.id, t.parent_id)).collect();
         for child in delegate::descendants(&links, thread_id) {
             if let Err(error) = self.stop_thread(&child).await {
@@ -1250,6 +1251,10 @@ impl ChatRuntime {
         if let Some(worktree) = worktree {
             let this = self.clone();
             tokio::task::spawn_blocking(move || this.reap_worktrees(Some(vec![worktree])));
+        }
+        if let Some((machine, cwd)) = host_worktree {
+            let this = self.clone();
+            tokio::spawn(async move { this.reap_host_worktree(&machine, &cwd).await });
         }
         let this = self.clone();
         tokio::task::spawn_blocking(move || this.reap_attachments(Some(attachments.into_iter().collect())));
@@ -1644,6 +1649,16 @@ fn outside_path_inputs(envelopes: &[store::Envelope]) -> Vec<Value> {
 
 fn concise_replies(settings: &Value) -> bool {
     settings.pointer("/chat/conciseReplies").and_then(Value::as_bool).unwrap_or(false)
+}
+
+/// A chat worktree on a machine that deleting `thread_id` leaves unused, with that machine.
+fn remote_worktree_freed(threads: &[ThreadRecord], thread_id: &str) -> Option<(RemoteMachine, String)> {
+    let thread = threads.iter().find(|t| t.id == thread_id)?;
+    let machine = thread.machine.clone().filter(|_| thread.cwd.contains("/chat-worktrees/"))?;
+    let shared = threads
+        .iter()
+        .any(|t| t.id != thread_id && t.cwd == thread.cwd && t.machine.as_ref().is_some_and(|m| m.host == machine.host));
+    (!shared).then(|| (machine, thread.cwd.clone()))
 }
 
 /// The chats below `thread_id` that work in its worktree (its verifiers), or None when a chat

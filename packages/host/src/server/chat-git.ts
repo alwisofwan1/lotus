@@ -104,6 +104,19 @@ export class ChatGit {
     return { branch: d.branch };
   }
 
+  /** Removes a worktree its chat no longer uses, only when no work is lost (patches checked by `git cherry`). */
+  async reap(cwd: string): Promise<{ removed: true; branch: string } | { removed: false; kept: string }> {
+    const d = await this.delegated(cwd);
+    if (d.branch === d.into) return { removed: false, kept: `it is on ${d.into}, the main worktree's branch` };
+    if (d.uncommitted > 0) return { removed: false, kept: `${d.uncommitted} uncommitted files` };
+    const cherry = await this.run(d.main, ["cherry", d.into, d.branch], "git cherry");
+    const unmerged = cherry.split("\n").filter((l) => l.startsWith("+")).length;
+    if (unmerged > 0) return { removed: false, kept: `${unmerged} commits not in ${d.into}` };
+    await this.run(d.main, ["worktree", "remove", resolve(cwd)], "git worktree remove");
+    await this.run(d.main, ["branch", "-D", d.branch], "git branch -D");
+    return { removed: true, branch: d.branch };
+  }
+
   private own(cwd: string): void {
     if (!inside(cwd, this.deps.worktreesDir) || resolve(cwd) === resolve(this.deps.worktreesDir)) {
       throw new ChatGitError(403, `${cwd} is not a chat worktree on this host`);

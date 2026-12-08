@@ -157,6 +157,15 @@ impl ChatRuntime {
         Ok((field("path")?, field("branch")?, field("base")?))
     }
 
+    /// A deleted chat's worktree on its machine goes when that loses nothing, as `reap_worktrees` does here.
+    pub(super) async fn reap_host_worktree(&self, machine: &RemoteMachine, cwd: &str) {
+        match self.host_git(machine, "reap", json!({ "cwd": cwd })).await {
+            Ok(answer) if answer["removed"] == true => eprintln!("[chat-runtime] removed unused worktree {}:{cwd}", machine.host),
+            Ok(answer) => eprintln!("[chat-runtime] kept worktree {}:{cwd}: {}", machine.host, answer["kept"]),
+            Err(error) => eprintln!("[chat-runtime] worktree {}:{cwd} not reaped: {error}", machine.host),
+        }
+    }
+
     /// What a child on a machine did on its worktree branch; None when it has no chat worktree there.
     pub(super) async fn host_delegated(&self, machine: &RemoteMachine, cwd: &str) -> Option<super::changes::Delegated> {
         if !cwd.contains("/chat-worktrees/") {

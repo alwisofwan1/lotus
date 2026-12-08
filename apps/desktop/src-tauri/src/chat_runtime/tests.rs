@@ -631,6 +631,26 @@ fn a_discard_takes_its_own_verifiers_but_not_a_stranger_in_the_worktree() {
     assert_eq!(own_worktree_chats(&shared, "child"), None);
 }
 
+#[test]
+fn a_deleted_remote_chat_frees_its_host_worktree_only_when_no_other_chat_works_there() {
+    let wt = "/home/dana/.lotus/chat-worktrees/fix-1a2b3c";
+    let on = |host: &str| RemoteMachine { host: host.into(), user: None, port: None, workspace_id: "p".into(), pane_id: None, cursor: None };
+    let t = |id: &str, cwd: &str, machine: Option<RemoteMachine>| ThreadRecord {
+        id: id.into(), cwd: cwd.into(), model: None, permission_mode: "default".into(), runner: "claude".into(), provider: None,
+        effort: None, provider_session_id: None, account: None, created_at: 1, updated_at: 1, title: None, imported_from: None,
+        archived: false, pinned_at: None, last_turn_ended_at: None, last_read_at: None, turn_started_at: None, status: None,
+        link: None, parent_id: None, machine, agent_name: None, role: None, verify: None,
+    };
+    let worker = t("worker", wt, Some(on("vps")));
+    assert_eq!(remote_worktree_freed(&[worker.clone()], "worker"), Some((on("vps"), wt.to_string())));
+    // Its verifier still works there: kept until the last one goes.
+    assert_eq!(remote_worktree_freed(&[worker.clone(), t("verifier", wt, Some(on("vps")))], "worker"), None);
+    // The same path on another machine is another folder.
+    assert!(remote_worktree_freed(&[worker.clone(), t("x", wt, Some(on("other")))], "worker").is_some());
+    assert_eq!(remote_worktree_freed(&[t("p", "/home/dana/app", Some(on("vps")))], "p"), None);
+    assert_eq!(remote_worktree_freed(&[t("local", wt, None)], "local"), None);
+}
+
 #[tokio::test]
 async fn a_remote_thread_keeps_its_machine_and_refuses_what_needs_this_macs_files() {
     let (rt, _) = runtime();

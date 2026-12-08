@@ -86,6 +86,26 @@ describe("ChatGit", () => {
   });
 });
 
+describe("ChatGit.reap", () => {
+  it("removes a worktree whose work is all in the main branch, and keeps one that would lose work", async () => {
+    const { repo, chatGit, commit, git } = setup();
+    const merged = await chatGit.worktree(repo, "merged");
+    commit(merged.path, "b.txt", "two\n");
+    await chatGit.merge(merged.path);
+    expect(await chatGit.reap(merged.path)).toEqual({ removed: true, branch: merged.branch });
+    expect(existsSync(merged.path)).toBe(false);
+    expect(git(repo, "branch", "--list", merged.branch)).toBe("");
+
+    const open = await chatGit.worktree(repo, "open");
+    commit(open.path, "c.txt", "three\n");
+    expect(await chatGit.reap(open.path)).toEqual({ removed: false, kept: "1 commits not in main" });
+    writeFileSync(join(open.path, "loose.txt"), "x");
+    expect(await chatGit.reap(open.path)).toEqual({ removed: false, kept: "1 uncommitted files" });
+    expect(existsSync(open.path)).toBe(true);
+    await expect(chatGit.reap(repo)).rejects.toMatchObject({ status: 403 });
+  });
+});
+
 describe("POST /v1/chat-git/:op", () => {
   async function post(chatGit: ChatGit, op: string, body: unknown) {
     const handler = chatGitHandler(chatGit);
@@ -108,6 +128,7 @@ describe("POST /v1/chat-git/:op", () => {
     expect((await post(chatGit, "delegated", { cwd: made.body["path"] })).body).toMatchObject({ into: "main" });
     expect(await post(chatGit, "merge", {})).toEqual({ status: 400, body: { ok: false, error: "cwd is required" } });
     expect((await post(chatGit, "discard", { cwd: repo })).status).toBe(403);
+    expect(await post(chatGit, "reap", { cwd: made.body["path"] })).toMatchObject({ status: 200, body: { removed: true } });
     expect((await post(chatGit, "rebase", {})).status).toBe(404);
   });
 });

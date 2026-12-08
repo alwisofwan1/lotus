@@ -5,7 +5,7 @@ import { readJson } from "./utils.js";
 
 const text = (v: unknown): string | undefined => (typeof v === "string" && v.trim() !== "" ? v.trim() : undefined);
 
-/** `POST /v1/chat-git/:op` — worktree, commits, delegated, merge, discard for a LotusBot child on this machine (#397). */
+/** `POST /v1/chat-git/:op` — worktree, commits, delegated, merge, discard, reap for a LotusBot child on this machine (#397). */
 export function chatGitHandler(chatGit: ChatGit): RouteHandler {
   return async (req, res, params) => {
     const reply = (status: number, body: unknown): void => {
@@ -30,6 +30,8 @@ export function chatGitHandler(chatGit: ChatGit): RouteHandler {
           return reply(200, await chatGit.merge(need("cwd")));
         case "discard":
           return reply(200, await chatGit.discard(need("cwd")));
+        case "reap":
+          return reply(200, await chatGit.reap(need("cwd")));
         default:
           return reply(404, { ok: false, error: `unknown chat-git op "${params["op"] ?? ""}"` });
       }

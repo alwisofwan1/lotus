@@ -222,6 +222,9 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
   gagal karena membaca git di folder LotusBot.
 - Verifier anak remote jalan di mesin yang sama; host menghitung commit-nya. Host lama menjawab 404
   router → ditolak "update lotus-host". Panggilan chat-git diberi 60 dtk.
+- Hapus chat remote: bila tidak ada chat lain di worktree itu, desktop memanggil op `reap`. Host menghapus
+  worktree dan branch hanya bila tidak ada kerja yang hilang (aturan sama dengan Mac: tanpa file
+  uncommitted, semua commit sudah ada di branch utama menurut `git cherry`).
 
 ## Alternatif yang ditolak
 
