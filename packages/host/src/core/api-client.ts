@@ -1,5 +1,6 @@
 import type {
   BridgeChatRequest,
+  ChatGate,
   BridgeChatResponse,
   BridgeTask,
   CreateSessionRequest,
@@ -203,6 +204,16 @@ export class ApiClient {
       `/api/fleet/${encodeURIComponent(paneId)}/permission`,
       { key },
     );
+  }
+
+  /** LotusBot's approval cards waiting in a desktop Chat (#392); 404 on a host without desktop Chat. */
+  async listChatGates(): Promise<ChatGate[]> {
+    return (await this.request<{ gates: ChatGate[] }>("GET", "/api/chat/gates")).gates;
+  }
+
+  /** Approve or Reject one card; 409 when it was already answered. */
+  answerChatGate(id: string, approve: boolean): Promise<{ ok: boolean }> {
+    return this.request<{ ok: boolean }>("POST", `/api/chat/gates/${encodeURIComponent(id)}`, { approve });
   }
 
   /** Absolute byte offsets allow a client to resume and detect when retained output has advanced. */

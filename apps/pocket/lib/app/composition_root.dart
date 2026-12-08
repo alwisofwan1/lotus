@@ -18,6 +18,7 @@ import '../core/voice_recorder.dart';
 import '../core/ws_transport.dart';
 import '../data/feedback_choice.dart';
 import '../data/agent_repository.dart';
+import '../data/approval_store.dart';
 import '../data/dictation.dart';
 import '../data/fleet_repository.dart';
 import '../data/fleet_store.dart';
@@ -56,6 +57,7 @@ class CompositionRoot {
     required this.fleet,
     required this.fleetRepository,
     required this.agents,
+    required this.approvals,
     required this.output,
     required this.pairing,
     required this.push,
@@ -83,6 +85,9 @@ class CompositionRoot {
   final FleetStore fleet;
   final FleetRepository fleetRepository;
   final AgentRepository agents;
+
+  /// LotusBot cards waiting on every machine (#392); Home polls it while it shows.
+  final ApprovalStore approvals;
 
   /// Adding a project to a machine — a clone today, a picked folder later.
   final ProjectRepository projects;

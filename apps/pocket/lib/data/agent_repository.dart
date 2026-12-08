@@ -5,6 +5,7 @@ import '../hosts/biometric_gate.dart';
 import '../hosts/credentials.dart';
 import '../hosts/host_failure.dart';
 import '../hosts/host_registry.dart';
+import '../models/approval.dart';
 import '../models/bootstrap.dart';
 import '../models/host_id.dart';
 import '../models/transcript.dart';
@@ -111,6 +112,10 @@ class AgentRepository {
           tui: tui,
         ),
       );
+
+  /// Approves or rejects a LotusBot card (#392). A card answered elsewhere first comes back rejected (409).
+  Future<MutationOutcome> answerApproval(HostId host, String id, {required bool approve, required String reason}) =>
+      _mutateOn(host, reason, (api) => api.answerApproval(id, approve: approve));
 
   /// Whether this host runs an agent with no terminal on request (`structured-spawn`).
   bool canRunHeadlessOn(HostId host) => registry.statusOf(host)?.host.canRunHeadless ?? false;

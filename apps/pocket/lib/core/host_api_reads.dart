@@ -4,6 +4,9 @@ part of 'host_api.dart';
 /// the 300-line mark. A `part`, not a second client: they share `_authed` and `_uri`
 /// with every mutation, and two clients that each classified HTTP statuses would drift.
 extension HostApiReads on HostApi {
+  /// LotusBot's approval cards waiting in a desktop Chat (#392); none on a host without one.
+  Future<List<Approval>> approvals() async => Approval.listFromJson(await _authed('GET', _uri(['m', 'approvals'])), host: host);
+
   /// What the cell is asking, and the answers it offers — read from the terminal, so
   /// the digits are the printed ones rather than positions (ADR-8).
   Future<PermissionSnapshot> permission(String paneId) async =>

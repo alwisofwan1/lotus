@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../models/approval.dart';
 import '../models/bootstrap.dart';
 import '../models/cell.dart';
 import '../models/cell_result.dart';
@@ -89,6 +90,15 @@ class HostApi {
   /// reason a `CellRef` carries both ids (ADR-13 no. 2).
   Future<void> dispatch(String paneId, String text) =>
       _authed('POST', _uri(['m', 'cell', paneId, 'dispatch']), body: {'text': text});
+
+  /// Approve or Reject a LotusBot card (#392); a card answered first elsewhere is a 409.
+  Future<void> answerApproval(String id, {required bool approve}) =>
+      _authed(
+        'POST',
+        _uri(['m', 'approvals', id]),
+        body: {'approve': approve},
+        special: (reply) => reply.status == 409 ? HostRejected(reasonIn(reply)) : null,
+      );
 
   /// Send raw emulator bytes without appending a submit key.
   Future<void> sendInput(String paneId, String data) => _authed(

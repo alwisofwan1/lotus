@@ -70,6 +70,13 @@ extension AgentRepositoryReads on AgentRepository {
     return (await _read(ref.host, () => api.permission(ref.paneId))).value;
   }
 
+  /// The LotusBot cards waiting on [host], or null when they could not be read. Not gated: it only reads.
+  Future<List<Approval>?> approvals(HostId host) async {
+    final api = registry.apiFor(host);
+    if (api == null) return null;
+    return (await _read(host, api.approvals)).value;
+  }
+
   Future<List<HostRunner>> runnersFor(HostId host) async {
     final api = registry.apiFor(host);
     if (api == null) return const [];

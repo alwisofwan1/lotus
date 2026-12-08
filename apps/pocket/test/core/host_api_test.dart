@@ -196,6 +196,22 @@ void main() {
       expect(snapshot.entries, isEmpty);
     });
 
+    test('approvals list the LotusBot cards of the desktop and answer one by id (#392)', () async {
+      transport.enqueue(fixture('rest-approvals'));
+      final cards = await api.approvals();
+      expect(transport.last.uri.path, '/m/approvals');
+      expect(cards.single.id, 'gate-5f2c');
+
+      transport.enqueue('{"ok":true,"id":"gate 5"}');
+      await api.answerApproval('gate 5', approve: false);
+      expect(transport.last.method, 'POST');
+      expect(transport.last.uri.path, '/m/approvals/gate%205');
+      expect(transport.last.json, {'approve': false});
+
+      transport.enqueue('{"error":"card gate-5f2c is no longer waiting"}', status: 409);
+      await expectLater(api.answerApproval('gate-5f2c', approve: true), throwsA(isA<HostRejected>()));
+    });
+
     test('a permission prompt is answerable only when both signals agree', () async {
       transport.enqueue(fixture('rest-permission'));
 

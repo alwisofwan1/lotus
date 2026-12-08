@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme/theme.dart';
 import '../../data/fleet_store.dart';
+import '../../models/approval.dart';
 import '../../models/cell.dart';
 import '../../models/host_id.dart';
 import '../shared/refreshable.dart';
@@ -12,6 +13,7 @@ import 'project_presentation.dart';
 import 'project_search.dart';
 import 'widgets/add_project_row.dart';
 import 'widgets/add_project_sheet.dart';
+import 'widgets/approval_slip.dart';
 import 'widgets/diagnostics_row.dart';
 import 'widgets/home_skeleton.dart';
 import 'widgets/needs_you.dart';
@@ -37,6 +39,8 @@ class ProjectsScreen extends StatefulWidget {
     this.onAddProject,
     this.loadAsk,
     this.onAnswer,
+    this.approvals = const [],
+    this.onDecide,
     this.notificationsOff,
     this.onTurnOnNotifications,
     super.key,
@@ -78,6 +82,10 @@ class ProjectsScreen extends StatefulWidget {
   /// What a waiting agent asks, and how to answer it from Home. Null opens Chat instead.
   final LoadAsk? loadAsk;
   final AnswerAsk? onAnswer;
+
+  /// LotusBot cards from desktop Chats (#392); they count as needing you, like a waiting agent.
+  final List<Approval> approvals;
+  final DecideApproval? onDecide;
 
   /// True while this phone could be woken by a machine but notifications are off. Null
   /// (tests, a build without push) never shows the capsule.
@@ -135,6 +143,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     final waiting = fleet.cells
         .where((c) => c.needsInput)
         .toList(growable: false);
+    final approvals = widget.onDecide == null ? const <Approval>[] : widget.approvals;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -173,7 +182,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                       // Tentang fleet-nya, bukan tentang daftar yang tersaring: ia menjawab
                       // "apakah ada yang butuh saya", dan jawaban itu tidak berubah karena
                       // operator mengetik sesuatu.
-                      _strap(waiting.length, projects.length),
+                      _strap(waiting.length + approvals.length, projects.length),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: t.mono.copyWith(
@@ -203,9 +212,13 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
             builder: (context, isOff, _) =>
                 isOff ? _notificationsOff() : const SizedBox.shrink(),
           ),
-        if (waiting.isNotEmpty)
+        if (waiting.isNotEmpty || approvals.isNotEmpty)
           NeedsYou(
             waiting: waiting,
+            approvals: approvals,
+            onDecide: widget.onDecide,
+            approvalWhere: (card) => widget.hostLabel(card.host),
+            approvalOffline: (card) => fleet.isStale(card.host),
             onOpen: widget.onOpenAgent,
             where: _where,
             loadAsk: widget.loadAsk,

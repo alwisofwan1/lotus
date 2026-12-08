@@ -12,3 +12,4 @@ export * from "./tasks.js";
 export * from "./discovery.js";
 export * from "./notifications.js";
 export * from "./voice.js";
+export * from "./chat-gate.js";

@@ -120,6 +120,9 @@ impl Drop for CardGuard {
 pub(super) struct Pending {
     pub thread_id: String,
     pub answer: oneshot::Sender<Decision>,
+    /// The card as the chat shows it, and when it was asked, for the phone's list (#392).
+    pub card: Value,
+    pub at: i64,
 }
 
 impl ChatRuntime {
@@ -220,11 +223,12 @@ impl ChatRuntime {
         let timeout = {
             let mut core = self.inner.core.lock();
             let turn = core.run(caller)?.active_turn.as_ref().map(|(turn, ..)| turn.clone());
-            core.gates.insert(id.clone(), Pending { thread_id: caller.to_string(), answer: tx });
             let card = json!({
                 "id": id, "kind": "gate", "itemId": null, "toolName": ask.tool,
                 "title": ask.title, "target": ask.target, "reason": ask.reason,
             });
+            let pending = Pending { thread_id: caller.to_string(), answer: tx, card: card.clone(), at: super::now_ms() };
+            core.gates.insert(id.clone(), pending);
             if let Err(error) = core.ingest(caller, json!({ "type": "interaction/requested", "turnId": turn, "interaction": card })) {
                 core.gates.remove(&id);
                 return Err(error);
@@ -268,6 +272,39 @@ impl ChatRuntime {
                 Ok(true)
             }
         }
+    }
+
+    /// Every card waiting for a click, oldest first, for Pocket's Needs you (#392).
+    pub fn waiting_gates(&self) -> Vec<Value> {
+        let mut core = self.inner.core.lock();
+        let mut cards: Vec<(i64, String, String, Value)> =
+            core.gates.iter().map(|(id, p)| (p.at, id.clone(), p.thread_id.clone(), p.card.clone())).collect();
+        cards.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+        let store = core.store().ok();
+        cards
+            .into_iter()
+            .map(|(at, id, thread_id, card)| {
+                let thread = store.as_ref().and_then(|s| s.thread(&thread_id).ok().flatten());
+                let chat = thread.and_then(|t| t.agent_name.or(t.title)).unwrap_or_else(|| "Chat".into());
+                json!({
+                    "id": id, "threadId": thread_id, "chat": chat, "at": at, "tool": card["toolName"],
+                    "title": card["title"], "target": card["target"], "reason": card["reason"],
+                })
+            })
+            .collect()
+    }
+
+    /// Pocket's Approve or Reject. False when the card is no longer waiting: the first answer won.
+    pub fn answer_gate_from_phone(&self, interaction_id: &str, approve: bool) -> Result<bool, String> {
+        let Some(thread_id) = self.inner.core.lock().gates.get(interaction_id).map(|p| p.thread_id.clone()) else {
+            return Ok(false);
+        };
+        let decision = if approve {
+            Decision::Allow { answers: None, remember: false }
+        } else {
+            Decision::Deny { message: "The user rejected this.".into() }
+        };
+        self.answer_gate(&thread_id, interaction_id, decision)
     }
 
     /// The bridge's PreToolUse hook found a risky command in a chat: same card, answered back to it.

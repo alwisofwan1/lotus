@@ -210,6 +210,19 @@ describe("contract fixtures — REST", () => {
     assertFixture("rest-conversation-unsupported", res.json);
   });
 
+  it("rest-approvals lists LotusBot's cards waiting in a desktop Chat (#392)", async () => {
+    Object.assign(api, {
+      listChatGates: vi.fn().mockResolvedValue([{
+        id: "gate-5f2c", threadId: "t-1", chat: "LotusBot", at: now - 90_000, tool: "lotus_chat_merge",
+        title: "Merge “Fix the login page” into this chat's branch", target: "Fix the login page",
+        reason: "The verifier passed it.",
+      }]),
+    });
+    const res = await call(router, "GET", "/m/approvals", undefined, await pairedToken());
+
+    assertFixture("rest-approvals", res.json);
+  });
+
   it("rest-permission matches what GET /m/cell/:paneId/permission returns", async () => {
     const res = await call(router, "GET", "/m/cell/p-1/permission", undefined, await pairedToken());
 
@@ -439,10 +452,12 @@ describe("contract fixtures — REST", () => {
       "GET /m/cell/:paneId/files": "rest-files",
       "GET /m/projects/clone/:taskId": "rest-clone-job",
       "GET /m/fs": "rest-browse",
+      "GET /m/approvals": "rest-approvals",
     };
 
     /** Routes with no fixture, each with the reason it does not need one. */
     const WAIVED: Record<string, string> = {
+      "POST /m/approvals/:id": "answers { ok: true, id }, or the desktop's 409 once the card was answered",
       "POST /m/cell/:paneId/dispatch": "answers { ok: true }; the interesting shape is the request",
       "POST /m/cell/:paneId/stop": "answers { ok: true }",
       "POST /m/cell/:paneId/posture":

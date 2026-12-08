@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/theme.dart';
+import '../../../models/approval.dart';
 import '../../../models/cell.dart';
 import '../../../models/permission.dart';
 import '../../shared/age_label.dart';
 import '../../shared/runner_mark.dart';
 import '../slip_answers.dart';
+import 'approval_slip.dart';
 import 'slide_to_answer.dart';
+import 'slip_tear.dart';
 
 /// Reads what one waiting agent is asking right now; null when it cannot be read.
 typedef LoadAsk = Future<PermissionSnapshot?> Function(Cell cell);
@@ -29,11 +32,25 @@ class NeedsYou extends StatelessWidget {
     this.loadAsk,
     this.onAnswer,
     this.offline,
+    this.approvals = const [],
+    this.onDecide,
+    this.approvalWhere,
+    this.approvalOffline,
+    this.now,
     super.key,
   });
 
-  /// In `FleetStore` order, so the most urgent sits nearest the thumb. Never empty.
+  /// In `FleetStore` order, so the most urgent sits nearest the thumb. This and [approvals] are never both empty.
   final List<Cell> waiting;
+
+  /// LotusBot cards from desktop Chats (#392), oldest first, under the waiting agents.
+  final List<Approval> approvals;
+  final DecideApproval? onDecide;
+  final String Function(Approval card)? approvalWhere;
+  final bool Function(Approval card)? approvalOffline;
+
+  /// Injected for tests; the age on an approval slip is counted from it.
+  final DateTime Function()? now;
   final void Function(Cell cell) onOpen;
 
   /// The project, with the machine only where it tells two apart.
@@ -71,6 +88,18 @@ class NeedsYou extends StatelessWidget {
               offline: offline?.call(cell) ?? false,
             ),
           ],
+          if (onDecide case final decide?)
+            for (final (i, card) in approvals.indexed) ...[
+              if (i > 0 || waiting.isNotEmpty) const SizedBox(height: 10),
+              ApprovalSlip(
+                key: ValueKey('approval:${card.host.value}/${card.id}'),
+                card: card,
+                where: approvalWhere?.call(card) ?? '',
+                onDecide: decide,
+                now: (now ?? DateTime.now)(),
+                offline: approvalOffline?.call(card) ?? false,
+              ),
+            ],
         ],
       ),
     ),
@@ -155,7 +184,7 @@ class _SlipState extends State<_Slip> {
             onTap: widget.onOpen,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_head(context, t), _askLine(t)]),
           ),
-          const _Tear(),
+          const SlipTear(),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
             child: widget.offline ? _needsConnection(t) : (answers == null ? _pills(t) : _slider(answers)),
@@ -287,45 +316,4 @@ class _SlipState extends State<_Slip> {
 String _short(String label) {
   final head = label.split(RegExp(r'[,(]')).first.trim();
   return head.isEmpty ? label.trim() : head;
-}
-
-/// A 1 px dashed line with a notch cut at each edge, like a ticket's tear-off.
-class _Tear extends StatelessWidget {
-  const _Tear();
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return SizedBox(
-      height: 12,
-      child: CustomPaint(
-        painter: _TearPainter(dash: t.lineStrong, notch: t.bg),
-      ),
-    );
-  }
-}
-
-class _TearPainter extends CustomPainter {
-  const _TearPainter({required this.dash, required this.notch});
-
-  final Color dash;
-  final Color notch;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final y = size.height / 2;
-    final line = Paint()
-      ..color = dash
-      ..strokeWidth = 1;
-    for (var x = 12.0; x < size.width - 12; x += 8) {
-      canvas.drawLine(Offset(x, y), Offset(x + 4, y), line);
-    }
-    final fill = Paint()..color = notch;
-    canvas
-      ..drawCircle(Offset(0, y), 6, fill)
-      ..drawCircle(Offset(size.width, y), 6, fill);
-  }
-
-  @override
-  bool shouldRepaint(_TearPainter old) => old.dash != dash || old.notch != notch;
 }

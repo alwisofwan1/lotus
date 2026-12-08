@@ -211,3 +211,19 @@ describe("ApiClient.listProjects", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("ApiClient chat gates (#392)", () => {
+  it("lists the desktop's waiting cards and answers one by id", async () => {
+    const fetchMock = vi.fn<(...args: Parameters<typeof fetch>) => Promise<Response>>(async (url) =>
+      String(url).endsWith("/api/chat/gates") ? jsonResponse({ gates: [{ id: "gate-1" }] }) : jsonResponse({ ok: true }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const client = new ApiClient("http://localhost:9877", "test-key");
+    expect(await client.listChatGates()).toEqual([{ id: "gate-1" }]);
+    expect(await client.answerChatGate("gate 1", true)).toEqual({ ok: true });
+    const [url, init] = fetchMock.mock.calls[1]!;
+    expect(String(url)).toBe("http://localhost:9877/api/chat/gates/gate%201");
+    expect(JSON.parse(String((init as RequestInit).body))).toEqual({ approve: true });
+    vi.unstubAllGlobals();
+  });
+});

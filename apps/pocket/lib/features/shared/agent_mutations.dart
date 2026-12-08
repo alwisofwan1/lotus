@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/agent_repository.dart';
 import '../../data/mutation_outcome.dart';
+import '../../models/approval.dart';
 import '../../models/cell.dart';
 import '../../models/permission.dart';
 import '../../models/host_id.dart';
@@ -177,6 +178,25 @@ class AgentMutations {
     if (!context.mounted) return outcome.succeeded;
     _say(context, outcome, target);
     return outcome.succeeded;
+  }
+
+  /// Approves or rejects a LotusBot card (#392). Answers whether the card is settled: sent, or
+  /// refused because it was answered elsewhere first, which the notice says.
+  Future<bool> decide(BuildContext context, Approval card, {required bool approve}) async {
+    final outcome = await agents.answerApproval(
+      card.host,
+      card.id,
+      approve: approve,
+      reason: '${approve ? 'Approve' : 'Reject'}: ${card.title}',
+    );
+    if (outcome.succeeded) Tactile.answered();
+    if (context.mounted && !outcome.succeeded) {
+      final notice = outcome is MutationRejected
+          ? 'This card was already answered or closed: ${outcome.reason}'
+          : noticeFor(outcome, agent: card.chat);
+      if (notice != null) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(notice)));
+    }
+    return outcome.succeeded || outcome is MutationRejected;
   }
 
   /// One notice path for all of them, so a success that deserves words and a failure that

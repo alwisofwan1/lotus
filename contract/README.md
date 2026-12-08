@@ -44,6 +44,7 @@ a debugger.
 | `rest-transcript` · `rest-permission` | the two routes Chat mode reads |
 | `rest-permission-question` | the same route on a cell holding a **question** — carried whole, with the digit that answers each option |
 | `rest-transcript-unsupported` · `rest-permission-unsupported` | the same routes on a host with no hook pipeline |
+| `rest-approvals` | `GET /m/approvals` — LotusBot's approval cards waiting in a desktop Chat (#392), oldest first, each with `title`, `target`, `reason` and the `chat` it sits in. Answered by `POST /m/approvals/:id {approve}`; the first answer wins and a late one is the desktop's 409. A host without desktop Chat answers `{ approvals: [], hostSupports: false }`. |
 | `rest-conversation` | the transcript page as turns of typed parts — what a runner-agnostic Chat renders |
 | `rest-conversation-unsupported` | the same route on a desktop without the transcript read |
 | `rest-conversation-native` | the page for a cell this host runs itself over `codex app-server` — provenance `native`, streaming text, tool output, a `result` |

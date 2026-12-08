@@ -226,6 +226,14 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
   worktree dan branch hanya bila tidak ada kerja yang hilang (aturan sama dengan Mac: tanpa file
   uncommitted, semua commit sudah ada di branch utama menurut `git cherry`).
 
+## Kartu approval di Pocket (#392, 2026-12-08)
+
+- Daftar sendiri, bukan lewat cell: desktop `GET /api/chat/gates` dan `POST /api/chat/gates/:id`
+  (`{approve}`), host `GET/POST /m/approvals`. Jawaban dari HP masuk ke `answer_gate` yang sama dengan
+  kartu desktop, jadi jawaban pertama menang; jawaban yang terlambat dapat 409.
+- Pocket membaca daftar tiap 3 dtk hanya selama Home tampil (tidak ada push). Kartu tampil di Needs you
+  dengan geser Approve/Reject dan tanpa tombol buka chat. Host tanpa desktop Chat menjawab daftar kosong.
+
 ## Alternatif yang ditolak
 
 - **Konfirmasi lewat prompt (ADR-0065 fase 1)**: bisa dilewati oleh allow rule, bypass mode, atau Soul

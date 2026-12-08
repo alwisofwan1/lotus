@@ -1101,6 +1101,49 @@ async fn an_unanswered_card_expires_and_the_agent_is_told() {
 }
 
 #[tokio::test]
+async fn a_waiting_card_is_listed_for_the_phone_and_the_first_answer_wins() {
+    let (rt, old) = runtime();
+    with_window(&rt);
+    let bot = bot_turn(&rt);
+    assert!(rt.waiting_gates().is_empty());
+    let call = tokio::spawn({
+        let (rt, bot, args) = (rt.clone(), bot.clone(), delete_args(&[&old]));
+        async move { call_manage(&rt, &bot, args).await }
+    });
+    let id = card_id(&card_in(&rt, &bot).await);
+    let listed = rt.waiting_gates();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0]["id"], json!(id));
+    assert_eq!(listed[0]["threadId"], json!(bot));
+    assert_eq!(listed[0]["tool"], "lotus_chat_manage · delete");
+    assert_eq!(listed[0]["reason"], "You asked to clean up old chats.");
+    assert!(listed[0]["title"].as_str().unwrap().starts_with("Delete"));
+    assert!(listed[0]["chat"].is_string() && listed[0]["at"].is_i64());
+    // The phone answers first; the desktop's late click finds nothing.
+    assert!(rt.answer_gate_from_phone(&id, true).unwrap());
+    assert!(!rt.answer_gate_from_phone(&id, true).unwrap());
+    assert!(rt.resolve_interaction(&bot, &id, approve()).await.is_err());
+    assert_eq!(call.await.unwrap()["done"][0]["chatId"], json!(old));
+    assert!(rt.waiting_gates().is_empty());
+}
+
+#[tokio::test]
+async fn a_card_rejected_on_the_phone_refuses_the_action() {
+    let (rt, old) = runtime();
+    with_window(&rt);
+    let bot = bot_turn(&rt);
+    let call = tokio::spawn({
+        let (rt, bot, args) = (rt.clone(), bot.clone(), delete_args(&[&old]));
+        async move { call_manage(&rt, &bot, args).await }
+    });
+    let id = card_id(&card_in(&rt, &bot).await);
+    assert!(rt.answer_gate_from_phone(&id, false).unwrap());
+    assert!(call.await.unwrap()["refused"].as_str().unwrap().contains("rejected"));
+    assert!(exists(&rt, &old));
+    assert_eq!(resolution_of(&rt, &bot).unwrap()["decision"], "denied");
+}
+
+#[tokio::test]
 async fn a_card_whose_caller_stopped_waiting_is_closed_not_left_dead() {
     let (rt, old) = runtime();
     with_window(&rt);

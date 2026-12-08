@@ -615,4 +615,42 @@ void main() {
       expect(http.sent, isEmpty);
     });
   });
+
+  group('LotusBot approval cards (#392)', () {
+    test('are read from the host without a gate, and a failed read is null, not empty', () async {
+      http.enqueue(fixture('rest-approvals'));
+
+      final approvals = await repository.approvals(mac);
+
+      expect(approvals!.single.id, 'gate-5f2c');
+      expect(approvals.single.host, mac);
+      expect(http.last.uri.path, '/m/approvals');
+      expect(biometrics.prompts, 0);
+
+      http.enqueue('{"error":"boom"}', status: 500);
+      expect(await repository.approvals(mac), isNull);
+    });
+
+    test('an answer is gated, and a card someone already answered is a rejection', () async {
+      final outcome = await repository.answerApproval(mac, 'gate-5f2c', approve: true, reason: 'Approve the merge');
+
+      expect(outcome, isA<MutationSent>());
+      expect(biometrics.reasons.single, 'Approve the merge');
+      expect(http.last.uri.path, '/m/approvals/gate-5f2c');
+      expect(http.last.json, {'approve': true});
+
+      http.enqueue('{"ok":false,"error":"this card is no longer waiting"}', status: 409);
+      final late = await repository.answerApproval(mac, 'gate-5f2c', approve: false, reason: 'Reject the merge');
+      expect(late, isA<MutationRejected>());
+    });
+
+    test('a refused check answers nothing', () async {
+      biometrics.answer = false;
+
+      final outcome = await repository.answerApproval(mac, 'gate-5f2c', approve: true, reason: 'Approve');
+
+      expect(outcome, isA<MutationRefused>());
+      expect(http.sent, isEmpty);
+    });
+  });
 }

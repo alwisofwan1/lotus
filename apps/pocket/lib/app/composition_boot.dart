@@ -108,6 +108,10 @@ Future<CompositionRoot> bootRoot({
       credentials: credentials,
     ),
     agents: agents,
+    approvals: ApprovalStore(
+      hosts: () => registry.hosts.map((h) => h.id),
+      read: agents.approvals,
+    ),
     output: output,
     snippets: snippets,
     seenMarks: seenMarks,

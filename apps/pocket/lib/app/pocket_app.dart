@@ -190,6 +190,12 @@ class _PocketAppState extends State<PocketApp> with WidgetsBindingObserver {
           // Answered through the same gated path as Chat (ADR-8), so the fingerprint is asked.
           loadAsk: (cell) => root.agents.permission(cell.ref),
           onAnswer: AgentMutations(root.agents).answer,
+          approvals: root.approvals,
+          onDecide: (context, card, {required approve}) async {
+            final settled = await AgentMutations(root.agents).decide(context, card, approve: approve);
+            if (settled) root.approvals.forget(card);
+            return settled;
+          },
           notificationsOff: root.push.notificationsOff,
           onTurnOnNotifications: () => unawaited(root.push.turnOnNotifications()),
         ),

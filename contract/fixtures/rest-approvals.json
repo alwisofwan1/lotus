@@ -1,0 +1,15 @@
+{
+  "approvals": [
+    {
+      "id": "gate-5f2c",
+      "threadId": "t-1",
+      "chat": "LotusBot",
+      "at": 1785664710000,
+      "tool": "lotus_chat_merge",
+      "title": "Merge “Fix the login page” into this chat's branch",
+      "target": "Fix the login page",
+      "reason": "The verifier passed it."
+    }
+  ],
+  "hostSupports": true
+}

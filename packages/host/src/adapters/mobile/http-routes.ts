@@ -8,6 +8,7 @@ import type { FleetMember } from "../../types/fleet.js";
 import { ApiError } from "../../core/api-error.js";
 import { Router } from "../../server/router.js";
 import { addPairRoute } from "./pair-route.js";
+import { addApprovalRoutes } from "./approvals-routes.js";
 import { addCellRoutes } from "./cell-routes.js";
 import { addProjectRoutes } from "./projects-routes.js";
 import { addConversationRoutes } from "./conversation-routes.js";
@@ -233,6 +234,7 @@ export function buildMobileRouter(deps: MobileRouterDeps): Router {
     guarded,
   });
   addProjectRoutes(router, { api: deps.api, guarded });
+  addApprovalRoutes(router, { api: deps.api, guarded });
 
   addConversationRoutes(router, {
     api: deps.api, fleetSnapshot: deps.fleetSnapshot, guarded,

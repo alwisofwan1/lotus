@@ -111,6 +111,9 @@ pub fn build_router(state: ApiState) -> Router {
             "/api/fleet/:pane_id/permission",
             get(handlers::fleet::read_permission).post(handlers::fleet::answer_permission),
         )
+        // LotusBot's approval cards, answered from Pocket (#392).
+        .route("/api/chat/gates", get(handlers::chat_gates::list_gates))
+        .route("/api/chat/gates/:id", post(handlers::chat_gates::answer_gate))
         // Dictation — audio in, text out. Bodies here are orders of magnitude larger
         // than every other route, so the limit is raised for this one only: axum's
         // 2 MB default would reject a 90-second recording, and lifting it globally
@@ -322,6 +325,30 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(&bytes[..], b"<h1>local</h1>");
+    }
+
+    #[tokio::test]
+    async fn chat_gates_without_chat_list_none_and_refuse_an_answer() {
+        let get = build_router(test_state())
+            .oneshot(Request::builder().uri("/api/chat/gates").header("Authorization", "Bearer test-key").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(get.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(get.into_body(), usize::MAX).await.unwrap();
+        assert_eq!(&body[..], br#"{"gates":[]}"#);
+        let post = build_router(test_state())
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/chat/gates/gate-1")
+                    .header("Authorization", "Bearer test-key")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"approve":true}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(post.status(), StatusCode::SERVICE_UNAVAILABLE);
     }
 
     #[tokio::test]

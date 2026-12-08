@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../data/approval_store.dart';
 import '../data/fleet_store.dart';
 import 'theme/theme.dart';
 import '../features/home/add_project.dart';
 import '../features/home/projects_screen.dart';
+import '../features/home/widgets/approval_slip.dart';
 import '../features/home/widgets/host_picker.dart';
 import '../features/home/widgets/needs_you.dart';
 import '../hosts/credentials.dart';
@@ -31,6 +33,8 @@ class ProjectsRoute extends StatefulWidget {
     this.onPairHost,
     this.loadAsk,
     this.onAnswer,
+    this.approvals,
+    this.onDecide,
     this.notificationsOff,
     this.onTurnOnNotifications,
     super.key,
@@ -48,6 +52,10 @@ class ProjectsRoute extends StatefulWidget {
   final ValueChanged<String?>? onPairHost;
   final LoadAsk? loadAsk;
   final AnswerAsk? onAnswer;
+
+  /// Polled only while this route is built, so a phone not on Home asks no host for cards.
+  final ApprovalStore? approvals;
+  final DecideApproval? onDecide;
   final ValueListenable<bool>? notificationsOff;
   final VoidCallback? onTurnOnNotifications;
 
@@ -57,6 +65,18 @@ class ProjectsRoute extends StatefulWidget {
 
 class _ProjectsRouteState extends State<ProjectsRoute> {
   HostId? _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.approvals?.start();
+  }
+
+  @override
+  void dispose() {
+    widget.approvals?.stop();
+    super.dispose();
+  }
 
   HostId? get _filter {
     final selected = _selected;
@@ -176,6 +196,7 @@ class _ProjectsRouteState extends State<ProjectsRoute> {
       widget.registry,
       widget.fleet,
       widget.credentials,
+      ?widget.approvals,
     ]),
     builder: (context, _) {
       final filter = _filter;
@@ -201,6 +222,8 @@ class _ProjectsRouteState extends State<ProjectsRoute> {
         onAddProject: widget.onAddProject,
         loadAsk: widget.loadAsk,
         onAnswer: widget.onAnswer,
+        approvals: widget.approvals?.waiting ?? const [],
+        onDecide: widget.onDecide,
         notificationsOff: widget.notificationsOff,
         onTurnOnNotifications: widget.onTurnOnNotifications,
       );

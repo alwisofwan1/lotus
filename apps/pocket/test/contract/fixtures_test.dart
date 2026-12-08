@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lotus_pocket/models/approval.dart';
 import 'package:lotus_pocket/models/file_mention.dart';
 import 'package:lotus_pocket/models/slash_command.dart';
 import 'package:lotus_pocket/models/fleet_stamp.dart';
@@ -256,6 +257,19 @@ void main() {
   });
 
   group('REST payloads', () {
+    test('approvals are LotusBot cards from a desktop Chat, oldest first (#392)', () {
+      final list = Approval.listFromJson(read('rest-approvals'), host: onMac);
+      expect(list, hasLength(1));
+      final card = list.single;
+      expect(card.host, onMac);
+      expect(card.id, 'gate-5f2c');
+      expect(card.chat, 'LotusBot');
+      expect(card.title, startsWith('Merge'));
+      expect(card.target, 'Fix the login page');
+      expect(card.reason, 'The verifier passed it.');
+      expect(card.at.toUtc(), DateTime.utc(2026, 8, 2, 9, 58, 30));
+    });
+
     test('pair returns a credential plus who the host is', () {
       // `baseUri` is supplied by the caller, not the payload: the reply cannot name an
       // address the phone had to already know in order to receive it (ADR-13 no. 2's
@@ -850,6 +864,7 @@ void main() {
         .toSet();
 
     const parsed = {
+      'rest-approvals',
       'stream-hello',
       'stream-hello-standalone',
       'stream-hello-standalone-hooked',
