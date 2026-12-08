@@ -109,6 +109,24 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - "Tanpa UI" berarti jendela utama Lotus tidak ada. Kartu yang turn-nya berhenti ditutup sebagai
   ditolak.
 
+## Registry lengkap (#387, 2026-12-08)
+
+- Setiap tool Lotus punya kelas risiko dan tanda outside-content di
+  `apps/desktop/src-tauri/src/chat_runtime/tool_risk.rs`; sebuah tes membaca daftar tool sidecar dan
+  gagal kalau ada yang belum diklasifikasi. Tool yang tidak dikenal dianggap berisiko.
+- Gate pindah ke satu titik: sidecar MCP memanggil `/v1/gate` sebelum setiap tool dari sebuah chat,
+  lalu membungkus hasil dari luar Lotus sebagai `<untrusted-content>`.
+- Berisiko saat ini: `lotus_chat_manage` delete, `lotus_chat_merge`, `lotus_chat_discard`,
+  `lotus_automation_delete`, dan `lotus_ensure_fleet` yang akan menutup lebih dari satu agen. Belum ada
+  tool Lotus untuk Abort/Raise cap Factory Run atau kirim langsung ke Slack/Notion (output automation
+  selalu draft), jadi butir itu belum punya tool untuk di-gate.
+- Pola Bash: merge PR, merge ke branch terlindung (dicek dari branch aktif), push, hapus rekursif,
+  hapus branch paksa, `reset --hard`, komentar/review PR, `curl` ke Slack/Notion, dan menyentuh file
+  koneksi Lotus (`lotus-mcp-ipc`).
+- **Batas yang disadari:** chat yang meminta menyebut ID-nya sendiri, dan turunan yang punya Bash di
+  mode bypass bisa memanggil Lotus langsung. Gate ini pengaman dari salah langkah, bukan dari agen
+  yang sengaja menghindar; yang menutupnya hanya mencabut bypass dari turunan LotusBot.
+
 ## Alternatif yang ditolak
 
 - **Konfirmasi lewat prompt (ADR-0065 fase 1)**: bisa dilewati oleh allow rule, bypass mode, atau Soul

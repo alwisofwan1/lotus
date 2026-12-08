@@ -2,10 +2,13 @@
 //! waits for the user to click Approve on a card in the asking chat. Rust decides, not the prompt:
 //! the Soul, an allow rule or "Allow everything" cannot skip it, and a typed "yes" answers nothing.
 //!
-//! Two paths reach it: a Lotus tool handler (`lotus_chat_manage` delete) calls [`ChatRuntime::gate`]
-//! itself, and the bridge's PreToolUse hook sends a risky Bash command as `gate/request`. Both get
-//! the same card, the same 30-minute timeout and the same refusals. Chats outside LotusBot's tree
-//! are never gated.
+//! Two paths reach it: the Lotus MCP sidecar asks `/v1/gate` before every tool call
+//! ([`ChatRuntime::gate_tool`], classified by `tool_risk.rs`), and the bridge's PreToolUse hook sends
+//! a risky Bash command as `gate/request`. Both get the same card, the same 30-minute timeout and the
+//! same refusals. Chats outside LotusBot's tree are never gated.
+//!
+//! Best-effort against mistakes, not against an agent that means to get round it: the asking chat
+//! names itself, and a chat with Bash can call Lotus directly. See ADR-0070 §9.
 
 use std::time::Duration;
 
@@ -16,23 +19,6 @@ use super::{ChatRuntime, Decision};
 
 /// How long a card waits before it is rejected by itself (decided 2026-12-05).
 pub const TIMEOUT: Duration = Duration::from_secs(30 * 60);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Risk {
-    Safe,
-    Risky,
-}
-
-/// How risky a Lotus action is: one place for every tool (#387 fills in the rest; unknown is safe
-/// for now). `action` is the tool's own verb where one tool does several things.
-pub fn risk(tool: &str, action: Option<&str>) -> Risk {
-    match (tool, action) {
-        ("lotus_chat_manage", Some("delete")) => Risk::Risky,
-        // Only commands the bridge's risky-command list matched are sent here.
-        ("Bash", _) => Risk::Risky,
-        _ => Risk::Safe,
-    }
-}
 
 /// What the card says: the tool, what it does in a few words, its exact target, the agent's reason.
 #[derive(Debug, Clone)]
@@ -92,6 +78,25 @@ impl Verdict {
     }
 }
 
+/// The sidecar's answer before a tool call.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ToolGate {
+    pub verdict: Verdict,
+    /// Wrap the result as untrusted (an outside tool, called in LotusBot's tree).
+    pub outside: bool,
+}
+
+impl ToolGate {
+    pub fn to_wire(&self) -> Value {
+        json!({
+            "runs": self.verdict.runs(),
+            "verdict": self.verdict.code(),
+            "message": self.verdict.refusal("nothing was done"),
+            "outside": self.outside,
+        })
+    }
+}
+
 /// A card waiting for its click: the chat it sits in, and where the answer goes.
 pub(super) struct Pending {
     pub thread_id: String,
@@ -108,12 +113,84 @@ impl ChatRuntime {
         self.inner.gate_ui.lock().as_ref().is_some_and(|present| present())
     }
 
+    /// The sidecar asks before each Lotus tool call: whether it may run, and whether its result
+    /// must be wrapped as untrusted. `closes` is how many agents the call would close (ensure_fleet).
+    pub async fn gate_tool(&self, caller: Option<&str>, tool: &str, args: &Value, closes: usize) -> Result<ToolGate, String> {
+        use super::tool_risk::{class_of, sends_prompt, Rule};
+        let class = class_of(tool);
+        let not_gated = ToolGate { verdict: Verdict::NotGated, outside: false };
+        let Some(caller) = caller else { return Ok(not_gated) };
+        if self.lotusbot_lineage(caller)?.is_none() {
+            return Ok(not_gated);
+        }
+        let outside = class.is_some_and(|c| c.outside);
+        let risky = {
+            let mut core = self.inner.core.lock();
+            let read_outside = core.outside_seen.contains(caller);
+            if outside {
+                core.outside_seen.insert(caller.to_string());
+            }
+            match class.map(|c| c.rule) {
+                // A tool this table does not know yet asks, rather than running unchecked.
+                None | Some(Rule::Risky) => true,
+                Some(Rule::Safe) => false,
+                Some(Rule::DeleteAction) => args["action"] == "delete",
+                Some(Rule::BulkClose) => closes > 1,
+                Some(Rule::SendsPrompt) => read_outside && sends_prompt(tool, args),
+            }
+        };
+        if !risky {
+            return Ok(ToolGate { verdict: Verdict::NotGated, outside });
+        }
+        let ask = self.ask_for(tool, args, closes)?;
+        Ok(ToolGate { verdict: self.ask_user(Some(caller), ask).await?, outside })
+    }
+
+    /// The card for a risky Lotus tool call.
+    fn ask_for(&self, tool: &str, args: &Value, closes: usize) -> Result<Ask, String> {
+        let threads = self.list_threads()?;
+        let chat = |key: &str| {
+            let id = args[key].as_str().unwrap_or_default();
+            threads.iter().find(|t| t.id == id).and_then(|t| t.title.clone()).unwrap_or_else(|| id.to_string())
+        };
+        let reason = args["reason"].as_str().map(str::trim).filter(|r| !r.is_empty()).map(str::to_string);
+        let (tool_label, title, target) = match tool {
+            "lotus_chat_manage" => {
+                let titles: Vec<String> = args["chatIds"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(|id| threads.iter().find(|t| t.id == id).and_then(|t| t.title.clone()).unwrap_or_else(|| id.to_string()))
+                    .collect();
+                let title = match titles.as_slice() {
+                    [one] => format!("Delete chat “{one}”"),
+                    many => format!("Delete {} chats", many.len()),
+                };
+                (format!("{tool} · delete"), title, titles.iter().map(|t| format!("“{t}”")).collect::<Vec<_>>().join(", "))
+            }
+            "lotus_chat_merge" => (tool.to_string(), format!("Merge “{}” into this chat's branch", chat("chatId")), chat("chatId")),
+            "lotus_chat_discard" => (tool.to_string(), format!("Discard “{}”, its worktree and branch", chat("chatId")), chat("chatId")),
+            "lotus_automation_delete" => (tool.to_string(), "Delete an automation and its history".to_string(), args["id"].as_str().unwrap_or_default().to_string()),
+            "lotus_ensure_fleet" => {
+                let provider = args["provider"].as_str().unwrap_or("agent");
+                (tool.to_string(), format!("Close {closes} {provider} agents"), format!("{provider} → {}", args["count"]))
+            }
+            "lotus_chat_delegate" | "lotus_chat_tell" | "lotus_spawn_cell" | "lotus_dispatch_to_cell" => (
+                tool.to_string(),
+                "Send a prompt after reading outside content".to_string(),
+                super::tool_risk::prompt_of(tool, args),
+            ),
+            _ => (tool.to_string(), format!("Use {tool}"), args.to_string().chars().take(400).collect()),
+        };
+        Ok(Ask { tool: tool_label, title, target, reason })
+    }
+
     /// Asks the user before `caller` runs a risky action, when `caller` is LotusBot or under it.
     /// Blocks until a click, the timeout, or the card's turn ending.
-    pub async fn gate(&self, caller: Option<&str>, action: Option<&str>, ask: Ask) -> Result<Verdict, String> {
-        let tool = ask.tool.split(" · ").next().unwrap_or_default().to_string();
+    pub async fn ask_user(&self, caller: Option<&str>, ask: Ask) -> Result<Verdict, String> {
         let Some(caller) = caller else { return Ok(Verdict::NotGated) };
-        if risk(&tool, action) == Risk::Safe || self.lotusbot_lineage(caller)?.is_none() {
+        if self.lotusbot_lineage(caller)?.is_none() {
             return Ok(Verdict::NotGated);
         }
         if !self.gate_ui_present() {
@@ -185,7 +262,7 @@ impl ChatRuntime {
                 reason: text("reason").filter(|r| !r.trim().is_empty()),
             };
             let thread_id = text("threadId");
-            let answer = match runtime.gate(thread_id.as_deref(), None, ask).await {
+            let answer = match runtime.ask_user(thread_id.as_deref(), ask).await {
                 Ok(verdict) => verdict.to_wire("the command did not run"),
                 Err(error) => json!({ "verdict": "rejected", "message": format!("The approval gate failed ({error}); the command did not run.") }),
             };

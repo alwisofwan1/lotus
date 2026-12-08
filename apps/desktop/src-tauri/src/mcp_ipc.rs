@@ -1326,6 +1326,7 @@ fn router(state: SharedState) -> Router {
         .route("/v1/chat-child", post(chat_child))
         .route("/v1/chat-list", post(chat_list))
         .route("/v1/chat-manage", post(chat_manage))
+        .route("/v1/gate", post(tool_gate))
         .route("/v1/spawn-cell", post(spawn_cell))
         .route("/v1/close-cell", post(close_cell))
         .route("/v1/canvas-control", post(canvas_control))
@@ -2615,6 +2616,50 @@ async fn chat_list(State(state): State<SharedState>, headers: HeaderMap, Json(re
         Ok(result) => Json(result).into_response(),
         Err(error) => (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "ok": false, "error": error }))).into_response(),
     }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ToolGateRequest {
+    /// The chat whose agent calls the tool (`LOTUS_CHAT_THREAD_ID`).
+    caller_id: Option<String>,
+    tool: String,
+    #[serde(default)]
+    args: serde_json::Value,
+}
+
+/// Asked by the sidecar before every Lotus tool call from a chat (ADR-0070 §4, §13): runs it, or
+/// holds it on LotusBot's approval card. Answers `{ runs, verdict, message, outside }`.
+async fn tool_gate(State(state): State<SharedState>, headers: HeaderMap, Json(req): Json<ToolGateRequest>) -> Response {
+    if let Err(resp) = check_auth(&headers, state.secret()) {
+        return resp;
+    }
+    use tauri::Manager;
+    let Some(app) = state.app_handle() else {
+        return (StatusCode::SERVICE_UNAVAILABLE, "Lotus app not ready").into_response();
+    };
+    let Some(chat) = app.try_state::<crate::chat_runtime::ChatRuntime>() else {
+        return (StatusCode::SERVICE_UNAVAILABLE, "Chat unavailable").into_response();
+    };
+    let closes = if req.tool == "lotus_ensure_fleet" { ensure_fleet_closes(&state.fleet_snapshot(), &req.args) } else { 0 };
+    match chat.gate_tool(req.caller_id.as_deref(), &req.tool, &req.args, closes).await {
+        Ok(gate) => Json(gate.to_wire()).into_response(),
+        Err(error) => (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "ok": false, "error": error }))).into_response(),
+    }
+}
+
+/// How many cells `lotus_ensure_fleet` with these arguments would close: the alive cells of its
+/// provider (in its workspace, if named) above the count asked for.
+fn ensure_fleet_closes(fleet: &[McpFleetMember], args: &serde_json::Value) -> usize {
+    let provider = args["provider"].as_str().unwrap_or_default().trim().to_ascii_lowercase();
+    let workspace = args["workspaceId"].as_str();
+    let alive = fleet
+        .iter()
+        .filter(|m| m.is_alive && m.provider.to_ascii_lowercase() == provider)
+        .filter(|m| workspace.is_none_or(|ws| m.workspace_id == ws))
+        .count();
+    let wanted = args["count"].as_u64().unwrap_or(alive as u64) as usize;
+    alive.saturating_sub(wanted)
 }
 
 /// `lotus_chat_manage`: the rail's archive, pin, rename and delete, asked of an agent.
@@ -6975,6 +7020,21 @@ mod tests {
         assert_eq!(status, 400);
         assert!(body.contains("provider required"));
         handle.shutdown().await;
+    }
+
+    #[test]
+    fn ensure_fleet_closes_counts_the_alive_cells_above_the_target() {
+        let codex = |pane: &str, ws: &str, alive: bool| {
+            let mut m = member(pane, ws);
+            m.provider = "codex".into();
+            m.is_alive = alive;
+            m
+        };
+        let fleet = vec![codex("a", "ws-1", true), codex("b", "ws-1", true), codex("c", "ws-2", true), codex("d", "ws-1", false), member("e", "ws-1")];
+        let closes = |args: serde_json::Value| ensure_fleet_closes(&fleet, &args);
+        assert_eq!(closes(serde_json::json!({ "provider": "codex", "count": 0 })), 3);
+        assert_eq!(closes(serde_json::json!({ "provider": "Codex", "count": 1, "workspaceId": "ws-1" })), 1);
+        assert_eq!(closes(serde_json::json!({ "provider": "codex", "count": 5 })), 0);
     }
 
     #[tokio::test]

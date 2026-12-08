@@ -970,14 +970,25 @@ fn a_deleted_queued_delegation_does_not_hold_up_the_rest() {
     assert_eq!(rt.take_admitted(1), Some(first_message(&next)));
 }
 
-// ---- Approval gate (ADR-0070 §4–5, §9; #384) ----
+// ---- Approval gate (ADR-0070 §4–5, §9, §13; #384, #387) ----
 
 fn with_window(rt: &ChatRuntime) {
     rt.on_gate_ui(|| true);
 }
 
-fn delete_req(caller: &str, ids: &[&str]) -> ChatManageRequest {
-    serde_json::from_value(json!({ "callerId": caller, "action": "delete", "chatIds": ids, "reason": "You asked to clean up old chats." })).unwrap()
+fn delete_args(ids: &[&str]) -> Value {
+    json!({ "action": "delete", "chatIds": ids, "reason": "You asked to clean up old chats." })
+}
+
+/// What the Lotus MCP sidecar does for one tool call: ask the gate, then run it if it may.
+async fn call_manage(rt: &ChatRuntime, caller: &str, args: Value) -> Value {
+    let gate = rt.gate_tool(Some(caller), "lotus_chat_manage", &args, 0).await.unwrap();
+    if !gate.verdict.runs() {
+        return json!({ "refused": gate.verdict.refusal("nothing was done") });
+    }
+    let mut req = args;
+    req["callerId"] = json!(caller);
+    rt.manage_threads(serde_json::from_value(req).unwrap()).await.unwrap()
 }
 
 fn exists(rt: &ChatRuntime, id: &str) -> bool {
@@ -993,10 +1004,13 @@ async fn card_in(rt: &ChatRuntime, thread: &str) -> Value {
         if let Some(card) = card {
             return card.event;
         }
-        tokio::task::yield_now().await;
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     }
     panic!("no approval card appeared in {thread}");
+}
+
+fn card_id(card: &Value) -> String {
+    card["interaction"]["id"].as_str().unwrap().to_string()
 }
 
 fn resolution_of(rt: &ChatRuntime, thread: &str) -> Option<Value> {
@@ -1005,26 +1019,33 @@ fn resolution_of(rt: &ChatRuntime, thread: &str) -> Option<Value> {
         .map(|e| e.event)
 }
 
+fn approve() -> Decision {
+    Decision::Allow { answers: None, remember: false }
+}
+
+/// LotusBot with a running turn, plus an ordinary chat to act on.
+fn bot_turn(rt: &ChatRuntime) -> String {
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+    feed(rt, &bot, json!({"type": "turn/started", "turnId": "t1", "input": null}));
+    bot
+}
+
 #[tokio::test]
 async fn lotusbot_deleting_a_chat_waits_for_the_click_and_approve_deletes_it() {
     let (rt, old) = runtime();
     with_window(&rt);
-    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
-    feed(&rt, &bot, json!({"type": "turn/started", "turnId": "t1", "input": null}));
+    let bot = bot_turn(&rt);
     let call = tokio::spawn({
-        let rt = rt.clone();
-        let req = delete_req(&bot, &[&old]);
-        async move { rt.manage_threads(req).await }
+        let (rt, bot, args) = (rt.clone(), bot.clone(), delete_args(&[&old]));
+        async move { call_manage(&rt, &bot, args).await }
     });
     let card = card_in(&rt, &bot).await;
     assert_eq!(card["turnId"], "t1");
     assert_eq!(card["interaction"]["toolName"], "lotus_chat_manage · delete");
     assert_eq!(card["interaction"]["reason"], "You asked to clean up old chats.");
     assert!(exists(&rt, &old), "nothing is deleted before the click");
-    let id = card["interaction"]["id"].as_str().unwrap().to_string();
-    rt.resolve_interaction(&bot, &id, Decision::Allow { answers: None, remember: false }).await.unwrap();
-    let result = call.await.unwrap().unwrap();
-    assert_eq!(result["done"][0]["chatId"], json!(old));
+    rt.resolve_interaction(&bot, &card_id(&card), approve()).await.unwrap();
+    assert_eq!(call.await.unwrap()["done"][0]["chatId"], json!(old));
     assert!(!exists(&rt, &old));
     assert_eq!(resolution_of(&rt, &bot).unwrap()["decision"], "allowed");
 }
@@ -1033,19 +1054,15 @@ async fn lotusbot_deleting_a_chat_waits_for_the_click_and_approve_deletes_it() {
 async fn a_rejected_card_refuses_and_tells_the_agent() {
     let (rt, old) = runtime();
     with_window(&rt);
-    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
-    feed(&rt, &bot, json!({"type": "turn/started", "turnId": "t1", "input": null}));
+    let bot = bot_turn(&rt);
     let call = tokio::spawn({
-        let rt = rt.clone();
-        let req = delete_req(&bot, &[&old]);
-        async move { rt.manage_threads(req).await }
+        let (rt, bot, args) = (rt.clone(), bot.clone(), delete_args(&[&old]));
+        async move { call_manage(&rt, &bot, args).await }
     });
-    let id = card_in(&rt, &bot).await["interaction"]["id"].as_str().unwrap().to_string();
+    let id = card_id(&card_in(&rt, &bot).await);
     rt.resolve_interaction(&bot, &id, Decision::Deny { message: "keep it".into() }).await.unwrap();
-    let result = call.await.unwrap().unwrap();
-    let refused = result["refused"].as_str().unwrap();
+    let refused = call.await.unwrap()["refused"].as_str().unwrap().to_string();
     assert!(refused.contains("rejected") && refused.contains("keep it"), "{refused}");
-    assert_eq!(result["done"], json!([]));
     assert!(exists(&rt, &old));
     assert_eq!(resolution_of(&rt, &bot).unwrap()["decision"], "denied");
 }
@@ -1055,9 +1072,8 @@ async fn an_unanswered_card_expires_and_the_agent_is_told() {
     let (rt, old) = runtime();
     with_window(&rt);
     rt.inner.core.lock().gate_timeout = std::time::Duration::from_millis(30);
-    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
-    feed(&rt, &bot, json!({"type": "turn/started", "turnId": "t1", "input": null}));
-    let result = rt.manage_threads(delete_req(&bot, &[&old])).await.unwrap();
+    let bot = bot_turn(&rt);
+    let result = call_manage(&rt, &bot, delete_args(&[&old])).await;
     assert!(result["refused"].as_str().unwrap().contains("expired after 30 minutes"));
     assert!(exists(&rt, &old));
     assert_eq!(resolution_of(&rt, &bot).unwrap()["decision"], "expired");
@@ -1067,8 +1083,8 @@ async fn an_unanswered_card_expires_and_the_agent_is_told() {
 #[tokio::test]
 async fn without_a_window_a_risky_action_is_refused_and_no_card_is_shown() {
     let (rt, old) = runtime();
-    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
-    let result = rt.manage_threads(delete_req(&bot, &[&old])).await.unwrap();
+    let bot = bot_turn(&rt);
+    let result = call_manage(&rt, &bot, delete_args(&[&old])).await;
     assert!(result["refused"].as_str().unwrap().contains("No Lotus window"));
     assert!(exists(&rt, &old));
     assert!(resolution_of(&rt, &bot).is_none());
@@ -1082,31 +1098,92 @@ async fn a_grandchild_of_lotusbot_is_gated_the_same_way() {
     let grandchild = child_of(&rt, &child_of(&rt, &bot));
     feed(&rt, &grandchild, json!({"type": "turn/started", "turnId": "g1", "input": null}));
     let call = tokio::spawn({
-        let rt = rt.clone();
-        let req = delete_req(&grandchild, &[&old]);
-        async move { rt.manage_threads(req).await }
+        let (rt, g, args) = (rt.clone(), grandchild.clone(), delete_args(&[&old]));
+        async move { call_manage(&rt, &g, args).await }
     });
-    let id = card_in(&rt, &grandchild).await["interaction"]["id"].as_str().unwrap().to_string();
+    let id = card_id(&card_in(&rt, &grandchild).await);
     assert!(exists(&rt, &old));
     // A click answers only in the chat whose card it is.
-    assert!(rt.resolve_interaction(&bot, &id, Decision::Allow { answers: None, remember: false }).await.is_err());
-    rt.resolve_interaction(&grandchild, &id, Decision::Allow { answers: None, remember: false }).await.unwrap();
-    assert!(call.await.unwrap().unwrap()["done"][0]["chatId"] == json!(old));
+    assert!(rt.resolve_interaction(&bot, &id, approve()).await.is_err());
+    rt.resolve_interaction(&grandchild, &id, approve()).await.unwrap();
+    assert_eq!(call.await.unwrap()["done"][0]["chatId"], json!(old));
 }
 
 #[tokio::test]
-async fn an_ordinary_chat_deletes_as_before_and_other_actions_are_not_gated() {
+async fn an_ordinary_chat_is_never_gated_and_safe_tools_need_no_card() {
     let (rt, ordinary) = runtime();
     with_window(&rt);
     let other = child_of(&rt, &ordinary);
-    let result = rt.manage_threads(delete_req(&ordinary, &[&other])).await.unwrap();
-    assert_eq!(result["done"][0]["chatId"], json!(other));
-    assert!(result.get("refused").is_none());
-    // LotusBot archiving is safe: no card.
-    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
-    let req = serde_json::from_value(json!({ "callerId": bot, "action": "archive", "chatIds": [ordinary] })).unwrap();
-    assert_eq!(rt.manage_threads(req).await.unwrap()["done"][0]["chatId"], json!(ordinary));
+    assert_eq!(call_manage(&rt, &ordinary, delete_args(&[&other])).await["done"][0]["chatId"], json!(other));
+    for tool in ["lotus_chat_merge", "lotus_automation_delete", "lotus_notion_read"] {
+        let gate = rt.gate_tool(Some(&ordinary), tool, &json!({}), 0).await.unwrap();
+        assert_eq!(gate, gate::ToolGate { verdict: gate::Verdict::NotGated, outside: false }, "{tool}");
+    }
+    let bot = bot_turn(&rt);
+    let archive = json!({ "action": "archive", "chatIds": [ordinary] });
+    assert_eq!(call_manage(&rt, &bot, archive).await["done"][0]["chatId"], json!(ordinary));
+    for tool in ["lotus_list_tasks", "lotus_close_cell", "lotus_chat_list", "lotus_create_task"] {
+        assert!(rt.gate_tool(Some(&bot), tool, &json!({ "paneId": "p1" }), 0).await.unwrap().verdict.runs(), "{tool}");
+    }
     assert!(rt.inner.core.lock().gates.is_empty());
+}
+
+#[tokio::test]
+async fn every_risky_tool_asks_in_lotusbots_tree() {
+    let (rt, _) = runtime();
+    let bot = bot_turn(&rt);
+    // No window: a risky tool is refused at once, which proves it was gated without waiting on a card.
+    for (tool, args, closes) in [
+        ("lotus_chat_merge", json!({ "chatId": "c" }), 0),
+        ("lotus_chat_discard", json!({ "chatId": "c" }), 0),
+        ("lotus_automation_delete", json!({ "id": "a" }), 0),
+        ("lotus_ensure_fleet", json!({ "provider": "codex", "count": 0 }), 2),
+        ("lotus_some_new_tool", json!({}), 0),
+    ] {
+        assert_eq!(rt.gate_tool(Some(&bot), tool, &args, closes).await.unwrap().verdict, gate::Verdict::NoUi, "{tool}");
+    }
+}
+
+#[tokio::test]
+async fn closing_one_agent_is_safe_and_closing_several_asks() {
+    let (rt, _) = runtime();
+    let bot = bot_turn(&rt);
+    let args = json!({ "provider": "codex", "count": 1 });
+    assert!(rt.gate_tool(Some(&bot), "lotus_ensure_fleet", &args, 1).await.unwrap().verdict.runs());
+    assert!(rt.gate_tool(Some(&bot), "lotus_ensure_fleet", &args, 0).await.unwrap().verdict.runs());
+    assert_eq!(rt.gate_tool(Some(&bot), "lotus_ensure_fleet", &args, 3).await.unwrap().verdict, gate::Verdict::NoUi);
+}
+
+#[tokio::test]
+async fn after_reading_outside_content_a_delegation_shows_its_prompt_on_a_card() {
+    let (rt, _) = runtime();
+    with_window(&rt);
+    let bot = bot_turn(&rt);
+    let delegate = json!({ "prompt": "Fix the bug described in PR 412", "cwd": "/repo" });
+    // No outside read yet: it goes straight through.
+    assert!(rt.gate_tool(Some(&bot), "lotus_chat_delegate", &delegate, 0).await.unwrap().verdict.runs());
+    let read = rt.gate_tool(Some(&bot), "lotus_notion_read", &json!({ "target": "TKT-123" }), 0).await.unwrap();
+    assert!(read.verdict.runs() && read.outside, "the read runs and its result is wrapped");
+    let call = tokio::spawn({
+        let (rt, bot, args) = (rt.clone(), bot.clone(), delegate.clone());
+        async move { rt.gate_tool(Some(&bot), "lotus_chat_delegate", &args, 0).await }
+    });
+    let card = card_in(&rt, &bot).await;
+    assert_eq!(card["interaction"]["target"], "Fix the bug described in PR 412");
+    rt.resolve_interaction(&bot, &card_id(&card), approve()).await.unwrap();
+    assert!(call.await.unwrap().unwrap().verdict.runs());
+    // The next message starts clean.
+    feed(&rt, &bot, json!({"type": "turn/completed", "turnId": "t1", "status": "completed", "error": null, "usage": null}));
+    feed(&rt, &bot, json!({"type": "turn/started", "turnId": "t2", "input": null}));
+    assert!(rt.gate_tool(Some(&bot), "lotus_chat_delegate", &delegate, 0).await.unwrap().verdict.runs());
+}
+
+#[tokio::test]
+async fn an_ordinary_chat_reading_outside_content_is_not_wrapped_or_held() {
+    let (rt, ordinary) = runtime();
+    let read = rt.gate_tool(Some(&ordinary), "lotus_github_read", &json!({}), 0).await.unwrap();
+    assert!(!read.outside);
+    assert!(rt.gate_tool(Some(&ordinary), "lotus_chat_delegate", &json!({ "prompt": "go" }), 0).await.unwrap().verdict.runs());
 }
 
 #[tokio::test]
@@ -1116,17 +1193,15 @@ async fn a_risky_command_from_the_bridge_is_gated_only_in_lotusbots_tree() {
     let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
     let child = child_of(&rt, &bot);
     let ask = || gate::Ask { tool: "Bash".into(), title: "Merge a pull request".into(), target: "gh pr merge 412".into(), reason: None };
-    assert_eq!(rt.gate(Some(&ordinary), None, ask()).await.unwrap(), gate::Verdict::NotGated);
+    assert_eq!(rt.ask_user(Some(&ordinary), ask()).await.unwrap(), gate::Verdict::NotGated);
     feed(&rt, &child, json!({"type": "turn/started", "turnId": "c1", "input": null}));
     let call = tokio::spawn({
-        let rt = rt.clone();
-        let child = child.clone();
-        async move { rt.gate(Some(&child), None, ask()).await }
+        let (rt, child) = (rt.clone(), child.clone());
+        async move { rt.ask_user(Some(&child), ask()).await }
     });
     let card = card_in(&rt, &child).await;
     assert_eq!(card["interaction"]["target"], "gh pr merge 412");
-    let id = card["interaction"]["id"].as_str().unwrap().to_string();
-    rt.resolve_interaction(&child, &id, Decision::Allow { answers: None, remember: false }).await.unwrap();
+    rt.resolve_interaction(&child, &card_id(&card), approve()).await.unwrap();
     assert_eq!(call.await.unwrap().unwrap(), gate::Verdict::Approved);
 }
 
@@ -1134,23 +1209,13 @@ async fn a_risky_command_from_the_bridge_is_gated_only_in_lotusbots_tree() {
 async fn a_stopped_turn_closes_its_card_as_rejected() {
     let (rt, old) = runtime();
     with_window(&rt);
-    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
-    feed(&rt, &bot, json!({"type": "turn/started", "turnId": "t1", "input": null}));
+    let bot = bot_turn(&rt);
     let call = tokio::spawn({
-        let rt = rt.clone();
-        let req = delete_req(&bot, &[&old]);
-        async move { rt.manage_threads(req).await }
+        let (rt, bot, args) = (rt.clone(), bot.clone(), delete_args(&[&old]));
+        async move { call_manage(&rt, &bot, args).await }
     });
     card_in(&rt, &bot).await;
     feed(&rt, &bot, json!({"type": "turn/completed", "turnId": "t1", "status": "interrupted", "error": null, "usage": null}));
-    assert!(call.await.unwrap().unwrap()["refused"].as_str().unwrap().contains("rejected"));
+    assert!(call.await.unwrap()["refused"].as_str().unwrap().contains("rejected"));
     assert!(exists(&rt, &old));
-}
-
-#[test]
-fn the_registry_marks_delete_and_risky_commands_and_nothing_else_yet() {
-    assert_eq!(gate::risk("lotus_chat_manage", Some("delete")), gate::Risk::Risky);
-    assert_eq!(gate::risk("lotus_chat_manage", Some("archive")), gate::Risk::Safe);
-    assert_eq!(gate::risk("Bash", None), gate::Risk::Risky);
-    assert_eq!(gate::risk("lotus_chat_list", None), gate::Risk::Safe);
 }

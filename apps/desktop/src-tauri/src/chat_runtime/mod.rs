@@ -15,6 +15,7 @@ mod bridge;
 pub(crate) mod changes;
 mod delegate;
 mod gate;
+mod tool_risk;
 mod import;
 mod launch;
 mod lotusbot;
@@ -125,6 +126,8 @@ struct Core {
     gates: HashMap<String, gate::Pending>,
     /// How long a card waits; `gate::TIMEOUT` except in tests.
     gate_timeout: std::time::Duration,
+    /// Chats under LotusBot that read outside content this turn (ADR-0070 §13); cleared when a turn starts.
+    outside_seen: HashSet<String>,
 }
 
 fn short(id: &str) -> &str {
@@ -164,6 +167,7 @@ impl ChatRuntime {
             lotusbot_starting: HashSet::new(),
             gates: HashMap::new(),
             gate_timeout: gate::TIMEOUT,
+            outside_seen: HashSet::new(),
         };
         Self {
             inner: Arc::new(Inner {
@@ -1525,6 +1529,10 @@ impl Core {
         run.observe(envelope.seq, envelope.at, &envelope.event);
         if matches!(store::event_type(&envelope.event), "turn/started" | "turn/completed" | "session/ended") {
             self.lotusbot_starting.remove(thread_id);
+        }
+        // A new message: what the last turn read from outside no longer holds prompts back.
+        if store::event_type(&envelope.event) == "turn/started" {
+            self.outside_seen.remove(thread_id);
         }
         // A card left open by a stopped turn can no longer be answered.
         if matches!(store::event_type(&envelope.event), "turn/completed" | "session/ended") {
