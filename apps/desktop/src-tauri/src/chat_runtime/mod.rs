@@ -22,6 +22,7 @@ mod lotusbot;
 mod machines;
 mod manage;
 mod run_state;
+pub(crate) mod soul;
 mod verify;
 mod wake;
 mod remote;
@@ -647,10 +648,12 @@ impl ChatRuntime {
         let bridge = self.ensure_session(thread_id).await?;
         // shortcut: a remote thread (remote_send above) is not told its name; pass it to the host when that matters.
         let agent_name = self.inner.core.lock().store()?.thread(thread_id)?.and_then(|r| r.agent_name);
+        // Read from disk every message, so a Soul edit reaches the very next reply (#383).
+        let soul = self.soul_for(thread_id, &lotusbot::folder());
         bridge
             .request(
                 "turn/start",
-                json!({ "threadId": thread_id, "text": text, "clientRequestId": client_request_id, "attachments": attachments, "agentName": agent_name }),
+                json!({ "threadId": thread_id, "text": text, "clientRequestId": client_request_id, "attachments": attachments, "agentName": agent_name, "soul": soul }),
             )
             .await
             .map(|_| ())

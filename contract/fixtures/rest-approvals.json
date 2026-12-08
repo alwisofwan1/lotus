@@ -8,7 +8,8 @@
       "tool": "lotus_chat_merge",
       "title": "Merge “Fix the login page” into this chat's branch",
       "target": "Fix the login page",
-      "reason": "The verifier passed it."
+      "reason": "The verifier passed it.",
+      "avatar": "🦉"
     }
   ],
   "hostSupports": true

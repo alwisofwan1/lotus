@@ -15,6 +15,7 @@ final merge = Approval(
   title: 'Merge “Fix login” into this chat\'s branch',
   target: 'Fix login',
   reason: 'The verifier passed it.',
+  avatar: '🦉',
 );
 
 /// LotusBot cards on Home (#392): Approve or Reject by sliding, and nothing opens the chat.
@@ -51,6 +52,7 @@ void main() {
   testWidgets('shows who asks, what would happen, why, and how long it has waited', (tester) async {
     await tester.pumpWidget(app());
     expect(find.text('LotusBot'), findsOneWidget);
+    expect(find.text('🦉'), findsOneWidget);
     expect(find.text('mac · 2m'), findsOneWidget);
     expect(find.text('Merge “Fix login” into this chat\'s branch'), findsOneWidget);
     expect(find.text('The verifier passed it.'), findsOneWidget);

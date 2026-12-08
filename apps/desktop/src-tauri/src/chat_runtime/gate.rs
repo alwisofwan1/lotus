@@ -285,10 +285,15 @@ impl ChatRuntime {
             .into_iter()
             .map(|(at, id, thread_id, card)| {
                 let thread = store.as_ref().and_then(|s| s.thread(&thread_id).ok().flatten());
+                // LotusBot's own card carries its Soul avatar (#383); its folder is its cwd.
+                let avatar = thread
+                    .as_ref()
+                    .filter(|t| t.role.as_deref() == Some(super::lotusbot::ROLE))
+                    .map(|t| super::soul::avatar_text(&super::soul::read(std::path::Path::new(&t.cwd))));
                 let chat = thread.and_then(|t| t.agent_name.or(t.title)).unwrap_or_else(|| "Chat".into());
                 json!({
                     "id": id, "threadId": thread_id, "chat": chat, "at": at, "tool": card["toolName"],
-                    "title": card["title"], "target": card["target"], "reason": card["reason"],
+                    "title": card["title"], "target": card["target"], "reason": card["reason"], "avatar": avatar,
                 })
             })
             .collect()

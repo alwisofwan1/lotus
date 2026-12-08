@@ -267,6 +267,7 @@ void main() {
       expect(card.title, startsWith('Merge'));
       expect(card.target, 'Fix the login page');
       expect(card.reason, 'The verifier passed it.');
+      expect(card.avatar, '🦉');
       expect(card.at.toUtc(), DateTime.utc(2026, 8, 2, 9, 58, 30));
     });
 

@@ -34,6 +34,7 @@ import {
   type ToolPermissionRequest,
 } from "./protocol";
 import { agentNameNote } from "./delegation-note";
+import { turnInstructions } from "./lotusbot";
 import { CodexGate } from "./codex-gate";
 import { gateAnswerOf, type GateAnswer, type GateAsk } from "./gate";
 import { resolveAgentExecutable, resolveClaudeExecutable, resolveCodexExecutable } from "./resolve-claude";
@@ -178,7 +179,8 @@ async function handle(method: string, rawParams: unknown): Promise<unknown> {
       thread.translator.noteInput({ text: params.text, clientRequestId: params.clientRequestId, attachments }, uuid);
       const note = agentNameNote(thread.toldName, params.agentName);
       thread.toldName = params.agentName || thread.toldName;
-      const text = note ? `<lotus-instructions>\n${note}\n</lotus-instructions>\n\n${params.text}` : params.text;
+      const head = turnInstructions(note, params.soul);
+      const text = head ? `${head}${params.text}` : params.text;
       await thread.session.send(text, uuid, params.attachments);
       return { accepted: true, clientRequestId: params.clientRequestId, acceptedAfterMs: Date.now() - startedAt };
     }

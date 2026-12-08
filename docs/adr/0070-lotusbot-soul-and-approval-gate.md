@@ -234,6 +234,16 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - Pocket membaca daftar tiap 3 dtk hanya selama Home tampil (tidak ada push). Kartu tampil di Needs you
   dengan geser Approve/Reject dan tanpa tombol buka chat. Host tanpa desktop Chat menjawab daftar kosong.
 
+## Soul: nama, avatar, persona (#383, 2026-12-08)
+
+- `soul.md` di folder LotusBot: header singkat (`name`, `avatar`) lalu teks Soul. Rust satu-satunya yang
+  membaca dan menulis (`chat_runtime/soul.rs`); file hilang = nama "LotusBot", avatar inisial.
+- Teks Soul dibaca dari disk tiap pesan dan dikirim sebagai `soul` di `turn/start`, hanya untuk thread
+  LotusBot sendiri. Bridge menaruhnya di blok `<lotus-instructions>` di bawah judul yang bilang Soul
+  tidak bisa mengubah aturan inti. Dipotong di 4 KB; Settings memberi peringatan bila lebih.
+- Simpan Soul mengganti judul dan agent name thread LotusBot, jadi rail, header, kartu Pocket dan
+  target suara ikut nama baru. Avatar dibaca ulang saat rail berubah; kartu Pocket membawa `avatar`.
+
 ## Alternatif yang ditolak
 
 - **Konfirmasi lewat prompt (ADR-0065 fase 1)**: bisa dilewati oleh allow rule, bypass mode, atau Soul

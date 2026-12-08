@@ -80,6 +80,8 @@ export const turnSendParams = z
     attachments: z.array(attachmentParams).default([]),
     // The thread's Agent Handle (ADR-0068); the bridge tells the agent when it is new to this session.
     agentName: z.string().min(1).nullish(),
+    // LotusBot's Soul, read by the host every message (#383); absent for every other chat.
+    soul: z.string().nullish(),
   })
   .refine((p) => p.text.trim().length > 0 || p.attachments.length > 0, { message: "message is empty" });
 

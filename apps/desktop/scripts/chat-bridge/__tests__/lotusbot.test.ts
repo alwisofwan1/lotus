@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { DELEGATION_NOTE, claudeSystemNote, claudeToolOptions } from "../claude-session";
 import { CONCISE_REPLIES_NOTE, SUB_AGENT_NOTE } from "../delegation-note";
-import { LOTUSBOT_NOTE, lotusBotToolRefusal } from "../lotusbot";
+import { LOTUSBOT_NOTE, SOUL_HEADING, lotusBotToolRefusal, turnInstructions } from "../lotusbot";
 import { threadStartParams } from "../protocol";
 
 const folder = "/state/lotusbot";
@@ -99,5 +99,17 @@ describe("lotusBotToolRefusal", () => {
     expect(lotusBotToolRefusal("Bash", { command: "ls" }, folder)).toMatch(/no terminal/);
     expect(lotusBotToolRefusal("Read", { file_path: "/repo/a.ts" }, folder)).toBeNull();
     expect(lotusBotToolRefusal("mcp__lotus__lotus_list_tasks", {}, folder)).toBeNull();
+  });
+});
+
+describe("turnInstructions (#383)", () => {
+  it("puts the Soul under its own heading, below the name note, and adds nothing when both are empty", () => {
+    expect(turnInstructions(null, null)).toBeNull();
+    expect(turnInstructions("Your name is now Jarvis; you were LotusBot.", null)).toBe(
+      "<lotus-instructions>\nYour name is now Jarvis; you were LotusBot.\n</lotus-instructions>\n\n",
+    );
+    const both = turnInstructions("Your name is now Jarvis.", "Speak casually.")!;
+    expect(both).toContain("Your name is now Jarvis.\n\n" + SOUL_HEADING + "\nSpeak casually.\n</lotus-instructions>");
+    expect(SOUL_HEADING).toMatch(/never change/);
   });
 });

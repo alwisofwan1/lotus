@@ -10,4 +10,6 @@ export interface ChatGate {
   title: string;
   target: string;
   reason: string | null;
+  /** LotusBot's own card: its Soul avatar, an emoji or its name's initial (#383). Null or absent for other chats. */
+  avatar?: string | null;
 }

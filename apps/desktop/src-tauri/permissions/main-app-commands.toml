@@ -164,6 +164,8 @@ commands.allow = [
   "chat_thread_archive",
   "chat_thread_pin",
   "chat_open_lotusbot",
+  "chat_lotusbot_soul",
+  "chat_save_lotusbot_soul",
   "chat_thread_mark_read",
   "chat_thread_delete",
   "chat_models_list",

@@ -11,6 +11,7 @@ import { loadTauriCore } from "@/lib/tauri/runtime";
 import type { EditorFileIndex, EditorListEntry, EditorReadFileResult, EditorWriteFileResult } from "@/lib/tauri/codespace";
 
 import type { Changes } from "../domain/changes";
+import type { LotusBotSoul } from "../domain/lotusbot-soul";
 import { claudeSlashItems, codexSlashItems, type ClaudeCommand, type CodexSkill, type SlashItem } from "../domain/slash";
 import { threadEventEnvelopeSchema, type Attachment, type ThreadEventEnvelope } from "../domain/thread-event";
 import type { AcpRunner } from "../providers/acp/agents";
@@ -221,6 +222,22 @@ export function archiveChatThread(threadId: string, archived: boolean): Promise<
 /** LotusBot (ADR-0070): the one thread with role `lotusbot`, made the first time it is opened. */
 export function openLotusBot(): Promise<ChatThread> {
   return call("chat_open_lotusbot", {});
+}
+
+/** LotusBot's Soul as saved (#383); Rust sends at most `cap` bytes of the text with each message. */
+export interface SavedLotusBotSoul {
+  soul: LotusBotSoul;
+  bytes: number;
+  cap: number;
+}
+
+export function getLotusBotSoul(): Promise<SavedLotusBotSoul> {
+  return call("chat_lotusbot_soul");
+}
+
+/** Saves the Soul and renames LotusBot's thread after it; rejects with Rust's words on a bad name or avatar. */
+export function saveLotusBotSoul(soul: LotusBotSoul): Promise<SavedLotusBotSoul> {
+  return call("chat_save_lotusbot_soul", { name: soul.name, avatar: soul.avatar, body: soul.body });
 }
 
 /** Pins a thread to the top of the rail, or unpins it. Archiving unpins too. */

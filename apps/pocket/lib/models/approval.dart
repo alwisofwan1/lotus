@@ -11,6 +11,7 @@ class Approval {
     required this.title,
     required this.target,
     this.reason,
+    this.avatar,
   });
 
   final HostId host;
@@ -26,6 +27,9 @@ class Approval {
   final String target;
   final String? reason;
 
+  /// LotusBot's own card: its avatar, one emoji or its name's initial (#383). Null for other chats.
+  final String? avatar;
+
   factory Approval.fromJson(Map<String, Object?> json, {required HostId host}) => Approval(
         host: host,
         id: json['id']! as String,
@@ -35,6 +39,7 @@ class Approval {
         title: json['title']! as String,
         target: json['target']! as String,
         reason: json['reason'] as String?,
+        avatar: json['avatar'] as String?,
       );
 
   /// `GET /m/approvals`; a host without desktop Chat lists none.

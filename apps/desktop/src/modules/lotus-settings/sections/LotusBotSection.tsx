@@ -4,6 +4,7 @@ import { listChatModels, type ChatModel } from "@/modules/chat/runtime/chat-runt
 import { SettingSelectRow } from "../components/SettingSelectRow";
 import { SettingsFileSection } from "../components/SettingsFileSection";
 import { SettingsSection } from "../components/SettingsSection";
+import { LotusBotSoulSection } from "./LotusBotSoulSection";
 
 /** ADR-0070 §14: the default number of LotusBot's threads that run at once. */
 const DEFAULT_MAX_RUNNING = 3;
@@ -27,6 +28,7 @@ export function LotusBotSection() {
         const save = (patch: Partial<NonNullable<typeof settings.lotusbot>>) => update({ lotusbot: { ...bot, ...patch } });
         return (
           <div className="flex flex-col gap-6">
+            <LotusBotSoulSection />
             <SettingsSection label="Runs on" description="Claude. A change applies from LotusBot's next message.">
               <SettingSelectRow
                 title="Model"

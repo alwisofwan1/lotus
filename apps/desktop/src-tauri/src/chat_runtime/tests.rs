@@ -1119,6 +1119,8 @@ async fn a_waiting_card_is_listed_for_the_phone_and_the_first_answer_wins() {
     assert_eq!(listed[0]["reason"], "You asked to clean up old chats.");
     assert!(listed[0]["title"].as_str().unwrap().starts_with("Delete"));
     assert!(listed[0]["chat"].is_string() && listed[0]["at"].is_i64());
+    // LotusBot's own card carries its avatar (#383): no Soul yet, so its initial.
+    assert_eq!(listed[0]["avatar"], "L");
     // The phone answers first; the desktop's late click finds nothing.
     assert!(rt.answer_gate_from_phone(&id, true).unwrap());
     assert!(!rt.answer_gate_from_phone(&id, true).unwrap());
@@ -1427,4 +1429,22 @@ fn a_deleted_or_archived_lotusbot_is_not_woken() {
     settle(&rt, &child);
     rt.inner.core.lock().store().unwrap().set_archived(&bot, true).unwrap();
     assert_eq!(rt.take_wake(&bot).0, None);
+}
+
+#[test]
+fn only_lotusbot_itself_gets_the_soul_and_saving_it_renames_its_thread() {
+    let (rt, ordinary) = runtime();
+    let dir = lotusbot_dir();
+    let bot = rt.open_lotusbot_in(&dir, &json!({})).unwrap().id;
+    let child = child_of(&rt, &bot);
+    assert_eq!(rt.soul_for(&bot, &dir), None, "an empty Soul adds nothing");
+
+    rt.save_lotusbot_soul_in(&dir, "Jarvis", Some("🦉"), "Speak casually.").unwrap();
+    assert_eq!(rt.soul_for(&bot, &dir).as_deref(), Some("Speak casually."));
+    assert_eq!(rt.soul_for(&child, &dir), None, "a chat LotusBot started never gets the Soul");
+    assert_eq!(rt.soul_for(&ordinary, &dir), None);
+
+    let renamed = rt.inner.core.lock().store().unwrap().thread(&bot).unwrap().unwrap();
+    assert_eq!((renamed.title.as_deref(), renamed.agent_name.as_deref()), (Some("Jarvis"), Some("Jarvis")));
+    assert!(rt.save_lotusbot_soul_in(&dir, " ", None, "x").is_err());
 }

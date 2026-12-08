@@ -5499,3 +5499,19 @@ button.chat-problems-txt { cursor: pointer; }
 .chat-page-chips { padding-bottom: 0; }
 .chat-row-picks .chat-page-chips { padding: 0; align-items: flex-end; }
 .chat-page-chip[data-kind="selection"] .chat-pick-label > span { font-style: italic; }
+
+/* LotusBot's avatar (#383): its initial or one emoji, where other chats show their runner's logo. */
+.chat-lotusbot-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--ds-surface-raised);
+  color: var(--ds-text);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+.chat-rail-row > .chat-lotusbot-mark { margin-top: 1px; }

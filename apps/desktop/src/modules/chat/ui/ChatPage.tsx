@@ -69,6 +69,7 @@ import type { QueueView } from "./ChatQueue";
 import { ChatComposer } from "./ChatComposer";
 import { ChatPlan } from "./ChatPlan";
 import { FileLinksContext, FilesPane, type FileTarget } from "./ChatFiles";
+import { LotusBotMark, useLotusBotAvatar } from "./LotusBotMark";
 import { AGENT_NAMES, ChatModelPicker, currentOption, modelName, modelOptions, RunnerMark, useChatModels, type HandoffPick } from "./ChatModel";
 import { ChatData } from "./ChatData";
 import { ChatStage, pruneChatBrowsers } from "./ChatPreview";
@@ -207,6 +208,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
   const shortcut = useFormatShortcut();
   const ariaShortcut = useAriaKeyShortcuts();
   const { threads, setThreads, activeId, setActiveId, now, error: listError } = rail ?? own;
+  const botAvatar = useLotusBotAvatar(threads.some(isLotusBot));
   const [error, setError] = useState<string | null>(null);
   const font = useChatFont();
   const actions = useThreadActions(rail ?? own);
@@ -261,7 +263,9 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
   const { openSettings } = useLotusSettings();
   const api = active?.runner === "api";
   const providerName = api ? (models.models.find((m) => m.provider === active?.provider)?.providerName ?? null) : null;
-  const agentName = providerName ?? AGENT_NAMES[active?.runner ?? "claude"];
+  // LotusBot speaks under the name its Soul gives it (#383): the composer, voice target and notes say it.
+  const botName = active && isLotusBot(active) ? active.agentName : null;
+  const agentName = providerName ?? botName ?? AGENT_NAMES[active?.runner ?? "claude"];
   const currentModel = view.state?.session.model ?? active?.model ?? null;
   const [usageAccounts, refreshUsage] = useUsageAccounts();
   const claudeAccounts = useMemo(() => usageAccounts.filter((a) => a.provider === "claude"), [usageAccounts]);
@@ -842,7 +846,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
               <ul>
                 {group.threads.map((thread) => (
                   <li key={thread.id}>
-                    <RailRow thread={thread} active={thread.id === activeId} sub={statusLabel(thread) ?? sinceLabel(thread.updatedAt, now)} actions={actions} onOpen={setActiveId} />
+                    <RailRow thread={thread} active={thread.id === activeId} sub={statusLabel(thread) ?? sinceLabel(thread.updatedAt, now)} actions={actions} onOpen={setActiveId} botAvatar={botAvatar} />
                   </li>
                 ))}
               </ul>
@@ -859,7 +863,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
                 <ul>
                   {archived.map((thread) => (
                     <li key={thread.id}>
-                      <RailRow thread={thread} active={thread.id === activeId} sub={folderName(thread.cwd)} actions={actions} onOpen={setActiveId} />
+                      <RailRow thread={thread} active={thread.id === activeId} sub={folderName(thread.cwd)} actions={actions} onOpen={setActiveId} botAvatar={botAvatar} />
                     </li>
                   ))}
                 </ul>
@@ -877,6 +881,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
             {!inPane && <header className="chat-header">
               {/* Folder · thread title (mockups/chat-header-refine.html, option B); the full path is the tooltip. */}
               <span className="chat-header-crumb" title={active.cwd}>
+                {isLotusBot(active) && <LotusBotMark text={botAvatar} />}
                 {active.agentName && (
                   <>
                     {/* Name · folder · title (mockups/agent-naming.html, 3B); the menu's "Rename agent…" reopens it. */}
@@ -1332,12 +1337,14 @@ function RailRow({
   sub,
   actions,
   onOpen,
+  botAvatar,
 }: {
   thread: ChatThread;
   active: boolean;
   sub: string;
   actions: ThreadActions;
   onOpen: (id: string) => void;
+  botAvatar: string;
 }) {
   if (actions.renaming === thread.id) return actions.renameField(thread.id);
   return (
@@ -1350,7 +1357,7 @@ function RailRow({
         onClick={() => onOpen(thread.id)}
         {...actions.rowProps(thread.id)}
       >
-        <RunnerMark runner={thread.runner} />
+        {isLotusBot(thread) ? <LotusBotMark text={botAvatar} /> : <RunnerMark runner={thread.runner} />}
         <span className="chat-rail-text">
           <span className="chat-rail-title">{thread.title ?? folderName(thread.cwd)}</span>
           <span className="chat-rail-sub" data-status={thread.status ?? undefined}>

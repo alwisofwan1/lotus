@@ -215,7 +215,7 @@ describe("contract fixtures — REST", () => {
       listChatGates: vi.fn().mockResolvedValue([{
         id: "gate-5f2c", threadId: "t-1", chat: "LotusBot", at: now - 90_000, tool: "lotus_chat_merge",
         title: "Merge “Fix the login page” into this chat's branch", target: "Fix the login page",
-        reason: "The verifier passed it.",
+        reason: "The verifier passed it.", avatar: "🦉",
       }]),
     });
     const res = await call(router, "GET", "/m/approvals", undefined, await pairedToken());

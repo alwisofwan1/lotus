@@ -69,7 +69,15 @@ class ApprovalSlip extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       child: Row(
         children: [
-          SizedBox.square(dimension: 24, child: Icon(Icons.verified_user_outlined, size: 20, color: t.dim)),
+          SizedBox.square(
+            dimension: 24,
+            child: Center(
+              child: switch (card.avatar) {
+                final avatar? => Text(avatar, style: t.ui.copyWith(fontSize: 16, fontWeight: FontWeight.w600, color: t.text)),
+                null => Icon(Icons.verified_user_outlined, size: 20, color: t.dim),
+              },
+            ),
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

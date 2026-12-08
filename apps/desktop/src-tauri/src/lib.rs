@@ -2596,6 +2596,22 @@ pub mod commands {
         runtime.open_lotusbot()
     }
 
+    /// Settings › LotusBot (#383): its Soul, and how much of the text reaches it.
+    #[tauri::command]
+    pub fn chat_lotusbot_soul(runtime: State<'_, crate::chat_runtime::ChatRuntime>) -> serde_json::Value {
+        runtime.lotusbot_soul()
+    }
+
+    #[tauri::command]
+    pub fn chat_save_lotusbot_soul(
+        runtime: State<'_, crate::chat_runtime::ChatRuntime>,
+        name: String,
+        avatar: Option<String>,
+        body: String,
+    ) -> Result<serde_json::Value, String> {
+        runtime.save_lotusbot_soul(&name, avatar.as_deref(), &body)
+    }
+
     #[tauri::command]
     pub fn chat_thread_pin(runtime: State<'_, crate::chat_runtime::ChatRuntime>, thread_id: String, pinned: bool) -> Result<(), String> {
         runtime.pin_thread(&thread_id, pinned)
@@ -7538,6 +7554,8 @@ pub fn run() {
             commands::chat_thread_archive,
             commands::chat_thread_pin,
             commands::chat_open_lotusbot,
+            commands::chat_lotusbot_soul,
+            commands::chat_save_lotusbot_soul,
             commands::chat_handoff_seed,
             commands::chat_thread_mark_read,
             commands::chat_thread_delete,
