@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } 
 import { writeFile, unlink, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { createServer } from "node:http";
 
 // Never overwrite or unlink the running app's real discovery file.
 const taskHome = join(tmpdir(), `lotus-mcp-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -27,6 +28,23 @@ afterAll(async () => {
 });
 
 /** Strip the untrusted-content markers a browser tool wraps its payload in. */
+/** A real Lotus stand-in on 127.0.0.1: long routes go over node:http, not fetch, so a fetch mock misses them. */
+async function localLotus(reply) {
+  const seen = {};
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      seen.path = req.url;
+      seen.body = JSON.parse(body);
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(reply));
+    });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  await writeFile(IPC_PATH, JSON.stringify({ version: 1, port: server.address().port, secret: "tok", pid: 1 }));
+  return { seen, close: () => server.close() };
+}
+
 function unwrapUntrusted(result) {
   // Snapshot puts a trusted screenshot notice before the fenced page data, so find the fenced part.
   const part = result.content.find((c) => /\[UNTRUSTED WEB CONTENT [0-9a-f]{8}\]/.test(c.text)) ?? result.content[0];
@@ -496,14 +514,7 @@ describe("lotus-mcp-server handlers", () => {
   });
 
   it("lotus_chat_delegate names this chat as the parent; lotus_chat_wait collects", async () => {
-    await writeFile(IPC_PATH, JSON.stringify({ version: 1, port: 42, secret: "tok", pid: 1 }));
-    let path;
-    let captured;
-    globalThis.fetch = vi.fn(async (url, init) => {
-      path = new URL(url).pathname;
-      captured = JSON.parse(init.body);
-      return new Response(JSON.stringify({ chatId: "k1" }), { status: 200 });
-    });
+    const lotus = await localLotus({ chatId: "k1" });
     const mod = await import("../lotus-mcp-server.mjs");
     const saved = process.env.LOTUS_CHAT_THREAD_ID;
     try {
@@ -511,67 +522,62 @@ describe("lotus-mcp-server handlers", () => {
       await expect(mod.handlers.lotus_chat_delegate({ provider: "codex", title: "t", prompt: "p" })).rejects.toThrow("Lotus Chat thread");
       process.env.LOTUS_CHAT_THREAD_ID = "lead";
       await mod.handlers.lotus_chat_delegate({ provider: "codex", model: "gpt-6.1-astra", effort: "high", title: "UI", prompt: "do it", worktree: true });
-      expect(path).toBe("/v1/chat-delegate");
-      expect(captured).toEqual({ parentId: "lead", provider: "codex", model: "gpt-6.1-astra", effort: "high", title: "UI", prompt: "do it", worktree: true });
+      expect(lotus.seen.path).toBe("/v1/chat-delegate");
+      expect(lotus.seen.body).toEqual({ parentId: "lead", provider: "codex", model: "gpt-6.1-astra", effort: "high", title: "UI", prompt: "do it", worktree: true });
       await expect(mod.handlers.lotus_chat_delegate({ provider: "claude", title: "t" })).rejects.toThrow("prompt is required");
       await mod.handlers.lotus_chat_delegate({ provider: "claude", title: "t", prompt: "p", verify: true });
-      expect(captured.verify).toEqual({});
+      expect(lotus.seen.body.verify).toEqual({});
       await mod.handlers.lotus_chat_delegate({ provider: "claude", title: "t", prompt: "p", verify: { model: "GPT Sol", effort: " ", rounds: 2.4 } });
-      expect(captured.verify).toEqual({ model: "GPT Sol", rounds: 2 });
+      expect(lotus.seen.body.verify).toEqual({ model: "GPT Sol", rounds: 2 });
       await mod.handlers.lotus_chat_delegate({ provider: "claude", title: "t", prompt: "p", verify: false });
-      expect(captured).not.toHaveProperty("verify");
-      expect(captured).not.toHaveProperty("cwd");
+      expect(lotus.seen.body).not.toHaveProperty("verify");
+      expect(lotus.seen.body).not.toHaveProperty("cwd");
       await mod.handlers.lotus_chat_delegate({ provider: "claude", title: "t", prompt: "p", cwd: "/work/acme-web" });
-      expect(captured.cwd).toBe("/work/acme-web");
+      expect(lotus.seen.body.cwd).toBe("/work/acme-web");
       await mod.handlers.lotus_chat_wait({ chatIds: ["k1", "k2"], timeoutSec: 30 });
-      expect(path).toBe("/v1/chat-wait");
-      expect(captured).toEqual({ chatIds: ["k1", "k2"], timeoutSec: 30 });
+      expect(lotus.seen.path).toBe("/v1/chat-wait");
+      expect(lotus.seen.body).toEqual({ chatIds: ["k1", "k2"], timeoutSec: 30 });
       await expect(mod.handlers.lotus_chat_wait({ chatIds: [] })).rejects.toThrow("chatIds is required");
       await mod.handlers.lotus_chat_stop({ chatIds: ["k1"] });
-      expect(path).toBe("/v1/chat-stop");
-      expect(captured).toEqual({ parentId: "lead", chatIds: ["k1"] });
+      expect(lotus.seen.path).toBe("/v1/chat-stop");
+      expect(lotus.seen.body).toEqual({ parentId: "lead", chatIds: ["k1"] });
       await expect(mod.handlers.lotus_chat_stop({ chatIds: [] })).rejects.toThrow("chatIds is required");
       await mod.handlers.lotus_chat_tell({ chatId: "k1", text: "now the tests" });
-      expect(path).toBe("/v1/chat-child");
-      expect(captured).toEqual({ parentId: "lead", chatId: "k1", action: "tell", text: "now the tests" });
+      expect(lotus.seen.path).toBe("/v1/chat-child");
+      expect(lotus.seen.body).toEqual({ parentId: "lead", chatId: "k1", action: "tell", text: "now the tests" });
       await mod.handlers.lotus_chat_merge({ chatId: "k1" });
-      expect(captured).toEqual({ parentId: "lead", chatId: "k1", action: "merge" });
+      expect(lotus.seen.body).toEqual({ parentId: "lead", chatId: "k1", action: "merge" });
       await mod.handlers.lotus_chat_answer({ chatId: "k1", interactionId: "i1", answers: { "Which?": "A" } });
-      expect(captured).toEqual({ parentId: "lead", chatId: "k1", action: "answer", interactionId: "i1", answers: { "Which?": "A" } });
+      expect(lotus.seen.body).toEqual({ parentId: "lead", chatId: "k1", action: "answer", interactionId: "i1", answers: { "Which?": "A" } });
       await expect(mod.handlers.lotus_chat_answer({ chatId: "k1", interactionId: "i1", answers: {} })).rejects.toThrow("answers is required");
     } finally {
+      lotus.close();
       if (saved === undefined) delete process.env.LOTUS_CHAT_THREAD_ID;
       else process.env.LOTUS_CHAT_THREAD_ID = saved;
     }
   });
 
   it("lotus_chat_list and lotus_chat_manage forward to the rail, naming the asking chat", async () => {
-    await writeFile(IPC_PATH, JSON.stringify({ version: 1, port: 42, secret: "tok", pid: 1 }));
-    let path;
-    let captured;
-    globalThis.fetch = vi.fn(async (url, init) => {
-      path = new URL(url).pathname;
-      captured = JSON.parse(init.body);
-      return new Response(JSON.stringify({ done: [] }), { status: 200 });
-    });
+    const lotus = await localLotus({ done: [] });
     const mod = await import("../lotus-mcp-server.mjs");
     const saved = process.env.LOTUS_CHAT_THREAD_ID;
     try {
       await mod.handlers.lotus_chat_list({ archived: "all", query: "release", limit: 5 });
-      expect(path).toBe("/v1/chat-list");
-      expect(captured).toEqual({ archived: "all", query: "release", limit: 5 });
+      expect(lotus.seen.path).toBe("/v1/chat-list");
+      expect(lotus.seen.body).toEqual({ archived: "all", query: "release", limit: 5 });
       process.env.LOTUS_CHAT_THREAD_ID = "me";
       await mod.handlers.lotus_chat_manage({ action: "rename", chatIds: ["a"], title: "Notes" });
-      expect(path).toBe("/v1/chat-manage");
-      expect(captured).toEqual({ action: "rename", chatIds: ["a"], callerId: "me", title: "Notes" });
+      expect(lotus.seen.path).toBe("/v1/chat-manage");
+      expect(lotus.seen.body).toEqual({ action: "rename", chatIds: ["a"], callerId: "me", title: "Notes" });
       delete process.env.LOTUS_CHAT_THREAD_ID;
       await mod.handlers.lotus_chat_manage({ action: "archive", chatIds: ["a", "b"] });
-      expect(captured).toEqual({ action: "archive", chatIds: ["a", "b"] });
+      expect(lotus.seen.body).toEqual({ action: "archive", chatIds: ["a", "b"] });
       // The reason goes on LotusBot's approval card.
       await mod.handlers.lotus_chat_manage({ action: "delete", chatIds: ["old"], reason: "No open work." });
-      expect(captured).toEqual({ action: "delete", chatIds: ["old"], reason: "No open work." });
+      expect(lotus.seen.body).toEqual({ action: "delete", chatIds: ["old"], reason: "No open work." });
       await expect(mod.handlers.lotus_chat_manage({ action: "delete", chatIds: [] })).rejects.toThrow("chatIds is required");
     } finally {
+      lotus.close();
       if (saved === undefined) delete process.env.LOTUS_CHAT_THREAD_ID;
       else process.env.LOTUS_CHAT_THREAD_ID = saved;
     }

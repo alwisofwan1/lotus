@@ -1081,6 +1081,25 @@ async fn an_unanswered_card_expires_and_the_agent_is_told() {
 }
 
 #[tokio::test]
+async fn a_card_whose_caller_stopped_waiting_is_closed_not_left_dead() {
+    let (rt, old) = runtime();
+    with_window(&rt);
+    let bot = bot_turn(&rt);
+    let call = tokio::spawn({
+        let (rt, bot, args) = (rt.clone(), bot.clone(), delete_args(&[&old]));
+        async move { call_manage(&rt, &bot, args).await }
+    });
+    let id = card_id(&card_in(&rt, &bot).await);
+    // The sidecar's HTTP request dropped: the handler's future goes with it.
+    call.abort();
+    let _ = call.await;
+    assert!(rt.inner.core.lock().gates.is_empty());
+    assert_eq!(resolution_of(&rt, &bot).unwrap()["decision"], "expired");
+    let _ = rt.resolve_interaction(&bot, &id, approve()).await; // a late click runs nothing
+    assert!(exists(&rt, &old));
+}
+
+#[tokio::test]
 async fn without_a_window_a_risky_action_is_refused_and_no_card_is_shown() {
     let (rt, old) = runtime();
     let bot = bot_turn(&rt);

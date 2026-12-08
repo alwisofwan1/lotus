@@ -97,6 +97,25 @@ impl ToolGate {
     }
 }
 
+/// Closes a card whose asker went away (its HTTP request dropped mid-wait): a click on it would
+/// reach nobody, and the card would hang on screen.
+struct CardGuard {
+    runtime: Option<ChatRuntime>,
+    id: String,
+    caller: String,
+}
+
+impl Drop for CardGuard {
+    fn drop(&mut self) {
+        let Some(runtime) = self.runtime.take() else { return };
+        let mut core = runtime.inner.core.lock();
+        core.gates.remove(&self.id);
+        let message = "the agent stopped waiting for this card";
+        let event = json!({ "type": "interaction/resolved", "interactionId": self.id, "decision": "expired", "message": message, "answers": null });
+        let _ = core.ingest(&self.caller, event);
+    }
+}
+
 /// A card waiting for its click: the chat it sits in, and where the answer goes.
 pub(super) struct Pending {
     pub thread_id: String,
@@ -212,6 +231,7 @@ impl ChatRuntime {
             }
             core.gate_timeout
         };
+        let mut guard = CardGuard { runtime: Some(self.clone()), id: id.clone(), caller: caller.to_string() };
         let verdict = match tokio::time::timeout(timeout, rx).await {
             Ok(Ok(Decision::Allow { .. })) => Verdict::Approved,
             Ok(Ok(Decision::Deny { message })) => Verdict::Rejected { message: Some(message) },
@@ -219,6 +239,7 @@ impl ChatRuntime {
             Ok(Err(_)) => Verdict::Rejected { message: None },
             Err(_) => Verdict::TimedOut,
         };
+        guard.runtime = None; // answered here, below
         let mut core = self.inner.core.lock();
         core.gates.remove(&id);
         let (decision, message) = match &verdict {

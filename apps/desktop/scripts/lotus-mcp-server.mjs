@@ -26,6 +26,7 @@ import {
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { request as httpRequest } from "node:http";
 import { appendFile, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -2077,27 +2078,45 @@ function isStaleConfigError(err) {
   return /^Lotus IPC 401\b/.test(err.message ?? "");
 }
 
+/**
+ * One POST to 127.0.0.1 with node:http. Node's fetch gives up on headers after 300 s, so a card held
+ * longer (gate, chat-wait) failed as "fetch failed" and was retried as a second card.
+ */
+const FETCH_HEADERS_LIMIT_MS = 290_000;
+
+export function postLocal(port, path, headers, payload, signal) {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest({ host: "127.0.0.1", port, path, method: "POST", headers, signal }, (res) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, statusText: res.statusMessage ?? "", text: Buffer.concat(chunks).toString("utf8") }));
+      res.on("error", reject);
+    });
+    req.on("error", reject);
+    req.end(payload);
+  });
+}
+
 async function postToLotus(cfg, path, body) {
   const timeoutMs = resolveTimeoutForPath(path);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(`http://127.0.0.1:${cfg.port}${path}`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${cfg.secret}`,
-        // Lotus refuses automation writes from an agent an automation started; tell it who is asking.
-        ...(process.env[AUTOMATION_RUN_ENV] ? { "x-lotus-automation-run": "1" } : {}),
-      },
-      body: JSON.stringify(body ?? {}),
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      throw new Error(`Lotus IPC ${res.status} ${res.statusText}: ${text.slice(0, 200)}`);
+    const headers = {
+      "content-type": "application/json",
+      authorization: `Bearer ${cfg.secret}`,
+      // Lotus refuses automation writes from an agent an automation started; tell it who is asking.
+      ...(process.env[AUTOMATION_RUN_ENV] ? { "x-lotus-automation-run": "1" } : {}),
+    };
+    const payload = JSON.stringify(body ?? {});
+    const res = timeoutMs > FETCH_HEADERS_LIMIT_MS
+      ? await postLocal(cfg.port, path, headers, payload, controller.signal)
+      : await fetch(`http://127.0.0.1:${cfg.port}${path}`, { method: "POST", headers, body: payload, signal: controller.signal })
+          .then(async (r) => ({ status: r.status, statusText: r.statusText, text: await r.text() }));
+    if (res.status < 200 || res.status >= 300) {
+      throw new Error(`Lotus IPC ${res.status} ${res.statusText}: ${res.text.slice(0, 200)}`);
     }
-    return await res.json();
+    return JSON.parse(res.text);
   } catch (err) {
     if (err && err.name === "AbortError") {
       throw new Error(`Lotus IPC timed out after ${timeoutMs}ms`);
