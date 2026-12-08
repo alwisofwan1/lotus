@@ -134,10 +134,12 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
   karena giliran anak itu juga berakhir.
 - Saat LotusBot idle dan anak sudah selesai, Lotus mengirim satu pesan `<lotus-notice shown="…">` ke
   LotusBot. Pesan itu berisi nama dan chatId setiap anak, dan LotusBot membaca hasilnya dengan
-  `lotus_chat_wait`. Anak yang selesai hampir bersamaan (jeda 3 detik) masuk satu pesan.
+  `lotus_chat_wait`. Anak yang selesai hampir bersamaan (jeda 1,5 detik) masuk satu pesan.
 - Anak yang sudah diambil lewat `lotus_chat_wait` tidak dilaporkan lagi. Kalau LotusBot sedang jalan,
   ia tidak dibangunkan; pengecekan berikutnya terjadi saat gilirannya berakhir.
-- Anak yang masih settling atau masih verify dicek lagi sebentar kemudian. Anak yang jalan, menunggu
+- Anak yang baru selesai langsung dilaporkan, tanpa jeda settle 10 detik milik `lotus_chat_wait`.
+  Kalau anak itu ternyata memulai giliran sendiri, giliran itu akan berakhir dan membangunkan
+  LotusBot lagi. Anak yang masih punya background task atau masih verify dicek lagi sebentar kemudian. Anak yang jalan, menunggu
   user, antre, atau kehabisan kuota dicek lagi saat gilirannya berakhir.
 - Timeline menampilkan pesan itu sebagai satu baris ("Finished: …"), bukan bubble dari user.
 - Biaya: satu giliran LotusBot per kelompok anak yang selesai. Daftar ini hanya di memori, jadi

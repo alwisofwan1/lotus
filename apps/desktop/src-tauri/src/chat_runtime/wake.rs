@@ -15,8 +15,8 @@ use super::store::ThreadRecord;
 use super::ChatRuntime;
 
 /// How long after a turn ends LotusBot's note waits, so children ending together make one note.
-/// A child still settling (`still_busy`) is looked at again after the same delay.
-pub const DELAY: Duration = Duration::from_secs(3);
+/// A child with background tasks still running is looked at again after the same delay.
+pub const DELAY: Duration = Duration::from_millis(1500);
 
 /// Where each unreported child stands when Lotus looks: report it now, look again soon, or wait
 /// for its next turn to end.
@@ -107,6 +107,10 @@ impl ChatRuntime {
             // A turn running or waiting on the user: its end is the next look.
             _ if thread.status.is_some() => Ready::Later,
             "done" => Ready::Now,
+            // Ended moments ago, nothing left in the background: report it now. `lotus_chat_wait`
+            // waits 10 s more for a turn Claude might start by itself (Verify needs that); here a
+            // turn that does start ends later and wakes LotusBot again, so the wait buys nothing.
+            "working" if !self.has_background(&thread.id) => Ready::Now,
             "working" => Ready::Soon,
             // Running, waiting on the user, queued, starting or out of quota: its turn ends later.
             _ => Ready::Later,
@@ -162,6 +166,10 @@ impl ChatRuntime {
         if soon {
             self.schedule_wake(root.to_string());
         }
+    }
+
+    fn has_background(&self, thread_id: &str) -> bool {
+        self.inner.core.lock().runs.get(thread_id).is_some_and(|r| r.background > 0)
     }
 
     /// What `lotus_chat_wait` reports for a chat it is not watching verify for.

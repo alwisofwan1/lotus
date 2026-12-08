@@ -1291,19 +1291,21 @@ fn a_child_lotusbot_already_collected_is_not_reported_again() {
 }
 
 #[test]
-fn a_child_still_settling_or_running_is_reported_only_once_it_is_done() {
+fn a_child_with_background_work_or_a_running_turn_is_reported_only_once_it_is_done() {
     let (rt, _) = runtime();
     let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
     let child = child_of(&rt, &bot);
-    turn(&rt, &child, "t1");
-    // Just ended: background work may still wake it.
+    feed(&rt, &child, json!({"type": "turn/started", "turnId": "t1", "input": null}));
+    feed(&rt, &child, json!({"type": "session/background", "running": 1}));
+    feed(&rt, &child, json!({"type": "turn/completed", "turnId": "t1", "status": "completed", "error": null, "usage": null}));
+    // Its turn ended but a background task runs on: look again soon.
     assert_eq!(rt.take_wake(&bot), (None, true), "look again soon");
-    // A follow-up started meanwhile: its own end is the next look.
+    // The task settled and Claude started a turn by itself: its own end is the next look.
+    feed(&rt, &child, json!({"type": "session/background", "running": 0}));
     feed(&rt, &child, json!({"type": "turn/started", "turnId": "t2", "input": null}));
     assert_eq!(rt.take_wake(&bot), (None, false));
     feed(&rt, &child, json!({"type": "turn/completed", "turnId": "t2", "status": "completed", "error": null, "usage": null}));
-    settle(&rt, &child);
-    assert!(rt.take_wake(&bot).0.is_some());
+    assert!(rt.take_wake(&bot).0.is_some(), "reported at once, without the 10 s settle lotus_chat_wait keeps");
 }
 
 #[test]
