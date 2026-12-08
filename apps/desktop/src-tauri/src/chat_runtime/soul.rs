@@ -86,15 +86,7 @@ pub fn write(dir: &Path, soul: &Soul) -> Result<(), String> {
 
 /// The Soul's text as LotusBot gets it with a message, cut at [`CAP`] bytes; None when it is empty.
 pub fn for_turn(soul: &Soul) -> Option<String> {
-    let body = soul.body.trim();
-    if body.is_empty() {
-        return None;
-    }
-    let mut end = body.len().min(CAP);
-    while !body.is_char_boundary(end) {
-        end -= 1;
-    }
-    Some(body[..end].to_string())
+    super::memory::cut(&soul.body, CAP)
 }
 
 /// What Pocket and the desktop draw for LotusBot: the emoji, else the name's first letter in capitals.

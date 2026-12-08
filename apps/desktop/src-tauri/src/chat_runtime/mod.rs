@@ -22,6 +22,7 @@ mod lotusbot;
 mod machines;
 mod manage;
 mod run_state;
+pub(crate) mod memory;
 pub(crate) mod soul;
 mod verify;
 mod wake;
@@ -650,10 +651,16 @@ impl ChatRuntime {
         let agent_name = self.inner.core.lock().store()?.thread(thread_id)?.and_then(|r| r.agent_name);
         // Read from disk every message, so a Soul edit reaches the very next reply (#383).
         let soul = self.soul_for(thread_id, &lotusbot::folder());
+        // The same for the User Profile and the Memory index (#386); the cap is for the bridge's write check.
+        let memory = self.memory_for(thread_id, &lotusbot::folder(), &crate::settings::get_settings());
         bridge
             .request(
                 "turn/start",
-                json!({ "threadId": thread_id, "text": text, "clientRequestId": client_request_id, "attachments": attachments, "agentName": agent_name, "soul": soul }),
+                json!({
+                    "threadId": thread_id, "text": text, "clientRequestId": client_request_id, "attachments": attachments,
+                    "agentName": agent_name, "soul": soul, "profile": memory.profile, "memoryIndex": memory.memory_index,
+                    "memoryCap": memory.memory_cap,
+                }),
             )
             .await
             .map(|_| ())

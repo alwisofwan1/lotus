@@ -69,7 +69,7 @@ import type { QueueView } from "./ChatQueue";
 import { ChatComposer } from "./ChatComposer";
 import { ChatPlan } from "./ChatPlan";
 import { FileLinksContext, FilesPane, type FileTarget } from "./ChatFiles";
-import { LotusBotMark, useLotusBotAvatar } from "./LotusBotMark";
+import { LotusBotFolderContext, LotusBotMark, useLotusBotAvatar } from "./LotusBotMark";
 import { AGENT_NAMES, ChatModelPicker, currentOption, modelName, modelOptions, RunnerMark, useChatModels, type HandoffPick } from "./ChatModel";
 import { ChatData } from "./ChatData";
 import { ChatStage, pruneChatBrowsers } from "./ChatPreview";
@@ -988,11 +988,13 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
                       <span className="chat-watch-what">Delegated{active.model ? ` · ${active.model}` : ""}</span>
                     </div>
                   ) : null}
+                  <LotusBotFolderContext.Provider value={isLotusBot(active) && !watched ? active.cwd : null}>
                   <ChatTimeline
                     key={watched ? `${active.id}:${agentId}` : active.id}
                     rows={rows}
                     working={watched ? (watched.turns[0].status === "running" ? "Working" : null) : waiting.length > 0 ? null : (status.activity ?? (echoing.length > 0 ? "Starting" : null))}
                   />
+                  </LotusBotFolderContext.Provider>
                 </TurnActionsContext.Provider>
                 </RunLinksContext.Provider>
               </FileLinksContext.Provider>

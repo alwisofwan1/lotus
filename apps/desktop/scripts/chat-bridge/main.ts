@@ -179,7 +179,8 @@ async function handle(method: string, rawParams: unknown): Promise<unknown> {
       thread.translator.noteInput({ text: params.text, clientRequestId: params.clientRequestId, attachments }, uuid);
       const note = agentNameNote(thread.toldName, params.agentName);
       thread.toldName = params.agentName || thread.toldName;
-      const head = turnInstructions(note, params.soul);
+      if (params.memoryCap && thread.session instanceof ClaudeSession) thread.session.memoryCap = params.memoryCap;
+      const head = turnInstructions(note, { soul: params.soul, profile: params.profile, memoryIndex: params.memoryIndex });
       const text = head ? `${head}${params.text}` : params.text;
       await thread.session.send(text, uuid, params.attachments);
       return { accepted: true, clientRequestId: params.clientRequestId, acceptedAfterMs: Date.now() - startedAt };

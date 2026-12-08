@@ -121,7 +121,7 @@ export interface ClaudeSettings {
   chat?: { titleModel?: string; conciseReplies?: boolean };
   /** Settings › LotusBot (ADR-0070): its model and effort (from its next message) and how many of the
    *  threads it starts run at once (`chat_runtime/lotusbot.rs`). */
-  lotusbot?: { model?: string; effort?: string; maxRunning?: number };
+  lotusbot?: { model?: string; effort?: string; maxRunning?: number; memoryCapKb?: number };
   /** Settings › Worktrees auto rule; off by default (`readWorktreeCleanupSettings`). */
   worktreeCleanup?: { auto?: boolean; days?: number };
   /**

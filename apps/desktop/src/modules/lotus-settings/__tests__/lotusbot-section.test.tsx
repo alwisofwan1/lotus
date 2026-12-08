@@ -16,6 +16,12 @@ const soul = vi.hoisted(() => ({
 vi.mock("@/modules/chat/runtime/chat-runtime-client", () => ({
   getLotusBotSoul: vi.fn(async () => structuredClone(soul.saved)),
   saveLotusBotSoul: (next: unknown) => soul.save(next),
+  getLotusBotProfile: vi.fn(async () => ({ text: "", bytes: 0, cap: 4096 })),
+  saveLotusBotProfile: vi.fn(async (text: string) => ({ text, bytes: text.length, cap: 4096 })),
+  getLotusBotMemory: vi.fn(async () => ({ notes: [], used: 0, cap: 8192 })),
+  saveLotusBotNote: vi.fn(),
+  deleteLotusBotNote: vi.fn(),
+  onChatRailChange: () => () => {},
   listChatModels: vi.fn().mockResolvedValue([
     { value: "opus", displayName: "Opus 5.5", description: "", efforts: ["low", "high"] },
     { value: "haiku", displayName: "Haiku 5.5", description: "" },
@@ -152,5 +158,19 @@ describe("Settings › LotusBot › Soul (#383)", () => {
     fireEvent.change(name, { target: { value: " " } });
     fireEvent.blur(name);
     expect(await screen.findByRole("alert")).toHaveTextContent("The name cannot be empty.");
+  });
+});
+
+describe("Settings › LotusBot › Memory size (#386)", () => {
+  it("marks 8 KB as chosen by default and saves another size under lotusbot", async () => {
+    render(<LotusBotSection />);
+    const sizes = await screen.findByRole("group", { name: "Memory size" });
+    expect(sizes.querySelector('[aria-pressed="true"]')).toHaveTextContent("8 KB");
+    fireEvent.click(screen.getByRole("button", { name: "16 KB" }));
+    await settle();
+    expect(tauri.file).toEqual({ editorPreference: "cursor", lotusbot: { memoryCapKb: 16 } });
+    fireEvent.click(screen.getByRole("button", { name: "8 KB" }));
+    await settle();
+    expect(tauri.file).toEqual({ editorPreference: "cursor", lotusbot: {} });
   });
 });

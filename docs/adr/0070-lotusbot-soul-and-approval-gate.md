@@ -243,6 +243,30 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
   tidak bisa mengubah aturan inti. Dipotong di 4 KB; Settings memberi peringatan bila lebih.
 - Simpan Soul mengganti judul dan agent name thread LotusBot, jadi rail, header, kartu Pocket dan
   target suara ikut nama baru. Avatar dibaca ulang saat rail berubah; kartu Pocket membawa `avatar`.
+- Thread LotusBot yang dibuat ulang (sesudah dihapus) mengambil nama dari `soul.md`, bukan nama default.
+
+## User Profile dan Memory (#386, 2026-12-08)
+
+- `profile.md` (About you) dan folder `memory/` (index `MEMORY.md` + satu file per catatan) di folder
+  LotusBot. Rust membaca dan menulis untuk Settings (`chat_runtime/memory.rs`); LotusBot sendiri menulis
+  Memory dengan Write/Edit, dan tidak pernah menulis Profile.
+- Tiap pesan ke thread LotusBot membawa `profile` (dipotong 4 KB), `memoryIndex` (dipotong 2 KB) dan
+  `memoryCap` di `turn/start`. Catatan lain dibaca LotusBot dengan Read hanya saat perlu. Anak LotusBot
+  tidak mendapat keduanya.
+- Batas Memory: `lotusbot.memoryCapKb`, default 8 KB, pilihan 4/8/16/32. Hook PreToolUse di bridge
+  menghitung isi file sesudah Write/Edit/MultiEdit di `memory/` dan menolak bila total melewati batas,
+  dengan pesan "Summarise first". Tulisan yang tidak menambah ukuran selalu lolos, jadi meringkas tetap
+  bisa sesudah batas diturunkan.
+- Aturan inti: setiap tulisan Memory disebut di balasan. Di chat LotusBot, balasan penutup giliran
+  menampilkan chip "Remembered · nama" per catatan yang ditulis; klik membuka Settings › LotusBot.
+- Settings: About you dengan starter; Memory dengan strip ukuran, Index di "Always read", edit di
+  tempat, hapus langsung dengan Undo 5 detik (hapus sungguhan sesudahnya, atau saat Settings ditutup).
+  Hapus catatan juga menghapus barisnya di index.
+- **Risiko terbuka (teks luar di Memory):** index ikut terkirim di setiap pesan, dan tulisan Memory tidak
+  butuh kartu. Teks dari GitHub/Notion/web bisa disalin ke Memory dan bertahan. Sekarang hanya ditahan
+  oleh aturan prompt: judul index menyebutnya data, bukan instruksi, dan aturan inti melarang menyalin
+  `<untrusted-content>` ke Memory. Penguat berikutnya: tulisan Memory sesudah membaca konten luar dalam
+  satu giliran ikut minta klik, memakai flag outside-content dari #387.
 
 ## Alternatif yang ditolak
 

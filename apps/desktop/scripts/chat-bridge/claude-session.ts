@@ -23,7 +23,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { lotusMcpServers } from "./acp-session";
 import { gateHooks, type GateAnswer, type GateAsk } from "./gate";
-import { LOTUSBOT_DISALLOWED_TOOLS, LOTUSBOT_NOTE, lotusBotHooks, type LotusBotKind } from "./lotusbot";
+import { DEFAULT_MEMORY_CAP, LOTUSBOT_DISALLOWED_TOOLS, LOTUSBOT_NOTE, lotusBotHooks, type LotusBotKind } from "./lotusbot";
 
 import { IMAGE_MIME_TYPES, type AttachmentParams, type InteractionDecision, type SessionAuth, type ToolPermissionRequest } from "./protocol";
 
@@ -186,6 +186,8 @@ export function claudeToolOptions(input: {
   env: Record<string, string | undefined>;
   readClaudeJson?: () => unknown;
   askGate?: (ask: GateAsk) => Promise<GateAnswer>;
+  /** LotusBot's Memory cap in bytes, read at each write: the host sends it with every message. */
+  memoryCap?: () => number;
 }): {
   disallowedTools?: string[];
   hooks?: { PreToolUse: HookCallbackMatcher[] };
@@ -199,7 +201,7 @@ export function claudeToolOptions(input: {
   if (input.lotusbot !== "bot") return hidden.length ? { disallowedTools: hidden } : {};
   return {
     disallowedTools: [...hidden, ...LOTUSBOT_DISALLOWED_TOOLS],
-    hooks: { PreToolUse: lotusBotHooks(input.cwd) },
+    hooks: { PreToolUse: lotusBotHooks(input.cwd, input.memoryCap) },
     strictMcpConfig: true,
     mcpServers: settingsFor(true, input.env, input.readClaudeJson).mcpServers,
   };
@@ -303,6 +305,8 @@ export class ClaudeSession {
   private readonly readRules: Set<string>;
   // An update of the read rules not yet waited for: the next message waits for it.
   private pendingRules: Promise<void> | null = null;
+  /** LotusBot's Memory cap; `turn/start` updates it, so a change in Settings holds from the next message. */
+  memoryCap = DEFAULT_MEMORY_CAP;
 
   constructor(private readonly options: ClaudeSessionOptions) {
     this.sessionId = options.resumeSessionId ?? null;
@@ -349,6 +353,7 @@ export class ClaudeSession {
           cwd: this.options.cwd,
           env: this.options.env,
           askGate: this.options.askGate,
+          memoryCap: () => this.memoryCap,
         }),
         includePartialMessages: true,
         // Echoes each input when the CLI takes it in, so a steer is placed where it landed.

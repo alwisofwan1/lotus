@@ -2612,6 +2612,33 @@ pub mod commands {
         runtime.save_lotusbot_soul(&name, avatar.as_deref(), &body)
     }
 
+    /// Settings › LotusBot › About you (#386): the User Profile, sent with every message to LotusBot.
+    #[tauri::command]
+    pub fn chat_lotusbot_profile() -> serde_json::Value {
+        crate::chat_runtime::memory::lotusbot_profile()
+    }
+
+    #[tauri::command]
+    pub fn chat_save_lotusbot_profile(text: String) -> Result<serde_json::Value, String> {
+        crate::chat_runtime::memory::save_lotusbot_profile(&text)
+    }
+
+    /// Settings › LotusBot › Memory (#386): the notes LotusBot wrote, how full Memory is, and the cap.
+    #[tauri::command]
+    pub fn chat_lotusbot_memory() -> serde_json::Value {
+        crate::chat_runtime::memory::lotusbot_memory()
+    }
+
+    #[tauri::command]
+    pub fn chat_save_lotusbot_note(name: String, text: String) -> Result<serde_json::Value, String> {
+        crate::chat_runtime::memory::save_lotusbot_note(&name, &text)
+    }
+
+    #[tauri::command]
+    pub fn chat_delete_lotusbot_note(name: String) -> Result<serde_json::Value, String> {
+        crate::chat_runtime::memory::delete_lotusbot_note(&name)
+    }
+
     #[tauri::command]
     pub fn chat_thread_pin(runtime: State<'_, crate::chat_runtime::ChatRuntime>, thread_id: String, pinned: bool) -> Result<(), String> {
         runtime.pin_thread(&thread_id, pinned)
@@ -7556,6 +7583,11 @@ pub fn run() {
             commands::chat_open_lotusbot,
             commands::chat_lotusbot_soul,
             commands::chat_save_lotusbot_soul,
+            commands::chat_lotusbot_profile,
+            commands::chat_save_lotusbot_profile,
+            commands::chat_lotusbot_memory,
+            commands::chat_save_lotusbot_note,
+            commands::chat_delete_lotusbot_note,
             commands::chat_handoff_seed,
             commands::chat_thread_mark_read,
             commands::chat_thread_delete,

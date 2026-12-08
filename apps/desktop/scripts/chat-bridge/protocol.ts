@@ -82,6 +82,10 @@ export const turnSendParams = z
     agentName: z.string().min(1).nullish(),
     // LotusBot's Soul, read by the host every message (#383); absent for every other chat.
     soul: z.string().nullish(),
+    // The user's Profile and LotusBot's Memory index, and the Memory cap in bytes (#386); LotusBot only.
+    profile: z.string().nullish(),
+    memoryIndex: z.string().nullish(),
+    memoryCap: z.number().int().positive().nullish(),
   })
   .refine((p) => p.text.trim().length > 0 || p.attachments.length > 0, { message: "message is empty" });
 

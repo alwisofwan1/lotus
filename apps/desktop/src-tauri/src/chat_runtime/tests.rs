@@ -1432,6 +1432,25 @@ fn a_deleted_or_archived_lotusbot_is_not_woken() {
 }
 
 #[test]
+fn only_lotusbot_itself_gets_the_profile_and_the_memory_index() {
+    let (rt, ordinary) = runtime();
+    let dir = lotusbot_dir();
+    let bot = rt.open_lotusbot_in(&dir, &json!({})).unwrap().id;
+    let child = child_of(&rt, &bot);
+    super::memory::write_profile(&dir, "Developer on Orbit.").unwrap();
+    super::memory::save_note(&dir, "MEMORY", "- acme.md — sandbox off").unwrap();
+    super::memory::save_note(&dir, "acme", "Tests need the sandbox off.").unwrap();
+
+    let turn = rt.memory_for(&bot, &dir, &json!({ "lotusbot": { "memoryCapKb": 4 } }));
+    assert_eq!(turn.profile.as_deref(), Some("Developer on Orbit."));
+    assert_eq!(turn.memory_index.as_deref(), Some("- acme.md — sandbox off"), "the index, never a note");
+    assert_eq!(turn.memory_cap, Some(4096));
+    for other in [&child, &ordinary] {
+        assert_eq!(rt.memory_for(other, &dir, &json!({})), super::memory::TurnContext::default());
+    }
+}
+
+#[test]
 fn only_lotusbot_itself_gets_the_soul_and_saving_it_renames_its_thread() {
     let (rt, ordinary) = runtime();
     let dir = lotusbot_dir();

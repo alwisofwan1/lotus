@@ -49,6 +49,8 @@ export type TimelineRow =
       filesSince?: number;
       /** On the same closing reply: what its action row's menu shows, and whether it can fork. */
       turnEnd?: TurnEnd;
+      /** On the same closing reply: every file the turn changed, for LotusBot's "Remembered" chips (#386). */
+      changedPaths?: string[];
     }
   | {
       kind: "work";
@@ -237,7 +239,9 @@ export function buildTimelineRows(state: ThreadState): TimelineRow[] {
         costUsd: turn.usage?.costUsd ?? null,
         forkable: !!turn.forkPoint,
       };
-      if (at >= 0) rows[at] = { ...(rows[at] as Extract<TimelineRow, { kind: "assistant" }>), filesSince: turn.startedAt, turnEnd };
+      const changed = [...new Set(turn.items.flatMap(({ item }) => (item.kind === "fileChange" ? [item.path] : [])))];
+      const changedPaths = changed.length ? { changedPaths: changed } : {};
+      if (at >= 0) rows[at] = { ...(rows[at] as Extract<TimelineRow, { kind: "assistant" }>), filesSince: turn.startedAt, turnEnd, ...changedPaths };
     }
     if (turn.status === "interrupted") {
       rows.push({ kind: "notice", id: `${turn.id}:end`, turnId: turn.id, tone: "warning", text: "Stopped." });
@@ -604,6 +608,7 @@ export function sameTimelineRow(a: TimelineRow, b: TimelineRow): boolean {
         a.text === other.text &&
         a.streaming === other.streaming &&
         a.filesSince === other.filesSince &&
+        a.changedPaths?.join("\n") === other.changedPaths?.join("\n") &&
         a.turnEnd?.forkable === other.turnEnd?.forkable &&
         a.turnEnd?.endedAt === other.turnEnd?.endedAt
       );

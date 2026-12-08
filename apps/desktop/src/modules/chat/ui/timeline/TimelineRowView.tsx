@@ -21,6 +21,7 @@ import { FileLink, ReplyFiles, ReviewLink } from "../ChatFiles";
 import { AGENT_NAMES } from "../ChatModel";
 import { PickChip } from "../ChatPreview";
 import { KawungMark, kawungFadeUrl } from "../Kawung";
+import { RememberedChips } from "../LotusBotMark";
 import { RunChip } from "../ChatRuns";
 import { ForkMarker, MessageEditor, TurnActionsContext, TurnFoot, UserFoot } from "../ChatTurnActions";
 import { ChatMarkdown } from "./ChatMarkdown";
@@ -109,6 +110,7 @@ function TimelineRowViewImpl({ row, expanded, onToggle, pending = false }: Timel
         <div className="chat-row chat-row--assistant">
           <ChatMarkdown text={row.text} streaming={row.streaming || pending} />
           {row.filesSince !== undefined && <ReplyFiles text={row.text} since={row.filesSince} endedAt={row.turnEnd?.endedAt} />}
+          {row.changedPaths && <RememberedChips paths={row.changedPaths} />}
           {row.turnEnd && row.turnId && <TurnFoot text={row.text} turnId={row.turnId} end={row.turnEnd} />}
         </div>
       );

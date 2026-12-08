@@ -11,6 +11,7 @@ import { loadTauriCore } from "@/lib/tauri/runtime";
 import type { EditorFileIndex, EditorListEntry, EditorReadFileResult, EditorWriteFileResult } from "@/lib/tauri/codespace";
 
 import type { Changes } from "../domain/changes";
+import type { LotusBotMemory, LotusBotProfile } from "../domain/lotusbot-memory";
 import type { LotusBotSoul } from "../domain/lotusbot-soul";
 import { claudeSlashItems, codexSlashItems, type ClaudeCommand, type CodexSkill, type SlashItem } from "../domain/slash";
 import { threadEventEnvelopeSchema, type Attachment, type ThreadEventEnvelope } from "../domain/thread-event";
@@ -238,6 +239,29 @@ export function getLotusBotSoul(): Promise<SavedLotusBotSoul> {
 /** Saves the Soul and renames LotusBot's thread after it; rejects with Rust's words on a bad name or avatar. */
 export function saveLotusBotSoul(soul: LotusBotSoul): Promise<SavedLotusBotSoul> {
   return call("chat_save_lotusbot_soul", { name: soul.name, avatar: soul.avatar, body: soul.body });
+}
+
+/** Settings › LotusBot › About you (#386): the User Profile LotusBot reads with every message. */
+export function getLotusBotProfile(): Promise<LotusBotProfile> {
+  return call("chat_lotusbot_profile");
+}
+
+export function saveLotusBotProfile(text: string): Promise<LotusBotProfile> {
+  return call("chat_save_lotusbot_profile", { text });
+}
+
+/** Settings › LotusBot › Memory (#386): the index first, then the notes, and how full Memory is. */
+export function getLotusBotMemory(): Promise<LotusBotMemory> {
+  return call("chat_lotusbot_memory");
+}
+
+export function saveLotusBotNote(name: string, text: string): Promise<LotusBotMemory> {
+  return call("chat_save_lotusbot_note", { name, text });
+}
+
+/** Deletes a note and its lines in the index. */
+export function deleteLotusBotNote(name: string): Promise<LotusBotMemory> {
+  return call("chat_delete_lotusbot_note", { name });
 }
 
 /** Pins a thread to the top of the rail, or unpins it. Archiving unpins too. */
