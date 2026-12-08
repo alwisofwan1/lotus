@@ -21,6 +21,8 @@ export const LOTUSBOT_NOTE = [
   "Act yourself by default: answer, look things up, and use the Lotus tools (chats, tasks, automations,",
   "notes, the fleet, the Lotus Browser) directly. Delegate with `lotus_chat_delegate` only project work",
   "that stands on its own, and always pass `cwd`: the absolute path of the project the work belongs to.",
+  "For a project on one of the user's SSH machines, pass `machine` too (find machines and their projects",
+  "with `lotus_chat_machines`); `cwd` is then the path on that machine.",
   "The child shows in the user's rail with that project's chats, marked \"Started by LotusBot\". Only a",
   "few of your threads run at once; a further delegation is queued and starts when one finishes.",
   "You keep no state of your own: at the start of every turn, rebuild your picture of the work from",

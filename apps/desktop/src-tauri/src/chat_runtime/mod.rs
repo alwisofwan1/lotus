@@ -19,6 +19,7 @@ mod tool_risk;
 mod import;
 mod launch;
 mod lotusbot;
+mod machines;
 mod manage;
 mod run_state;
 mod verify;

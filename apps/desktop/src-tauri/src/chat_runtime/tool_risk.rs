@@ -41,6 +41,7 @@ pub const TOOLS: &[ToolClass] = &[
     t("lotus_chat_read", Safe, false),
     t("lotus_chat_manage", DeleteAction, false),
     t("lotus_chat_delegate", SendsPrompt, false),
+    t("lotus_chat_machines", Safe, false),
     t("lotus_chat_tell", SendsPrompt, false),
     t("lotus_chat_wait", Safe, false),
     t("lotus_chat_stop", Safe, false),

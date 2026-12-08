@@ -1321,6 +1321,7 @@ fn router(state: SharedState) -> Router {
         .route("/v1/read-cell-output", post(read_cell_output))
         .route("/v1/chat-read", post(chat_read))
         .route("/v1/chat-delegate", post(chat_delegate))
+        .route("/v1/chat-machines", post(chat_machines))
         .route("/v1/chat-wait", post(chat_wait))
         .route("/v1/chat-stop", post(chat_stop))
         .route("/v1/chat-child", post(chat_child))
@@ -2525,6 +2526,24 @@ async fn chat_delegate(
     };
     match chat.delegate(req).await {
         Ok(child) => Json(child).into_response(),
+        Err(error) => (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "ok": false, "error": error }))).into_response(),
+    }
+}
+
+/// `lotus_chat_machines`: the user's SSH machines and the projects their Lotus Hosts hold (#396).
+async fn chat_machines(State(state): State<SharedState>, headers: HeaderMap) -> Response {
+    if let Err(resp) = check_auth(&headers, state.secret()) {
+        return resp;
+    }
+    use tauri::Manager;
+    let Some(app) = state.app_handle() else {
+        return (StatusCode::SERVICE_UNAVAILABLE, "Lotus app not ready").into_response();
+    };
+    let Some(chat) = app.try_state::<crate::chat_runtime::ChatRuntime>() else {
+        return (StatusCode::SERVICE_UNAVAILABLE, "Chat unavailable").into_response();
+    };
+    match chat.machines().await {
+        Ok(list) => Json(list).into_response(),
         Err(error) => (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "ok": false, "error": error }))).into_response(),
     }
 }

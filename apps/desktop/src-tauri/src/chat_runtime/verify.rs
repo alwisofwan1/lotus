@@ -341,6 +341,7 @@ impl ChatRuntime {
                                 &title,
                                 &verifier_prompt(plan, &report, round),
                                 Some("verifier"),
+                                None,
                             )
                             .await?;
                         verifier = Some(id.clone());

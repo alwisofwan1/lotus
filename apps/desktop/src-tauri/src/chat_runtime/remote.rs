@@ -23,7 +23,7 @@ use crate::remote_host_link::{HostLinks, Progress};
 
 #[derive(Default)]
 pub(super) struct Remote {
-    links: Option<Arc<HostLinks>>,
+    pub(super) links: Option<Arc<HostLinks>>,
     maps: HashMap<String, RemoteMap>,
     followers: HashMap<String, tauri::async_runtime::JoinHandle<()>>,
     /// Stream trouble per thread, shown in the thread and the rail. Absent = fine.
@@ -73,6 +73,19 @@ pub(super) fn answer_key(interaction: &Value, decision: &Decision) -> Result<Str
         .iter()
         .find_map(|kind| key_of(options, &|o| o["kind"].as_str() == Some(kind)))
         .ok_or_else(|| "the host offered no option for that answer".into())
+}
+
+/// What the gate probe (`gate` on no cell) says about the host: a host before #395 does not know the
+/// action and would drop `gate: true` without a word, so the chat would run with no card. Fails closed.
+fn gate_probe(host: &str, probe: Result<Value, String>) -> Result<(), String> {
+    match probe {
+        Err(e) if e.contains("no headless cell") => Ok(()),
+        Err(e) if e.contains("unknown chat action") || e.contains("too old") => Err(format!(
+            "{host}'s Lotus Host is too old to hold risky commands for the approval card. Update lotus-host there."
+        )),
+        Err(e) => Err(format!("{host}: could not check its approval gate: {e}")),
+        Ok(_) => Err(format!("{host}: its Lotus Host answered the gate check oddly; update lotus-host there.")),
+    }
 }
 
 fn refusal(status: u16, body: &Value) -> String {
@@ -259,6 +272,8 @@ impl ChatRuntime {
         }
         // A Claude chat LotusBot started: the host holds its risky commands for this Mac's card (#395).
         if record.runner == "claude" && matches!(self.lotusbot_lineage(thread_id), Ok(Some((Kind::Descendant, _)))) {
+            // Checked before the spawn, which already carries the first prompt.
+            gate_probe(&machine.host, self.act(machine, "gate", json!({ "pane_id": "" })).await)?;
             body["gate"] = json!(true);
         }
         let spawned = self.act(machine, "spawn", body).await?;
@@ -519,6 +534,16 @@ async fn desktop_device_name() -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_host_that_cannot_gate_is_refused_before_the_spawn() {
+        use super::gate_probe;
+        assert!(gate_probe("vps", Err("no headless cell with that paneId on this host".into())).is_ok());
+        assert!(gate_probe("vps", Err("unknown chat action \"gate\"".into())).unwrap_err().contains("too old"));
+        assert!(gate_probe("vps", Err("vps's Lotus Host is too old for Chat. Update lotus-host there.".into())).unwrap_err().contains("too old"));
+        assert!(gate_probe("vps", Err("connection refused".into())).unwrap_err().contains("could not check"));
+        assert!(gate_probe("vps", Ok(serde_json::json!({ "ok": true }))).is_err());
+    }
+
     use std::collections::BTreeMap;
 
     use super::*;

@@ -78,6 +78,7 @@ const OWN_PROFILE_KEY = deriveOwnProfileKey();
 const IPC_ROUTE_TIMEOUTS_MS = {
   "/v1/list-fleet": 5_000,
   "/v1/chat-delegate": 180_000, // model list + worktree + a cold agent start.
+  "/v1/chat-machines": 30_000, // Rust gives each machine 20 s, all at once.
   "/v1/chat-wait": 31 * 60_000, // Rust waits at most 30 min, add slack.
   // LotusBot's delete waits on the approval card, which expires after 30 min (ADR-0070 §4).
   "/v1/chat-manage": 31 * 60_000,
@@ -1382,6 +1383,13 @@ const TOOLS = [
           type: "string",
           description: "LotusBot only, and always: absolute path of the project folder the child works in. Any other chat leaves it out; its child works in its own folder.",
         },
+        machine: {
+          type: "string",
+          description:
+            "LotusBot only: run the child on this SSH machine (a name from lotus_chat_machines) instead of this Mac; cwd is then the " +
+            "project's absolute path on that machine, and a folder its Lotus Host does not hold yet is added as a project. " +
+            "Claude only, without worktree or verify.",
+        },
         verify: {
           description: "true, or { model, effort, rounds } for the verifier (other provider; effort defaults to high, else medium; rounds 1-5, default 2).",
           anyOf: [
@@ -1396,6 +1404,14 @@ const TOOLS = [
       },
       additionalProperties: false,
     },
+  },
+  {
+    name: "lotus_chat_machines",
+    description:
+      "List the user's SSH machines (from ~/.ssh/config) with the projects each machine's Lotus Host holds, so LotusBot " +
+      "can delegate work there with lotus_chat_delegate { machine, cwd }. Returns { machines: [{ machine, projects: " +
+      "[{ name, path }] } or { machine, error }] }; a machine that is asleep or needs a sign-in shows an error instead.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "lotus_chat_wait",
@@ -2993,6 +3009,7 @@ export const handlers = {
     if (typeof args.effort === "string" && args.effort.trim()) body.effort = args.effort;
     if (args.worktree === true) body.worktree = true;
     if (typeof args.cwd === "string" && args.cwd.trim()) body.cwd = args.cwd;
+    if (typeof args.machine === "string" && args.machine.trim()) body.machine = args.machine.trim();
     if (args.verify === true) body.verify = {};
     else if (args.verify && typeof args.verify === "object") {
       body.verify = {};
@@ -3000,6 +3017,9 @@ export const handlers = {
       if (typeof args.verify.rounds === "number") body.verify.rounds = Math.round(args.verify.rounds);
     }
     return textResult(await callLotus("/v1/chat-delegate", body));
+  },
+  async lotus_chat_machines() {
+    return textResult(await callLotus("/v1/chat-machines", {}));
   },
   async lotus_chat_wait(args) {
     if (!args || !Array.isArray(args.chatIds) || args.chatIds.length === 0) {

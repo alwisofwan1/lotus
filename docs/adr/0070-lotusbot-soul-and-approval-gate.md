@@ -185,6 +185,18 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - Belum: Codex remote, dan kartu gate di Pocket (#392). Pocket menampilkan part `gate` sebagai part
   yang tidak dikenal.
 
+## Delegasi ke mesin SSH (#396, 2026-12-08)
+
+- `lotus_chat_machines` (aman, read-only) membaca alias shell dari `~/.ssh/config` dan project Lotus Host
+  di tiap mesin (20 dtk per mesin, paralel). `lotus_chat_delegate` mendapat `machine`; `cwd` jadi path di
+  mesin itu, dan folder yang belum jadi project ditambahkan otomatis seperti pemilih New Chat.
+- Hanya LotusBot sendiri, hanya Claude, tanpa `worktree`/`verify` (keduanya membaca git di Mac). Codex
+  remote menunggu gate Codex di host.
+- Host sebelum #395 membuang `gate: true` tanpa error. Karena itu sebelum spawn anak remote yang di-gate,
+  desktop menanyakan action `gate` ke host; host lama ditolak ("update lotus-host"), gagal = tolak.
+- Live di VPS: delegate → anak remote dengan parent LotusBot → kartu push di-Approve → push jalan →
+  LotusBot dibangunkan dan membaca hasil dengan `lotus_chat_wait`.
+
 ## Alternatif yang ditolak
 
 - **Konfirmasi lewat prompt (ADR-0065 fase 1)**: bisa dilewati oleh allow rule, bypass mode, atau Soul

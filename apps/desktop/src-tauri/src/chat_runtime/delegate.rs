@@ -38,6 +38,10 @@ pub struct DelegateRequest {
     /// The project the child works in; required from LotusBot, else the delegating chat's folder.
     #[serde(default)]
     pub cwd: Option<String>,
+    /// LotusBot only: the SSH machine (its `~/.ssh/config` alias) the child runs on, `cwd` being a
+    /// path there (#396).
+    #[serde(default)]
+    pub machine: Option<String>,
 }
 
 /// A lead acting on one chat it delegated: `tell` sends a follow-up, `merge` brings its worktree
@@ -173,7 +177,11 @@ impl ChatRuntime {
             ));
         }
         let lotusbot = self.lotusbot_lineage(&parent.id)?.map(|(kind, _)| kind);
-        let child_cwd = super::lotusbot::delegation_cwd(&parent.cwd, lotusbot, req.cwd.as_deref())?;
+        let alias = req.machine.as_deref().map(str::trim).filter(|m| !m.is_empty());
+        let child_cwd = match alias {
+            Some(_) => super::machines::check_remote_child(lotusbot, &req.provider, req.worktree, req.verify.is_some(), req.cwd.as_deref())?,
+            None => super::lotusbot::delegation_cwd(&parent.cwd, lotusbot, req.cwd.as_deref())?,
+        };
         // The child runs in the lead's permission mode.
         let permission_mode = parent.permission_mode.clone();
 
@@ -230,9 +238,13 @@ impl ChatRuntime {
              delegated this task, so end with a short, complete report of what you did and found.{where_note}{status_note}</lotus-delegation>\n\n{}",
             parent.id, req.prompt
         );
+        let machine = match alias {
+            Some(alias) => Some(self.machine_for(alias, &cwd).await?),
+            None => None,
+        };
         // The child runs in the lead's permission mode: never more than the user allowed the lead.
         let child_id = self
-            .start_child(&parent.id, &cwd, &permission_mode, &req.provider, model.clone(), effort.clone(), &req.title, &text, None)
+            .start_child(&parent.id, &cwd, &permission_mode, &req.provider, model.clone(), effort.clone(), &req.title, &text, None, machine)
             .await?;
         let queued = self.is_queued(&child_id);
         let verify = verifier.map(|(provider, model, effort, rounds)| {
@@ -259,6 +271,7 @@ impl ChatRuntime {
             "effort": effort,
             "permissionMode": permission_mode,
             "cwd": cwd,
+            "machine": alias,
             "branch": branch,
             "depth": depth,
             "verify": verify,
@@ -266,7 +279,7 @@ impl ChatRuntime {
         }))
     }
 
-    /// Makes a chat under `parent_id`, names it, and sends it its first message.
+    /// Makes a chat under `parent_id` (on `machine`, when given), names it, and sends it its first message.
     #[allow(clippy::too_many_arguments)]
     pub(super) async fn start_child(
         &self,
@@ -279,8 +292,13 @@ impl ChatRuntime {
         title: &str,
         text: &str,
         role: Option<&str>,
+        machine: Option<super::store::RemoteMachine>,
     ) -> Result<String, String> {
-        let record = self.create_thread(cwd, model, Some(permission_mode.to_string()), Some(provider.to_string()), effort, None, None)?;
+        let (mode, runner) = (Some(permission_mode.to_string()), Some(provider.to_string()));
+        let record = match machine {
+            Some(machine) => self.create_remote_thread(machine, cwd, model, mode, runner, effort, None)?,
+            None => self.create_thread(cwd, model, mode, runner, effort, None, None)?,
+        };
         {
             let mut core = self.inner.core.lock();
             let store = core.store()?;

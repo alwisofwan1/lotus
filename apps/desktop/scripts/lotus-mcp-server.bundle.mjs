@@ -19968,6 +19968,7 @@ var OWN_PROFILE_KEY = deriveOwnProfileKey();
 var IPC_ROUTE_TIMEOUTS_MS = {
   "/v1/list-fleet": 5000,
   "/v1/chat-delegate": 180000,
+  "/v1/chat-machines": 30000,
   "/v1/chat-wait": 31 * 60000,
   "/v1/chat-manage": 31 * 60000,
   "/v1/gate": 31 * 60000,
@@ -20989,6 +20990,10 @@ var TOOLS = [
           type: "string",
           description: "LotusBot only, and always: absolute path of the project folder the child works in. Any other chat leaves it out; its child works in its own folder."
         },
+        machine: {
+          type: "string",
+          description: "LotusBot only: run the child on this SSH machine (a name from lotus_chat_machines) instead of this Mac; cwd is then the " + "project's absolute path on that machine, and a folder its Lotus Host does not hold yet is added as a project. " + "Claude only, without worktree or verify."
+        },
         verify: {
           description: "true, or { model, effort, rounds } for the verifier (other provider; effort defaults to high, else medium; rounds 1-5, default 2).",
           anyOf: [
@@ -21003,6 +21008,11 @@ var TOOLS = [
       },
       additionalProperties: false
     }
+  },
+  {
+    name: "lotus_chat_machines",
+    description: "List the user's SSH machines (from ~/.ssh/config) with the projects each machine's Lotus Host holds, so LotusBot " + "can delegate work there with lotus_chat_delegate { machine, cwd }. Returns { machines: [{ machine, projects: " + "[{ name, path }] } or { machine, error }] }; a machine that is asleep or needs a sign-in shows an error instead.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false }
   },
   {
     name: "lotus_chat_wait",
@@ -22401,6 +22411,8 @@ var handlers = {
       body.worktree = true;
     if (typeof args.cwd === "string" && args.cwd.trim())
       body.cwd = args.cwd;
+    if (typeof args.machine === "string" && args.machine.trim())
+      body.machine = args.machine.trim();
     if (args.verify === true)
       body.verify = {};
     else if (args.verify && typeof args.verify === "object") {
@@ -22412,6 +22424,9 @@ var handlers = {
         body.verify.rounds = Math.round(args.verify.rounds);
     }
     return textResult(await callLotus("/v1/chat-delegate", body));
+  },
+  async lotus_chat_machines() {
+    return textResult(await callLotus("/v1/chat-machines", {}));
   },
   async lotus_chat_wait(args) {
     if (!args || !Array.isArray(args.chatIds) || args.chatIds.length === 0) {
