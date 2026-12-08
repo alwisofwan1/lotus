@@ -127,6 +127,30 @@ describe("Settings › LotusBot › Memory (#386)", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("shows the index without a deleted note's line once the delete lands, unless the user already typed", async () => {
+    api.deleteNote.mockImplementation(async (name: string) => {
+      api.memory.notes = api.memory.notes
+        .filter((n) => n.name !== name)
+        .map((n) => (n.index ? note("MEMORY", "- release.md — Thursdays") : n));
+      return structuredClone(api.memory);
+    });
+    render(<LotusBotMemorySection capKb={8} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete acme" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit Index" }));
+    expect(screen.getByRole("textbox", { name: "Index text" })).toHaveValue("- acme.md — sandbox off\n- release.md — Thursdays");
+    await act(() => vi.advanceTimersByTimeAsync(UNDO_MS + 10));
+    expect(screen.getByRole("textbox", { name: "Index text" })).toHaveValue("- release.md — Thursdays");
+  });
+
+  it("keeps what the user typed when the note changes on disk", async () => {
+    render(<LotusBotMemorySection capKb={8} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete acme" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit Index" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Index text" }), { target: { value: "mine" } });
+    await act(() => vi.advanceTimersByTimeAsync(UNDO_MS + 10));
+    expect(screen.getByRole("textbox", { name: "Index text" })).toHaveValue("mine");
+  });
+
   it("still deletes a note when Settings closes inside the undo window", async () => {
     const { unmount } = render(<LotusBotMemorySection capKb={8} />);
     fireEvent.click(await screen.findByRole("button", { name: "Delete release" }));

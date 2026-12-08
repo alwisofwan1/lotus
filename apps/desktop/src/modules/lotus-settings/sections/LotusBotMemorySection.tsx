@@ -33,6 +33,9 @@ export function LotusBotMemorySection({ capKb }: { capKb: number }) {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [draft, setDraft] = useState<NoteParts | null>(null);
+  // The note's text the editor opened with; while the user has not typed, a newer text on disk replaces it.
+  const [draftFrom, setDraftFrom] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
   const [gone, setGone] = useState<MemoryNote | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const goneRef = useRef<MemoryNote | null>(null);
@@ -64,6 +67,14 @@ export function LotusBotMemorySection({ capKb }: { capKb: number }) {
   // Leaving Settings inside the undo window still deletes the note.
   useEffect(() => () => commitDelete(), [commitDelete]);
 
+  // A delete (which also drops the note's index line) or a LotusBot write can change the open note
+  // under the editor. An untouched editor follows it, so Save never writes back a stale text.
+  const fresh = memory?.notes.find((n) => n.name === open)?.text;
+  if (open && fresh !== undefined && draftFrom !== null && fresh !== draftFrom && !dirty) {
+    setDraftFrom(fresh);
+    setDraft(splitNote(fresh));
+  }
+
   if (!memory) return error ? <p role="alert" className="ds-t-meta text-red-400">{error}</p> : null;
 
   const notes = memory.notes.filter((n) => n.name !== gone?.name);
@@ -88,6 +99,8 @@ export function LotusBotMemorySection({ capKb }: { capKb: number }) {
     const next = note && open !== note.name ? note : null;
     setOpen(next?.name ?? null);
     setDraft(next ? splitNote(next.text) : null);
+    setDraftFrom(next?.text ?? null);
+    setDirty(false);
   };
   const save = (note: MemoryNote) => {
     if (!draft) return;
@@ -108,7 +121,10 @@ export function LotusBotMemorySection({ capKb }: { capKb: number }) {
             aria-label={`${noteTitle(note)} summary`}
             placeholder="One line: what this note holds"
             value={draft.description}
-            onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+            onChange={(e) => {
+              setDraft({ ...draft, description: e.target.value });
+              setDirty(true);
+            }}
           />
         ) : null}
         <textarea
@@ -117,7 +133,10 @@ export function LotusBotMemorySection({ capKb }: { capKb: number }) {
           rows={5}
           autoFocus
           value={draft.body}
-          onChange={(e) => setDraft({ ...draft, body: e.target.value })}
+          onChange={(e) => {
+            setDraft({ ...draft, body: e.target.value });
+            setDirty(true);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Escape") toggle(null);
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save(note);
