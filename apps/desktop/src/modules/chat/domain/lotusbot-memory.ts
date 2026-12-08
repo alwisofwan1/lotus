@@ -95,3 +95,33 @@ export function rememberedNotes(paths: readonly string[], folder: string): strin
   });
   return [...new Set(names)];
 }
+
+export interface NoteParts {
+  /** The `---` header's lines other than `description:`, kept as written; null when there is none. */
+  header: string[] | null;
+  /** The header's `description:`; empty when the note has none. */
+  description: string;
+  body: string;
+}
+
+/** A note as the editor shows it: Claude writes notes with a `---` header the user should not have to edit. */
+export function splitNote(text: string): NoteParts {
+  const match = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+  if (!match) return { header: null, description: "", body: text.trim() };
+  const lines = match[1].split("\n");
+  const at = lines.findIndex((l) => l.trim().startsWith("description:"));
+  const description = at >= 0 ? lines[at].trim().slice("description:".length).trim() : "";
+  return { header: lines.filter((_, i) => i !== at), description, body: match[2].trim() };
+}
+
+/** The note again, with the edited description back in its header (after `name:` when there is one). */
+export function joinNote(parts: NoteParts): string {
+  const description = parts.description.replace(/\s*\n\s*/g, " ").trim();
+  if (!parts.header && !description) return parts.body.trim();
+  const header = [...(parts.header ?? [])];
+  if (description) {
+    const name = header.findIndex((l) => l.trim().startsWith("name:"));
+    header.splice(name >= 0 ? name + 1 : 0, 0, `description: ${description}`);
+  }
+  return `---\n${header.join("\n")}\n---\n\n${parts.body.trim()}`;
+}

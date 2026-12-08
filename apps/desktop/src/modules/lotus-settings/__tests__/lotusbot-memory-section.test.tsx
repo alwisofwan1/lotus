@@ -59,13 +59,34 @@ afterEach(() => {
 });
 
 describe("Settings › LotusBot › Memory (#386)", () => {
-  it("lists the index under Always read and the notes under Read when needed, with how full Memory is", async () => {
-    render(<LotusBotMemorySection capKb={8} />);
-    const list = await screen.findByRole("list", { name: "Memory notes" });
-    expect(list).toHaveTextContent(/Always read\s*≡\s*Index.*Read when needed.*acme.*release/);
+  it("lists the index first, marked Always read, then the notes, with how full Memory is", async () => {
+    const { container } = render(<LotusBotMemorySection capKb={8} />);
+    await screen.findByText("Index");
+    const labels = [...container.querySelectorAll(".ui-row-label")].map((l) => l.textContent);
+    expect(labels).toEqual(["IndexAlways read", "acme", "release"]);
     expect(screen.getByRole("img", { name: "Memory: 0.1 KB of 8.0 KB" })).toBeInTheDocument();
+    expect(screen.getByText("0.1 KB of 8.0 KB")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete Index" })).toBeNull();
     expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  it("keeps Edit and Delete clickable while they are faded out", async () => {
+    render(<LotusBotMemorySection capKb={8} />);
+    const del = await screen.findByRole("button", { name: "Delete acme" });
+    // The reveal only fades: no pointer-events switch, so the cursor never loses the button.
+    expect(del).toHaveClass("ui-row-reveal");
+    expect(getComputedStyle(del).pointerEvents).not.toBe("none");
+  });
+
+  it("edits the summary and the text of a note with a header, and keeps the rest of the header", async () => {
+    api.memory.notes.push(note("habits", "---\nname: habits\ndescription: Reviews PRs before 10:00\nmetadata:\n  type: user\n---\n\nOldest first."));
+    render(<LotusBotMemorySection capKb={8} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit habits" }));
+    expect(screen.getByRole("textbox", { name: "habits text" })).toHaveValue("Oldest first.");
+    fireEvent.change(screen.getByRole("textbox", { name: "habits summary" }), { target: { value: "Reviews PRs before 9:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(api.saveNote).toHaveBeenCalledWith("habits", "---\nname: habits\ndescription: Reviews PRs before 9:00\nmetadata:\n  type: user\n---\n\nOldest first.");
   });
 
   it("edits a note in place and saves it", async () => {
@@ -93,10 +114,9 @@ describe("Settings › LotusBot › Memory (#386)", () => {
   it("hides a deleted note at once, takes it back on Undo, and deletes it only after the undo window", async () => {
     render(<LotusBotMemorySection capKb={8} />);
     fireEvent.click(await screen.findByRole("button", { name: "Delete acme" }));
-    const list = screen.getByRole("list", { name: "Memory notes" });
-    expect(within(list).queryByText("acme")).toBeNull();
+    expect(screen.queryByText("acme")).toBeNull();
     fireEvent.click(within(screen.getByRole("status")).getByRole("button", { name: "Undo" }));
-    expect(within(list).getByText("acme")).toBeInTheDocument();
+    expect(screen.getByText("acme")).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(UNDO_MS + 10));
     expect(api.deleteNote).not.toHaveBeenCalled();
 
@@ -140,6 +160,7 @@ describe("Settings › LotusBot › About you (#386)", () => {
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(api.saveProfile).toHaveBeenCalledWith("Role: developer on Orbit");
     expect(screen.getByText("0.0 KB / 4 KB")).toBeInTheDocument();
+    expect(field).toHaveClass("ui-field");
   });
 
   it("warns when the profile passes 4 KB", async () => {

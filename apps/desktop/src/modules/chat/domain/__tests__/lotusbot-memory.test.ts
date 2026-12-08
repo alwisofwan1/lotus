@@ -52,3 +52,26 @@ describe("rememberedNotes (#386)", () => {
     ).toEqual(["review-habits", "acme"]);
   });
 });
+
+import { joinNote, splitNote } from "../lotusbot-memory";
+
+describe("splitNote / joinNote (#386)", () => {
+  const note = "---\nname: habits\ndescription: Reviews PRs before 10:00\nmetadata:\n  type: user\n---\n\nThe user reviews PRs before 10:00.\n\n**How:** oldest first.";
+
+  it("hides the header from the editor and keeps it on save", () => {
+    const parts = splitNote(note);
+    expect(parts).toEqual({
+      header: ["name: habits", "metadata:", "  type: user"],
+      description: "Reviews PRs before 10:00",
+      body: "The user reviews PRs before 10:00.\n\n**How:** oldest first.",
+    });
+    expect(joinNote(parts)).toBe(note);
+    expect(joinNote({ ...parts, description: "Reviews PRs\nbefore 9:00" })).toContain("name: habits\ndescription: Reviews PRs before 9:00\nmetadata:");
+  });
+
+  it("leaves a plain note plain, and gives it a header only when a summary is added", () => {
+    expect(splitNote("Plain text.")).toEqual({ header: null, description: "", body: "Plain text." });
+    expect(joinNote({ header: null, description: "", body: "Plain text." })).toBe("Plain text.");
+    expect(joinNote({ header: null, description: "Short", body: "Plain text." })).toBe("---\ndescription: Short\n---\n\nPlain text.");
+  });
+});
