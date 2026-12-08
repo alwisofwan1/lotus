@@ -120,7 +120,7 @@ pub fn remote(cwd: &str, events: &[Envelope]) -> Changes {
     Changes { branch: None, prefix: String::new(), files, delegated: None }
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Delegated {
     /// The child's worktree branch.
@@ -570,6 +570,17 @@ pub fn delegated(child_cwd: &str, lead_cwd: &str) -> Option<Delegated> {
     })
 }
 
+/// Where a child's branch merges: the lead's checkout when it is another worktree of the child's
+/// repository, else that repository's main worktree (LotusBot's own folder is no repository).
+pub fn merge_target(child_cwd: &str, lead_cwd: &str) -> String {
+    if delegated(child_cwd, lead_cwd).is_some() {
+        return lead_cwd.to_string();
+    }
+    let listed = repo_root(child_cwd).and_then(|child| git_text(&child, &["worktree", "list", "--porcelain"]));
+    let main = listed.as_deref().and_then(|l| l.lines().next()).and_then(|l| l.strip_prefix("worktree "));
+    main.map_or_else(|| lead_cwd.to_string(), str::to_string)
+}
+
 /// Merges the child's committed work into the lead's branch (`--no-ff`, so it can be reverted as
 /// one commit). A conflict is aborted, never left half-merged in the lead's folder.
 pub fn merge(child_cwd: &str, lead_cwd: &str) -> Result<String, String> {
@@ -837,6 +848,11 @@ mod tests {
         let (lead_cwd, child_cwd) = (lead.to_string_lossy().into_owned(), child.to_string_lossy().into_owned());
 
         assert!(delegated(&lead_cwd, &lead_cwd).is_none(), "the lead is not its own child");
+        // LotusBot leads from a folder outside any repository: the branch goes to the main worktree.
+        let bot = dir.join("bot");
+        std::fs::create_dir_all(&bot).unwrap();
+        assert_eq!(merge_target(&child_cwd, &bot.to_string_lossy()), lead_cwd);
+        assert_eq!(merge_target(&child_cwd, &lead_cwd), lead_cwd);
         assert!(merge(&child_cwd, &lead_cwd).unwrap_err().starts_with("nothing to merge"));
         std::fs::write(child.join("g"), "child\n").unwrap();
         assert!(merge(&child_cwd, &lead_cwd).unwrap_err().contains("uncommitted"));

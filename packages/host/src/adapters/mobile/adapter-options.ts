@@ -22,6 +22,8 @@ export interface MobileAdapterOptions {
   attachmentsDir?: string;
   /** Where the Codex gate hook goes (#398). Absent: a gated Codex spawn is refused. */
   codexGate?: CodexGateFiles;
+  /** This host's chat worktrees (#397): a Chat cell may start inside one. */
+  chatWorktreesDir?: string;
   fleetPollMs?: number;
   /** Fase 0 measurement (plans/session-history-hardening/issues/01); absent disables it. */
   sessionHistoryDiagnostics?: SessionHistoryDiagnostics;

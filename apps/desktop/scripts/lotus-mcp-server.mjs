@@ -1388,7 +1388,8 @@ const TOOLS = [
           description:
             "LotusBot only: run the child on this SSH machine (a name from lotus_chat_machines) instead of this Mac; cwd is then the " +
             "project's absolute path on that machine, and a folder its Lotus Host does not hold yet is added as a project. " +
-            "Not with worktree or verify; the machine's Lotus Host must be new enough to hold its risky commands for the approval card.",
+            "worktree and verify work there too: the worktree and its git live on that machine. Its Lotus Host must be new enough to hold " +
+            "risky commands for the approval card, and for worktree or verify to make chat worktrees.",
         },
         verify: {
           description: "true, or { model, effort, rounds } for the verifier (other provider; effort defaults to high, else medium; rounds 1-5, default 2).",
@@ -1469,8 +1470,8 @@ const TOOLS = [
   {
     name: "lotus_chat_merge",
     description:
-      "Merge a done sub-agent's worktree branch (delegated with worktree: true) into this chat's branch. " +
-      "Review its report first. A conflict is refused and nothing changes. Returns the merge commit.",
+      "Merge a done sub-agent's worktree branch (delegated with worktree: true) into this chat's branch " +
+      "(from LotusBot: the branch checked out in that repository's main folder, on its machine). Review its report first. A conflict is refused and nothing changes. Returns the merge commit.",
     inputSchema: {
       type: "object",
       required: ["chatId"],

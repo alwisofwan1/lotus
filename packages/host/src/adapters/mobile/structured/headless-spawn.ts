@@ -1,4 +1,5 @@
 import type { ServerResponse } from "node:http";
+import { resolve, sep } from "node:path";
 
 import type { ApiClient } from "../../../core/api-client.js";
 import { send } from "../http-util.js";
@@ -25,6 +26,8 @@ export interface HeadlessSpawnRequest {
   profileId?: string;
   /** A chat LotusBot started (#395): its risky commands wait for the desktop's card. */
   gate?: boolean;
+  /** Start here instead of the project's folder: inside the project, or a chat worktree (#397). */
+  cwd?: string;
 }
 
 export interface HeadlessSpawnDeps {
@@ -36,6 +39,21 @@ export interface HeadlessSpawnDeps {
   profiles?: () => readonly { id: string }[];
   /** The account this host's own spawns run as when the request names none; Claude family only. */
   hostDefault?: () => string | undefined;
+  /** This host's chat worktrees (`<state dir>/chat-worktrees`), where a spawn may also start. */
+  worktreesDir?: string;
+}
+
+const inside = (path: string, root: string): boolean => {
+  const [p, r] = [resolve(path), resolve(root)];
+  return p === r || p.startsWith(r + sep);
+};
+
+/** The folder the cell starts in, or null when `asked` is neither in the project nor a chat worktree. */
+export function spawnCwd(projectPath: string, asked: string | undefined, worktreesDir: string | undefined): string | null {
+  if (asked === undefined) return projectPath;
+  if (inside(asked, projectPath)) return resolve(asked);
+  if (worktreesDir !== undefined && inside(asked, worktreesDir) && resolve(asked) !== resolve(worktreesDir)) return resolve(asked);
+  return null;
 }
 
 /** Answers `res` in every case, and reports the pane so the caller can audit it. */
@@ -93,10 +111,15 @@ export async function spawnHeadlessCell(
     send(res, 404, { error: `no project for workspace ${req.workspaceId}` });
     return undefined;
   }
+  const cwd = spawnCwd(project.path, req.cwd, deps.worktreesDir);
+  if (cwd === null) {
+    send(res, 403, { error: `${req.cwd ?? ""} is neither in ${project.name} nor a chat worktree on this host` });
+    return undefined;
+  }
   const member = await structured.spawn({
     workspaceId: req.workspaceId,
     workspaceLabel: project.name,
-    cwd: project.path,
+    cwd,
     agentType: provider,
     ...(family?.runnerLabel === undefined ? {} : { runnerLabel: family.runnerLabel }),
     ...(req.initialPrompt === undefined ? {} : { initialPrompt: req.initialPrompt }),

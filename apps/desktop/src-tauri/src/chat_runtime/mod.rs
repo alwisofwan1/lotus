@@ -788,7 +788,7 @@ impl ChatRuntime {
             return Ok(changes::remote(&cwd, &events));
         }
         let mut listed = changes::list(&cwd, &events, &snapshots)?;
-        listed.delegated = self.lead_cwd(thread_id)?.and_then(|lead| changes::delegated(&cwd, &lead));
+        listed.delegated = self.lead_cwd(thread_id)?.and_then(|lead| changes::delegated(&cwd, &changes::merge_target(&cwd, &lead)));
         Ok(listed)
     }
 
@@ -803,11 +803,18 @@ impl ChatRuntime {
         })
     }
 
-    /// Merges a delegated chat's worktree branch into its lead's branch; returns the merge commit.
-    pub fn merge_child(&self, thread_id: &str) -> Result<String, String> {
+    /// Merges a delegated chat's worktree branch (`changes::merge_target`); returns the merge commit.
+    /// On an SSH machine its host merges (#397).
+    pub async fn merge_child(&self, thread_id: &str) -> Result<String, String> {
         let cwd = self.changes_context(thread_id)?.0;
         let lead = self.lead_cwd(thread_id)?.ok_or("this chat was not delegated by another chat")?;
-        changes::merge(&cwd, &lead)
+        if let Some(machine) = self.machine_of(thread_id)? {
+            let merged = self.host_git(&machine, "merge", json!({ "cwd": cwd })).await?;
+            return merged["commit"].as_str().map(str::to_string).ok_or_else(|| format!("{} merged but named no commit", machine.host));
+        }
+        tokio::task::spawn_blocking(move || changes::merge(&cwd, &changes::merge_target(&cwd, &lead)))
+            .await
+            .map_err(|e| e.to_string())?
     }
 
     /// A new chat holding this one's conversation through `turn_id` (mockups/chat-fork-turn.html).
@@ -1158,6 +1165,9 @@ impl ChatRuntime {
     pub async fn discard_child(&self, thread_id: &str) -> Result<String, String> {
         let threads = self.list_threads()?;
         let thread = threads.iter().find(|t| t.id == thread_id).ok_or_else(|| format!("unknown thread {thread_id}"))?;
+        if let Some(machine) = &thread.machine {
+            return self.discard_remote_child(&threads, thread, machine).await;
+        }
         let worktree = chat_worktree(&thread.cwd).ok_or("this chat does not work in a chat worktree")?;
         let sharers: Vec<(String, Option<String>, bool)> = threads
             .iter()
@@ -1176,6 +1186,27 @@ impl ChatRuntime {
         };
         self.delete_thread(thread_id).await?;
         Ok(branch)
+    }
+
+    /// `discard_child` on an SSH machine: its host drops the worktree and branch (#397).
+    async fn discard_remote_child(&self, threads: &[ThreadRecord], thread: &ThreadRecord, machine: &RemoteMachine) -> Result<String, String> {
+        // Checked first, so a chat with no worktree there is refused before anything stops.
+        if self.host_delegated(machine, &thread.cwd).await.is_none() {
+            return Err(format!("this chat does not work in a chat worktree on {}", machine.host));
+        }
+        let sharers: Vec<(String, Option<String>, bool)> = threads
+            .iter()
+            .map(|t| (t.id.clone(), t.parent_id.clone(), t.cwd == thread.cwd && t.machine.as_ref().map(|m| &m.host) == Some(&machine.host)))
+            .collect();
+        let own = own_worktree_chats(&sharers, &thread.id).ok_or("another chat works in the same worktree")?;
+        self.cancel_verify(std::slice::from_ref(&thread.id));
+        self.stop_thread(&thread.id).await?;
+        for id in &own {
+            self.delete_thread(id).await?;
+        }
+        let dropped = self.host_git(machine, "discard", json!({ "cwd": thread.cwd })).await?;
+        self.delete_thread(&thread.id).await?;
+        dropped["branch"].as_str().map(str::to_string).ok_or_else(|| format!("{} dropped the worktree but named no branch", machine.host))
     }
 
     /// The rail's Delete (#291): stops a running turn first, then drops the thread's history,

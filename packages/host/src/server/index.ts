@@ -26,6 +26,8 @@ import { buildLotusMcpConfig } from "./director/mcp-config.js";
 import { HEADLESS_DIRECTOR_PROMPT } from "./director/prompt.js";
 import { createApp } from "./app.js";
 import { CHAT_ATTACHMENTS_DIR, ChatAttachmentStore } from "../core/chat-attachments.js";
+import { CHAT_WORKTREES_DIR } from "../core/chat-worktrees.js";
+import { ChatGit } from "./chat-git.js";
 import { createAccountServices, processAccountPaths } from "../core/accounts/index.js";
 import { HookTurns } from "../adapters/mobile/hooks/turns.js";
 import { CliSources } from "../adapters/mobile/hooks/sources.js";
@@ -162,8 +164,15 @@ export async function createStandaloneHost(): Promise<StandaloneHostHandle> {
   const attachmentSweep = setInterval(() => attachments.sweep(), 3600_000);
   attachmentSweep.unref();
 
+  const chatGit = new ChatGit({
+    git: realGit,
+    worktreesDir: join(resolveStateDir(process.env, homedir()), CHAT_WORKTREES_DIR),
+    projectPaths: () => projectRegistry.list().map((p) => p.path),
+  });
+
   const handler = createApp({
     attachments,
+    chatGit,
     ptyManager, agentRunners, projectRegistry, notificationBus, taskStore, apiKey, port, hookTurns, cliSources,
     structuredFleet,
     accounts: { machine: hostname(), ...createAccountServices(processAccountPaths()) },

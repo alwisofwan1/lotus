@@ -47,6 +47,7 @@ async function spawn(body: Record<string, unknown>, deps: HeadlessSpawnDeps): Pr
     ...opt("effort", text(body["effort"])),
     ...opt("profileId", text(body["profileId"])),
     ...(body["gate"] === true ? { gate: true } : {}),
+    ...opt("cwd", text(body["cwd"])),
   }, deps);
   return out;
 }

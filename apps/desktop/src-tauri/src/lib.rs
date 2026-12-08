@@ -2482,10 +2482,7 @@ pub mod commands {
         runtime: State<'_, crate::chat_runtime::ChatRuntime>,
         thread_id: String,
     ) -> Result<String, String> {
-        let runtime = runtime.inner().clone();
-        tauri::async_runtime::spawn_blocking(move || runtime.merge_child(&thread_id))
-            .await
-            .map_err(|e| e.to_string())?
+        runtime.merge_child(&thread_id).await
     }
 
     #[tauri::command]

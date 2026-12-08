@@ -71,6 +71,8 @@ import {
   type AccountRoutesDeps,
 } from "./routes/usage.js";
 import { chatCellHandler } from "./routes/chat-cell.js";
+import { chatGitHandler } from "./routes/chat-git.js";
+import type { ChatGit } from "./chat-git.js";
 import { chatAttachmentDropHandler, chatAttachmentUploadHandler } from "./routes/chat-attachments.js";
 import type { ChatAttachmentStore } from "../core/chat-attachments.js";
 import { structuredConversationStreamHandler } from "./routes/structured-conversation-stream.js";
@@ -108,6 +110,8 @@ export interface AppDeps {
    * be a plain value here.
    */
   structuredFleet?: StructuredFleetRef;
+  /** Git for LotusBot's children on this machine (#397); absent: `/v1/chat-git` is not mounted. */
+  chatGit?: ChatGit;
   /** This machine's accounts and usage; absent means `/v1/usage` answers 503. */
   accounts?: AccountRoutesDeps;
 }
@@ -287,6 +291,7 @@ export function createApp(deps: AppDeps): RequestListener {
   router.add("POST", "/v1/cell-conversation", structuredConversationHandler(deps.structuredFleet));
   router.add("GET", "/v1/cell-conversation/stream", structuredConversationStreamHandler(deps.structuredFleet));
   router.add("POST", "/v1/chat-cell/:action", chatCellHandler(deps.structuredFleet));
+  if (deps.chatGit) router.add("POST", "/v1/chat-git/:op", chatGitHandler(deps.chatGit));
   if (deps.attachments) {
     router.add("POST", "/v1/chat-attachments", chatAttachmentUploadHandler(deps.attachments));
     router.add("POST", "/v1/chat-attachments/drop", chatAttachmentDropHandler(deps.attachments));

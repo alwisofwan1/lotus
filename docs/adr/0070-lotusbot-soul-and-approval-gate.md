@@ -210,6 +210,19 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - Spawn remote diberi 60 dtk (cold `codex app-server` di VPS ~10 dtk melewati batas 10 dtk dan
   meninggalkan cell yatim); delegate yang gagal mengirim pesan pertama menghapus chat kosongnya.
 
+## Worktree dan verify untuk anak remote (#397, 2026-12-08)
+
+- Git anak remote berjalan di host: route baru `POST /v1/chat-git/:op` (`worktree`, `commits`,
+  `delegated`, `merge`, `discard`). Worktree ada di `<state dir host>/chat-worktrees/<slug>-<hex>`, dibuat
+  hanya dari project host; merge/discard hanya di dalam folder itu.
+- Spawn menerima `cwd` bila folder itu ada di dalam project atau chat worktree host. Thread anak tetap
+  memakai project asal sebagai `workspaceId`.
+- Target merge anak LotusBot = branch yang sedang di-checkout di main worktree repo asalnya (folder
+  LotusBot sendiri bukan repo). Ini juga memperbaiki merge anak LotusBot lokal, yang sebelumnya selalu
+  gagal karena membaca git di folder LotusBot.
+- Verifier anak remote jalan di mesin yang sama; host menghitung commit-nya. Host lama menjawab 404
+  router → ditolak "update lotus-host". Panggilan chat-git diberi 60 dtk.
+
 ## Alternatif yang ditolak
 
 - **Konfirmasi lewat prompt (ADR-0065 fase 1)**: bisa dilewati oleh allow rule, bypass mode, atau Soul

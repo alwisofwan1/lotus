@@ -3,7 +3,7 @@ import type { ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 
 import type { ApiClient } from "../../../../core/api-client.js";
-import { spawnHeadlessCell, type HeadlessSpawnDeps } from "../headless-spawn.js";
+import { spawnCwd, spawnHeadlessCell, type HeadlessSpawnDeps } from "../headless-spawn.js";
 import type { StructuredSessions } from "../structured-sessions.js";
 
 function setup(hostDefault: string | undefined) {
@@ -19,7 +19,7 @@ function setup(hostDefault: string | undefined) {
   };
   const run = (provider: string, profileId?: string) =>
     spawnHeadlessCell(res, { provider, workspaceId: "w", ...(profileId === undefined ? {} : { profileId }) }, deps);
-  return { spawn, out, run };
+  return { spawn, out, run, res, deps };
 }
 
 describe("spawnHeadlessCell host default account", () => {
@@ -67,5 +67,24 @@ describe("spawnHeadlessCell start failure", () => {
     expect(result).toBeUndefined();
     expect(out.status).toBe(502);
     expect(JSON.parse(out.body ?? "{}")).toEqual({ error: "codex could not start: codex did not answer in 30s" });
+  });
+});
+
+describe("spawnHeadlessCell cwd (#397)", () => {
+  it("starts in the project, a folder inside it, or a chat worktree, and refuses anything else", async () => {
+    expect(spawnCwd("/w", undefined, "/state/chat-worktrees")).toBe("/w");
+    expect(spawnCwd("/w", "/w/pkg", undefined)).toBe("/w/pkg");
+    expect(spawnCwd("/w", "/state/chat-worktrees/fix-ab12cd", "/state/chat-worktrees")).toBe("/state/chat-worktrees/fix-ab12cd");
+    expect(spawnCwd("/w", "/state/chat-worktrees", "/state/chat-worktrees")).toBeNull();
+    expect(spawnCwd("/w", "/state/chat-worktrees/x", undefined)).toBeNull();
+    expect(spawnCwd("/w", "/w-other", undefined)).toBeNull();
+    expect(spawnCwd("/w", "/w/../etc", undefined)).toBeNull();
+
+    const t = setup(undefined);
+    await spawnHeadlessCell(t.res, { provider: "claude", workspaceId: "w", cwd: "/etc" }, t.deps);
+    expect(t.out.status).toBe(403);
+    expect(t.spawn).not.toHaveBeenCalled();
+    await spawnHeadlessCell(t.res, { provider: "claude", workspaceId: "w", cwd: "/w/pkg" }, t.deps);
+    expect(t.spawn.mock.calls[0]?.[0]).toMatchObject({ cwd: "/w/pkg" });
   });
 });

@@ -62,6 +62,8 @@ pub(super) struct Plan {
     /// The commit the worktree started from; None without a worktree.
     pub base: Option<String>,
     pub cwd: String,
+    /// The SSH machine worker and verifier run on; its host counts the commits (#397).
+    pub machine: Option<super::store::RemoteMachine>,
     pub permission_mode: String,
     pub provider: String,
     pub model: Option<String>,
@@ -314,12 +316,17 @@ impl ChatRuntime {
             }
             self.set_verify(worker, |s| s.round = round);
             // No commit on its branch: nothing to verify, and saying so costs no verifier.
-            let committed = match plan.base.clone() {
-                Some(base) => {
+            let committed = match (plan.base.clone(), &plan.machine) {
+                (Some(base), Some(machine)) => {
+                    let body = json!({ "cwd": plan.cwd, "base": base });
+                    let counted = self.host_git(machine, "commits", body).await.ok();
+                    counted.and_then(|c| c["count"].as_u64()).and_then(|n| u32::try_from(n).ok())
+                }
+                (Some(base), None) => {
                     let cwd = plan.cwd.clone();
                     tokio::task::spawn_blocking(move || commits_since(&cwd, &base)).await.map_err(|e| e.to_string())?
                 }
-                None => None,
+                (None, _) => None,
             };
             let reasons = if committed == Some(0) {
                 "Lotus found no commit on your branch: there is nothing to verify yet. Do the task, commit it, \
@@ -341,7 +348,7 @@ impl ChatRuntime {
                                 &title,
                                 &verifier_prompt(plan, &report, round),
                                 Some("verifier"),
-                                None,
+                                plan.machine.clone(),
                             )
                             .await?;
                         verifier = Some(id.clone());
@@ -497,6 +504,7 @@ mod tests {
             branch: Some("lotus/d-x".into()),
             base: Some("abc123".into()),
             cwd: "/w".into(),
+            machine: None,
             permission_mode: "default".into(),
             provider: "codex".into(),
             model: None,

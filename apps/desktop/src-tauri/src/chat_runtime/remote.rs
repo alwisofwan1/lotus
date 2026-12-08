@@ -281,6 +281,10 @@ impl ChatRuntime {
         if let Some(model) = record.model {
             body["model"] = json!(model);
         }
+        // A delegated child's worktree inside the host's state dir, not the project (#397).
+        if record.cwd.contains("/chat-worktrees/") {
+            body["cwd"] = json!(record.cwd);
+        }
         // A chat LotusBot started: the host holds its risky commands for this Mac's card (#395, #398).
         if matches!(self.lotusbot_lineage(thread_id), Ok(Some((Kind::Descendant, _)))) {
             // Checked before the spawn, which already carries the first prompt.

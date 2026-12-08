@@ -94,8 +94,7 @@ impl ChatRuntime {
             }
             "merge" => {
                 busy("merge it")?;
-                let (runtime, id) = (self.clone(), req.chat_id.clone());
-                let commit = tokio::task::spawn_blocking(move || runtime.merge_child(&id)).await.map_err(|e| e.to_string())??;
+                let commit = self.merge_child(&req.chat_id).await?;
                 json!({ "merged": commit })
             }
             "discard" => json!({ "discardedBranch": self.discard_child(&req.chat_id).await? }),
@@ -179,7 +178,7 @@ impl ChatRuntime {
         let lotusbot = self.lotusbot_lineage(&parent.id)?.map(|(kind, _)| kind);
         let alias = req.machine.as_deref().map(str::trim).filter(|m| !m.is_empty());
         let child_cwd = match alias {
-            Some(_) => super::machines::check_remote_child(lotusbot, req.worktree, req.verify.is_some(), req.cwd.as_deref())?,
+            Some(_) => super::machines::check_remote_child(lotusbot, req.cwd.as_deref())?,
             None => super::lotusbot::delegation_cwd(&parent.cwd, lotusbot, req.cwd.as_deref())?,
         };
         // The child runs in the lead's permission mode.
@@ -202,8 +201,16 @@ impl ChatRuntime {
             None => None,
         };
 
+        // The project, not the worktree: the host's own worktree is made from it (#397).
+        let machine = match alias {
+            Some(alias) => Some(self.machine_for(alias, &child_cwd).await?),
+            None => None,
+        };
         let short = uuid::Uuid::new_v4().simple().to_string()[..6].to_string();
-        let (cwd, branch) = if req.worktree {
+        let (cwd, branch, base) = if let (true, Some(machine)) = (req.worktree, &machine) {
+            let (path, branch, base) = self.host_worktree(machine, &child_cwd, &req.title).await?;
+            (path, Some(branch), Some(base))
+        } else if req.worktree {
             let slug = slug(&req.title);
             let branch = format!("lotus/d-{slug}-{short}");
             let path = crate::paths::lotus_state_dir().join("chat-worktrees").join(format!("{slug}-{short}"));
@@ -213,18 +220,13 @@ impl ChatRuntime {
                 .await
                 .map_err(|e| e.to_string())?
                 .map_err(|e| format!("could not make a worktree in {child_cwd}: {e}"))?;
-            (path, Some(branch))
+            // The commit the worktree starts from: the verify loop skips its verifier while the worker
+            // has committed nothing on top of it.
+            let at = path.clone();
+            let base = tokio::task::spawn_blocking(move || super::verify::head_commit(&at)).await.map_err(|e| e.to_string())?;
+            (path, Some(branch), base)
         } else {
-            (child_cwd.clone(), None)
-        };
-        // The commit the worktree starts from: the verify loop skips its verifier while the worker
-        // has committed nothing on top of it.
-        let base = match &branch {
-            Some(_) => {
-                let at = cwd.clone();
-                tokio::task::spawn_blocking(move || super::verify::head_commit(&at)).await.map_err(|e| e.to_string())?
-            }
-            None => None,
+            (child_cwd.clone(), None, None)
         };
 
         let where_note = match &branch {
@@ -238,13 +240,9 @@ impl ChatRuntime {
              delegated this task, so end with a short, complete report of what you did and found.{where_note}{status_note}</lotus-delegation>\n\n{}",
             parent.id, req.prompt
         );
-        let machine = match alias {
-            Some(alias) => Some(self.machine_for(alias, &cwd).await?),
-            None => None,
-        };
         // The child runs in the lead's permission mode: never more than the user allowed the lead.
         let child_id = self
-            .start_child(&parent.id, &cwd, &permission_mode, &req.provider, model.clone(), effort.clone(), &req.title, &text, None, machine)
+            .start_child(&parent.id, &cwd, &permission_mode, &req.provider, model.clone(), effort.clone(), &req.title, &text, None, machine.clone())
             .await?;
         let queued = self.is_queued(&child_id);
         let verify = verifier.map(|(provider, model, effort, rounds)| {
@@ -255,6 +253,7 @@ impl ChatRuntime {
                 branch: branch.clone(),
                 base: base.clone(),
                 cwd: cwd.clone(),
+                machine: machine.clone(),
                 permission_mode: permission_mode.clone(),
                 provider: provider.to_string(),
                 model: model.clone(),
@@ -358,6 +357,12 @@ impl ChatRuntime {
                 .collect();
             self.collected(&finished);
             let links: Vec<(String, Option<String>)> = threads.iter().map(|t| (t.id.clone(), t.parent_id.clone())).collect();
+            let mut on_machines = std::collections::HashMap::new();
+            for (thread, _) in &rows {
+                if let Some(machine) = &thread.machine {
+                    on_machines.insert(thread.id.clone(), self.host_delegated(machine, &thread.cwd).await);
+                }
+            }
             let children = rows
                 .into_iter()
                 .map(|(thread, state)| {
@@ -372,7 +377,10 @@ impl ChatRuntime {
                     }
                     // Its branch, so the lead can review and merge the work (git is quick here).
                     let lead = thread.parent_id.as_ref().and_then(|p| threads.iter().find(|t| &t.id == p));
-                    let worktree = lead.and_then(|lead| super::changes::delegated(&thread.cwd, &lead.cwd));
+                    let worktree = match on_machines.remove(&thread.id) {
+                        Some(remote) => remote,
+                        None => lead.and_then(|lead| super::changes::delegated(&thread.cwd, &super::changes::merge_target(&thread.cwd, &lead.cwd))),
+                    };
                     let tokens = |ids: &[String]| {
                         let (input, output) = self.inner.core.lock().store().and_then(|s| s.tokens_of(ids)).unwrap_or_default();
                         json!({ "input": input, "output": output })

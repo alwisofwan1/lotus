@@ -84,6 +84,7 @@ export class MobileAdapter implements RemoteAdapter {
       api: this.opts.api,
       onAsk: (p) => this.push?.recordAsk(p),
       ...(dir === undefined ? {} : { attachments: new ChatAttachmentStore(dir) }),
+      ...(this.opts.chatWorktreesDir === undefined ? {} : { worktreesDir: this.opts.chatWorktreesDir }),
     })(action, body);
   }
   private readonly notifications: NotificationRelay;

@@ -44,7 +44,8 @@ const ACTION_TIMEOUT: Duration = Duration::from_secs(10);
 const SPAWN_TIMEOUT: Duration = Duration::from_secs(60);
 
 fn action_timeout(path: &str) -> Duration {
-    if path.ends_with("/chat-cell/spawn") {
+    // A spawn waits on a cold agent start; chat git may merge a large branch.
+    if path.ends_with("/chat-cell/spawn") || path.contains("/chat-git/") {
         SPAWN_TIMEOUT
     } else {
         ACTION_TIMEOUT

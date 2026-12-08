@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 import { ApiClient } from "./core/api-client.js";
 import { CHAT_ATTACHMENTS_DIR } from "./core/chat-attachments.js";
+import { CHAT_WORKTREES_DIR } from "./core/chat-worktrees.js";
 import { loadConfig, type AppConfig } from "./core/config.js";
 import { startupWarnings } from "./core/startup-warnings.js";
 import { createLogger } from "./core/logger.js";
@@ -144,6 +145,7 @@ async function resolveAdapter(
     devicesPath: join(stateDir(), "mobile-devices.json"),
     structuredCellsPath: join(stateDir(), "structured-cells.json"),
     attachmentsDir: join(stateDir(), CHAT_ATTACHMENTS_DIR),
+    chatWorktreesDir: join(stateDir(), CHAT_WORKTREES_DIR),
     codexGate: {
       scriptPath: join(stateDir(), "host-codex-gate.sh"),
       hooksPath: join(process.env["CODEX_HOME"]?.trim() || join(homedir(), ".codex"), "hooks.json"),

@@ -37,14 +37,11 @@ pub(super) fn shell_hosts(hosts: Vec<SshConfigHost>) -> Vec<SshConfigHost> {
         .collect()
 }
 
-/// The checks that need no machine: only LotusBot picks one, and its child there has no worktree
-/// or verifier (both read git on this Mac). Whether the host can gate the runner is probed at spawn.
-pub(super) fn check_remote_child(parent: Option<Kind>, worktree: bool, verify: bool, cwd: Option<&str>) -> Result<String, String> {
+/// The checks that need no machine: only LotusBot picks one. Whether the host can gate the runner
+/// is probed at spawn; its worktree and verifier git runs on the host (#397).
+pub(super) fn check_remote_child(parent: Option<Kind>, cwd: Option<&str>) -> Result<String, String> {
     if parent != Some(Kind::Bot) {
         return Err("only LotusBot delegates to another machine: leave machine out".into());
-    }
-    if worktree || verify {
-        return Err("worktree and verify work only on this Mac for now: leave them out for a machine".into());
     }
     match cwd.map(str::trim).filter(|c| !c.is_empty()) {
         Some(cwd) if cwd.starts_with('/') => Ok(match cwd.trim_end_matches('/') {
@@ -136,6 +133,38 @@ impl ChatRuntime {
         };
         Ok(RemoteMachine { host: t.host, user: t.user, port: t.port, workspace_id, pane_id: None, cursor: None })
     }
+
+    /// `POST /v1/chat-git/<op>` on the machine's Lotus Host: a child there has its worktree, commits
+    /// and merge there (#397).
+    pub(super) async fn host_git(&self, machine: &RemoteMachine, op: &str, body: Value) -> Result<Value, String> {
+        let links = self.host_links()?;
+        let path = format!("/v1/chat-git/{op}");
+        let (status, answer, _) = links.post(&machine.target(), &path, &body).await.map_err(|e| format!("{}: {e}", machine.host))?;
+        match status {
+            200..=299 => Ok(answer),
+            // The router's own 404: the host predates chat worktrees.
+            404 if answer["error"] == "Not Found" => {
+                Err(format!("{}'s Lotus Host is too old for worktree and verify: update lotus-host there", machine.host))
+            }
+            _ => Err(answer["error"].as_str().map(str::to_string).unwrap_or_else(|| format!("{}'s Lotus Host answered {status}", machine.host))),
+        }
+    }
+
+    /// The host's own worktree and branch for a child, from `repo`'s HEAD: (path, branch, base).
+    pub(super) async fn host_worktree(&self, machine: &RemoteMachine, repo: &str, title: &str) -> Result<(String, String, String), String> {
+        let made = self.host_git(machine, "worktree", json!({ "repo": repo, "title": title })).await?;
+        let field = |k: &str| made[k].as_str().map(str::to_string).ok_or_else(|| format!("{}'s worktree answer has no {k}", machine.host));
+        Ok((field("path")?, field("branch")?, field("base")?))
+    }
+
+    /// What a child on a machine did on its worktree branch; None when it has no chat worktree there.
+    pub(super) async fn host_delegated(&self, machine: &RemoteMachine, cwd: &str) -> Option<super::changes::Delegated> {
+        if !cwd.contains("/chat-worktrees/") {
+            return None; // not one: spare the round trip the host would refuse
+        }
+        let answer = self.host_git(machine, "delegated", json!({ "cwd": cwd })).await.ok()?;
+        serde_json::from_value(answer).ok()
+    }
 }
 
 #[cfg(test)]
@@ -159,16 +188,12 @@ mod tests {
     }
 
     #[test]
-    fn only_lotusbot_sends_a_child_without_worktree_or_verify() {
-        let ok = |p, _runner: &str, wt, v, cwd| check_remote_child(p, wt, v, cwd);
-        assert_eq!(ok(Some(Kind::Bot), "claude", false, false, Some("/home/dana/app/")).unwrap(), "/home/dana/app");
-        assert!(ok(Some(Kind::Descendant), "claude", false, false, Some("/x")).unwrap_err().contains("only LotusBot"));
-        assert!(ok(None, "claude", false, false, Some("/x")).is_err());
-        assert!(ok(Some(Kind::Bot), "codex", false, false, Some("/x")).is_ok());
-        assert!(ok(Some(Kind::Bot), "claude", true, false, Some("/x")).unwrap_err().contains("worktree"));
-        assert!(ok(Some(Kind::Bot), "claude", false, true, Some("/x")).unwrap_err().contains("verify"));
-        assert!(ok(Some(Kind::Bot), "claude", false, false, Some("app")).unwrap_err().contains("absolute"));
-        assert!(ok(Some(Kind::Bot), "claude", false, false, None).unwrap_err().contains("lotus_chat_machines"));
+    fn only_lotusbot_sends_a_child_to_a_machine() {
+        assert_eq!(check_remote_child(Some(Kind::Bot), Some("/home/dana/app/")).unwrap(), "/home/dana/app");
+        assert!(check_remote_child(Some(Kind::Descendant), Some("/x")).unwrap_err().contains("only LotusBot"));
+        assert!(check_remote_child(None, Some("/x")).is_err());
+        assert!(check_remote_child(Some(Kind::Bot), Some("app")).unwrap_err().contains("absolute"));
+        assert!(check_remote_child(Some(Kind::Bot), None).unwrap_err().contains("lotus_chat_machines"));
     }
 
     #[test]
