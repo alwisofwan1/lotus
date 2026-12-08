@@ -253,6 +253,8 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - Tiap pesan ke thread LotusBot membawa `profile` (dipotong 4 KB), `memoryIndex` (dipotong 2 KB) dan
   `memoryCap` di `turn/start`. Catatan lain dibaca LotusBot dengan Read hanya saat perlu. Anak LotusBot
   tidak mendapat keduanya.
+- Index dikirim per baris utuh sampai 2 KB. Bila ada baris yang tertinggal, baris terakhir memberi
+  tahu LotusBot berapa baris hilang dan memintanya memendekkan index; Settings menandai Index "Over 2 KB".
 - Batas Memory: `lotusbot.memoryCapKb`, default 8 KB, pilihan 4/8/16/32. Hook PreToolUse di bridge
   menghitung isi file sesudah Write/Edit/MultiEdit di `memory/` dan menolak bila total melewati batas,
   dengan pesan "Summarise first". Tulisan yang tidak menambah ukuran selalu lolos, jadi meringkas tetap

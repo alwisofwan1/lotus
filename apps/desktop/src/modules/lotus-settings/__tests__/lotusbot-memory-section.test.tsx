@@ -134,6 +134,13 @@ describe("Settings › LotusBot › Memory (#386)", () => {
     expect(api.deleteNote).toHaveBeenCalledWith("release");
   });
 
+  it("warns on the index row when the index passes the 2 KB LotusBot reads", async () => {
+    api.memory.notes[0] = note("MEMORY", "x".repeat(2100));
+    render(<LotusBotMemorySection capKb={8} />);
+    expect(await screen.findByText("Over 2 KB")).toBeInTheDocument();
+    expect(screen.getByText(/reads only the first 2 KB/)).toBeInTheDocument();
+  });
+
   it("explains what happens when Memory is nearly full", async () => {
     api.memory.used = 7600;
     render(<LotusBotMemorySection capKb={8} />);

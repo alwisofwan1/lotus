@@ -6,6 +6,8 @@
 /** The Memory index's name: LotusBot reads it with every message. */
 export const MEMORY_INDEX = "MEMORY";
 export const DEFAULT_MEMORY_CAP_KB = 8;
+/** The most of the index LotusBot gets each message (`INDEX_CAP` in memory.rs); lines past it are left out. */
+export const MEMORY_INDEX_CAP = 2048;
 export const MEMORY_CAP_CHOICES = [4, 8, 16, 32] as const;
 /** From this share of the cap, the strip turns amber and a notice explains what happens next. */
 export const MEMORY_NEARLY_FULL = 0.9;

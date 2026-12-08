@@ -189,6 +189,35 @@ pub struct TurnContext {
     pub memory_cap: Option<usize>,
 }
 
+/// The index as LotusBot gets it: whole lines up to [`INDEX_CAP`], and when lines are left out, a last
+/// line that says so, so LotusBot knows notes exist that it cannot see and shortens the index.
+fn index_for_turn(index: &str) -> Option<String> {
+    let index = index.trim();
+    if index.is_empty() {
+        return None;
+    }
+    if index.len() <= INDEX_CAP {
+        return Some(index.to_string());
+    }
+    let lines: Vec<&str> = index.lines().collect();
+    let mut kept = String::new();
+    let mut shown = 0;
+    for line in &lines {
+        // Room for the closing note (under 200 bytes).
+        if kept.len() + line.len() + 1 > INDEX_CAP - 200 {
+            break;
+        }
+        kept.push_str(line);
+        kept.push('\n');
+        shown += 1;
+    }
+    let left = lines.len() - shown;
+    Some(format!(
+        "{kept}… {left} more index lines are not shown: the index passed {} KB. Shorten its lines or merge notes now.",
+        INDEX_CAP / 1024
+    ))
+}
+
 pub fn for_turn(dir: &Path, settings: &Value) -> TurnContext {
     let path = memory_dir(dir).join(format!("{INDEX}.md"));
     // An empty index from the first message on, so LotusBot's first Read or Edit of it finds a file.
@@ -198,7 +227,7 @@ pub fn for_turn(dir: &Path, settings: &Value) -> TurnContext {
     let index = std::fs::read_to_string(&path).unwrap_or_default();
     TurnContext {
         profile: cut(&read_profile(dir), PROFILE_CAP),
-        memory_index: cut(&index, INDEX_CAP),
+        memory_index: index_for_turn(&index),
         memory_cap: Some(cap_bytes(settings)),
     }
 }
@@ -272,8 +301,13 @@ mod tests {
         let turn = for_turn(dir.path(), &json!({ "lotusbot": { "memoryCapKb": 16 } }));
         assert_eq!(turn.memory_index.as_deref(), Some("- acme.md — tests need the sandbox off"));
         assert_eq!(turn.memory_cap, Some(16 * 1024));
-        save_note(dir.path(), "MEMORY", &"x".repeat(INDEX_CAP * 2)).unwrap();
-        assert_eq!(for_turn(dir.path(), &json!({})).memory_index.unwrap().len(), INDEX_CAP);
+        let long: Vec<String> = (0..60).map(|i| format!("- note-{i:02}.md — a line about something worth keeping")).collect();
+        save_note(dir.path(), "MEMORY", &long.join("\n")).unwrap();
+        let sent = for_turn(dir.path(), &json!({})).memory_index.unwrap();
+        assert!(sent.len() <= INDEX_CAP, "{} bytes", sent.len());
+        assert!(sent.starts_with("- note-00.md"), "whole lines, from the top");
+        let shown = sent.lines().filter(|l| l.starts_with("- note-")).count();
+        assert!(sent.ends_with(&format!("… {} more index lines are not shown: the index passed 2 KB. Shorten its lines or merge notes now.", 60 - shown)));
     }
 
     #[test]

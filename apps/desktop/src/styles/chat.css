@@ -5623,6 +5623,7 @@ button.chat-problems-txt { cursor: pointer; }
   color: var(--ds-text-secondary);
 }
 .lotusbot-memory-callout b { color: var(--ds-warning); font-weight: 600; }
+.ui-group-card .ui-tag[data-tone="warn"] { color: var(--ds-warning); background: color-mix(in oklab, var(--ds-warning) 12%, transparent); }
 .lotusbot-note-summary { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lotusbot-note-editor { display: flex; flex-direction: column; gap: 8px; }
 .lotusbot-note-foot { display: flex; align-items: center; gap: 8px; }

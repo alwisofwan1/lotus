@@ -8,6 +8,7 @@ import { Toast } from "@/components/ui/toast";
 import {
   joinNote,
   kb,
+  MEMORY_INDEX_CAP,
   nearlyFull,
   noteAge,
   noteTitle,
@@ -146,9 +147,20 @@ export function LotusBotMemorySection({ capKb }: { capKb: number }) {
           <>
             {title}
             {note.index ? <span className="ui-tag">Always read</span> : null}
+            {note.index && note.bytes > MEMORY_INDEX_CAP ? (
+              <span className="ui-tag" data-tone="warn" title="LotusBot reads only the first 2 KB of the index; the lines after it are left out.">
+                Over 2 KB
+              </span>
+            ) : null}
           </>
         }
-        description={<span className="lotusbot-note-summary">{note.summary || "Empty"}</span>}
+        description={
+          note.index && note.bytes > MEMORY_INDEX_CAP ? (
+            <span className="lotusbot-note-summary text-(--ds-warning)">LotusBot reads only the first 2 KB. It is told to shorten the index; or edit it here.</span>
+          ) : (
+            <span className="lotusbot-note-summary">{note.summary || "Empty"}</span>
+          )
+        }
         selected={editing}
         expanded={editing}
         body={editing ? editor(note) : null}
