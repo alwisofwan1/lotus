@@ -6653,8 +6653,10 @@ pub fn run() {
                 let _ = tauri::Emitter::emit(&app_for_rail, "chat://rail-changed", ());
             });
             // LotusBot's approval cards need a window to be clicked in; without one they are refused.
+            // `get_window`, not `get_webview_window`: the latter is None once the window holds a
+            // child webview (Preview, Lotus Browser), which made every card refuse (2026-12-08).
             let app_for_gate = app.handle().clone();
-            chat.on_gate_ui(move || app_for_gate.get_webview_window("main").is_some());
+            chat.on_gate_ui(move || app_for_gate.get_window("main").is_some());
             // Delegations still waiting under LotusBot when Lotus last quit: nothing runs yet, so they start now.
             let resumer = chat.clone();
             tauri::async_runtime::spawn(async move { resumer.drain_lotusbot_queue() });
