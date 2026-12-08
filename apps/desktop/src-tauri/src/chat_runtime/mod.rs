@@ -803,14 +803,15 @@ impl ChatRuntime {
         })
     }
 
-    /// Merges a delegated chat's worktree branch (`changes::merge_target`); returns the merge commit.
-    /// On an SSH machine its host merges (#397).
-    pub async fn merge_child(&self, thread_id: &str) -> Result<String, String> {
+    /// Merges a delegated chat's worktree branch (`changes::merge_target`); returns the merge commit
+    /// and the branch it went into, which may not be main. On an SSH machine its host merges (#397).
+    pub async fn merge_child(&self, thread_id: &str) -> Result<(String, String), String> {
         let cwd = self.changes_context(thread_id)?.0;
         let lead = self.lead_cwd(thread_id)?.ok_or("this chat was not delegated by another chat")?;
         if let Some(machine) = self.machine_of(thread_id)? {
             let merged = self.host_git(&machine, "merge", json!({ "cwd": cwd })).await?;
-            return merged["commit"].as_str().map(str::to_string).ok_or_else(|| format!("{} merged but named no commit", machine.host));
+            let field = |k: &str| merged[k].as_str().map(str::to_string).ok_or_else(|| format!("{} merged but named no {k}", machine.host));
+            return Ok((field("commit")?, field("into")?));
         }
         tokio::task::spawn_blocking(move || changes::merge(&cwd, &changes::merge_target(&cwd, &lead)))
             .await

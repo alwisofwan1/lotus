@@ -1471,7 +1471,8 @@ const TOOLS = [
     name: "lotus_chat_merge",
     description:
       "Merge a done sub-agent's worktree branch (delegated with worktree: true) into this chat's branch " +
-      "(from LotusBot: the branch checked out in that repository's main folder, on its machine). Review its report first. A conflict is refused and nothing changes. Returns the merge commit.",
+      "(from LotusBot: the branch checked out in that repository's main folder, on its machine). Review its report first. A conflict is refused and nothing changes. Returns the merge commit and `into`, the branch it went " +
+      "into: tell the user that branch name, since it may not be main.",
     inputSchema: {
       type: "object",
       required: ["chatId"],

@@ -583,7 +583,8 @@ pub fn merge_target(child_cwd: &str, lead_cwd: &str) -> String {
 
 /// Merges the child's committed work into the lead's branch (`--no-ff`, so it can be reverted as
 /// one commit). A conflict is aborted, never left half-merged in the lead's folder.
-pub fn merge(child_cwd: &str, lead_cwd: &str) -> Result<String, String> {
+/// Returns (merge commit, the branch it went into).
+pub fn merge(child_cwd: &str, lead_cwd: &str) -> Result<(String, String), String> {
     let d = delegated(child_cwd, lead_cwd).ok_or("this chat does not work on its own branch of the lead's repository")?;
     if d.uncommitted > 0 {
         return Err(format!("{} has {} uncommitted files; commit them first", d.branch, d.uncommitted));
@@ -607,7 +608,8 @@ pub fn merge(child_cwd: &str, lead_cwd: &str) -> Result<String, String> {
             d.into
         ));
     }
-    git_text(&lead, &["rev-parse", "--short", "HEAD"]).ok_or_else(|| "merged, but HEAD is unreadable".into())
+    let commit = git_text(&lead, &["rev-parse", "--short", "HEAD"]).ok_or("merged, but HEAD is unreadable")?;
+    Ok((commit, d.into))
 }
 
 #[cfg(test)]
@@ -861,7 +863,7 @@ mod tests {
         let d = delegated(&child_cwd, &lead_cwd).unwrap();
         assert_eq!((d.branch.as_str(), d.into.as_str(), d.uncommitted), ("lotus/d-x", "main", 0));
         assert!(d.commits.len() == 1 && d.commits[0].ends_with(" add g"));
-        merge(&child_cwd, &lead_cwd).unwrap();
+        assert_eq!(merge(&child_cwd, &lead_cwd).unwrap().1, "main");
         assert_eq!(std::fs::read_to_string(lead.join("g")).unwrap(), "child\n");
 
         // Both edit f: the merge is refused and the lead is left as it was.

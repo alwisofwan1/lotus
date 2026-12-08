@@ -94,8 +94,8 @@ impl ChatRuntime {
             }
             "merge" => {
                 busy("merge it")?;
-                let commit = self.merge_child(&req.chat_id).await?;
-                json!({ "merged": commit })
+                let (commit, into) = self.merge_child(&req.chat_id).await?;
+                json!({ "merged": commit, "into": into })
             }
             "discard" => json!({ "discardedBranch": self.discard_child(&req.chat_id).await? }),
             "answer" => {

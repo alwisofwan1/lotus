@@ -2482,7 +2482,7 @@ pub mod commands {
         runtime: State<'_, crate::chat_runtime::ChatRuntime>,
         thread_id: String,
     ) -> Result<String, String> {
-        runtime.merge_child(&thread_id).await
+        runtime.merge_child(&thread_id).await.map(|(commit, _)| commit)
     }
 
     #[tauri::command]
