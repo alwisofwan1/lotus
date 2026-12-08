@@ -1,3 +1,4 @@
+import type { GateAsk } from "../structured/bridges/claude/approval-host.js";
 import type {
   ConversationPage,
   ConversationUpdate,
@@ -148,6 +149,20 @@ export class NativeConversation {
       return decision;
     }
     return undefined;
+  }
+
+  /** LotusBot's gate is holding a command (#398), in the turn that runs it; [`settleGate`] closes it. */
+  requestGate(requestId: string, ask: GateAsk): void {
+    const open = [...this.turns].reverse().find((t) => t.endedAt === undefined);
+    const turnId = open?.turnId ?? `gate-${requestId}`;
+    this.upsert(turnId, { id: `gate-${requestId}`, ts: Date.now(), seq: this.seq++, provenance: "native", type: "gate", requestId, ...ask });
+  }
+
+  settleGate(requestId: string, outcome: "approved" | "rejected"): void {
+    for (const turn of this.turns) {
+      const held = turn.parts.find((q) => q.id === `gate-${requestId}`);
+      if (held?.type === "gate" && held.outcome === undefined) this.upsert(turn.turnId, { ...held, outcome, seq: this.seq++ });
+    }
   }
 
   /** A prompt `turn/start` rejected: Codex sends no turn for it, so without this it vanishes. */

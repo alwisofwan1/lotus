@@ -94,7 +94,7 @@ export class MobileAdapter implements RemoteAdapter {
   constructor(private readonly opts: MobileAdapterOptions) {
     this.devices = new DeviceStore(opts.devicesPath);
     this.pairing = new PairingService(this.devices);
-    const bridges = new BridgeRegistry({ readableDir: opts.attachmentsDir });
+    const bridges = new BridgeRegistry({ readableDir: opts.attachmentsDir, codexGate: opts.codexGate });
     const structuredSpawn = opts.structuredSpawn ?? bridges.anyAvailable();
     this.hub = new StreamHub({
       host: opts.host,

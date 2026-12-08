@@ -129,6 +129,12 @@ describe("chatActions", () => {
     expect(t.structured.answerGate).toHaveBeenCalledWith("ss-1", "gate-0", false, "Rejected");
     expect((await t.act("gate", { pane_id: "ss-1", request_id: "gate-7", allow: true })).status).toBe(409);
     expect((await t.act("gate", { pane_id: "ss-1", request_id: "gate-0" })).status).toBe(400);
+    // The desktop's probe: no cell, and the runners this host can gate (#398).
+    expect(await t.act("gate", { pane_id: "" })).toEqual({
+      status: 404,
+      body: { ok: false, error: "no headless cell with that paneId on this host", gates: ["claude", "codex"] },
+    });
+    expect((await t.act("stop", { pane_id: "" })).body).not.toHaveProperty("gates");
   });
 
   it("names an unknown action", async () => {

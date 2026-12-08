@@ -8,6 +8,9 @@ import { codexRateLimit } from "./rate-limits.js";
 import type { PromptAttachment, ProviderUsage } from "../../../types/provider-bridge.js";
 import { codexInput } from "../structured/bridges/prompt-blocks.js";
 import { withLotusNote } from "../../../core/lotus-note.js";
+import { ApprovalHost, type ApprovalAnswer, type GateAsk } from "../structured/bridges/claude/approval-host.js";
+import { GATE_HOLD_MS, GATE_SOCKET_ENV } from "../structured/bridges/claude/gate-hook.js";
+import { fallbackDecision, gateHookTrusted, type CodexGateFiles } from "./gate.js";
 
 const log = createLogger();
 
@@ -26,6 +29,8 @@ export interface CodexSessionOptions {
   effort?: string;
   /** Continue this thread (`thread/resume`) instead of starting one. */
   resumeThreadId?: string;
+  /** A chat LotusBot started (#398): its hook, installed already, holds risky commands for the desktop's card. */
+  gate?: CodexGateFiles;
   /** The binary, so a test can point at a fake. */
   command?: string;
   args?: string[];
@@ -44,13 +49,26 @@ export class CodexAppServerSession {
   private readonly approvals = new Map<string, OpenApproval>();
   private nextApproval = 0;
   private exited: { code: number | null; signal: NodeJS.Signals | null } | undefined;
+  private readonly gateHost: ApprovalHost | undefined;
+  /** Gated, but Codex will not run the hook: its approval requests stand in (`gate.ts`). */
+  private gateFallback = false;
+  private readonly gates = new Map<string, (answer: ApprovalAnswer) => void>();
+  private nextGate = 0;
 
   constructor(private readonly opts: CodexSessionOptions) {
     this.conversation = new NativeConversation(opts.paneId);
+    this.gateHost = opts.gate === undefined
+      ? undefined
+      : new ApprovalHost({
+          paneId: opts.paneId,
+          onRequest: () => Promise.resolve({ behavior: "deny", message: "This cell takes only gate requests." }),
+          onGate: (ask) => this.holdGate(ask),
+        });
+    const gateEnv = this.gateHost === undefined ? {} : { [GATE_SOCKET_ENV]: this.gateHost.socketPath };
     this.child = spawn(opts.command ?? "codex", opts.args ?? ["app-server"], {
       cwd: opts.cwd,
       stdio: ["pipe", "pipe", "pipe"],
-      env: agentSpawnEnv(process.env, { LOTUS_PANE_ID: opts.paneId }),
+      env: agentSpawnEnv(process.env, { LOTUS_PANE_ID: opts.paneId, ...gateEnv }),
     });
     this.child.on("exit", (code, signal) => { this.exited = { code, signal }; });
     if (this.child.stdout === null || this.child.stdin === null) {
@@ -94,9 +112,15 @@ export class CodexAppServerSession {
       capabilities: { experimentalApi: true },
     });
     this.rpc.notify("initialized");
+    if (this.opts.gate !== undefined) {
+      const listed = await this.rpc.request("hooks/list", { cwds: [this.opts.cwd] }).catch(() => null);
+      this.gateFallback = !gateHookTrusted(listed, this.opts.gate.scriptPath);
+      if (this.gateFallback) log.warn("codex.gate_untrusted", { paneId: this.opts.paneId, script: this.opts.gate.scriptPath });
+    }
     const posture = {
       cwd: this.opts.cwd,
-      approvalPolicy: this.opts.approvalPolicy,
+      // Without the hook, Codex must ask before a command so a risky one can get the card.
+      approvalPolicy: this.gateFallback ? "untrusted" : this.opts.approvalPolicy,
       sandbox: this.opts.sandbox,
       ...(this.opts.model === undefined ? {} : { model: this.opts.model }),
     };
@@ -143,13 +167,54 @@ export class CodexAppServerSession {
     return true;
   }
 
+  /** The desktop's verdict on a gate card. False when nothing waits under `requestId`. */
+  answerGate(requestId: string, allow: boolean, message?: string): boolean {
+    const release = this.gates.get(requestId);
+    if (release === undefined) return false;
+    release(allow ? { behavior: "allow" } : { behavior: "deny", message: message ?? "The user rejected this on the approval card." });
+    return true;
+  }
+
   close(): void {
     for (const open of this.approvals.values()) open.resolve("decline");
     this.approvals.clear();
+    for (const [, release] of this.gates) release({ behavior: "deny", message: "The cell was closed." });
+    this.gateHost?.close();
     if (this.alive) this.child.kill();
   }
 
+  /** The hook (or the fallback) found a risky command: a `gate` part, held until the desktop answers or the hold ends. */
+  private holdGate(ask: GateAsk): Promise<ApprovalAnswer> {
+    const requestId = `g${this.nextGate++}`;
+    this.conversation.requestGate(requestId, ask);
+    return new Promise<ApprovalAnswer>((resolve) => {
+      const timer = setTimeout(
+        () => release({ behavior: "deny", message: "Lotus got no answer from the approval card in time; the command did not run." }),
+        GATE_HOLD_MS,
+      );
+      const release = (answer: ApprovalAnswer): void => {
+        clearTimeout(timer);
+        this.gates.delete(requestId);
+        this.conversation.settleGate(requestId, answer.behavior === "allow" ? "approved" : "rejected");
+        resolve(answer);
+      };
+      this.gates.set(requestId, release);
+    });
+  }
+
   private onServerRequest(req: JsonRpcServerRequest): Promise<unknown> {
+    if (this.gateFallback && req.method === "item/commandExecution/requestApproval") {
+      const fullAccess = this.opts.approvalPolicy === "never";
+      return fallbackDecision(req.params, fullAccess, (ask) => this.holdGate(ask).then((a) => a.behavior === "allow"))
+        .then((decision) => (decision === null ? this.askOperator(req) : { decision }));
+    }
+    if (this.gateFallback && req.method === "item/fileChange/requestApproval" && this.opts.approvalPolicy === "never") {
+      return Promise.resolve({ decision: "accept" });
+    }
+    return this.askOperator(req);
+  }
+
+  private askOperator(req: JsonRpcServerRequest): Promise<unknown> {
     if (req.method === "item/commandExecution/requestApproval" || req.method === "item/fileChange/requestApproval") {
       const requestId = `a${this.nextApproval++}`;
       const part = this.conversation.requestApproval(req.method, req.params, requestId);

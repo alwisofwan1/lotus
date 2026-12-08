@@ -4,6 +4,7 @@ import type { Logger } from "../../core/logger.js";
 import type { MobileHostIdentity } from "./http-routes.js";
 import type { PushSender } from "./push/fcm-sender.js";
 import type { SessionHistoryDiagnostics } from "./session-history-diagnostics.js";
+import type { CodexGateFiles } from "./codex-app-server/gate.js";
 
 export interface MobileAdapterOptions {
   api: ApiClient;
@@ -19,6 +20,8 @@ export interface MobileAdapterOptions {
   structuredCellsPath?: string;
   /** Copies of Chat Attachments sent from another machine (ADR-0069). Absent: `send` refuses them. */
   attachmentsDir?: string;
+  /** Where the Codex gate hook goes (#398). Absent: a gated Codex spawn is refused. */
+  codexGate?: CodexGateFiles;
   fleetPollMs?: number;
   /** Fase 0 measurement (plans/session-history-hardening/issues/01); absent disables it. */
   sessionHistoryDiagnostics?: SessionHistoryDiagnostics;

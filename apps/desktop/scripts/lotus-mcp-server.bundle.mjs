@@ -20992,7 +20992,7 @@ var TOOLS = [
         },
         machine: {
           type: "string",
-          description: "LotusBot only: run the child on this SSH machine (a name from lotus_chat_machines) instead of this Mac; cwd is then the " + "project's absolute path on that machine, and a folder its Lotus Host does not hold yet is added as a project. " + "Claude only, without worktree or verify."
+          description: "LotusBot only: run the child on this SSH machine (a name from lotus_chat_machines) instead of this Mac; cwd is then the " + "project's absolute path on that machine, and a folder its Lotus Host does not hold yet is added as a project. " + "Not with worktree or verify; the machine's Lotus Host must be new enough to hold its risky commands for the approval card."
         },
         verify: {
           description: "true, or { model, effort, rounds } for the verifier (other provider; effort defaults to high, else medium; rounds 1-5, default 2).",

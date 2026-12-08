@@ -214,3 +214,10 @@ async fn follow_resumes_with_last_event_id_after_a_drop_and_stops_on_ended() {
         .collect();
     assert_eq!(kinds, ["hello", "conversation", "reconnecting", "ended"]);
 }
+
+#[test]
+fn a_spawn_may_take_longer_than_any_other_action() {
+    assert_eq!(super::action_timeout("/v1/chat-cell/spawn"), std::time::Duration::from_secs(60));
+    assert_eq!(super::action_timeout("/v1/chat-cell/send"), std::time::Duration::from_secs(10));
+    assert_eq!(super::action_timeout("/api/projects"), std::time::Duration::from_secs(10));
+}

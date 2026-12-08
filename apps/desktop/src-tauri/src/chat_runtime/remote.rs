@@ -75,16 +75,20 @@ pub(super) fn answer_key(interaction: &Value, decision: &Decision) -> Result<Str
         .ok_or_else(|| "the host offered no option for that answer".into())
 }
 
-/// What the gate probe (`gate` on no cell) says about the host: a host before #395 does not know the
-/// action and would drop `gate: true` without a word, so the chat would run with no card. Fails closed.
-fn gate_probe(host: &str, probe: Result<Value, String>) -> Result<(), String> {
+/// What the gate probe (`gate` on no cell) says about gating `runner` there. A host that cannot gate
+/// it drops `gate: true` without a word, so the chat would run with no card: before #395 the action
+/// is unknown, and a #395 host gates Claude but names no runners (#398 lists them). Fails closed.
+fn gate_probe(host: &str, runner: &str, probe: Result<(u16, Value), String>) -> Result<(), String> {
+    let too_old = || Err(format!("{host}'s Lotus Host is too old to hold a {runner} chat's risky commands for the approval card. Update lotus-host there."));
     match probe {
-        Err(e) if e.contains("no headless cell") => Ok(()),
-        Err(e) if e.contains("unknown chat action") || e.contains("too old") => Err(format!(
-            "{host}'s Lotus Host is too old to hold risky commands for the approval card. Update lotus-host there."
-        )),
+        Ok((404, body)) if body["error"].as_str().is_some_and(|e| e.contains("no headless cell")) => match body["gates"].as_array() {
+            Some(gates) if gates.iter().any(|g| g == runner) => Ok(()),
+            None if runner == "claude" => Ok(()),
+            _ => too_old(),
+        },
+        Ok((404, body)) if body["error"].as_str().is_some_and(|e| e == "Not Found" || e.contains("unknown chat action")) => too_old(),
+        Ok((status, body)) => Err(format!("{host}: its Lotus Host answered the gate check with {status} {body}; update lotus-host there.")),
         Err(e) => Err(format!("{host}: could not check its approval gate: {e}")),
-        Ok(_) => Err(format!("{host}: its Lotus Host answered the gate check oddly; update lotus-host there.")),
     }
 }
 
@@ -101,6 +105,13 @@ impl ChatRuntime {
     pub(super) fn machine_of(&self, thread_id: &str) -> Result<Option<RemoteMachine>, String> {
         let mut core = self.inner.core.lock();
         Ok(core.store()?.thread(thread_id)?.ok_or_else(|| format!("unknown thread {thread_id}"))?.machine)
+    }
+
+    async fn probe_gate(&self, machine: &RemoteMachine) -> Result<(u16, Value), String> {
+        let links = self.inner.remote.lock().links.clone().ok_or("SSH machines are not ready yet")?;
+        let body = json!({ "pane_id": "", "requestId": uuid::Uuid::new_v4().to_string() });
+        let (status, answer, _) = links.post(&machine.target(), "/v1/chat-cell/gate", &body).await.map_err(|e| e.to_string())?;
+        Ok((status, answer))
     }
 
     async fn act(&self, machine: &RemoteMachine, action: &str, mut body: Value) -> Result<Value, String> {
@@ -270,10 +281,10 @@ impl ChatRuntime {
         if let Some(model) = record.model {
             body["model"] = json!(model);
         }
-        // A Claude chat LotusBot started: the host holds its risky commands for this Mac's card (#395).
-        if record.runner == "claude" && matches!(self.lotusbot_lineage(thread_id), Ok(Some((Kind::Descendant, _)))) {
+        // A chat LotusBot started: the host holds its risky commands for this Mac's card (#395, #398).
+        if matches!(self.lotusbot_lineage(thread_id), Ok(Some((Kind::Descendant, _)))) {
             // Checked before the spawn, which already carries the first prompt.
-            gate_probe(&machine.host, self.act(machine, "gate", json!({ "pane_id": "" })).await)?;
+            gate_probe(&machine.host, &record.runner, self.probe_gate(machine).await)?;
             body["gate"] = json!(true);
         }
         let spawned = self.act(machine, "spawn", body).await?;
@@ -537,11 +548,25 @@ mod tests {
     #[test]
     fn a_host_that_cannot_gate_is_refused_before_the_spawn() {
         use super::gate_probe;
-        assert!(gate_probe("vps", Err("no headless cell with that paneId on this host".into())).is_ok());
-        assert!(gate_probe("vps", Err("unknown chat action \"gate\"".into())).unwrap_err().contains("too old"));
-        assert!(gate_probe("vps", Err("vps's Lotus Host is too old for Chat. Update lotus-host there.".into())).unwrap_err().contains("too old"));
-        assert!(gate_probe("vps", Err("connection refused".into())).unwrap_err().contains("could not check"));
-        assert!(gate_probe("vps", Ok(serde_json::json!({ "ok": true }))).is_err());
+        use serde_json::json;
+        let no_cell = |gates: Option<Value>| {
+            let mut body = json!({ "ok": false, "error": "no headless cell with that paneId on this host" });
+            if let Some(g) = gates {
+                body["gates"] = g;
+            }
+            Ok((404, body))
+        };
+        // #398 host: names the runners it gates.
+        assert!(gate_probe("vps", "codex", no_cell(Some(json!(["claude", "codex"])))).is_ok());
+        assert!(gate_probe("vps", "claude", no_cell(Some(json!(["claude", "codex"])))).is_ok());
+        // #395 host: gates Claude, ignores gate for Codex.
+        assert!(gate_probe("vps", "claude", no_cell(None)).is_ok());
+        assert!(gate_probe("vps", "codex", no_cell(None)).unwrap_err().contains("too old"));
+        // Before #395: no gate action at all, or no Chat routes.
+        assert!(gate_probe("vps", "claude", Ok((404, json!({ "error": "unknown chat action \"gate\"" })))).unwrap_err().contains("too old"));
+        assert!(gate_probe("vps", "claude", Ok((404, json!({ "error": "Not Found" })))).unwrap_err().contains("too old"));
+        assert!(gate_probe("vps", "claude", Err("connection refused".into())).unwrap_err().contains("could not check"));
+        assert!(gate_probe("vps", "claude", Ok((200, json!({ "ok": true })))).is_err());
     }
 
     use std::collections::BTreeMap;

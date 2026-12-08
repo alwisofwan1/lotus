@@ -197,6 +197,19 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - Live di VPS: delegate → anak remote dengan parent LotusBot → kartu push di-Approve → push jalan →
   LotusBot dibangunkan dan membaca hasil dengan `lotus_chat_wait`.
 
+## Gate terminal untuk anak Codex remote (#398, 2026-12-08)
+
+- Pola #394, dijalankan host: saat spawn Codex yang di-gate, host menulis `<state dir>/host-codex-gate.sh`
+  dan entry-nya di `~/.codex/hooks.json` mesin itu (di tempat yang sama, supaya trust tidak hilang).
+  Skrip keluar diam tanpa `LOTUS_GATE_SOCKET`, jadi sesi Codex lain di mesin itu tidak terganggu; hook
+  yang tidak bisa menjawab menolak.
+- `hooks/list` memutuskan: hook trusted → policy chat apa adanya; belum trusted → policy `untrusted` dan
+  approval Codex jadi kartu untuk perintah berisiko (perintah yang di-allow rules Codex lolos di jalur ini).
+- Probe `gate` sekarang membawa `gates: ["claude","codex"]`; desktop mengizinkan anak Codex remote hanya
+  bila `codex` tercantum (host #395 tidak menyebutnya).
+- Spawn remote diberi 60 dtk (cold `codex app-server` di VPS ~10 dtk melewati batas 10 dtk dan
+  meninggalkan cell yatim); delegate yang gagal mengirim pesan pertama menghapus chat kosongnya.
+
 ## Alternatif yang ditolak
 
 - **Konfirmasi lewat prompt (ADR-0065 fase 1)**: bisa dilewati oleh allow rule, bypass mode, atau Soul

@@ -11,6 +11,8 @@ import { selfInvocation } from "./approval-script.js";
 export const GATE_HOOK_FLAG = "--gate-hook";
 /** Where the hook finds its cell's approval socket; set on the runner, which the hook inherits. */
 export const GATE_SOCKET_ENV = "LOTUS_GATE_SOCKET";
+/** A little past the desktop card's 30 minutes: a desktop that never answers (asleep, gone) refuses here. */
+export const GATE_HOLD_MS = 31 * 60_000;
 /** Past the desktop card's own 30 minutes, so the card's timeout is the one that answers. */
 export const GATE_HOOK_TIMEOUT_SECS = 1900;
 

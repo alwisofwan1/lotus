@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { BridgeRegistry } from "../bridge-registry.js";
@@ -106,6 +109,22 @@ describe("codexBridge", () => {
     expect(opts[0]).not.toHaveProperty("model");
     expect(opts[0]).not.toHaveProperty("effort");
     expect(opts[1]).toMatchObject({ model: "gpt-5.6", effort: "high" });
+  });
+
+  it("installs LotusBot's gate hook before a gated chat starts, and refuses one it cannot gate (#398)", () => {
+    const opts: Record<string, unknown>[] = [];
+    const dir = mkdtempSync(join(tmpdir(), "codex-bridge-gate-"));
+    const files = { scriptPath: join(dir, "gate.sh"), hooksPath: join(dir, "hooks.json") };
+    const bridge = codexBridge((o) => {
+      opts.push({ ...o });
+      return fakeSession();
+    }, files);
+    bridge.create({ paneId: "ss-4", cwd: "/tmp" });
+    bridge.create({ paneId: "ss-5", cwd: "/tmp", gate: true });
+    expect(opts[0]).not.toHaveProperty("gate");
+    expect(opts[1]).toMatchObject({ gate: files });
+    expect(readFileSync(files.hooksPath, "utf8")).toContain(files.scriptPath);
+    expect(() => codexBridge(() => fakeSession()).create({ paneId: "ss-6", cwd: "/tmp", gate: true })).toThrow(/cannot gate/);
   });
 });
 

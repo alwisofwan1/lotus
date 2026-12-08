@@ -179,7 +179,7 @@ impl ChatRuntime {
         let lotusbot = self.lotusbot_lineage(&parent.id)?.map(|(kind, _)| kind);
         let alias = req.machine.as_deref().map(str::trim).filter(|m| !m.is_empty());
         let child_cwd = match alias {
-            Some(_) => super::machines::check_remote_child(lotusbot, &req.provider, req.worktree, req.verify.is_some(), req.cwd.as_deref())?,
+            Some(_) => super::machines::check_remote_child(lotusbot, req.worktree, req.verify.is_some(), req.cwd.as_deref())?,
             None => super::lotusbot::delegation_cwd(&parent.cwd, lotusbot, req.cwd.as_deref())?,
         };
         // The child runs in the lead's permission mode.
@@ -311,7 +311,13 @@ impl ChatRuntime {
         let short = uuid::Uuid::new_v4().simple().to_string()[..6].to_string();
         let first = super::lotusbot::Queued { child_id: record.id.clone(), text: text.to_string(), client_request_id: format!("delegate-{short}") };
         // Under LotusBot only a few run at once (ADR-0070 §14); the rest wait for a free slot.
-        self.send_or_queue(first).await?;
+        if let Err(error) = self.send_or_queue(first).await {
+            // A chat that never got its task would sit empty in the rail, and the lead may retry anyway.
+            if let Err(cleanup) = self.delete_thread(&record.id).await {
+                eprintln!("[chat-runtime] {}: empty delegated chat not removed: {cleanup}", record.id);
+            }
+            return Err(error);
+        }
         self.rail_changed();
         Ok(record.id)
     }

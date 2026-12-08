@@ -3,6 +3,7 @@ import type { ProviderBridgeFactory } from "../../../types/provider-bridge.js";
 import { acpBridges, type CreateAcpSession } from "./bridges/acp/index.js";
 import { claudeBridge, type CreateClaudeSession } from "./bridges/claude/index.js";
 import { codexBridge, type CreateCodexSession } from "./bridges/codex.js";
+import type { CodexGateFiles } from "../codex-app-server/gate.js";
 
 /**
  * Which runners this host can start without a terminal — the one place that knows the whole
@@ -17,6 +18,8 @@ export interface BridgeRegistryOptions {
   createClaudeSession?: CreateClaudeSession;
   /** Where Chat Attachment copies live, so Claude may read them. */
   readableDir?: string | undefined;
+  /** Where a gated Codex chat's hook is installed (#398). */
+  codexGate?: CodexGateFiles | undefined;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -26,7 +29,7 @@ export class BridgeRegistry {
   constructor(private readonly opts: BridgeRegistryOptions = {}) {
     this.factories = [
       claudeBridge(opts.createClaudeSession, opts.readableDir),
-      codexBridge(opts.createCodexSession),
+      codexBridge(opts.createCodexSession, opts.codexGate),
       ...acpBridges(opts.createAcpSession),
     ];
   }

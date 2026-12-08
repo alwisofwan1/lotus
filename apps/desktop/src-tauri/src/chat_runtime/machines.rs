@@ -1,6 +1,6 @@
 //! LotusBot on the user's SSH machines (#396). `lotus_chat_machines` lists each machine with the
 //! projects its Lotus Host holds; `lotus_chat_delegate` with `machine` starts the child there, as a
-//! remote thread the New Chat folder picker would make, so the host's gate (#395) holds its risky
+//! remote thread the New Chat folder picker would make, so the host's gate (#395, #398) holds its risky
 //! commands for the desktop card.
 
 use std::time::Duration;
@@ -37,14 +37,11 @@ pub(super) fn shell_hosts(hosts: Vec<SshConfigHost>) -> Vec<SshConfigHost> {
         .collect()
 }
 
-/// The checks that need no machine: only LotusBot picks one, and only a Claude child without a
-/// worktree or verifier runs there (worktree and verify read git on this Mac; the host gates Claude).
-pub(super) fn check_remote_child(parent: Option<Kind>, provider: &str, worktree: bool, verify: bool, cwd: Option<&str>) -> Result<String, String> {
+/// The checks that need no machine: only LotusBot picks one, and its child there has no worktree
+/// or verifier (both read git on this Mac). Whether the host can gate the runner is probed at spawn.
+pub(super) fn check_remote_child(parent: Option<Kind>, worktree: bool, verify: bool, cwd: Option<&str>) -> Result<String, String> {
     if parent != Some(Kind::Bot) {
         return Err("only LotusBot delegates to another machine: leave machine out".into());
-    }
-    if provider != "claude" {
-        return Err("a chat on another machine runs claude for now: Codex there has no approval gate yet".into());
     }
     if worktree || verify {
         return Err("worktree and verify work only on this Mac for now: leave them out for a machine".into());
@@ -162,12 +159,12 @@ mod tests {
     }
 
     #[test]
-    fn only_lotusbot_sends_a_claude_child_without_worktree_or_verify() {
-        let ok = |p, prov, wt, v, cwd| check_remote_child(p, prov, wt, v, cwd);
+    fn only_lotusbot_sends_a_child_without_worktree_or_verify() {
+        let ok = |p, _runner: &str, wt, v, cwd| check_remote_child(p, wt, v, cwd);
         assert_eq!(ok(Some(Kind::Bot), "claude", false, false, Some("/home/dana/app/")).unwrap(), "/home/dana/app");
         assert!(ok(Some(Kind::Descendant), "claude", false, false, Some("/x")).unwrap_err().contains("only LotusBot"));
         assert!(ok(None, "claude", false, false, Some("/x")).is_err());
-        assert!(ok(Some(Kind::Bot), "codex", false, false, Some("/x")).unwrap_err().contains("claude"));
+        assert!(ok(Some(Kind::Bot), "codex", false, false, Some("/x")).is_ok());
         assert!(ok(Some(Kind::Bot), "claude", true, false, Some("/x")).unwrap_err().contains("worktree"));
         assert!(ok(Some(Kind::Bot), "claude", false, true, Some("/x")).unwrap_err().contains("verify"));
         assert!(ok(Some(Kind::Bot), "claude", false, false, Some("app")).unwrap_err().contains("absolute"));

@@ -144,6 +144,10 @@ async function resolveAdapter(
     devicesPath: join(stateDir(), "mobile-devices.json"),
     structuredCellsPath: join(stateDir(), "structured-cells.json"),
     attachmentsDir: join(stateDir(), CHAT_ATTACHMENTS_DIR),
+    codexGate: {
+      scriptPath: join(stateDir(), "host-codex-gate.sh"),
+      hooksPath: join(process.env["CODEX_HOME"]?.trim() || join(homedir(), ".codex"), "hooks.json"),
+    },
     // Spread rather than `admin: adminConfig()`: under exactOptionalPropertyTypes
     // an explicit `undefined` is not the same as an absent key.
     ...(admin === undefined ? {} : { admin }),

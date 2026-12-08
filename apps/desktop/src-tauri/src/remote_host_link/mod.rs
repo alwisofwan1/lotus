@@ -39,6 +39,18 @@ pub trait MachineAccess: Send + Sync + 'static {
 /// Action timeout; the stream has none, only the idle timeout in `sse`.
 const ACTION_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// A spawn starts an agent before it answers: a cold `codex app-server` on a VPS took ~10 s (#398),
+/// and a timed-out spawn leaves a cell the desktop never learns about.
+const SPAWN_TIMEOUT: Duration = Duration::from_secs(60);
+
+fn action_timeout(path: &str) -> Duration {
+    if path.ends_with("/chat-cell/spawn") {
+        SPAWN_TIMEOUT
+    } else {
+        ACTION_TIMEOUT
+    }
+}
+
 /// An upload's overall cap grows with its size: 30 s plus one second per 64 KB (a slow link still
 /// finishes a 10 MB file in ~3 min). A dead link is caught sooner, by [`STALL`].
 fn upload_timeout(bytes: usize) -> Duration {
@@ -137,7 +149,7 @@ impl HostLink {
                 Some(body) => self.client.post(url).json(body),
                 None => self.client.get(url),
             };
-            let sent = req.bearer_auth(&ep.secret).timeout(ACTION_TIMEOUT).send().await;
+            let sent = req.bearer_auth(&ep.secret).timeout(action_timeout(path)).send().await;
             match sent {
                 Ok(resp) if resp.status().as_u16() == 401 && first => self.heal().await?,
                 Ok(resp) => {

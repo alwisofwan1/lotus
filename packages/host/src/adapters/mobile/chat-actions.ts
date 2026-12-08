@@ -19,6 +19,8 @@ export type ChatAct = (action: string, body: Record<string, unknown>) => Promise
 
 const ok = (body: Record<string, unknown> = { ok: true }): ChatActionResult => ({ status: 200, body });
 const fail = (status: number, error: string): ChatActionResult => ({ status, body: { ok: false, error } });
+/** Runners whose risky commands this host holds for LotusBot's card: Claude since #395, Codex since #398. */
+const GATED_RUNNERS = ["claude", "codex"];
 
 function text(v: unknown): string | undefined {
   if (typeof v !== "string") return undefined;
@@ -66,7 +68,11 @@ export function chatActions(deps: ChatActionDeps): ChatAct {
     if (!["send", "answer", "gate", "stop", "posture", "close", "permission"].includes(action)) {
       return fail(404, `unknown chat action "${action}"`);
     }
-    if (!structured.has(paneId)) return fail(404, "no headless cell with that paneId on this host");
+    if (!structured.has(paneId)) {
+      // The desktop's probe before a gated spawn (`gate` on no cell): which runners this host can gate.
+      const gates = action === "gate" ? { gates: GATED_RUNNERS } : {};
+      return { status: 404, body: { ok: false, error: "no headless cell with that paneId on this host", ...gates } };
+    }
 
     switch (action) {
       case "send": {

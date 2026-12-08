@@ -11,7 +11,7 @@ import { ApprovalHost, type ApprovalAnswer, type GateAsk } from "./approval-host
 import { buildArgs } from "./args.js";
 import { ControlChannel } from "./control.js";
 import { ClaudeConversation } from "./conversation.js";
-import { GATE_SOCKET_ENV, gateHookSettings } from "./gate-hook.js";
+import { GATE_HOLD_MS, GATE_SOCKET_ENV, gateHookSettings } from "./gate-hook.js";
 import { approvalAnswerFor } from "./pending.js";
 import type { ClaudeMessage } from "./messages.js";
 
@@ -48,9 +48,6 @@ export interface ClaudeSessionOptions {
   /** A chat LotusBot started (#395): risky commands wait for the desktop's approval card. */
   gate?: boolean;
 }
-
-/** A little past the desktop card's 30 minutes: a desktop that never answers (asleep, gone) refuses here. */
-const GATE_HOLD_MS = 31 * 60_000;
 
 export class ClaudeStreamSession implements ProviderBridgeSession {
   readonly conversation: ClaudeConversation;

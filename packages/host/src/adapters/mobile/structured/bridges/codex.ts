@@ -6,6 +6,9 @@ import type {
   ProviderBridgeSpawn,
 } from "../../../../types/provider-bridge.js";
 import { CodexAppServerSession, type CodexSessionOptions } from "../../codex-app-server/session.js";
+import { installGateHook, type CodexGateFiles } from "../../codex-app-server/gate.js";
+import { GATE_HOOK_FLAG } from "./claude/gate-hook.js";
+import { selfInvocation } from "./claude/approval-script.js";
 import { onPath } from "./on-path.js";
 
 /**
@@ -37,7 +40,15 @@ export function codexOnPath(env?: NodeJS.ProcessEnv): boolean {
 /** Swappable so a test never spawns a binary. */
 export type CreateCodexSession = (opts: CodexSessionOptions) => ProviderBridgeSession;
 
-export function codexBridge(createSession?: CreateCodexSession): ProviderBridgeFactory {
+/** The hook goes in before Codex starts; a gate that cannot be installed refuses the spawn. */
+function gateFor(spawn: ProviderBridgeSpawn, files: CodexGateFiles | undefined): { gate?: CodexGateFiles } {
+  if (spawn.gate !== true) return {};
+  if (files === undefined) throw new Error("this host cannot gate a Codex chat; update lotus-host");
+  installGateHook(files, selfInvocation(process.execPath, process.argv, GATE_HOOK_FLAG));
+  return { gate: files };
+}
+
+export function codexBridge(createSession?: CreateCodexSession, gateFiles?: CodexGateFiles): ProviderBridgeFactory {
   const create = createSession ?? ((o: CodexSessionOptions) => new CodexAppServerSession(o));
   return {
     agentType: "codex",
@@ -52,6 +63,7 @@ export function codexBridge(createSession?: CreateCodexSession): ProviderBridgeF
         ...(spawn.model === undefined ? {} : { model: spawn.model }),
         ...(spawn.effort === undefined ? {} : { effort: spawn.effort }),
         ...(spawn.resume === undefined ? {} : { resumeThreadId: spawn.resume }),
+        ...gateFor(spawn, gateFiles),
       }),
   };
 }
