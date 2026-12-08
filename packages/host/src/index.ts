@@ -14,6 +14,7 @@ import { resolveStateDir } from "./core/state-dir.js";
 import type { RemoteAdapter } from "./types/index.js";
 
 import { APPROVAL_SERVER_FLAG } from "./adapters/mobile/structured/bridges/claude/approval-script.js";
+import { GATE_HOOK_FLAG, GATE_SOCKET_ENV } from "./adapters/mobile/structured/bridges/claude/gate-hook.js";
 import type { StructuredFleetRef } from "./server/structured-fleet-ref.js";
 
 const logger = createLogger();
@@ -29,6 +30,13 @@ async function main(): Promise<void> {
       output: process.stdout,
       socketPath: process.env["LOTUS_APPROVAL_SOCKET"],
     });
+    return;
+  }
+
+  // LotusBot's gate hook (#395): a short-lived child of the runner, before config for the same reason.
+  if (process.argv.includes(GATE_HOOK_FLAG)) {
+    const { runGateHook } = await import("./adapters/mobile/structured/bridges/claude/gate-hook.js");
+    await runGateHook({ input: process.stdin, output: process.stdout, socketPath: process.env[GATE_SOCKET_ENV] });
     return;
   }
 

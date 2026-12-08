@@ -1,6 +1,8 @@
 // A minimal `claude --print --output-format stream-json`, so the session can be tested
 // without a subscription. `FAKE_CLAUDE` picks the script: `ok`, `tools`, `silent`,
-// `interruptible` (holds the turn until a control `interrupt`), `deaf` (an old CLI: no controls).
+// `interruptible` (holds the turn until a control `interrupt`), `deaf` (an old CLI: no controls),
+// `gate` (asks LotusBot's gate socket, as the hook would).
+import { connect } from "node:net";
 import { createInterface } from "node:readline";
 
 const script = process.env.FAKE_CLAUDE ?? "ok";
@@ -30,6 +32,18 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   turns += 1;
   if (script === "silent" || script === "deaf") return; // never answers: the turn stays open
   if (script === "interruptible" && turns === 1) return; // the first turn waits for a Stop
+  if (script === "gate") {
+    // What the gate hook does mid-turn: ask the cell's socket, then the turn reports the answer.
+    const socket = connect(process.env.LOTUS_GATE_SOCKET ?? "", () =>
+      socket.write(JSON.stringify({ gate: { title: "Push to a remote", target: "git push" } }) + "\n"));
+    socket.setEncoding("utf8");
+    socket.on("data", (answer) => {
+      send({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: `gate=${answer.trim()}` }] } });
+      send({ type: "result", subtype: "success", stop_reason: "end_turn", is_error: false, session_id: sessionId, num_turns: turns, permission_denials: [] });
+      socket.end();
+    });
+    return;
+  }
   if (script === "env") {
     // Reports the profile it was started under, so a test can assert the child's own env.
     send({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: `dir=${process.env.CLAUDE_CONFIG_DIR ?? "none"}` }] } });

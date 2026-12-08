@@ -11,6 +11,8 @@ export interface SavedSpawn {
   model?: string;
   effort?: string;
   profileId?: string;
+  /** LotusBot's gate (#395), kept so a host restart does not drop it. */
+  gate?: boolean;
 }
 
 export interface SavedCell {

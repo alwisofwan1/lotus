@@ -33,3 +33,15 @@ export interface QuestionPart extends PartBase {
   /** Track refusal separately so clients only show controls while the question is open. */
   cancelled?: true;
 }
+
+/** LotusBot's approval gate holding a risky command (#395): answered by the desktop's card, not a digit. */
+export interface GatePart extends PartBase {
+  type: "gate";
+  requestId: string;
+  /** What would happen, e.g. "Push to a remote". */
+  title: string;
+  /** The exact command. */
+  target: string;
+  reason?: string;
+  outcome?: "approved" | "rejected";
+}

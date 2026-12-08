@@ -7,10 +7,11 @@ import { claudeConfigFile, trustProjectFolder } from "../../../../../core/claude
 import type { PromptAttachment, ProviderBridgeSession, ProviderUsage } from "../../../../../types/provider-bridge.js";
 import { claudeContent } from "../prompt-blocks.js";
 import { withLotusNote } from "../../../../../core/lotus-note.js";
-import { ApprovalHost, type ApprovalAnswer } from "./approval-host.js";
+import { ApprovalHost, type ApprovalAnswer, type GateAsk } from "./approval-host.js";
 import { buildArgs } from "./args.js";
 import { ControlChannel } from "./control.js";
 import { ClaudeConversation } from "./conversation.js";
+import { GATE_SOCKET_ENV, gateHookSettings } from "./gate-hook.js";
 import { approvalAnswerFor } from "./pending.js";
 import type { ClaudeMessage } from "./messages.js";
 
@@ -44,7 +45,12 @@ export interface ClaudeSessionOptions {
    * For tests, and for callers that want the runner's own `--permission-mode` to decide.
    */
   approvals?: boolean;
+  /** A chat LotusBot started (#395): risky commands wait for the desktop's approval card. */
+  gate?: boolean;
 }
+
+/** A little past the desktop card's 30 minutes: a desktop that never answers (asleep, gone) refuses here. */
+const GATE_HOLD_MS = 31 * 60_000;
 
 export class ClaudeStreamSession implements ProviderBridgeSession {
   readonly conversation: ClaudeConversation;
@@ -68,6 +74,8 @@ export class ClaudeStreamSession implements ProviderBridgeSession {
    */
   private readonly asked = new Map<string, { toolName: string; input: Record<string, unknown> }>();
   private nextRequest = 0;
+  /** Gate requests waiting for the desktop's verdict, per request id. */
+  private readonly gates = new Map<string, (answer: ApprovalAnswer) => void>();
 
   constructor(private readonly opts: ClaudeSessionOptions) {
     this.mode = opts.permissionMode ?? "manual";
@@ -82,13 +90,19 @@ export class ClaudeStreamSession implements ProviderBridgeSession {
     this.approvals =
       opts.approvals === false
         ? undefined
-        : new ApprovalHost({ paneId: opts.paneId, onRequest: (r) => this.onApprovalRequest(r) });
-    this.child = spawn(opts.command ?? "claude", opts.args ?? buildArgs(opts, this.approvals?.mcpConfig()), {
+        : new ApprovalHost({
+            paneId: opts.paneId,
+            onRequest: (r) => this.onApprovalRequest(r),
+            ...(opts.gate === true ? { onGate: (ask: GateAsk) => this.onGate(ask) } : {}),
+          });
+    const gateSettings = opts.gate === true ? gateHookSettings(process.execPath, process.argv) : undefined;
+    this.child = spawn(opts.command ?? "claude", opts.args ?? buildArgs(opts, this.approvals?.mcpConfig(), gateSettings), {
       cwd: opts.cwd,
       stdio: ["pipe", "pipe", "pipe"],
       env: agentSpawnEnv(process.env, {
         LOTUS_PANE_ID: opts.paneId,
         ...(opts.configDir === undefined ? {} : { CLAUDE_CONFIG_DIR: opts.configDir }),
+        ...(gateSettings === undefined || this.approvals === undefined ? {} : { [GATE_SOCKET_ENV]: this.approvals.socketPath }),
       }),
     });
     this.child.on("exit", (code, signal) => {
@@ -185,6 +199,14 @@ export class ClaudeStreamSession implements ProviderBridgeSession {
     return true;
   }
 
+  /** The desktop's verdict on a gate card. False when nothing waits under `requestId`. */
+  answerGate(requestId: string, allow: boolean, message?: string): boolean {
+    const release = this.gates.get(requestId);
+    if (release === undefined) return false;
+    release(allow ? { behavior: "allow" } : { behavior: "deny", message: message ?? "The user rejected this on the approval card; the command did not run." });
+    return true;
+  }
+
   /** The plan window the runner last volunteered, straight off its own stream. */
   usage(): ProviderUsage | undefined {
     return this.conversation.rateLimit;
@@ -198,6 +220,7 @@ export class ClaudeStreamSession implements ProviderBridgeSession {
     }
     this.waiting.clear();
     this.asked.clear();
+    for (const [, release] of this.gates) release({ behavior: "deny", message: "The cell was closed." });
     this.approvals?.close();
     this.child.stdin?.end();
     this.child.kill();
@@ -213,6 +236,25 @@ export class ClaudeStreamSession implements ProviderBridgeSession {
     this.conversation.requestPermission(requestId, request);
     this.asked.set(requestId, { toolName: request.toolName, input: request.input });
     return new Promise<ApprovalAnswer>((resolve) => this.waiting.set(requestId, resolve));
+  }
+
+  /** The gate hook found a risky command: shown as a `gate` part, held until the desktop answers or the hold ends. */
+  private onGate(ask: GateAsk): Promise<ApprovalAnswer> {
+    const requestId = `gate-${this.nextRequest++}`;
+    this.conversation.requestGate(requestId, ask);
+    return new Promise<ApprovalAnswer>((resolve) => {
+      const timer = setTimeout(
+        () => release({ behavior: "deny", message: "Lotus got no answer from the approval card in time; the command did not run." }),
+        GATE_HOLD_MS,
+      );
+      const release = (answer: ApprovalAnswer): void => {
+        clearTimeout(timer);
+        this.gates.delete(requestId);
+        this.conversation.settleGate(requestId, answer.behavior === "allow" ? "approved" : "rejected");
+        resolve(answer);
+      };
+      this.gates.set(requestId, release);
+    });
   }
 
   private onData(chunk: string): void {

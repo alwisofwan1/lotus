@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 
-use super::{scoped, RemoteMap};
+use super::{scoped, RemoteMap, REMOTE_GATE};
 
 fn types(events: &[Value]) -> Vec<&str> {
     events.iter().map(|e| e["type"].as_str().unwrap_or("")).collect()
@@ -171,4 +171,23 @@ fn a_sent_message_shows_what_was_attached_as_on_this_mac() {
     m.sending("and this", "crid-2", std::slice::from_ref(&shot));
     let steer = m.update(&part("t1", json!({ "id": "u2", "type": "user_message", "text": "and this" })));
     assert_eq!(steer[0]["item"]["attachments"], json!([shot]));
+}
+
+#[test]
+fn a_gate_the_host_holds_reaches_the_runtime_and_never_the_timeline() {
+    let mut m = RemoteMap::default();
+    let gate = |outcome: Value| {
+        scoped("ss-1", &part("t1", json!({
+            "id": "gate-gate-0", "type": "gate", "requestId": "gate-0", "title": "Push to a remote",
+            "target": "git push", "outcome": outcome,
+        })))
+    };
+    let out = m.update(&gate(Value::Null));
+    assert_eq!(types(&out), ["turn/started", REMOTE_GATE]);
+    assert_eq!(out[1], json!({
+        "type": REMOTE_GATE, "key": "ss-1:gate-gate-0", "requestId": "gate-0",
+        "title": "Push to a remote", "target": "git push", "reason": null,
+    }));
+    // Settled on the host: the card's own resolved event already says so.
+    assert!(m.update(&gate(json!("approved"))).is_empty());
 }

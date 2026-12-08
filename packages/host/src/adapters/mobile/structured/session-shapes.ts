@@ -27,6 +27,8 @@ export interface StructuredSpawnRequest {
   runnerLabel?: string;
   model?: string;
   effort?: string;
+  /** A chat LotusBot started (#395): its risky commands wait for the desktop's card. */
+  gate?: boolean;
 }
 
 export interface StructuredSessionsDeps {

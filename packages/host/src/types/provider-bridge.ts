@@ -45,6 +45,8 @@ export interface ProviderBridgeSession {
   decide(key: string): boolean;
   /** Expose live permission changes only when the runner can apply them without restarting. */
   setPermissionMode?(mode: string): Promise<void>;
+  /** The desktop's verdict on LotusBot's gate card (#395). `false` when nothing waits under `requestId`. */
+  answerGate?(requestId: string, allow: boolean, message?: string): boolean;
   close(): void;
   /** Omit usage when the runner cannot report it so silence never implies healthy quota. */
   usage?(): ProviderUsage | undefined;
@@ -61,6 +63,8 @@ export interface ProviderBridgeSpawn {
   profileId?: string;
   /** The runner's conversation id to continue instead of starting one. A bridge that cannot resume throws. */
   resume?: string;
+  /** A chat LotusBot started (#395): its risky commands wait for the desktop's card. Claude only. */
+  gate?: boolean;
 }
 
 export interface ProviderBridgeFactory {

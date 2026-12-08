@@ -12,7 +12,9 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use super::remote_map::{scoped, RemoteMap};
+use super::gate::Ask;
+use super::lotusbot::Kind;
+use super::remote_map::{scoped, RemoteMap, REMOTE_GATE};
 use super::store::RemoteMachine;
 use super::attachments::{self, Attachment};
 use super::{ChatRuntime, Decision};
@@ -26,6 +28,9 @@ pub(super) struct Remote {
     followers: HashMap<String, tauri::async_runtime::JoinHandle<()>>,
     /// Stream trouble per thread, shown in the thread and the rail. Absent = fine.
     trouble: HashMap<String, &'static str>,
+    /// Host gate requests by part id (#395): `None` while the card waits, then the answer sent, so a
+    /// replayed part neither shows a second card nor goes unanswered when the first send was lost.
+    gates: HashMap<String, Option<Value>>,
 }
 
 /// Retries after which "reconnecting" becomes "down" (backoff 0.5 + 1 + 2 s, plus connect time).
@@ -118,6 +123,10 @@ impl ChatRuntime {
     }
 
     fn ingest_remote(&self, thread_id: &str, events: Vec<Value>) {
+        let (gates, events): (Vec<Value>, Vec<Value>) = events.into_iter().partition(|e| e["type"] == REMOTE_GATE);
+        for gate in gates {
+            self.remote_gate(thread_id, gate);
+        }
         if events.is_empty() {
             return;
         }
@@ -247,6 +256,10 @@ impl ChatRuntime {
         }
         if let Some(model) = record.model {
             body["model"] = json!(model);
+        }
+        // A Claude chat LotusBot started: the host holds its risky commands for this Mac's card (#395).
+        if record.runner == "claude" && matches!(self.lotusbot_lineage(thread_id), Ok(Some((Kind::Descendant, _)))) {
+            body["gate"] = json!(true);
         }
         let spawned = self.act(machine, "spawn", body).await?;
         let pane = spawned["paneId"].as_str().ok_or("the host started no cell")?;
@@ -427,6 +440,56 @@ impl ChatRuntime {
             body["device"] = json!(desktop_device_name().await);
         }
         self.act(machine, "answer", body).await.map(|_| ())
+    }
+
+    /// The host holds a risky command for LotusBot's gate (#395): the same card and rules as a local
+    /// chat (`gate.rs`), and the verdict goes back to the host, which lets the command run or refuses it.
+    fn remote_gate(&self, thread_id: &str, gate: Value) {
+        let Some(key) = gate["key"].as_str().map(String::from) else { return };
+        let sent = {
+            let mut remote = self.inner.remote.lock();
+            match remote.gates.get(&key) {
+                Some(None) => return,
+                Some(Some(answer)) => Some(answer.clone()),
+                None => {
+                    remote.gates.insert(key.clone(), None);
+                    None
+                }
+            }
+        };
+        let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
+        let (runtime, thread) = (self.clone(), thread_id.to_string());
+        handle.spawn(async move {
+            let answer = match sent {
+                Some(answer) => answer,
+                None => {
+                    let text = |k: &str| gate[k].as_str().map(String::from);
+                    let ask = Ask {
+                        tool: "Bash".into(),
+                        title: text("title").unwrap_or_else(|| "Run a risky command".into()),
+                        target: text("target").unwrap_or_default(),
+                        reason: text("reason").filter(|r| !r.trim().is_empty()),
+                    };
+                    let (allow, message) = match runtime.ask_user(Some(&thread), ask).await {
+                        Ok(verdict) => (verdict.runs(), verdict.refusal("the command did not run")),
+                        Err(error) => (false, Some(format!("The approval gate failed ({error}); the command did not run."))),
+                    };
+                    let answer = json!({ "request_id": gate["requestId"], "allow": allow, "message": message });
+                    runtime.inner.remote.lock().gates.insert(key.clone(), Some(answer.clone()));
+                    answer
+                }
+            };
+            let machine = match runtime.machine_of(&thread) {
+                Ok(Some(machine)) => machine,
+                _ => return,
+            };
+            let Some(pane) = machine.pane_id.clone() else { return };
+            let mut body = answer;
+            body["pane_id"] = json!(pane);
+            if let Err(error) = runtime.act(&machine, "gate", body).await {
+                eprintln!("[chat-runtime] {thread}: the gate answer did not reach {}: {error}", machine.host);
+            }
+        });
     }
 
     pub(super) async fn remote_posture(&self, machine: &RemoteMachine, runner: &str, mode: &str) -> Result<(), String> {

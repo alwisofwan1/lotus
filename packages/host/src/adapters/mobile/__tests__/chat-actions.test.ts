@@ -19,6 +19,7 @@ function setup(attachments?: ChatAttachmentStore, cwd = "/w") {
     spawn: vi.fn().mockResolvedValue({ paneId: "ss-2", sessionId: "s" }),
     dispatch: vi.fn(async (id: string): Promise<"sent" | "blocked" | "unknown"> => (id === "ss-1" ? "sent" : "unknown")),
     input: vi.fn((id: string) => id === "ss-1"),
+    answerGate: vi.fn((id: string, requestId: string) => id === "ss-1" && requestId === "gate-0"),
     stop: vi.fn(async (id: string) => id === "ss-1"),
     setPosture: vi.fn(async (id: string) => id === "ss-1"),
     close: vi.fn((id: string) => id === "ss-1"),
@@ -112,6 +113,22 @@ describe("chatActions", () => {
     expect((await t.act("posture", { pane_id: "ss-1", mode: "explode" })).status).toBe(400);
     expect(await t.act("permission", { pane_id: "ss-1" })).toEqual({ status: 200, body: { paneId: "ss-1", awaiting: false } });
     expect((await t.act("close", { pane_id: "ss-1" })).status).toBe(200);
+  });
+
+  it("starts a LotusBot child gated, and an ordinary one not (#395)", async () => {
+    const t = setup();
+    await t.act("spawn", { provider: "claude", workspaceId: "w", gate: true });
+    await t.act("spawn", { provider: "claude", workspaceId: "w" });
+    expect(t.structured.spawn.mock.calls[0]?.[0]).toMatchObject({ gate: true });
+    expect(t.structured.spawn.mock.calls[1]?.[0]).not.toHaveProperty("gate");
+  });
+
+  it("hands the desktop's gate verdict to the cell, and says 409 when nothing waits", async () => {
+    const t = setup();
+    expect(await t.act("gate", { pane_id: "ss-1", request_id: "gate-0", allow: false, message: "Rejected" })).toEqual({ status: 200, body: { ok: true } });
+    expect(t.structured.answerGate).toHaveBeenCalledWith("ss-1", "gate-0", false, "Rejected");
+    expect((await t.act("gate", { pane_id: "ss-1", request_id: "gate-7", allow: true })).status).toBe(409);
+    expect((await t.act("gate", { pane_id: "ss-1", request_id: "gate-0" })).status).toBe(400);
   });
 
   it("names an unknown action", async () => {

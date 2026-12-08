@@ -44,6 +44,7 @@ async function spawn(body: Record<string, unknown>, deps: HeadlessSpawnDeps): Pr
     ...opt("model", text(body["model"])),
     ...opt("effort", text(body["effort"])),
     ...opt("profileId", text(body["profileId"])),
+    ...(body["gate"] === true ? { gate: true } : {}),
   }, deps);
   return out;
 }
@@ -62,7 +63,7 @@ export function chatActions(deps: ChatActionDeps): ChatAct {
     }
 
     const paneId = text(body["pane_id"]) ?? "";
-    if (!["send", "answer", "stop", "posture", "close", "permission"].includes(action)) {
+    if (!["send", "answer", "gate", "stop", "posture", "close", "permission"].includes(action)) {
       return fail(404, `unknown chat action "${action}"`);
     }
     if (!structured.has(paneId)) return fail(404, "no headless cell with that paneId on this host");
@@ -97,6 +98,14 @@ export function chatActions(deps: ChatActionDeps): ChatAct {
           ? structured.input(paneId, data)
           : structured.input(paneId, data, { requestId, device });
         return accepted ? ok() : fail(409, "nothing is waiting for that answer on this cell");
+      }
+      case "gate": {
+        const requestId = text(body["request_id"]);
+        if (requestId === undefined || typeof body["allow"] !== "boolean") return fail(400, "request_id and allow are required");
+        const message = text(body["message"]);
+        return structured.answerGate(paneId, requestId, body["allow"], message)
+          ? ok()
+          : fail(409, "no approval card is waiting under that request_id on this cell");
       }
       case "stop":
         return (await structured.stop(paneId)) ? ok() : fail(404, "no headless cell with that paneId on this host");

@@ -16,7 +16,7 @@ export interface ApprovalServerIo {
   socketPath?: string | undefined;
 }
 
-interface SocketAnswer {
+export interface SocketAnswer {
   behavior?: string;
   message?: string;
   updatedInput?: unknown;
@@ -38,7 +38,7 @@ const TOOL = {
 };
 
 /** One request, one reply, one connection — nothing is kept open between asks. */
-function ask(socketPath: string | undefined, payload: unknown): Promise<SocketAnswer> {
+export function askSocket(socketPath: string | undefined, payload: unknown): Promise<SocketAnswer> {
   return new Promise((resolve) => {
     if (socketPath === undefined || socketPath === "") {
       return resolve({ behavior: "deny", message: "Lotus is not listening." });
@@ -94,7 +94,7 @@ export function runApprovalServer(io: ApprovalServerIo): void {
         const args = isRecord(params["arguments"]) ? params["arguments"] : {};
         const meta = isRecord(params["_meta"]) ? params["_meta"] : {};
         const input = isRecord(args["input"]) ? args["input"] : {};
-        const answer = await ask(io.socketPath, {
+        const answer = await askSocket(io.socketPath, {
           toolName: typeof args["tool_name"] === "string" ? args["tool_name"] : "",
           toolUseId: args["tool_use_id"] ?? meta["claudecode/toolUseId"] ?? "",
           input,

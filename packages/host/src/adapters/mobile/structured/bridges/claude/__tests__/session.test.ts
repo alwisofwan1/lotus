@@ -138,6 +138,53 @@ describe("the account a cell runs as", () => {
   });
 });
 
+describe("LotusBot's gate (#395)", () => {
+  function gated(): ClaudeStreamSession {
+    process.env["FAKE_CLAUDE"] = "gate";
+    const s = new ClaudeStreamSession({ paneId: "ss-gate", cwd: process.cwd(), command: process.execPath, args: [FAKE], gate: true });
+    open.push(s);
+    return s;
+  }
+  const gatePart = (s: ClaudeStreamSession) => s.conversation.page().turns[0]?.parts.find((p) => p.type === "gate");
+  const said = (s: ClaudeStreamSession) => {
+    const part = s.conversation.page().turns[0]?.parts.find((p) => p.type === "assistant_text");
+    return part?.type === "assistant_text" ? part.text : "";
+  };
+  const waitFor = async (check: () => boolean) => {
+    for (let i = 0; i < 200 && !check(); i++) await new Promise((r) => setTimeout(r, 10));
+  };
+
+  it("holds a risky command as a gate part until the desktop approves it", async () => {
+    const s = gated();
+    await s.start();
+    const turn = s.prompt("push it");
+    await waitFor(() => gatePart(s) !== undefined);
+    expect(gatePart(s)).toMatchObject({ type: "gate", requestId: "gate-0", title: "Push to a remote", target: "git push" });
+    expect(s.answerGate("gate-9", true)).toBe(false);
+    expect(s.answerGate("gate-0", true)).toBe(true);
+    await turn;
+    expect(gatePart(s)).toMatchObject({ outcome: "approved" });
+    expect(said(s)).toBe('gate={"behavior":"allow"}');
+  });
+
+  it("refuses with the card's words on reject, and once only", async () => {
+    const s = gated();
+    await s.start();
+    const turn = s.prompt("push it");
+    await waitFor(() => gatePart(s) !== undefined);
+    expect(s.answerGate("gate-0", false, "The user rejected this on the approval card.")).toBe(true);
+    expect(s.answerGate("gate-0", true)).toBe(false);
+    await turn;
+    expect(gatePart(s)).toMatchObject({ outcome: "rejected" });
+    expect(said(s)).toContain('"behavior":"deny","message":"The user rejected this on the approval card."');
+  });
+
+  it("registers the hook only on a gated cell", () => {
+    expect(buildArgs({ paneId: "p", cwd: "/w" })).not.toContain("--settings");
+    expect(buildArgs({ paneId: "p", cwd: "/w" }, undefined, '{"hooks":{}}')).toEqual(expect.arrayContaining(["--settings", '{"hooks":{}}']));
+  });
+});
+
 describe("buildArgs", () => {
   it("asks for the streaming protocol, both ways", () => {
     const args = buildArgs({ paneId: "p", cwd: "/w" });

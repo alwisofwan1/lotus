@@ -57,6 +57,7 @@ export function claudeBridge(createSession?: CreateClaudeSession, readableDir?: 
         ...(spawn.profileId === undefined ? {} : { configDir: resolveProfile(spawn.profileId) }),
         ...(spawn.resume === undefined ? {} : { resumeSessionId: spawn.resume }),
         ...(readableDir === undefined ? {} : { readableDir }),
+        ...(spawn.gate === true ? { gate: true } : {}),
       }),
   };
 }

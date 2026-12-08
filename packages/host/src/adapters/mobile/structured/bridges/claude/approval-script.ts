@@ -25,13 +25,12 @@ const SCRIPT = /\.(mjs|cjs|js)$/;
 export function selfInvocation(
   execPath: string,
   argv: readonly string[],
+  flag: string = APPROVAL_SERVER_FLAG,
 ): { command: string; args: string[] } {
   const entry = argv[1];
   return {
     command: execPath,
-    args: entry !== undefined && SCRIPT.test(entry)
-      ? [entry, APPROVAL_SERVER_FLAG]
-      : [APPROVAL_SERVER_FLAG],
+    args: entry !== undefined && SCRIPT.test(entry) ? [entry, flag] : [flag],
   };
 }
 

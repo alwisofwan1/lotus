@@ -1,6 +1,7 @@
 import type {
   ConversationPage,
   ConversationUpdate,
+  GatePart,
   Part,
   PermissionOption,
   PermissionPart,
@@ -23,6 +24,7 @@ import {
   type ClaudeMessage,
   type RateLimitWindow,
 } from "./messages.js";
+import type { GateAsk } from "./approval-host.js";
 import { applyAssistant, applyDelta, applyToolResults } from "./blocks.js";
 import {
   CLAUDE_STREAM_CAPS,
@@ -94,6 +96,18 @@ export class ClaudeConversation {
     const part = claudePermissionPart({ ...request, requestId, stamp: this.stamp(`perm-${requestId}`) });
     this.upsert(part);
     return part;
+  }
+
+  /** LotusBot's gate is holding a command (#395); the desktop's card answers it, through [`settleGate`]. */
+  requestGate(requestId: string, ask: GateAsk): GatePart {
+    const part: GatePart = { type: "gate", requestId, ...ask, ...this.stamp(`gate-${requestId}`) };
+    this.upsert(part);
+    return part;
+  }
+
+  settleGate(requestId: string, outcome: "approved" | "rejected"): void {
+    const held = this.existing(`gate-${requestId}`);
+    if (held?.type === "gate" && held.outcome === undefined) this.upsert({ ...held, outcome, seq: this.seq++ });
   }
 
   /**

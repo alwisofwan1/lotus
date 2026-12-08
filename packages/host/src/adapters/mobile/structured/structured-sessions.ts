@@ -152,6 +152,7 @@ export class StructuredSessions {
       ...(req.model === undefined ? {} : { model: req.model }),
       ...(req.effort === undefined ? {} : { effort: req.effort }),
       ...(req.profileId === undefined ? {} : { profileId: req.profileId }),
+      ...(req.gate === true ? { gate: true } : {}),
     };
     const member = cellMember(paneId, req, bridge, this.titles());
     try {
@@ -221,6 +222,11 @@ export class StructuredSessions {
     if (h === undefined) return false;
     await h.session.interrupt();
     return true;
+  }
+
+  /** The desktop's verdict on LotusBot's gate card (#395). */
+  answerGate(paneId: string, requestId: string, allow: boolean, message?: string): boolean {
+    return this.held.get(paneId)?.session.answerGate?.(requestId, allow, message) ?? false;
   }
 
   /** A key press. The only keys a structured cell knows are the permission digits. */

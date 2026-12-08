@@ -166,7 +166,24 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - Dicek e2e dengan Codex asli di `CODEX_HOME` sementara: kartu ditunggu 70 detik tanpa terpotong,
   `deny` menghentikan `git push`, perintah aman lewat dalam ~40 ms. Jalur cadangan menolak push dan
   menjalankan `touch`/`git status`.
-- Chat remote (SSH) belum di-gate: #395.
+- Chat remote (SSH): lihat bagian berikut (#395).
+
+## Gate terminal untuk anak remote (#395, 2026-12-08)
+
+- Chat Claude remote dijalankan Lotus Host di mesin SSH (`claude -p`, bukan SDK). Desktop mengirim
+  `gate: true` saat spawn anak LotusBot. Host lalu menambahkan hook PreToolUse lewat `--settings`,
+  yaitu host itu sendiri dijalankan ulang dengan `--gate-hook`. Diprobe 2026-12-08: hook dari
+  `--settings` jalan di mode bypass, menerima env dari Claude, dan `deny`-nya menghentikan perintah.
+- Daftar pola pindah ke `packages/host/src/core/risky-commands.ts`; chat-bridge desktop mengimpornya,
+  jadi chat lokal dan remote memakai satu daftar.
+- Perintah berisiko menunggu di socket approval cell. Host menampilkannya sebagai part `gate`; desktop
+  tidak menggambar part itu, tapi memanggil gate Rust yang sama (kartu, 30 menit, cek garis LotusBot,
+  tanpa jendela = tolak) lalu mengirim putusannya ke `/v1/chat-cell/gate`. Yang memutuskan tetap Rust.
+- Host menahan paling lama 31 menit. Kalau desktop tidak menjawab (Mac tidur, link putus), host
+  menolak sendiri. Putusan yang gagal terkirim dikirim ulang saat stream memutar ulang part itu.
+- Flag `gate` disimpan di `SavedSpawn`, jadi cell yang dipulihkan setelah host restart tetap di-gate.
+- Belum: Codex remote, dan kartu gate di Pocket (#392). Pocket menampilkan part `gate` sebagai part
+  yang tidak dikenal.
 
 ## Alternatif yang ditolak
 

@@ -209,6 +209,16 @@ impl RemoteMap {
                 self.start(turn, None, out);
                 self.interaction(turn, part, out);
             }
+            // LotusBot's gate holding a command on the host (#395): not a timeline event. The runtime
+            // asks Rust's gate and answers the host (`remote.rs`); the card it shows is the event.
+            "gate" if part.get("outcome").is_none_or(Value::is_null) => {
+                self.start(turn, None, out);
+                out.push(json!({
+                    "type": REMOTE_GATE, "key": id, "requestId": part["requestId"],
+                    "title": part["title"], "target": part["target"], "reason": part.get("reason").cloned().unwrap_or(Value::Null),
+                }));
+            }
+            "gate" => {}
             "result" => {
                 let u = &part["usage"];
                 self.usage = Some(json!({
@@ -374,6 +384,9 @@ impl RemoteMap {
         }
     }
 }
+
+/// What `part` emits for a gate the host holds; `remote.rs` takes it out before the store sees it.
+pub const REMOTE_GATE: &str = "lotus/remoteGate";
 
 /// A host update or page with its turn and part ids scoped to `pane`. A new cell numbers its turns
 /// from `t-0` again, so a thread's second cell would otherwise collide with the first's settled turns.

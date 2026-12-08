@@ -44,7 +44,7 @@ export class RecentAnswers {
 }
 
 /**
- * `POST /v1/chat-cell/:action` — spawn, send, answer, stop, posture, close, permission on a headless cell.
+ * `POST /v1/chat-cell/:action` — spawn, send, answer, gate, stop, posture, close, permission on a headless cell.
  *
  * The desktop Chat's counterpart of the phone's `/m/cells` routes; the adapter decides every answer.
  */

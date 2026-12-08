@@ -1,8 +1,8 @@
 /** Follow Agent Client Protocol shapes so native and converted transcripts can feed the same client (plans/pocket-chat-conversation-model/RESEARCH.md). */
 
-import type { PermissionPart, QuestionPart } from "./interaction.js";
+import type { GatePart, PermissionPart, QuestionPart } from "./interaction.js";
 
-export type { PermissionOption, PermissionPart, QuestionPart } from "./interaction.js";
+export type { GatePart, PermissionOption, PermissionPart, QuestionPart } from "./interaction.js";
 
 /** How much of a given part kind this cell's pipeline can deliver. */
 export type CapLevel =
@@ -162,6 +162,7 @@ export type Part =
   | ToolCallPart
   | PermissionPart
   | QuestionPart
+  | GatePart
   | PlanUpdatePart
   | ModeChangePart
   | StatusPart

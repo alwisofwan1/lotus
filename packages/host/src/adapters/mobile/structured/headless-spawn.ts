@@ -23,6 +23,8 @@ export interface HeadlessSpawnRequest {
   effort?: string;
   /** Which authenticated account to run as, from the list `bootstrap` advertised. */
   profileId?: string;
+  /** A chat LotusBot started (#395): its risky commands wait for the desktop's card. */
+  gate?: boolean;
 }
 
 export interface HeadlessSpawnDeps {
@@ -102,6 +104,7 @@ export async function spawnHeadlessCell(
     ...(req.permissionMode === undefined ? {} : { permissionMode: req.permissionMode }),
     ...(req.model === undefined ? {} : { model: req.model }),
     ...(req.effort === undefined ? {} : { effort: req.effort }),
+    ...(req.gate === true ? { gate: true } : {}),
     // `default` is the CLI's own dir with no CLAUDE_CONFIG_DIR; a bridge configDir would name it and change its keychain item.
     ...(profileId === undefined || profileId === DEFAULT_ACCOUNT ? {} : { profileId }),
   }).catch((err: unknown) => {

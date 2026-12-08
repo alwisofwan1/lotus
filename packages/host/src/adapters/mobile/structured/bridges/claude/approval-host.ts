@@ -40,9 +40,18 @@ export type ApprovalAnswer =
     }
   | { behavior: "deny"; message: string };
 
+/** A risky command LotusBot's gate hook is holding (`gate-hook.ts`, #395). */
+export interface GateAsk {
+  title: string;
+  target: string;
+  reason?: string;
+}
+
 export interface ApprovalHostOptions {
   paneId: string;
   onRequest: (request: ApprovalRequest) => Promise<ApprovalAnswer>;
+  /** Absent: this cell is not gated, and a gate request is refused. */
+  onGate?: (ask: GateAsk) => Promise<ApprovalAnswer>;
 }
 
 export class ApprovalHost {
@@ -102,37 +111,57 @@ export class ApprovalHost {
   }
 
   private async answer(socket: Socket, line: string): Promise<void> {
-    const request = readRequest(line);
+    const parsed = parse(line);
+    const gate = readGate(parsed);
+    const request = gate === undefined ? readRequest(parsed) : undefined;
+    const failed = () => ({ behavior: "deny" as const, message: "Lotus failed to ask." });
     // A request this host cannot read is denied rather than dropped: dropping it would leave
     // the runner waiting forever, which is the one outcome worse than a refusal.
     const answer: ApprovalAnswer =
-      request === undefined
-        ? { behavior: "deny", message: "Lotus could not read the request." }
-        : await this.opts.onRequest(request).catch(() => ({
-            behavior: "deny" as const,
-            message: "Lotus failed to ask.",
-          }));
+      gate !== undefined
+        ? this.opts.onGate === undefined
+          ? { behavior: "deny", message: "This chat has no approval gate." }
+          : await this.opts.onGate(gate).catch(failed)
+        : request === undefined
+          ? { behavior: "deny", message: "Lotus could not read the request." }
+          : await this.opts.onRequest(request).catch(failed);
     if (!socket.destroyed) socket.write(`${JSON.stringify(answer)}\n`);
   }
 }
 
-function readRequest(line: string): ApprovalRequest | undefined {
+function parse(line: string): unknown {
   try {
-    const parsed: unknown = JSON.parse(line);
-    if (typeof parsed !== "object" || parsed === null) return undefined;
-    const raw = parsed as Record<string, unknown>;
-    // An empty name is not a readable request: the operator would be shown a card that
-    // names no tool, which is worse than the refusal they can see and retry.
-    if (typeof raw["toolName"] !== "string" || raw["toolName"] === "") return undefined;
-    return {
-      toolName: raw["toolName"],
-      toolUseId: typeof raw["toolUseId"] === "string" ? raw["toolUseId"] : "",
-      input:
-        typeof raw["input"] === "object" && raw["input"] !== null && !Array.isArray(raw["input"])
-          ? (raw["input"] as Record<string, unknown>)
-          : {},
-    };
+    return JSON.parse(line);
   } catch {
     return undefined;
   }
+}
+
+function readGate(parsed: unknown): GateAsk | undefined {
+  if (typeof parsed !== "object" || parsed === null) return undefined;
+  const gate = (parsed as Record<string, unknown>)["gate"];
+  if (typeof gate !== "object" || gate === null) return undefined;
+  const raw = gate as Record<string, unknown>;
+  if (typeof raw["title"] !== "string" || typeof raw["target"] !== "string") return undefined;
+  return {
+    title: raw["title"],
+    target: raw["target"],
+    ...(typeof raw["reason"] === "string" && raw["reason"].trim() !== "" ? { reason: raw["reason"] } : {}),
+  };
+}
+
+function readRequest(parsed: unknown): ApprovalRequest | undefined {
+  if (typeof parsed !== "object" || parsed === null) return undefined;
+  const raw = parsed as Record<string, unknown>;
+  // An empty name is not a readable request: the operator would be shown a card that
+  // names no tool, which is worse than the refusal they can see and retry.
+  if (typeof raw["toolName"] !== "string" || raw["toolName"] === "") return undefined;
+  return {
+    toolName: raw["toolName"],
+    toolUseId: typeof raw["toolUseId"] === "string" ? raw["toolUseId"] : "",
+    input:
+      typeof raw["input"] === "object" && raw["input"] !== null && !Array.isArray(raw["input"])
+        ? (raw["input"] as Record<string, unknown>)
+        : {},
+  };
 }
