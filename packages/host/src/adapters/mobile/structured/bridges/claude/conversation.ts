@@ -204,9 +204,13 @@ export class ClaudeConversation {
     turn.endedAt = Date.now();
     turn.stopReason = stopReasonOf(message);
     this.settleStreaming();
+    // A denied call that already ran its course as a step (a hook refusal, #395) keeps that
+    // one row; the denial list would only draw it again.
+    const shown = new Set(turn.parts.flatMap((p) => (p.type === "tool_call" ? [p.toolCallId] : [])));
     for (const part of closingParts(message, turn.endedAt - turn.startedAt, (s) =>
       this.stamp(`${turnId}-${s}`),
     )) {
+      if (part.type === "tool_call" && shown.has(part.toolCallId)) continue;
       this.upsert(part);
     }
     this.emit({

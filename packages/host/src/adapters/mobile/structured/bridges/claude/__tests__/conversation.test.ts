@@ -210,6 +210,26 @@ describe("ClaudeConversation, shapes the capture did not contain", () => {
     expect(denied?.output?.text).toContain("denied");
   });
 
+  it("does not draw a refused tool twice when its step is already on the page (#395)", () => {
+    const c = new ClaudeConversation("ss-claude");
+    c.openTurn("push it");
+    c.apply({
+      type: "assistant",
+      message: { content: [{ type: "tool_use", id: "toolu_7", name: "Bash", input: { command: "git push" } }] },
+    });
+    c.apply({
+      type: "user",
+      message: { content: [{ type: "tool_result", tool_use_id: "toolu_7", is_error: true, content: "PreToolUse:Bash hook error: rejected" }] },
+    });
+    c.apply({
+      type: "result",
+      stop_reason: "end_turn",
+      permission_denials: [{ tool_name: "Bash", tool_use_id: "toolu_7", tool_input: { command: "git push" } }],
+    });
+    expect(tools(c)).toHaveLength(1);
+    expect(tools(c)[0]).toMatchObject({ toolCallId: "toolu_7", status: "failed" });
+  });
+
   it("holds a question the runner asked, and answers it by printed digit", () => {
     const c = replay();
     expect(c.pendingPermission()).toBeUndefined();
