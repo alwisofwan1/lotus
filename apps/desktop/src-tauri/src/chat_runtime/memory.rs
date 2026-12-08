@@ -87,15 +87,27 @@ pub fn used(dir: &Path) -> usize {
     walk(&memory_dir(dir))
 }
 
+/// The line the list shows: a header's `description:` when the note has one (Claude writes notes
+/// with a `---` header), else its first line of text.
 fn summary(text: &str) -> String {
-    let line = text
-        .lines()
-        .map(|l| l.trim().trim_start_matches(['#', '-', '*', '>']).trim())
-        .find(|l| !l.is_empty() && *l != "---")
-        .unwrap_or("");
+    let mut body = text;
+    let mut described = None;
+    if let Some(rest) = text.strip_prefix("---\n") {
+        if let Some((head, after)) = rest.split_once("\n---") {
+            described = head.lines().find_map(|l| l.trim().strip_prefix("description:")).map(str::trim).filter(|d| !d.is_empty());
+            body = after;
+        }
+    }
+    let line = described.unwrap_or_else(|| {
+        body.lines()
+            .map(|l| l.trim().trim_start_matches(['#', '-', '*', '>']).trim())
+            .find(|l| !l.is_empty() && *l != "---")
+            .unwrap_or("")
+    });
+    let line = line.replace("**", "");
     match line.char_indices().nth(SUMMARY_MAX) {
         Some((at, _)) => format!("{}…", &line[..at]),
-        None => line.to_string(),
+        None => line,
     }
 }
 
@@ -178,7 +190,12 @@ pub struct TurnContext {
 }
 
 pub fn for_turn(dir: &Path, settings: &Value) -> TurnContext {
-    let index = std::fs::read_to_string(memory_dir(dir).join(format!("{INDEX}.md"))).unwrap_or_default();
+    let path = memory_dir(dir).join(format!("{INDEX}.md"));
+    // An empty index from the first message on, so LotusBot's first Read or Edit of it finds a file.
+    if !path.exists() && std::fs::create_dir_all(memory_dir(dir)).is_ok() {
+        let _ = std::fs::write(&path, "");
+    }
+    let index = std::fs::read_to_string(&path).unwrap_or_default();
     TurnContext {
         profile: cut(&read_profile(dir), PROFILE_CAP),
         memory_index: cut(&index, INDEX_CAP),
@@ -239,6 +256,7 @@ mod tests {
     fn the_profile_round_trips_and_reaches_a_turn_cut_at_its_cap() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(for_turn(dir.path(), &json!({})), TurnContext { memory_cap: Some(8192), ..Default::default() });
+        assert!(memory_dir(dir.path()).join("MEMORY.md").exists(), "an empty index waits for LotusBot's first read");
         write_profile(dir.path(), "  Developer on Orbit.\n").unwrap();
         assert_eq!(read_profile(dir.path()), "Developer on Orbit.");
         write_profile(dir.path(), &"é".repeat(PROFILE_CAP)).unwrap();
@@ -268,6 +286,11 @@ mod tests {
         assert_eq!(listed.iter().map(|n| (n.name.as_str(), n.index)).collect::<Vec<_>>(), [("MEMORY", true), ("acme", false)]);
         assert_eq!(listed[1].summary, "Acme");
         assert_eq!(used(dir.path()), listed.iter().map(|n| n.bytes).sum::<usize>() + 5, "the cap counts files that are not notes too");
+        save_note(dir.path(), "habits", "---\nname: habits\ndescription: Reviews PRs before 10:00\nmetadata:\n  type: user\n---\n\n**How:** oldest first.").unwrap();
+        save_note(dir.path(), "plain", "---\nname: plain\n---\n\n**How:** oldest first.").unwrap();
+        let by_name = |n: &str| notes(dir.path()).into_iter().find(|x| x.name == n).unwrap().summary;
+        assert_eq!(by_name("habits"), "Reviews PRs before 10:00", "the header's description, not `name:`");
+        assert_eq!(by_name("plain"), "How: oldest first.");
     }
 
     #[test]
