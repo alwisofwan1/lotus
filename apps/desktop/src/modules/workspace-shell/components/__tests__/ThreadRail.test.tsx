@@ -216,3 +216,13 @@ describe("Command Rail keyboard", () => {
     expect(search.value).toBe("");
   });
 });
+
+describe("LotusBot's row (#383)", () => {
+  it("draws its avatar where other rows draw nothing, and keeps the unread dot as a badge", () => {
+    const { container } = renderRail([{ id: "pinned", label: "Pinned", threads: [{ ...row("b", "ready"), title: "Jarvis", avatar: "🦉" }, row("x")] }]);
+    const lead = container.querySelector('[data-row-id="b"] .ws-cmd-lead')!;
+    expect(lead).toHaveTextContent("🦉");
+    expect(lead).toHaveAttribute("data-avatar");
+    expect(container.querySelector('[data-row-id="x"] .ws-cmd-lead')).toBeEmptyDOMElement();
+  });
+});

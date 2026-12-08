@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { SOUL_CAP, SOUL_PRESETS, soulAvatar, soulBytes, soulMeter } from "../lotusbot-soul";
+import { SOUL_CAP, SOUL_PRESETS, soulAvatar, soulBytes, soulMeter, soulSource } from "../lotusbot-soul";
 
 describe("LotusBot's Soul (#383)", () => {
   it("draws the chosen emoji, else the name's first letter in capitals", () => {
@@ -22,5 +22,14 @@ describe("LotusBot's Soul (#383)", () => {
       expect(preset.body.length).toBeGreaterThan(40);
       expect(preset.body).not.toMatch(/approv|permission|card/i);
     }
+  });
+
+  it("says where the text came from: a preset as is, a preset edited, or the user's own", () => {
+    const casual = SOUL_PRESETS[1];
+    expect(soulSource(casual.body, null)).toEqual({ kind: "preset", label: "Casual" });
+    expect(soulSource(`  ${casual.body}\n`, null)).toEqual({ kind: "preset", label: "Casual" });
+    expect(soulSource(`${casual.body} Call me Boss.`, "Casual")).toEqual({ kind: "edited", label: "Casual" });
+    expect(soulSource("Be brief.", null)).toEqual({ kind: "own" });
+    expect(soulSource("", "Casual")).toEqual({ kind: "empty" });
   });
 });

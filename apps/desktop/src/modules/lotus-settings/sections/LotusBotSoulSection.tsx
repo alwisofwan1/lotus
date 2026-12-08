@@ -1,8 +1,10 @@
 "use client";
+import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
-import { SOUL_PRESETS, soulAvatar, soulBytes, soulMeter, type LotusBotSoul } from "@/modules/chat/domain/lotusbot-soul";
+import { SOUL_PRESETS, soulAvatar, soulBytes, soulMeter, soulSource, type LotusBotSoul, type SoulSource } from "@/modules/chat/domain/lotusbot-soul";
+import { LotusBotMark } from "@/modules/chat/ui/LotusBotMark";
 import { getLotusBotSoul, saveLotusBotSoul } from "@/modules/chat/runtime/chat-runtime-client";
 import { SettingRow, SettingsGroup } from "../components/SettingsGroup";
 
@@ -19,6 +21,9 @@ export function LotusBotSoulSection() {
   const [name, setName] = useState("");
   const [body, setBody] = useState("");
   const [status, setStatus] = useState<Status>({ kind: "idle" });
+  // The preset the text was last filled from, so an edit reads "Casual, edited" (never saved).
+  const [startedFrom, setStartedFrom] = useState<string | null>(null);
+  const [replacing, setReplacing] = useState<string | null>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -47,9 +52,20 @@ export function LotusBotSoulSection() {
   };
 
   const meter = soulMeter(soulBytes(body));
-  const initial = soulAvatar({ name: name || saved.name, avatar: null });
-  const avatars = [{ value: null, label: initial, aria: `Initial ${initial}` }, ...EMOJI.map((e) => ({ value: e, label: e, aria: `Avatar ${e}` }))];
+  const shownName = name.trim() || saved.name;
+  const initial = soulAvatar({ name: shownName, avatar: null });
+  const avatars = [{ value: null as string | null, label: initial, aria: `Initial ${initial}` }, ...EMOJI.map((e) => ({ value: e, label: e, aria: `Avatar ${e}` }))];
   if (saved.avatar && !EMOJI.includes(saved.avatar)) avatars.push({ value: saved.avatar, label: saved.avatar, aria: `Avatar ${saved.avatar}` });
+  const source = soulSource(body, startedFrom);
+
+  const fill = (label: string) => {
+    setBody(SOUL_PRESETS.find((p) => p.label === label)?.body ?? "");
+    setStartedFrom(label);
+    setReplacing(null);
+    editor.current?.focus();
+  };
+  // A preset never overwrites the user's own words without asking.
+  const pick = (label: string) => (source.kind === "own" || source.kind === "edited" ? setReplacing(label) : fill(label));
 
   return (
     <div className="flex flex-col gap-6">
@@ -65,7 +81,7 @@ export function LotusBotSoulSection() {
           />
         </SettingRow>
         <SettingRow label="Avatar" description="Its initial, or one emoji.">
-          <div role="radiogroup" aria-label="Avatar" className="flex items-center gap-1">
+          <div role="radiogroup" aria-label="Avatar" className="lotusbot-avatars">
             {avatars.map((a) => (
               <button
                 key={a.aria}
@@ -74,8 +90,7 @@ export function LotusBotSoulSection() {
                 aria-checked={saved.avatar === a.value}
                 aria-label={a.aria}
                 onClick={() => save({ avatar: a.value })}
-                className="ui-btn grid size-8 place-items-center rounded-full p-0 aria-checked:border-(--text-muted)"
-                data-variant="ghost"
+                className="lotusbot-avatar-pick"
               >
                 {a.label}
               </button>
@@ -83,6 +98,13 @@ export function LotusBotSoulSection() {
             <OtherEmoji onPick={(emoji) => save({ avatar: emoji })} />
           </div>
         </SettingRow>
+        <div className="lotusbot-preview" aria-label="Looks like this">
+          <span>Looks like this</span>
+          <span className="lotusbot-preview-row">
+            <LotusBotMark text={saved.avatar ?? initial} />
+            <span>{shownName}</span>
+          </span>
+        </div>
       </SettingsGroup>
 
       <SettingsGroup
@@ -92,9 +114,21 @@ export function LotusBotSoulSection() {
         footer="🔒 Approvals are not part of the Soul. Nothing written here can turn them off."
       >
         <SettingRow
-          label="Start from"
+          label="Start from a preset"
           body={
             <>
+              {replacing ? (
+                <div className="lotusbot-replace" role="group" aria-label="Replace the Soul text">
+                  <span>Replace your text with {replacing}?</span>
+                  <span className="flex-1" />
+                  <Button size="sm" variant="secondary" onClick={() => setReplacing(null)}>
+                    Keep mine
+                  </Button>
+                  <Button size="sm" variant="primary" onMouseDown={(e) => e.preventDefault()} onClick={() => fill(replacing)}>
+                    Replace
+                  </Button>
+                </div>
+              ) : null}
               <textarea
                 ref={editor}
                 aria-label="Soul"
@@ -105,28 +139,30 @@ export function LotusBotSoulSection() {
                 onBlur={() => save({ body })}
                 className="ui-field w-full"
               />
+              <p className="ds-t-meta mt-1 text-(--ds-text-muted)" style={{ margin: 0 }}>
+                {sourceLine(source)}
+              </p>
               {meter.over ? (
-                <p className="ds-t-meta mt-1 text-(--warning,#d97706)" style={{ margin: 0 }}>
+                <p className="ds-t-meta mt-1 text-(--ds-warning)" style={{ margin: 0 }}>
                   Over 4 KB: LotusBot gets only the first 4 KB of this text.
                 </p>
               ) : null}
             </>
           }
         >
-          <div className="flex gap-1">
+          <div className="ui-seg" role="group" aria-label="Soul presets">
             {SOUL_PRESETS.map((preset) => (
-              <Button
+              <button
                 key={preset.label}
-                size="sm"
-                variant="ghost"
+                type="button"
+                className="ui-seg-btn"
+                aria-pressed={source.kind === "preset" && source.label === preset.label}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  setBody(preset.body);
-                  editor.current?.focus();
-                }}
+                onClick={() => pick(preset.label)}
               >
+                {source.kind === "preset" && source.label === preset.label ? <Check size={12} aria-hidden /> : null}
                 {preset.label}
-              </Button>
+              </button>
             ))}
           </div>
         </SettingRow>
@@ -145,6 +181,19 @@ export function LotusBotSoulSection() {
   );
 }
 
+function sourceLine(source: SoulSource): string {
+  switch (source.kind) {
+    case "preset":
+      return `Using ${source.label}`;
+    case "edited":
+      return `${source.label}, edited`;
+    case "own":
+      return "Your own text";
+    case "empty":
+      return "Empty: LotusBot speaks in its default way.";
+  }
+}
+
 /** One emoji of the user's own, picked with the system emoji keyboard or pasted. */
 function OtherEmoji({ onPick }: { onPick: (emoji: string) => void }) {
   const [draft, setDraft] = useState("");
@@ -157,11 +206,12 @@ function OtherEmoji({ onPick }: { onPick: (emoji: string) => void }) {
     <Input
       aria-label="Other emoji"
       placeholder="＋"
+      title="Other emoji"
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => { if (e.key === "Enter") commit(); }}
-      className="w-12 text-center"
+      className="lotusbot-avatar-other"
     />
   );
 }

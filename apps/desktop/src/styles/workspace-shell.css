@@ -3519,3 +3519,14 @@ html[data-pane-dragging="true"], html[data-pane-dragging="true"] * { cursor: gra
   border-color: var(--ws-popover-line);
   box-shadow: var(--ws-popover-lift);
 }
+/* LotusBot's row (Soul): its avatar fills the lead; the unread or waiting dot sits on it as a badge. */
+.ws-cmd-lead[data-avatar] { position: relative; }
+.ws-cmd-lead[data-avatar] .chat-lotusbot-mark { width: 14px; height: 14px; font-size: 9px; }
+.ws-cmd-item:is([data-state="ready"], [data-state="waiting"]) .ws-cmd-lead[data-avatar]::before {
+  position: absolute;
+  top: -2px;
+  right: -3px;
+  width: 6px;
+  height: 6px;
+  box-shadow: 0 0 0 1.5px var(--ds-bg);
+}

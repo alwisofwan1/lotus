@@ -5515,3 +5515,81 @@ button.chat-problems-txt { cursor: pointer; }
   line-height: 1;
 }
 .chat-rail-row > .chat-lotusbot-mark { margin-top: 1px; }
+
+/* Settings › LotusBot (#383): the chosen avatar is filled, ringed in ink and ticked, so a choice always shows. */
+.lotusbot-avatars { display: flex; align-items: center; gap: 6px; }
+.lotusbot-avatar-pick {
+  position: relative;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ds-text);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lotusbot-avatar-pick:hover { background: color-mix(in oklab, var(--ds-text) 6%, transparent); }
+.lotusbot-avatar-pick:focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: 2px; }
+.lotusbot-avatar-pick[aria-checked="true"] {
+  background: color-mix(in oklab, var(--ds-text) 6%, transparent);
+  box-shadow: 0 0 0 2px var(--ds-accent);
+}
+.lotusbot-avatar-pick[aria-checked="true"]::after {
+  content: "✓";
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: var(--ds-accent);
+  color: var(--ds-accent-text);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+.lotusbot-avatar-other.lotusbot-avatar-other {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px dashed var(--ds-hairline);
+  border-radius: 999px;
+  background: transparent;
+  text-align: center;
+}
+.lotusbot-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--ds-hairline);
+  color: var(--ds-text-muted);
+  font-size: var(--ds-t-meta);
+}
+.lotusbot-preview-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--ds-text) 6%, transparent);
+  color: var(--ds-text);
+  font-weight: 500;
+}
+.lotusbot-replace {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--ds-hairline);
+  border-radius: 9px;
+  background: var(--ds-surface-raised);
+  font-size: var(--ds-t-meta);
+}

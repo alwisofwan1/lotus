@@ -176,9 +176,11 @@ impl ChatRuntime {
         let mut core = self.inner.core.lock();
         let store = core.store()?;
         store.set_role(&record.id, ROLE)?;
-        store.rename(&record.id, DEFAULT_NAME)?;
+        // The Soul's name, so a LotusBot made again after a delete keeps the name the user gave it (#383).
+        let name = super::soul::read(dir).name;
+        store.rename(&record.id, &name)?;
         // Named now, so the frontend never gives it a Name Pool handle ("Rei") it would introduce itself by.
-        store.set_agent_name(&record.id, DEFAULT_NAME)?;
+        store.set_agent_name(&record.id, &name)?;
         store.set_pinned(&record.id, Some(super::now_ms()))?;
         store.thread(&record.id)?.ok_or_else(|| "LotusBot's thread vanished".into())
     }

@@ -1447,4 +1447,10 @@ fn only_lotusbot_itself_gets_the_soul_and_saving_it_renames_its_thread() {
     let renamed = rt.inner.core.lock().store().unwrap().thread(&bot).unwrap().unwrap();
     assert_eq!((renamed.title.as_deref(), renamed.agent_name.as_deref()), (Some("Jarvis"), Some("Jarvis")));
     assert!(rt.save_lotusbot_soul_in(&dir, " ", None, "x").is_err());
+
+    // A LotusBot made again (the old one archived or deleted) takes the Soul's name, not the default.
+    rt.inner.core.lock().store().unwrap().set_archived(&bot, true).unwrap();
+    let again = rt.open_lotusbot_in(&dir, &json!({})).unwrap();
+    assert_ne!(again.id, bot);
+    assert_eq!((again.title.as_deref(), again.agent_name.as_deref()), (Some("Jarvis"), Some("Jarvis")));
 }

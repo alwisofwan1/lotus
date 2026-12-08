@@ -92,18 +92,53 @@ describe("Settings › LotusBot › Soul (#383)", () => {
     expect(soul.save).toHaveBeenLastCalledWith({ name: "Jarvis", avatar: null, body: "" });
   });
 
-  it("fills the editor from a preset, keeps edits, and saves only on leaving the field", async () => {
+  it("marks the chosen avatar and previews the rail row with the name being typed", async () => {
+    soul.saved = { soul: { name: "Xterm", avatar: "🦉", body: "" }, bytes: 0, cap: 4096 };
+    render(<LotusBotSoulSection />);
+    const owl = await screen.findByRole("radio", { name: "Avatar 🦉" });
+    expect(owl).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Initial X" })).not.toBeChecked();
+    const preview = screen.getByLabelText("Looks like this");
+    expect(preview).toHaveTextContent("🦉Xterm");
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Jarvis" } });
+    expect(preview).toHaveTextContent("🦉Jarvis");
+  });
+
+  it("fills an empty editor from a preset, marks it, says when it was edited, and saves only on leaving the field", async () => {
     render(<LotusBotSoulSection />);
     const editor = await screen.findByRole("textbox", { name: "Soul" });
+    expect(screen.getByText("Empty: LotusBot speaks in its default way.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Casual" }));
     expect((editor as HTMLTextAreaElement).value).toMatch(/^Tone: relaxed/);
+    expect(screen.getByRole("button", { name: "Casual" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Using Casual")).toBeInTheDocument();
     expect(soul.save).not.toHaveBeenCalled();
 
     fireEvent.change(editor, { target: { value: "Tone: relaxed. Call me Boss." } });
+    expect(screen.getByRole("button", { name: "Casual" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("Casual, edited")).toBeInTheDocument();
     fireEvent.blur(editor);
     await act(async () => {});
     expect(soul.save).toHaveBeenLastCalledWith({ name: "LotusBot", avatar: null, body: "Tone: relaxed. Call me Boss." });
     expect(screen.getByText(/Approvals are not part of the Soul/)).toBeInTheDocument();
+  });
+
+  it("asks before a preset replaces the user's own text", async () => {
+    soul.saved = { soul: { name: "LotusBot", avatar: null, body: "Speak like a pirate." }, bytes: 20, cap: 4096 };
+    render(<LotusBotSoulSection />);
+    const editor = (await screen.findByRole("textbox", { name: "Soul" })) as HTMLTextAreaElement;
+    expect(screen.getByText("Your own text")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Formal" }));
+    expect(screen.getByText(/Replace your text with Formal\?/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep mine" }));
+    expect(editor.value).toBe("Speak like a pirate.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Formal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Replace" }));
+    expect(editor.value).toMatch(/^Tone: formal/);
+    expect(screen.getByText("Using Formal")).toBeInTheDocument();
   });
 
   it("warns when the Soul is over the cap, and shows a refused save", async () => {

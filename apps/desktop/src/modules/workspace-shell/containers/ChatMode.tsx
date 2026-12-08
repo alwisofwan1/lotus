@@ -3,12 +3,13 @@
 import "@/styles/chat.css";
 
 import { useEffect, useState } from "react";
-import { agentsLine, displayTitle, placeName, railChildren, railDescendants, railSections, railState, shortSince, sinceLabel, verifyLabel, visibleChildren } from "@/modules/chat/domain/rail";
+import { agentsLine, displayTitle, isLotusBot, placeName, railChildren, railDescendants, railSections, railState, shortSince, sinceLabel, verifyLabel, visibleChildren } from "@/modules/chat/domain/rail";
 import type { ChatThread } from "@/modules/chat/runtime/chat-runtime-client";
 import type { ThreadRow } from "@/modules/workspace-shell/components/ThreadRail";
 import { markChatThreadRead } from "@/modules/chat/runtime/chat-runtime-client";
 import { ChatPage, type ChatRail } from "@/modules/chat/ui/ChatPage";
 import { useThreadActions } from "@/modules/chat/ui/ThreadActions";
+import { useLotusBotAvatar } from "@/modules/chat/ui/LotusBotMark";
 import { SplitHandle } from "@/modules/workspace-shell/components/SplitHandle";
 import { draftPreview, readComposerDraft } from "@/modules/chat/domain/composer-draft";
 import { useDraftThreads } from "@/modules/chat/view-model/useDraftThreads";
@@ -69,6 +70,7 @@ export function ChatMode({
   onRevealWork,
 }: ChatModeProps) {
   const { threads, setThreads, activeId, setActiveId, now } = rail;
+  const botAvatar = useLotusBotAvatar(threads.some(isLotusBot));
   const drafted = useDraftThreads();
   // Read when the rail draws, not per keystroke: only whether a draft exists is pushed.
   const draftOf = (threadId: string) => {
@@ -201,6 +203,7 @@ export function ChatMode({
           time: shortSince(state === "ready" ? (thread.lastTurnEndedAt ?? thread.updatedAt) : thread.updatedAt, now),
           runningSince: thread.turnStartedAt ?? undefined,
           draft: draftOf(thread.id),
+          avatar: isLotusBot(thread) ? botAvatar : undefined,
           children: unfolded ? [...nativeRows(thread.id), ...visibleChildren(children.get(thread.id) ?? [], activeId).map(childRow)] : undefined,
         };
       }),

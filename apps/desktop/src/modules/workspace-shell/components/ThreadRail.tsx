@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight, Ellipsis, Plus, Search } from "lucide-react";
 import { KawungLoader } from "./KawungLoader";
+import { LotusBotMark } from "@/modules/chat/ui/LotusBotMark";
 import { RailFooter } from "./RailFooter";
 import { useLotusSettings } from "@/modules/lotus-settings/lotus-settings-context";
 import { useSectionReturn } from "@/modules/workspace-shell/hooks/useSectionReturn";
@@ -28,6 +29,8 @@ export interface ThreadRow {
   native?: boolean;
   /** An unsent draft's start (mockups/chat-rail-draft.html, A): a read row says "Draft" where its time was. */
   draft?: string;
+  /** LotusBot's avatar from its Soul (#383): drawn in the lead, where other rows draw nothing at rest. */
+  avatar?: string;
 }
 
 export interface ThreadGroup {
@@ -316,8 +319,8 @@ function RailRow({
         onClick={() => onSelect(row.id)}
         {...actions?.rowProps(row.id)}
       >
-        <span className="ws-cmd-lead" aria-hidden>
-          {state === "running" ? <KawungLoader /> : null}
+        <span className="ws-cmd-lead" aria-hidden data-avatar={row.avatar && state !== "running" ? "" : undefined}>
+          {state === "running" ? <KawungLoader /> : row.avatar ? <LotusBotMark text={row.avatar} /> : null}
         </span>
         <span className="ws-cmd-body">
           <span className="ws-cmd-title">

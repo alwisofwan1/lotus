@@ -42,3 +42,14 @@ export function soulBytes(text: string): number {
 export function soulMeter(bytes: number): { label: string; over: boolean } {
   return { label: `${(bytes / 1024).toFixed(1)} / ${SOUL_CAP / 1024} KB`, over: bytes > SOUL_CAP };
 }
+
+export type SoulSource = { kind: "preset" | "edited"; label: string } | { kind: "own" } | { kind: "empty" };
+
+/** Where the editor's text came from, so Settings can say "Using Casual", "Casual, edited" or "Your own text". */
+export function soulSource(body: string, startedFrom: string | null): SoulSource {
+  const text = body.trim();
+  if (!text) return { kind: "empty" };
+  const same = SOUL_PRESETS.find((p) => p.body === text);
+  if (same) return { kind: "preset", label: same.label };
+  return startedFrom ? { kind: "edited", label: startedFrom } : { kind: "own" };
+}
