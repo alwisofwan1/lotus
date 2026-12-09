@@ -403,6 +403,13 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
   cell" di spec. Kartunya: "Close an agent and remove its pane" + paneId.
 - Bangun dari Lotus (wake) bukan pesan pengguna: kalau LotusBot sudah membaca konten luar sebelum
   wake, delegasi di turn wake tetap butuh kartu (§13).
+- Story 44 di spec ("bypassPermissions refused") sudah diganti oleh §9 (2026-12-07): LotusBot
+  berjalan di bypassPermissions; tanpa Bash, tulis hanya di foldernya, dan blok Soul/Profile tetap
+  dijaga hook.
+- Sesuai desain: story 8 (LotusBot dibangunkan, lalu membaca hasil dengan `lotus_chat_wait`) dan
+  story 14 (label "Lotus" di Live Voice adalah asisten suara terpisah; dikte Chat memakai nama Soul).
+- Dipindah ke task baru: chat LotusBot di Pocket (story 39) → #399; agent terminal/Code di brief
+  (story 36) → #400; hasil chat anak sebagai konten luar → #401.
 
 ## Alternatif yang ditolak
 
