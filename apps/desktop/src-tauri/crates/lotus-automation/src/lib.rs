@@ -22,6 +22,7 @@ pub mod google;
 pub mod notion;
 pub mod outbox;
 mod model;
+pub mod morning_summary;
 mod ports;
 pub mod pane;
 pub mod pr_review;

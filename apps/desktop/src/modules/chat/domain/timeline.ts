@@ -4,6 +4,7 @@
 //
 // Grouping rule: inside a turn, every run of items between two agent messages is one work row.
 
+import type { MorningBrief } from "./morning-brief";
 import { isPlanItem } from "./plan";
 import type { Attachment, ItemStatus, ThreadItem } from "./thread-event";
 import type { InteractionState, ItemState, ThreadState, TurnState } from "./thread-state";
@@ -66,7 +67,7 @@ export type TimelineRow =
   | { kind: "approval"; id: string; turnId: string | null; interaction: InteractionState }
   | { kind: "notice"; id: string; turnId: string | null; tone: "info" | "warning" | "error"; text: string }
   // An Automation's result posted into LotusBot's chat (#385, mockups/lotusbot-automation-output.html).
-  | { kind: "posted"; id: string; turnId: null; automation: string; text: string; cut: boolean; at: number }
+  | { kind: "posted"; id: string; turnId: null; automation: string; text: string; cut: boolean; at: number; brief?: MorningBrief }
   // The chat sat quiet for at least GAP_MS before this turn (mockups/chat-composer-ux-audit.html, P1).
   | { kind: "gap"; id: string; turnId: string; at: number; afterMs: number }
   // This chat is a fork of another one, made after the turns above (mockups/chat-fork-turn.html).
@@ -132,7 +133,7 @@ export function buildTimelineRows(state: ThreadState): TimelineRow[] {
   };
   const postsAfter = (count: number) =>
     state.posts.forEach((p, index) => {
-      if (p.afterTurns === count) rows.push({ kind: "posted", id: `posted:${index}`, turnId: null, automation: p.automation, text: p.text, cut: p.cut, at: p.at });
+      if (p.afterTurns === count) rows.push({ kind: "posted", id: `posted:${index}`, turnId: null, automation: p.automation, text: p.text, cut: p.cut, at: p.at, brief: p.brief });
     });
   postsAfter(0);
   let lastActive: number | null = null;

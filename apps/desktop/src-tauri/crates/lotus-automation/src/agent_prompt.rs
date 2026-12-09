@@ -45,6 +45,8 @@ pub struct LotusBotPost {
     pub automation_name: String,
     pub run_id: String,
     pub text: String,
+    /// A structured brief the chat draws as a card (the morning summary, #388); `None`: just `text`.
+    pub brief: Option<Value>,
 }
 
 /// Posts into the LotusBot chat: the app's Chat runtime, which LotusBot reads with the user's next message.
@@ -455,6 +457,7 @@ impl Inner {
                 automation_name: ctx.automation.name.clone(),
                 run_id: ctx.run_id.clone(),
                 text: text.clone(),
+                brief: None,
             };
             let outcome = match &self.lotusbot {
                 Some(poster) => match poster.post(post).await {

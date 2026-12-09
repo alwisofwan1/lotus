@@ -1591,7 +1591,7 @@ async fn only_lotusbot_itself_may_propose_and_an_unchanged_or_oversized_text_sho
 // ---- An Automation posts its result into LotusBot's chat (#385) ----
 
 fn a_post(text: &str) -> posted::Post {
-    posted::Post { automation_id: "auto-1".into(), automation_name: "Morning PR check".into(), run_id: "run-1".into(), text: text.into() }
+    posted::Post { automation_id: "auto-1".into(), automation_name: "Morning PR check".into(), run_id: "run-1".into(), text: text.into(), brief: None }
 }
 
 fn idle_bot(rt: &ChatRuntime) -> String {

@@ -1731,6 +1731,130 @@ span.chat-quote-review { cursor: default; }
 /* Body lines up under the name, past the 24px chip and its 10px gap. */
 .chat-posted-body { padding-left: 34px; color: var(--ds-text-secondary); }
 .chat-posted-foot { margin: 8px 0 0 34px; color: var(--ds-text-quiet); font-size: 11.5px; }
+/* The morning summary's cover (#388, mockups/lotusbot-morning-brief.html, direction B) */
+.chat-brief-row { padding-block: 22px 10px; }
+.chat-brief {
+  --brief-serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+  --brief-sun: #f2d24b; /* color-literal-ok: the sticker's sun yellow, one colour in both themes */
+  position: relative;
+  padding: 0 44px;
+  color: var(--ds-text);
+}
+.chat-brief-side {
+  position: absolute;
+  top: 64px;
+  font: italic 600 22px/1 var(--brief-serif);
+  letter-spacing: -0.01em;
+  writing-mode: vertical-rl;
+  white-space: nowrap;
+}
+.chat-brief-side--l { left: 0; transform: rotate(180deg); }
+.chat-brief-side--r { right: 0; }
+.chat-brief-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 240px;
+  overflow: hidden;
+  border-radius: 6px;
+}
+/* Print-like grain over the colours. */
+.chat-brief-cover::after {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(0, 0, 0, 0.25) 1px, transparent 1.2px); /* color-literal-ok: grain dots, the same over any palette */
+  background-size: 4px 4px;
+  content: "";
+  mix-blend-mode: multiply;
+  opacity: 0.35;
+  pointer-events: none;
+}
+[data-theme-type="dark"] .chat-brief-cover { filter: saturate(0.85) brightness(0.82); }
+.chat-brief-title {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  color: #fff8d6; /* color-literal-ok: cream title over the picture, read on both themes */
+  text-align: center;
+  text-shadow: 0 2px 18px rgba(40, 25, 10, 0.35); /* color-literal-ok: lifts the title off the picture */
+}
+.chat-brief-title i { display: block; font: italic 500 36px/1 var(--brief-serif); }
+.chat-brief-title b { display: block; font: 600 64px/0.95 var(--brief-serif); letter-spacing: -0.02em; }
+.chat-brief-cap { display: flex; justify-content: space-between; gap: 20px; margin: 12px 0 20px; }
+.chat-brief-cap p { max-width: 460px; margin: 0; color: var(--ds-text-secondary); font: italic 16px/1.5 var(--brief-serif); }
+.chat-brief-cap small {
+  flex: none;
+  color: var(--ds-text-quiet);
+  font: 11px/1.6 var(--font-mono, ui-monospace, monospace);
+  letter-spacing: 0.04em;
+  text-align: right;
+}
+.chat-brief-first {
+  position: relative;
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: 24px;
+  margin-bottom: 18px;
+  padding: 24px 26px 30px;
+  border-radius: 10px;
+  background: var(--ds-stone);
+}
+.chat-brief-first h3 { margin: 0; font: italic 500 23px/1.2 var(--brief-serif); }
+.chat-brief-first-label { margin: 0 0 6px; font-size: 15.5px; font-weight: 600; line-height: 1.35; }
+.chat-brief-first-why { margin: 0; color: var(--ds-text-muted); font-size: 14px; line-height: 1.6; }
+.chat-brief-sticker {
+  position: absolute;
+  bottom: -24px;
+  left: 14px;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  transform: rotate(-12deg);
+  transition: transform 0.2s;
+}
+.chat-brief-sticker:hover { transform: rotate(-4deg) scale(1.04); }
+.chat-brief-sticker:focus-visible { outline: 2px solid var(--ds-text); outline-offset: 2px; border-radius: 50%; }
+.chat-brief-sticker svg { position: absolute; inset: 0; fill: var(--brief-sun); }
+.chat-brief-sticker span {
+  position: relative;
+  color: #1d1a17; /* color-literal-ok: ink on the yellow sticker, both themes */
+  font: italic 600 17px/1.05 var(--brief-serif);
+  text-align: center;
+}
+.chat-brief-list { margin: 36px 0 0; padding: 0; list-style: none; }
+.chat-brief-list li { border-top: 1px solid var(--ds-border); }
+.chat-brief-list button {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  gap: 12px;
+  align-items: baseline;
+  width: 100%;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  color: var(--ds-text);
+  font: inherit;
+  font-size: 14.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.chat-brief-list button:hover .chat-brief-what { text-decoration: underline; text-underline-offset: 3px; }
+.chat-brief-n { color: var(--ds-text-quiet); font: italic 14px var(--brief-serif); }
+.chat-brief-what em { color: var(--ds-text-muted); font-style: normal; }
+.chat-brief-k {
+  color: var(--ds-text-quiet);
+  font: 10.5px var(--font-mono, ui-monospace, monospace);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.chat-brief-k[data-new] { color: var(--ds-success); }
+.chat-brief-foot { margin: 10px 0 0; color: var(--ds-text-quiet); font-size: 12px; }
 /* LotusBot's Soul / About you proposal (#389, mockups/lotusbot-proposal.html) */
 .chat-proposal-kicker { display: inline-flex; align-items: center; gap: 7px; }
 .chat-proposal-kicker .chat-lotusbot-mark { width: 16px; height: 16px; border-radius: 5px; font-size: 9px; }

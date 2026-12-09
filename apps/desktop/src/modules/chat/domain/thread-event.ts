@@ -7,6 +7,7 @@
 
 import "@/lib/zod-jitless"; // its only user since CodeChat's tools went (07p): keeps the CSP probe off
 import { z } from "zod";
+import { morningBriefSchema } from "./morning-brief";
 
 export const THREAD_EVENT_VERSION = 7;
 
@@ -225,6 +226,8 @@ export const threadEventSchema = z.discriminatedUnion("type", [
     text: z.string(),
     // Cut at 4,000 characters; the whole result stays in Automations.
     cut: z.boolean(),
+    // The morning summary's brief (#388), drawn as a cover; one that does not parse falls back to `text`.
+    brief: morningBriefSchema.optional().catch(undefined),
   }),
   // A sent message was edited (mockups/chat-user-actions.html): its turn and all after it leave the conversation.
   z.object({ type: z.literal("thread/rewound"), turnId: z.string() }),

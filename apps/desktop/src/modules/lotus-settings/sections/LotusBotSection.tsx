@@ -7,6 +7,7 @@ import { SettingsSection } from "../components/SettingsSection";
 import { DEFAULT_MEMORY_CAP_KB, MEMORY_CAP_CHOICES } from "@/modules/chat/domain/lotusbot-memory";
 import { SettingRow } from "../components/SettingsGroup";
 import { LotusBotMemorySection } from "./LotusBotMemorySection";
+import { LotusBotMorningSection } from "./LotusBotMorningSection";
 import { LotusBotProfileSection } from "./LotusBotProfileSection";
 import { LotusBotSoulSection } from "./LotusBotSoulSection";
 
@@ -37,6 +38,7 @@ export function LotusBotSection() {
             <LotusBotSoulSection />
             <LotusBotProfileSection />
             <LotusBotMemorySection capKb={capKb} />
+            <LotusBotMorningSection />
             <SettingsSection label="Runs on" description="Claude. A change applies from LotusBot's next message.">
               <SettingSelectRow
                 title="Model"

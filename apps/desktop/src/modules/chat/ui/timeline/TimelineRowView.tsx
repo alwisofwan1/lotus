@@ -25,6 +25,7 @@ import { RememberedChips } from "../LotusBotMark";
 import { RunChip } from "../ChatRuns";
 import { ForkMarker, MessageEditor, TurnActionsContext, TurnFoot, UserFoot } from "../ChatTurnActions";
 import { ChatMarkdown } from "./ChatMarkdown";
+import { MorningBrief } from "./MorningBrief";
 
 interface TimelineRowViewProps {
   row: TimelineRow;
@@ -167,7 +168,7 @@ function TimelineRowViewImpl({ row, expanded, onToggle, pending = false }: Timel
     case "gap":
       return <GapDivider at={row.at} afterMs={row.afterMs} />;
     case "posted":
-      return <PostedBlock row={row} />;
+      return row.brief ? <MorningBrief brief={row.brief} automation={row.automation} /> : <PostedBlock row={row} />;
     case "fork":
       return <ForkMarker fromThreadId={row.fromThreadId} fromTitle={row.fromTitle} turn={row.turn} worktree={row.worktree} canMove={row.canMove} />;
   }

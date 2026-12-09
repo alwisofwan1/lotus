@@ -23,6 +23,8 @@ pub struct Post {
     pub automation_name: String,
     pub run_id: String,
     pub text: String,
+    /// The morning summary's structured brief, drawn as its own card (#388).
+    pub brief: Option<Value>,
 }
 
 fn cut(text: &str) -> (String, bool) {
@@ -85,11 +87,14 @@ impl ChatRuntime {
         if text.is_empty() {
             return Err("the result is empty".into());
         }
-        let event = json!({
+        let mut event = json!({
             "type": EVENT,
             "from": { "kind": "automation", "id": post.automation_id, "name": post.automation_name, "runId": post.run_id },
             "text": text, "cut": cut,
         });
+        if let Some(brief) = post.brief {
+            event["brief"] = brief;
+        }
         self.inner.core.lock().ingest(thread_id, event)
     }
 

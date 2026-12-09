@@ -344,6 +344,24 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - Batas yang diketahui: token di file biasa (mis. `config.ts`) tidak dikenali, karena yang dicek nama
   file, bukan isinya; dan anak LotusBot (punya Bash) tidak dibatasi seperti ini.
 
+## Ringkasan pagi (#388, 2026-12-09)
+
+- Aksi Automation baru `morning_summary` (crate `lotus-automation` › `morning_summary.rs`), jadwal
+  biasa (`schedule`), keluaran ke chat LotusBot. Aturan tetap mengumpulkan tiga daftar: PR yang menunggu
+  review (setiap login `gh`, seperti tool #390), chat yang menunggu jawaban, dan task in-review
+  (`src-tauri/src/morning_brief.rs`).
+- Kunci item dibandingkan dengan brief terakhir yang terkirim (`last_result`). Tidak ada yang baru:
+  tidak memanggil model, tidak ada pesan, run tercatat "nothing to report". Ada yang baru: satu
+  panggilan model murah yang tersegel (tanpa tool/MCP, ADR-0056) menulis kalimat pembuka dan memilih
+  item "Start here"; daftarnya disusun Lotus, pilihan model yang tidak ada di daftar diganti. Model
+  gagal: tetap terkirim dengan kalimat pembuka polos.
+- Dinyalakan dari Settings › LotusBot › Morning summary (diputuskan Alwi, opsi B): satu saklar membuat
+  satu Automation biasa, yang tetap tampil di Automations. Hari kerja 08:00 secara default.
+- Di chat, brief tampil sebagai kartu "Cover" (diputuskan Alwi, opsi B,
+  `mockups/lotusbot-morning-brief.html`): gambar sampul yang warnanya ditentukan tanggal, tanggal dan
+  jam tegak di samping, kotak "Start here" dengan stiker, lalu daftar. PR dibuka di Lotus Browser,
+  chat di Chat, task di Tasks. Teksnya tetap ikut sebagai `text`, yang dibaca LotusBot.
+
 ## Alternatif yang ditolak
 
 - **Konfirmasi lewat prompt (ADR-0065 fase 1)**: bisa dilewati oleh allow rule, bypass mode, atau Soul

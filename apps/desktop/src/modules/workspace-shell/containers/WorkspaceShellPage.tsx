@@ -29,6 +29,8 @@ import { onSignInPaneRequest, pickSignInWorkspace } from "@/modules/workspace-sh
 import { useShellLayout } from "@/modules/workspace-shell/hooks/useShellLayout";
 import { CodeMode } from "@/modules/workspace-shell/containers/CodeMode";
 import { TasksSurface } from "@/modules/tasks/containers/TasksSurface";
+import { OPEN_TASK_EVENT, type OpenTaskDetail } from "@/modules/chat/ui/timeline/MorningBrief";
+import { OPEN_AUTOMATION_EVENT } from "@/modules/lotus-settings/services/morning-summary";
 import { TasksNavRow } from "@/modules/tasks/components/TasksNavRow";
 import { AutomationNavRow } from "@/modules/automation/components/AutomationNavRow";
 import { AutomationSurface } from "@/modules/automation/components/AutomationSurface";
@@ -290,6 +292,18 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
   useChatAgentDoneAlerts(chatRail.threads, chatRail.activeId, chatShown);
   // One panel covers the working area at a time: opening one closes the others.
   const openTasks = useCallback(() => update({ ...NO_PANEL, tasksOpen: true }), [update]);
+  // A task the morning brief opened (#388): Tasks opens on it.
+  const [taskToShow, setTaskToShow] = useState<string | null>(null);
+  useEffect(() => {
+    const onOpenTask = (event: Event) => {
+      const taskId = (event as CustomEvent<OpenTaskDetail>).detail?.taskId;
+      if (!taskId) return;
+      setTaskToShow(taskId);
+      update({ ...NO_PANEL, tasksOpen: true });
+    };
+    window.addEventListener(OPEN_TASK_EVENT, onOpenTask);
+    return () => window.removeEventListener(OPEN_TASK_EVENT, onOpenTask);
+  }, [update]);
   const closeTasks = useCallback(() => update({ tasksOpen: false }), [update]);
   const openAutomation = useCallback(() => update({ ...NO_PANEL, automationOpen: true }), [update]);
   // The automation to land on when Automations opens from Connectors › Used by; null is Inbox.
@@ -304,6 +318,15 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
     [update],
   );
   const closeAutomation = useCallback(() => update({ automationOpen: false }), [update]);
+  // Settings › LotusBot › Morning summary's "Open in Automations" (#388).
+  useEffect(() => {
+    const onOpen = (event: Event) => {
+      const id = (event as CustomEvent<{ automationId?: string }>).detail?.automationId;
+      if (id) openAutomationChannel(id);
+    };
+    window.addEventListener(OPEN_AUTOMATION_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_AUTOMATION_EVENT, onOpen);
+  }, [openAutomationChannel]);
   const openConnectors = useCallback(() => update({ ...NO_PANEL, connectorsOpen: true }), [update]);
   const closeConnectors = useCallback(() => update({ connectorsOpen: false }), [update]);
   // The run the Factory opens on; set by an issue's "Open in Factory", cleared by the nav row.
@@ -538,6 +561,9 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
     () =>
       tasksOpen ? (
         <TasksSurface
+          // A new task to show starts the surface again on it.
+          key={taskToShow ?? "tasks"}
+          initialSelectedTaskId={taskToShow}
           board={board}
           agentJump={agentJump}
           activities={activities}
@@ -550,7 +576,7 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
           onOpenFactoryRun={openFactoryRun}
         />
       ) : null,
-    [activities, agentJump, board, closeTasks, layout, openConnectors, openFactoryRun, spawner, tasksOpen, update, vault],
+    [activities, agentJump, board, closeTasks, layout, openConnectors, openFactoryRun, spawner, taskToShow, tasksOpen, update, vault],
   );
 
   const changeMode = useCallback(

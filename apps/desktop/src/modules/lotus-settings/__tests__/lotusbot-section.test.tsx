@@ -28,6 +28,13 @@ vi.mock("@/modules/chat/runtime/chat-runtime-client", () => ({
   ]),
 }));
 
+vi.mock("../services/morning-summary", async (original) => ({
+  ...(await original<typeof import("../services/morning-summary")>()),
+  getMorningSummary: vi.fn(async () => null),
+  saveMorningSummary: vi.fn(),
+  runMorningSummaryNow: vi.fn(),
+}));
+
 import { SETTINGS_SAVE_DEBOUNCE_MS } from "../hooks/useSettingsFile";
 import { LotusBotSection } from "../sections/LotusBotSection";
 import { LotusBotSoulSection } from "../sections/LotusBotSoulSection";

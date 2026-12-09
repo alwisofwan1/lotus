@@ -92,6 +92,19 @@ pub async fn run(get: Get<'_>, logins: &[String], tool: &str, args: &Value, now:
     }
 }
 
+/// Open PRs waiting for review by any of `logins`, each with the logins it came through, and the
+/// logins that could not be read; for the morning summary (#388). Fails only when every login fails.
+pub async fn review_requests(get: Get<'_>, logins: &[String]) -> Result<(Vec<(Value, Vec<String>)>, Vec<String>), String> {
+    let q = query_param("is:pr is:open review-requested:@me archived:false");
+    let found = search_all(get, logins, &format!("/search/issues?q={q}&sort=updated&order=desc&per_page=50")).await?;
+    Ok((found.items, found.failed))
+}
+
+/// `owner/repo` of a search item.
+pub fn item_repo(item: &Value) -> String {
+    repo_of_url(s(item, "repository_url"))
+}
+
 /// "dev-one", "dev-one and dev-two", "a, b and c".
 fn who(logins: &[String]) -> String {
     match logins {

@@ -257,6 +257,16 @@ pub fn start(app: &AppHandle) -> Result<AutomationRuntime, lotus_automation::Err
                 .with_history(Arc::clone(&store))
                 .with_transcripts(Arc::new(HostTranscripts))
                 .with_lotusbot(Arc::new(ChatLotusBot(app.clone()))),
+        )
+        .with_action(
+            // ADR-0056: fixed rules gather; one cheap, sealed model call writes the opening, only
+            // when something is new.
+            lotus_automation::morning_summary::MorningSummaryAction::new(
+                Arc::new(crate::morning_brief::HostBriefSources { app: app.clone(), gh: github.clone() }),
+                Arc::new(lotus_automation::morning_summary::AgentBriefWriter::new(Arc::new(cheap_runner()), "claude")),
+                Arc::clone(&store),
+            )
+            .with_lotusbot(Arc::new(ChatLotusBot(app.clone()))),
         );
     let ask_notice = Arc::new(lotus_automation::ask::AskNotice::default());
     let engine = Engine::new(Arc::clone(&store), registry, Arc::new(SystemClock), EngineConfig::default())
@@ -301,6 +311,39 @@ impl PaneOpener for TauriPaneOpener {
     }
 }
 
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MorningSummaryView {
+    pub id: String,
+    pub enabled: bool,
+    pub days: Vec<String>,
+    pub time: String,
+    pub prs: bool,
+    pub chats: bool,
+    pub tasks: bool,
+    pub next_run_ms: Option<i64>,
+    pub last_run: Option<MorningRunView>,
+}
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MorningRunView {
+    pub status: String,
+    pub detail: Option<String>,
+    pub at_ms: i64,
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MorningSummaryForm {
+    pub enabled: bool,
+    pub days: Vec<String>,
+    pub time: String,
+    pub prs: bool,
+    pub chats: bool,
+    pub tasks: bool,
+}
+
 /// The "→ LotusBot" output (#385): posts a run's result into LotusBot's chat through the Chat
 /// runtime, looked up on each post because it is managed after the automation host starts.
 struct ChatLotusBot(AppHandle);
@@ -314,6 +357,7 @@ impl lotus_automation::agent_prompt::LotusBotPoster for ChatLotusBot {
                 automation_name: post.automation_name,
                 run_id: post.run_id,
                 text: post.text,
+                brief: post.brief,
             }),
             None => Err("Chat is not running".into()),
         };
@@ -632,6 +676,57 @@ impl AutomationRuntime {
         let updated = lotus_automation::authoring::edit_by_user(&self.store, automation_id, proposal)?;
         self.changed();
         Ok(AutomationView::at(&updated, SystemClock.now_ms()))
+    }
+
+    /// Settings › LotusBot › Morning summary (#388): the one `morning_summary` automation, if any.
+    pub fn morning_summary(&self) -> Result<Option<MorningSummaryView>, String> {
+        use lotus_automation::morning_summary::KIND;
+        let automations = self.store.list_automations().map_err(|e| e.to_string())?;
+        let Some(a) = automations.into_iter().find(|a| a.action.kind == KIND) else { return Ok(None) };
+        let config: lotus_automation::morning_summary::MorningConfig = serde_json::from_value(a.action.config.clone()).unwrap_or_default();
+        let schedule = a.trigger.config.get("cron").and_then(|c| c.as_str()).and_then(lotus_automation::morning_summary::simple_schedule);
+        let (days, time) = schedule.unwrap_or_else(|| (Vec::new(), String::new()));
+        let now = SystemClock.now_ms();
+        let last_run = self
+            .store
+            .list_runs(200)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .find(|e| e.run.automation_id == a.id)
+            .map(|e| MorningRunView {
+                status: format!("{:?}", e.run.status).to_lowercase(),
+                detail: e.run.detail,
+                at_ms: e.run.finished_at_ms.unwrap_or(e.run.created_at_ms),
+            });
+        Ok(Some(MorningSummaryView {
+            id: a.id.clone(),
+            enabled: a.enabled,
+            days,
+            time,
+            prs: config.prs,
+            chats: config.chats,
+            tasks: config.tasks,
+            next_run_ms: if a.enabled { lotus_automation::views::next_run_ms(&a, now) } else { None },
+            last_run,
+        }))
+    }
+
+    /// Creates the morning summary on first use, else replaces its schedule and lists; on/off as given.
+    pub fn save_morning_summary(&self, form: MorningSummaryForm) -> Result<MorningSummaryView, String> {
+        use lotus_automation::morning_summary::{new_morning_summary, MorningConfig};
+        let config = MorningConfig { prs: form.prs, chats: form.chats, tasks: form.tasks };
+        let days: Vec<&str> = form.days.iter().map(String::as_str).collect();
+        let new = new_morning_summary(&days, &form.time, &system_timezone(), &config)?;
+        let id = match self.morning_summary()? {
+            Some(existing) => {
+                self.store.replace_definition(&existing.id, new).map_err(|e| e.to_string())?;
+                existing.id
+            }
+            None => self.store.create_automation(new, SystemClock.now_ms()).map_err(|e| e.to_string())?.id,
+        };
+        self.store.set_enabled(&id, form.enabled).map_err(|e| e.to_string())?;
+        self.changed();
+        self.morning_summary()?.ok_or_else(|| "the morning summary was not saved".into())
     }
 
     /// The user's switch. Never reachable from MCP: an agent cannot turn an automation on.
@@ -1702,6 +1797,12 @@ fn flag_value(args: &str, flag: &str) -> Option<String> {
 /// `src/modules/tasks/services/delegation-preset.ts`). Read on every lookup so
 /// an edited preset applies to the next run without a restart. The id may carry the
 /// automation's model, effort and account on top (`agent::parse_agent_ref`).
+/// Sealed one-shot calls (no tools, no MCP) on the cheap model, as the Slack intake does.
+fn cheap_runner() -> CliAgentRunner {
+    let presets = crate::factory_host::with_model(&delegation_presets(), Some(lotus_graph_run::factory::CHEAP_MODEL.to_string()));
+    CliAgentRunner::new(presets, crate::shell_env::login_env_without_unset())
+}
+
 pub(crate) fn delegation_presets() -> PresetLookup {
     Arc::new(|reference: &str| {
         resolve_agent_ref(reference, read_presets(), crate::accounts::find, crate::usage::chosen_account)

@@ -102,6 +102,7 @@ mod macos_dock;
 mod quit_guard;
 mod mcp_automation;
 mod github_tools;
+mod morning_brief;
 mod mcp_canvas_memory;
 mod mcp_factory;
 mod mcp_notes;
@@ -5711,6 +5712,22 @@ pub mod commands {
         automation_runtime(&app)?.set_enabled(&automation_id, enabled).map_err(crate::error::other)
     }
 
+    /// Settings › LotusBot › Morning summary (#388).
+    #[tauri::command]
+    pub async fn lotusbot_morning_summary(
+        app: tauri::AppHandle,
+    ) -> Result<Option<crate::automation_host::MorningSummaryView>, AppError> {
+        automation_runtime(&app)?.morning_summary().map_err(crate::error::other)
+    }
+
+    #[tauri::command]
+    pub async fn lotusbot_save_morning_summary(
+        app: tauri::AppHandle,
+        form: crate::automation_host::MorningSummaryForm,
+    ) -> Result<crate::automation_host::MorningSummaryView, AppError> {
+        automation_runtime(&app)?.save_morning_summary(form).map_err(crate::error::other)
+    }
+
     #[tauri::command]
     pub async fn automation_run_scheduled_now(
         app: tauri::AppHandle,
@@ -7381,6 +7398,8 @@ pub fn run() {
             commands::automation_send_result,
             commands::automation_set_enabled,
             commands::automation_delete,
+            commands::lotusbot_morning_summary,
+            commands::lotusbot_save_morning_summary,
             commands::automation_run_scheduled_now,
             commands::automation_update_prompt,
             commands::automation_update_agent,
