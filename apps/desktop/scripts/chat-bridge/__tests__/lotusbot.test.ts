@@ -36,6 +36,12 @@ describe("LotusBot's system note", () => {
     expect(LOTUSBOT_NOTE).toMatch(/no terminal/i);
   });
 
+  it("asks choices as a question card, never a risky yes/no (#402)", () => {
+    expect(LOTUSBOT_NOTE).toContain("ask with AskUserQuestion");
+    expect(LOTUSBOT_NOTE).toContain("(Recommended)");
+    expect(LOTUSBOT_NOTE).toContain("that is the approval card's job");
+  });
+
   it("keeps the reply style after the rules when Concise replies is on", () => {
     expect(claudeSystemNote({ lotusbot: "bot", conciseReplies: true }).endsWith(CONCISE_REPLIES_NOTE)).toBe(true);
   });
