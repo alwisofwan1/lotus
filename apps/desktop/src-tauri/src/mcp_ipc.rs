@@ -1328,6 +1328,7 @@ fn router(state: SharedState) -> Router {
         .route("/v1/chat-list", post(chat_list))
         .route("/v1/chat-manage", post(chat_manage))
         .route("/v1/gate", post(tool_gate))
+        .route("/v1/gate/after", post(tool_gate_after))
         .route("/v1/lotusbot-propose", post(lotusbot_propose))
         .route("/v1/spawn-cell", post(spawn_cell))
         .route("/v1/close-cell", post(close_cell))
@@ -2665,6 +2666,25 @@ async fn tool_gate(State(state): State<SharedState>, headers: HeaderMap, Json(re
     let closes = if req.tool == "lotus_ensure_fleet" { ensure_fleet_closes(&state.fleet_snapshot(), &req.args) } else { 0 };
     match chat.gate_tool(req.caller_id.as_deref(), &req.tool, &req.args, closes).await {
         Ok(gate) => Json(gate.to_wire()).into_response(),
+        Err(error) => (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "ok": false, "error": error }))).into_response(),
+    }
+}
+
+/// Asked by the sidecar after a chat-reading tool ran (#401): `{ outside }`, whether to wrap its
+/// result as untrusted because the chat it read brought in outside text.
+async fn tool_gate_after(State(state): State<SharedState>, headers: HeaderMap, Json(req): Json<ToolGateRequest>) -> Response {
+    if let Err(resp) = check_auth(&headers, state.secret()) {
+        return resp;
+    }
+    use tauri::Manager;
+    let Some(app) = state.app_handle() else {
+        return (StatusCode::SERVICE_UNAVAILABLE, "Lotus app not ready").into_response();
+    };
+    let Some(chat) = app.try_state::<crate::chat_runtime::ChatRuntime>() else {
+        return (StatusCode::SERVICE_UNAVAILABLE, "Chat unavailable").into_response();
+    };
+    match chat.after_tool(req.caller_id.as_deref(), &req.tool, &req.args) {
+        Ok(outside) => Json(serde_json::json!({ "outside": outside })).into_response(),
         Err(error) => (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "ok": false, "error": error }))).into_response(),
     }
 }

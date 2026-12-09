@@ -156,9 +156,7 @@ impl ChatRuntime {
         if self.lotusbot_lineage(caller)?.is_none() {
             return Ok(not_gated);
         }
-        // A chat's own words are outside content when that chat read outside content (#401).
-        let outside = class.is_some_and(|c| c.outside)
-            || (matches!(tool, "lotus_chat_wait" | "lotus_chat_read") && self.chats_read_outside(args)?);
+        let outside = class.is_some_and(|c| c.outside);
         let risky = {
             let mut core = self.inner.core.lock();
             let read_outside = core.outside_seen.contains(caller);
@@ -179,6 +177,22 @@ impl ChatRuntime {
         }
         let ask = self.ask_for(tool, args, closes)?;
         Ok(ToolGate { verdict: self.ask_user(Some(caller), ask).await?, outside })
+    }
+
+    /// Asked by the sidecar after `lotus_chat_wait` or `lotus_chat_read` ran (#401): a chat's own
+    /// words are outside content when that chat brought in outside text. Only the result says so:
+    /// before the wait, the child may not have read anything yet. True marks the caller as having
+    /// read outside content, and tells the sidecar to wrap the result.
+    pub fn after_tool(&self, caller: Option<&str>, tool: &str, args: &Value) -> Result<bool, String> {
+        let Some(caller) = caller else { return Ok(false) };
+        if !matches!(tool, "lotus_chat_wait" | "lotus_chat_read") || self.lotusbot_lineage(caller)?.is_none() {
+            return Ok(false);
+        }
+        let outside = self.chats_read_outside(args)?;
+        if outside {
+            self.inner.core.lock().outside_seen.insert(caller.to_string());
+        }
+        Ok(outside)
     }
 
     /// Whether a chat named in `chatIds` or `chatId` ever brought in outside text (#401).

@@ -1767,23 +1767,26 @@ async fn a_wake_after_an_outside_read_still_holds_a_delegation_back() {
 
 #[tokio::test]
 async fn a_childs_result_is_outside_content_once_the_child_read_outside_content() {
-    let (rt, _) = runtime();
+    let (rt, ordinary) = runtime();
     with_window(&rt);
     let bot = bot_turn(&rt);
     let clean = child_of(&rt, &bot);
     let reader = child_of(&rt, &bot);
+    let wait = |ids: &[&String]| json!({ "chatIds": ids });
     let tests = json!({ "id": "c", "status": "completed", "kind": "command", "command": "bun run test", "description": null, "output": "ok" });
     feed(&rt, &clean, json!({"type": "item/completed", "turnId": "c1", "item": tests}));
     // A child that ran only local commands: its answer comes back plain, and a delegation runs.
-    let plain = rt.gate_tool(Some(&bot), "lotus_chat_wait", &json!({ "chatIds": [clean] }), 0).await.unwrap();
-    assert!(plain.verdict.runs() && !plain.outside);
+    assert!(!rt.after_tool(Some(&bot), "lotus_chat_wait", &wait(&[&clean])).unwrap());
     let delegate = json!({ "prompt": "Fix it", "cwd": "/repo" });
     assert!(rt.gate_tool(Some(&bot), "lotus_chat_delegate", &delegate, 0).await.unwrap().verdict.runs());
-    // A child that read an issue: its answer is wrapped, and the next delegation waits for a card.
+    // Before the wait the reader has read nothing; it runs gh while LotusBot waits. The answer is
+    // judged once it is in.
+    assert!(!rt.gate_tool(Some(&bot), "lotus_chat_wait", &wait(&[&clean, &reader]), 0).await.unwrap().outside);
     let issue = json!({ "id": "g", "status": "completed", "kind": "command", "command": "gh issue view 12 --repo acme/acme-web", "description": null, "output": "…" });
     feed(&rt, &reader, json!({"type": "item/completed", "turnId": "r1", "item": issue}));
-    let wrapped = rt.gate_tool(Some(&bot), "lotus_chat_wait", &json!({ "chatIds": [clean, reader] }), 0).await.unwrap();
-    assert!(wrapped.verdict.runs() && wrapped.outside);
+    assert!(rt.after_tool(Some(&bot), "lotus_chat_wait", &wait(&[&clean, &reader])).unwrap());
+    assert!(rt.after_tool(Some(&bot), "lotus_chat_read", &json!({ "chatId": reader })).unwrap());
+    // So the next delegation waits for a card.
     let call = tokio::spawn({
         let (rt, bot) = (rt.clone(), bot.clone());
         async move { rt.gate_tool(Some(&bot), "lotus_chat_delegate", &delegate, 0).await }
@@ -1792,4 +1795,6 @@ async fn a_childs_result_is_outside_content_once_the_child_read_outside_content(
     assert_eq!(card["interaction"]["target"], "Fix it");
     rt.resolve_interaction(&bot, &card_id(&card), approve()).await.unwrap();
     call.await.unwrap().unwrap();
+    // An ordinary chat's reads are never judged.
+    assert!(!rt.after_tool(Some(&ordinary), "lotus_chat_read", &json!({ "chatId": reader })).unwrap());
 }

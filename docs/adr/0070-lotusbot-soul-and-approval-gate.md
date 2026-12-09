@@ -417,6 +417,9 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
   membawa teks dari luar. Lotus melihat timeline chat itu (`tool_risk::item_reads_outside`): tool
   Lotus yang outside, MCP server lain (Slack, Notion, browser), WebFetch/WebSearch, atau perintah
   `gh`, `curl`, `wget`. Sesudahnya delegasi dan tell di turn itu butuh kartu, sama seperti §13.
+- Penilaian dilakukan **sesudah** tool selesai (`/v1/gate/after`), bukan di `/v1/gate`: tes live
+  menunjukkan anak baru menjalankan `gh` saat LotusBot sudah menunggu, jadi cek sebelum wait selalu
+  bilang bersih. Kalau Lotus tidak bisa menjawab, sidecar menganggap hasilnya konten luar.
 - Hasil chat yang hanya kerja lokal (test, build, git) tetap polos, jadi delegasi berantai biasa
   tidak memunculkan kartu.
 - Best-effort, sama seperti pola perintah berisiko. Web search Codex tampil sebagai item `search`,
