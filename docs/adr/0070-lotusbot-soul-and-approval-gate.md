@@ -326,6 +326,20 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - Hanya ditawarkan di Chat (`CHAT_ONLY_TOOLS`), tidak di pane Code. `lotus_github_read` lama tetap
   khusus PR review Automation. LotusBot sudah hanya memuat MCP Lotus (`strictMcpConfig`, §12).
 
+## LotusBot tidak membuka file secret (2026-12-09)
+
+- Ditemukan saat test #390: LotusBot membaca `.mcp.json` sebuah repo kerja, dan token di dalamnya ikut
+  terkirim ke model dan tersimpan di log sesi Claude. LotusBot boleh membaca di mana saja; hanya menulis
+  yang dibatasi ke foldernya.
+- Diputuskan (Alwi, opsi A): hook PreToolUse LotusBot menolak `Read`, `NotebookRead` dan `Grep` dengan
+  `path` ke file secret, juga lewat symlink: `.env`/`.env.*` (kecuali example/sample/template/dist),
+  `.mcp.json`, `.claude.json`, `.netrc`, `.npmrc`, `.pypirc`, `.git-credentials`, `lotus-mcp-ipc.json`,
+  `key.properties`, `*.pem|key|p12|pfx|keystore|jks`, kunci SSH privat, `credentials*`, `secret(s).*`,
+  dan isi `~/.ssh`, `~/.config/gh`, `~/.aws`, `~/.docker`, `~/.gnupg`, `~/.kube` (`*.pub` dan
+  `known_hosts` boleh). Aturan inti LotusBot juga menyebutnya.
+- Batas yang diketahui: `Grep` pada sebuah folder masih bisa menemukan baris di file secret yang tidak
+  di-ignore git; dan anak LotusBot (punya Bash) tidak dibatasi seperti ini.
+
 ## Alternatif yang ditolak
 
 - **Konfirmasi lewat prompt (ADR-0065 fase 1)**: bisa dilewati oleh allow rule, bypass mode, atau Soul

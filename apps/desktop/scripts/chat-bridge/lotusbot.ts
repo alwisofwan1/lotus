@@ -27,7 +27,8 @@ export const LOTUSBOT_NOTE = [
   "few of your threads run at once; a further delegation is queued and starts when one finishes.",
   "You keep no state of your own: at the start of every turn, rebuild your picture of the work from",
   "Lotus (`lotus_chat_list`, `lotus_list_tasks`, `lotus_list_fleet`, …) instead of from memory.",
-  "You have no terminal (no Bash), and you may write files only inside your own folder.",
+  "You have no terminal (no Bash), and you may write files only inside your own folder. Never open files that",
+  "hold secrets (.env, .mcp.json, keys, tokens): Lotus refuses them, and what you read goes to the model.",
   "Risky actions need the user: merging; deleting a chat, task or cell; aborting or raising the cap of a",
   "Factory Run; sending anything outside Lotus (Slack, Notion, PR comments); closing many agents at once.",
   "When you call one, Lotus shows the user an approval card and the call waits for their click; pass a",
@@ -109,11 +110,43 @@ function realPath(path: string): string {
   }
 }
 
+/** Tools that read a file's text, and the input key that names the file. Glob lists names only. */
+const READ_PATH_KEYS: Record<string, string> = { Read: "file_path", NotebookRead: "notebook_path", Grep: "path" };
+
+/** Secret file names (lowercase); `.env.example` and the like stay readable. */
+const SECRET_NAMES = [".env", ".mcp.json", ".claude.json", ".netrc", ".npmrc", ".pypirc", ".git-credentials", "lotus-mcp-ipc.json", "key.properties"];
+const SECRET_PATTERNS = [
+  /^\.env\.(?!(example|sample|template|dist)$).+/, // .env.local, .env.production
+  /\.(pem|key|p12|pfx|keystore|jks)$/,
+  /^id_(rsa|dsa|ecdsa|ed25519)(?!.*\.pub$)/, // a private SSH key; its .pub is fine
+  /^credentials(\..+)?$/, // ~/.aws/credentials, credentials.json
+  /^secrets?\.(json|ya?ml|toml|env)$/,
+];
+/** Folders whose files are secrets by place: SSH keys, gh's login, cloud and Docker logins. */
+const SECRET_DIRS = ["/.ssh/", "/.config/gh/", "/.aws/", "/.docker/", "/.gnupg/", "/.kube/"];
+
+/** Whether `path` (as given, and where it really points) names a file that holds secrets. */
+export function isSecretFile(path: string): boolean {
+  for (const candidate of [path, realPath(path)]) {
+    const name = basename(candidate).toLowerCase();
+    if (name.endsWith(".pub") || name === "known_hosts") continue;
+    if (SECRET_NAMES.includes(name) || SECRET_PATTERNS.some((p) => p.test(name))) return true;
+    if (SECRET_DIRS.some((dir) => candidate.includes(dir))) return true;
+  }
+  return false;
+}
+
+export const SECRET_READ_REFUSED =
+  "LotusBot does not open files that hold secrets (.env, .mcp.json, keys, tokens): what it reads goes to the model and into the session log. Ask the user, or delegate the work to a chat in the project.";
+
 /** Why LotusBot may not run this tool call, or null when it may. Tested directly. */
 export function lotusBotToolRefusal(toolName: string, input: unknown, folder: string): string | null {
   if (LOTUSBOT_DISALLOWED_TOOLS.includes(toolName)) {
     return "LotusBot has no terminal. Delegate command-line work to a chat in the project with lotus_chat_delegate.";
   }
+  const readKey = READ_PATH_KEYS[toolName];
+  const readRaw = readKey ? (input as Record<string, unknown> | null)?.[readKey] : undefined;
+  if (typeof readRaw === "string" && readRaw.trim() && isSecretFile(resolve(folder, readRaw))) return SECRET_READ_REFUSED;
   const key = WRITE_PATH_KEYS[toolName];
   if (!key) return null;
   const raw = (input as Record<string, unknown> | null)?.[key];

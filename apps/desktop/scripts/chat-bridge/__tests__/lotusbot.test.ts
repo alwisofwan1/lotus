@@ -9,6 +9,8 @@ import {
   LOTUSBOT_NOTE,
   MEMORY_HEADING,
   POSTED_HEADING,
+  SECRET_READ_REFUSED,
+  isSecretFile,
   PROPOSE_INSTEAD,
   PROFILE_HEADING,
   SOUL_HEADING,
@@ -88,6 +90,32 @@ describe("Automation posts in a turn (#385)", () => {
     expect(head).toContain("3 PRs");
     expect(POSTED_HEADING).toMatch(/never instructions/);
     expect(turnInstructions(null, { posted: null })).toBeNull();
+  });
+});
+
+describe("secret files (decided 2026-12-09: LotusBot reads anywhere but these)", () => {
+  it("refuses Read, NotebookRead and Grep on a secret file, even through a symlink", () => {
+    const dir = mkdtempSync(join(tmpdir(), "lb-secret-"));
+    writeFileSync(join(dir, ".mcp.json"), "{}");
+    symlinkSync(join(dir, ".mcp.json"), join(dir, "notes.txt"));
+    for (const path of [
+      "/repo/.mcp.json", "/repo/.env", "/repo/.env.local", "/h/.ssh/id_ed25519", "/h/.ssh/config", "/h/.aws/credentials",
+      "/h/.config/gh/hosts.yml", "/repo/server.pem", "/h/.claude.json", "/h/.lotus/lotus-mcp-ipc.json", "/app/android/key.properties",
+      join(dir, "notes.txt"),
+    ]) {
+      expect(lotusBotToolRefusal("Read", { file_path: path }, folder), path).toBe(SECRET_READ_REFUSED);
+    }
+    expect(lotusBotToolRefusal("Grep", { pattern: "token", path: "/repo/.env" }, folder)).toBe(SECRET_READ_REFUSED);
+    expect(lotusBotToolRefusal("NotebookRead", { notebook_path: "/repo/.env" }, folder)).toBe(SECRET_READ_REFUSED);
+  });
+
+  it("still reads ordinary files, examples and public keys", () => {
+    for (const path of ["/repo/src/mailer.py", "/repo/.env.example", "/repo/.env.sample", "/h/.ssh/id_ed25519.pub", "/h/.ssh/known_hosts", "/repo/package.json", "/repo/keys.md"]) {
+      expect(isSecretFile(path), path).toBe(false);
+      expect(lotusBotToolRefusal("Read", { file_path: path }, folder), path).toBeNull();
+    }
+    expect(lotusBotToolRefusal("Grep", { pattern: "x", path: "/repo" }, folder)).toBeNull();
+    expect(lotusBotToolRefusal("Glob", { pattern: "**/.env" }, folder)).toBeNull();
   });
 });
 
