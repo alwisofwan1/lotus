@@ -1974,6 +1974,8 @@ span.chat-quote-review { cursor: default; }
 .brief-sheet-foot span { flex: 1; }
 .brief-sheet-btn { padding: 7px 13px; border: 1px solid var(--ds-border); border-radius: 9px; background: var(--ds-surface); color: var(--ds-text); font: inherit; font-size: 13px; cursor: pointer; }
 .brief-sheet-btn--primary { border-color: var(--ds-text); background: var(--ds-text); color: var(--ds-bg); }
+.brief-nav-star { flex: none; fill: #f2d24b; /* color-literal-ok: the sticker's sun yellow, one colour in both themes */ }
+.brief-nav-count { margin-left: auto; color: var(--ds-success); font: 10.5px var(--font-mono, ui-monospace, monospace); letter-spacing: 0.05em; text-transform: uppercase; }
 @media (prefers-reduced-motion: reduce) {
   .brief-deck, .brief-scrim, .brief-sheet { animation: none; }
   .brief-deck-card { transition: none; }

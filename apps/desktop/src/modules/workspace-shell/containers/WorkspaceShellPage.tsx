@@ -29,6 +29,7 @@ import { onSignInPaneRequest, pickSignInWorkspace } from "@/modules/workspace-sh
 import { useShellLayout } from "@/modules/workspace-shell/hooks/useShellLayout";
 import { CodeMode } from "@/modules/workspace-shell/containers/CodeMode";
 import { TasksSurface } from "@/modules/tasks/containers/TasksSurface";
+import { BriefNavRow } from "@/modules/chat/ui/brief/BriefNavRow";
 import { OPEN_TASK_EVENT, OPEN_THREAD_EVENT, type OpenTaskDetail, type OpenThreadDetail } from "@/modules/chat/ui/timeline/MorningBrief";
 import { OPEN_AUTOMATION_EVENT } from "@/modules/lotus-settings/services/morning-summary";
 import { TasksNavRow } from "@/modules/tasks/components/TasksNavRow";
@@ -415,6 +416,7 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
         <ConnectorsNavRow active={connectorsOpen} attention={connectorAttention} onOpen={openConnectors} />
         <FactoryNavRow active={factoryOpen} needsYou={factoryRuns.needsYou} onOpen={openFactory} />
         <TasksNavRow openCount={openTaskCount} active={tasksOpen} onOpen={openTasks} />
+        <BriefNavRow />
       </>
     ),
     [

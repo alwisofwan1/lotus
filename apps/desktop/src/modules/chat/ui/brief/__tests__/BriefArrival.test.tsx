@@ -15,7 +15,9 @@ vi.mock("@/lib/link-router", () => ({ openLink: vi.fn(async () => {}) }));
 
 import { AT, BRIEF } from "../../../domain/__tests__/morning-brief.fixture";
 import { OPEN_THREAD_EVENT } from "../../timeline/MorningBrief";
+import { resetBriefStore } from "../../../runtime/brief-store";
 import { BriefArrival } from "../BriefArrival";
+import { BriefNavRow } from "../BriefNavRow";
 
 const mount = () => {
   const opened: unknown[] = [];
@@ -25,6 +27,7 @@ const mount = () => {
 };
 
 beforeEach(() => {
+  resetBriefStore();
   window.localStorage.clear();
   api.latest = { automation: "Morning summary", brief: BRIEF };
   api.changed = [];
@@ -79,5 +82,32 @@ describe("a new brief arrives over the window (#388, option A)", () => {
     mount();
     await act(async () => {});
     expect(screen.queryByRole("button", { name: /brief/ })).toBeNull();
+  });
+
+  it("opens again from the rail row on the day it came, and the row is gone the next day", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(AT + 3_600_000);
+    window.localStorage.setItem("lotus.lotusbot.briefSeenAt", String(AT));
+    render(
+      <>
+        <BriefArrival />
+        <BriefNavRow />
+      </>,
+    );
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: "Open the Wednesday brief" })).toBeNull();
+    fireEvent.click(screen.getByTitle("Open the Wednesday brief"));
+    expect(screen.getByRole("dialog", { name: "The Wednesday brief" })).toBeTruthy();
+    expect(screen.getByText("2 new")).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it("shows no rail row for an older brief", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(AT + 2 * 86_400_000);
+    render(<BriefNavRow />);
+    await act(async () => {});
+    expect(screen.queryByTitle(/brief/)).toBeNull();
+    vi.useRealTimers();
   });
 });
