@@ -77,14 +77,16 @@ export function BriefArrival() {
   return (
     <div className="brief-scrim" onMouseDown={(e) => e.target === e.currentTarget && putAway()}>
       <div className="brief-sheet" role="dialog" aria-modal="true" aria-label={`The ${day} brief`}>
-        <MorningBrief
-          brief={brief}
-          automation={automation}
-          onOpenThread={(threadId) => openThread({ threadId })}
-          onOpened={putAway}
-        />
+        <div className="brief-sheet-body">
+          <MorningBrief
+            brief={brief}
+            automation={automation}
+            onOpenThread={(threadId) => openThread({ threadId })}
+            onOpened={putAway}
+          />
+        </div>
         <div className="brief-sheet-foot">
-          <span>Esc to close. The brief stays in LotusBot.</span>
+          <span>esc to close · the brief stays in LotusBot</span>
           <button type="button" className="brief-sheet-btn" onClick={putAway}>
             Later
           </button>

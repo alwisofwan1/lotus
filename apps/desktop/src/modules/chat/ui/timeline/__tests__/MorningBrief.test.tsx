@@ -36,6 +36,15 @@ describe("MorningBrief (#388, direction B)", () => {
     expect(screen.getByText("in review")).toBeTruthy();
   });
 
+  it("shows six rows at first and the rest on request", () => {
+    const many = Array.from({ length: 10 }, (_, i) => ({ ...BRIEF.items[2], key: `task:k${i}`, title: `Task ${i}` }));
+    render(<MorningBrief brief={{ ...BRIEF, start: null, items: many }} automation="Morning summary" />);
+    expect(screen.getAllByRole("listitem")).toHaveLength(6);
+    fireEvent.click(screen.getByRole("button", { name: "Show 3 more" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(9);
+    expect(screen.getByRole("button", { name: "Show fewer" })).toBeTruthy();
+  });
+
   it("says how many are new and how many still wait", () => {
     expect(captionCount(BRIEF)).toBe("2 new");
     expect(captionCount({ ...BRIEF, newCount: 0, againCount: 2 })).toBe("2 still waiting");

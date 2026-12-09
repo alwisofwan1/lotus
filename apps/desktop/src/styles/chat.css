@@ -1830,11 +1830,11 @@ span.chat-quote-review { cursor: default; }
 .chat-brief-list li { border-top: 1px solid var(--ds-border); }
 .chat-brief-list button {
   display: grid;
-  grid-template-columns: 26px 1fr auto;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
   gap: 12px;
   align-items: baseline;
   width: 100%;
-  padding: 10px 0;
+  padding: 11px 0;
   border: 0;
   background: none;
   color: var(--ds-text);
@@ -1845,7 +1845,19 @@ span.chat-quote-review { cursor: default; }
 }
 .chat-brief-list button:hover .chat-brief-what { text-decoration: underline; text-underline-offset: 3px; }
 .chat-brief-n { color: var(--ds-text-quiet); font: italic 14px var(--brief-serif); }
+.chat-brief-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-brief-what em { color: var(--ds-text-muted); font-style: normal; }
+.chat-brief-more {
+  margin: 4px 0 0 38px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--ds-text-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.chat-brief-more:hover { color: var(--ds-text); text-decoration: underline; text-underline-offset: 3px; }
 .chat-brief-k {
   color: var(--ds-text-quiet);
   font: 10.5px var(--font-mono, ui-monospace, monospace);
@@ -1941,39 +1953,50 @@ span.chat-quote-review { cursor: default; }
   z-index: 100;
   display: grid;
   place-items: center;
-  padding: 24px;
-  background: color-mix(in oklab, var(--ui-shade, #000) 38%, transparent); /* color-literal-ok: fallback when the ui-kit shade is missing */
+  padding: 56px 32px;
+  background: color-mix(in oklab, var(--ds-bg) 55%, transparent);
+  -webkit-backdrop-filter: blur(10px) saturate(0.9);
+  backdrop-filter: blur(10px) saturate(0.9);
   animation: brief-fade 0.25s both;
 }
 @keyframes brief-fade { from { opacity: 0; } }
+/* One card: the brief scrolls inside, the actions stay at the bottom. */
 .brief-sheet {
-  width: min(840px, 100%);
+  display: flex;
+  flex-direction: column;
+  width: min(900px, 100%);
   max-height: 100%;
-  overflow: auto;
-  padding: 8px 0 18px;
+  overflow: hidden;
   border: 1px solid var(--ds-border);
-  border-radius: 18px;
+  border-radius: 20px;
   background: var(--ds-bg);
-  box-shadow: 0 40px 90px -30px color-mix(in oklab, var(--ds-text) 55%, transparent);
+  box-shadow: 0 40px 100px -30px color-mix(in oklab, var(--ds-text) 40%, transparent), 0 0 0 0.5px color-mix(in oklab, var(--ds-text) 8%, transparent);
   transform-origin: 92% 100%;
   animation: brief-open 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.05) both;
 }
 @keyframes brief-open { from { opacity: 0.4; transform: translate(240px, 280px) scale(0.36) rotate(4deg); } }
-.brief-sheet .chat-brief-row { padding-block: 16px 0; }
+.brief-sheet-body { flex: 1; min-height: 0; overflow: auto; padding: 28px 0 6px; scrollbar-width: none; }
+.brief-sheet-body::-webkit-scrollbar { display: none; }
+/* In the sheet the brief fills the card, not the chat column. */
+.brief-sheet .chat-row { max-width: none; margin: 0; padding: 0; }
+.brief-sheet .chat-brief { padding: 0 52px; }
+.brief-sheet .chat-brief-side { top: 56px; }
 .brief-sheet-foot {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 10px;
-  max-width: 760px;
-  margin: 18px auto 0;
-  padding: 14px 64px 0;
+  margin: 0 52px;
+  padding: 16px 0 20px;
   border-top: 1px solid var(--ds-border);
   color: var(--ds-text-quiet);
-  font-size: 12px;
+  font: 11.5px var(--font-mono, ui-monospace, monospace);
 }
 .brief-sheet-foot span { flex: 1; }
-.brief-sheet-btn { padding: 7px 13px; border: 1px solid var(--ds-border); border-radius: 9px; background: var(--ds-surface); color: var(--ds-text); font: inherit; font-size: 13px; cursor: pointer; }
+.brief-sheet-btn { padding: 8px 15px; border: 1px solid var(--ds-border); border-radius: 10px; background: var(--ds-surface); color: var(--ds-text); font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; }
+.brief-sheet-btn:hover { background: var(--ds-surface-raised); }
 .brief-sheet-btn--primary { border-color: var(--ds-text); background: var(--ds-text); color: var(--ds-bg); }
+.brief-sheet-btn--primary:hover { background: color-mix(in oklab, var(--ds-text) 88%, var(--ds-bg)); }
 .brief-nav-star { flex: none; fill: #f2d24b; /* color-literal-ok: the sticker's sun yellow, one colour in both themes */ }
 .brief-nav-count { margin-left: auto; color: var(--ds-success); font: 10.5px var(--font-mono, ui-monospace, monospace); letter-spacing: 0.05em; text-transform: uppercase; }
 @media (prefers-reduced-motion: reduce) {

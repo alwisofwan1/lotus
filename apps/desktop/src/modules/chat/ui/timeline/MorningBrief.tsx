@@ -1,5 +1,5 @@
 "use client";
-import { useContext, type CSSProperties, type MouseEvent } from "react";
+import { useContext, useState, type CSSProperties, type MouseEvent } from "react";
 import { openLink } from "@/lib/link-router";
 import { briefSides, briefWeekday, coverPalette, roman, startItem, type BriefItem, type MorningBrief as Brief } from "../../domain/morning-brief";
 import { FileLinksContext } from "../ChatFiles";
@@ -20,6 +20,9 @@ export interface OpenTaskDetail {
   taskId: string;
   workspaceId?: string | null;
 }
+
+/** Rows shown before "Show N more": a brief is read at a glance, not scrolled. */
+export const ROWS_SHOWN = 6;
 
 const SECTION_NAME: Record<BriefItem["section"], string> = {
   review: "PRs waiting for your review",
@@ -73,6 +76,8 @@ export function MorningBrief({
   const sides = briefSides(brief.at);
   const first = startItem(brief);
   const rest = brief.items.filter((i) => i !== first);
+  const [expanded, setExpanded] = useState(false);
+  const shown = expanded ? rest : rest.slice(0, ROWS_SHOWN);
 
   const open = (item: BriefItem, event?: MouseEvent) => {
     if (item.open.kind === "url") {
@@ -132,19 +137,17 @@ export function MorningBrief({
         )}
         {rest.length > 0 && (
           <ul className="chat-brief-list">
-            {rest.map((item, index) => {
+            {shown.map((item, index) => {
               const ago = age(item.since_ms, brief.at);
+              const detail = `${item.detail}${ago && item.section !== "review" ? `, ${ago}` : ""}`;
               return (
                 <li key={item.key}>
-                  <button type="button" onClick={(e) => open(item, e)} title={SECTION_NAME[item.section]}>
+                  {/* One line per item; the whole text is in the tooltip. */}
+                  <button type="button" onClick={(e) => open(item, e)} title={`${item.label} · ${item.title} — ${detail}\n${SECTION_NAME[item.section]}`}>
                     <span className="chat-brief-n">{roman(index + 2)}</span>
                     <span className="chat-brief-what">
                       {item.label} · {item.title}
-                      <em>
-                        {" "}
-                        — {item.detail}
-                        {ago && item.section !== "review" ? `, ${ago}` : ""}
-                      </em>
+                      <em> — {detail}</em>
                     </span>
                     <span className="chat-brief-k" data-new={item.new || item.again || undefined}>
                       {item.new ? "new" : item.again ? "still waiting" : item.section === "in_review" ? "in review" : "seen"}
@@ -154,6 +157,11 @@ export function MorningBrief({
               );
             })}
           </ul>
+        )}
+        {rest.length > ROWS_SHOWN && (
+          <button type="button" className="chat-brief-more" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
+            {expanded ? "Show fewer" : `Show ${rest.length - ROWS_SHOWN} more`}
+          </button>
         )}
         {(brief.more.length > 0 || brief.failed.length > 0) && (
           <p className="chat-brief-foot">
