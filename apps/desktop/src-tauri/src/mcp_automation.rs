@@ -221,7 +221,7 @@ struct GithubToolRequest {
     args: serde_json::Value,
 }
 
-/// `/v1/github`: LotusBot's GitHub read tools (#390). Lotus reads as the user's active gh login,
+/// `/v1/github`: LotusBot's GitHub read tools (#390). Lotus reads as every gh login, active first,
 /// with GET only; the registry marks every result as outside content, so the sidecar fences it.
 pub async fn github_tool(
     State(state): State<SharedState>,
@@ -241,18 +241,17 @@ pub async fn github_tool(
     let Some(runtime) = app.try_state::<AutomationRuntime>() else {
         return refuse(StatusCode::SERVICE_UNAVAILABLE, "the automation engine did not start; see the Lotus log");
     };
-    let login = match crate::github_tools::active_login(&crate::automation_host::list_gh_accounts()) {
-        Ok(login) => login,
+    let logins = match crate::github_tools::logins(&crate::automation_host::list_gh_accounts()) {
+        Ok(logins) => logins,
         Err(e) => return refuse(StatusCode::BAD_REQUEST, e),
     };
     let gh = runtime.github_cli();
-    let account = login.clone();
-    let get = move |path: String, paginate: bool| -> lotus_automation::BoxFuture<Result<String, String>> {
-        let (gh, account) = (std::sync::Arc::clone(&gh), account.clone());
+    let get = move |account: &str, path: String, paginate: bool| -> lotus_automation::BoxFuture<Result<String, String>> {
+        let (gh, account) = (std::sync::Arc::clone(&gh), account.to_string());
         Box::pin(async move { gh.read_for_review(&account, &path, paginate).await })
     };
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
-    match crate::github_tools::run(&get, &login, &request.tool, &request.args, now).await {
+    match crate::github_tools::run(&get, &logins, &request.tool, &request.args, now).await {
         Ok(body) => Json(serde_json::json!({ "ok": true, "body": body })).into_response(),
         Err(e) => refuse(StatusCode::BAD_REQUEST, e),
     }

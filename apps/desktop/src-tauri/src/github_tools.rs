@@ -1,18 +1,21 @@
 //! LotusBot's GitHub read tools (#390, ADR-0070 §11): the review queue, one PR or issue in full,
-//! search and unread notifications, read as the user's own active `gh` login. Read only: every call
+//! search and unread notifications, read as every github.com login `gh` has (the active one first;
+//! lists merge, one PR or issue is read by the first login that can). Read only: every call
 //! is a GET (`GhCli::read_for_review`), so nothing changes on GitHub. Results are short Markdown,
 //! cut to sizes a model can use, and always say which login read them. The tool registry flags them
 //! as outside content (#387), so the sidecar fences them as untrusted.
 //!
-//! The logic takes a `Get` (path, paginate → body), so tests run against canned GitHub replies.
+//! The logic takes a `Get` (login, path, paginate → body), so tests run against canned GitHub replies.
 
 use serde_json::Value;
 
 use lotus_automation::github::GhAccount;
 use lotus_automation::BoxFuture;
 
-/// One GET against the GitHub REST API: `(path, paginate)` → the body.
-pub type Get<'a> = &'a (dyn Fn(String, bool) -> BoxFuture<Result<String, String>> + Send + Sync);
+/// One GET against the GitHub REST API: `(login, path, paginate)` → the body.
+pub type Get<'a> = &'a (dyn Fn(&str, String, bool) -> BoxFuture<Result<String, String>> + Send + Sync);
+/// The same, already bound to one login.
+type As<'a> = &'a (dyn Fn(String, bool) -> BoxFuture<Result<String, String>> + Send + Sync);
 
 /// The longest PR or issue body shown.
 const BODY_CHARS: usize = 6_000;
@@ -24,31 +27,120 @@ const COMMENTS_SHOWN: usize = 30;
 const DIFF_CHARS: usize = 40_000;
 const FILE_DIFF_CHARS: usize = 8_000;
 
-/// The login gh uses when none is named; an error that tells the user what to do when there is none.
-pub fn active_login(accounts: &[GhAccount]) -> Result<String, String> {
-    accounts
-        .iter()
-        .find(|a| a.active)
-        .or_else(|| accounts.first())
-        .map(|a| a.login.clone())
-        .ok_or_else(|| "gh is not signed in to github.com. Run `gh auth login` in a terminal, then ask again.".into())
+/// Every github.com login gh has, the active one first (decided 2026-12-09: read as all of them);
+/// an error that tells the user what to do when there is none.
+pub fn logins(accounts: &[GhAccount]) -> Result<Vec<String>, String> {
+    let mut list: Vec<String> = accounts.iter().filter(|a| a.active).chain(accounts.iter().filter(|a| !a.active)).map(|a| a.login.clone()).collect();
+    list.dedup();
+    if list.is_empty() {
+        return Err("gh is not signed in to github.com. Run `gh auth login` in a terminal, then ask again.".into());
+    }
+    Ok(list)
 }
 
-/// Runs `tool` with `args` as `login`.
-pub async fn run(get: Get<'_>, login: &str, tool: &str, args: &Value, now: i64) -> Result<String, String> {
+/// Runs `tool` with `args` as the `logins`.
+pub async fn run(get: Get<'_>, logins: &[String], tool: &str, args: &Value, now: i64) -> Result<String, String> {
     match tool {
-        "lotus_github_review_queue" => review_queue(get, login, now).await,
+        "lotus_github_review_queue" => {
+            let q = query_param("is:pr is:open review-requested:@me archived:false");
+            let found = search_all(get, logins, &format!("/search/issues?q={q}&sort=updated&order=desc&per_page=50")).await?;
+            if found.items.is_empty() {
+                return Ok(format!("GitHub as {}: no open PR waits for your review.{}", who(logins), found.errors()));
+            }
+            Ok(format!(
+                "GitHub as {}: {} open PRs wait for your review{}.{}\n{}",
+                who(logins),
+                found.items.len(),
+                if found.more { " (only the 50 updated last per login)" } else { "" },
+                found.errors(),
+                search_lines(&found.items, now, (logins.len() > 1).then_some("for")).join("\n")
+            ))
+        }
         "lotus_github_read_item" => {
             let reference = args.get("ref").and_then(Value::as_str).ok_or("give `ref`, e.g. acme-web#412 or a GitHub URL")?;
-            read_item(get, login, reference, now).await
+            let mut failures = Vec::new();
+            for login in logins {
+                let as_login = move |path: String, paginate: bool| get(login, path, paginate);
+                match read_item(&as_login, login, reference, now).await {
+                    Ok(text) => return Ok(text),
+                    Err(e) => failures.push(format!("{login}: {e}")),
+                }
+            }
+            Err(failures.join("; "))
         }
         "lotus_github_search" => {
             let query = args.get("query").and_then(Value::as_str).map(str::trim).filter(|q| !q.is_empty()).ok_or("give `query` in GitHub search syntax")?;
-            search(get, login, query, now).await
+            let found = search_all(get, logins, &format!("/search/issues?q={}&sort=updated&order=desc&per_page=30", query_param(query))).await?;
+            if found.items.is_empty() {
+                return Ok(format!("GitHub as {}: nothing matches `{query}`.{}", who(logins), found.errors()));
+            }
+            Ok(format!(
+                "GitHub as {}: {} results for `{query}`, updated last first{}.{}\n{}",
+                who(logins),
+                found.items.len(),
+                if found.more { " (only the 30 updated last per login)" } else { "" },
+                found.errors(),
+                search_lines(&found.items, now, (logins.len() > 1).then_some("seen by")).join("\n")
+            ))
         }
-        "lotus_github_notifications" => notifications(get, login, now).await,
+        "lotus_github_notifications" => notifications(get, logins, now).await,
         other => Err(format!("unknown GitHub tool {other}")),
     }
+}
+
+/// "dev-one", "dev-one and dev-two", "a, b and c".
+fn who(logins: &[String]) -> String {
+    match logins {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// One search run as each login and merged: an item two logins see is listed once, with both.
+struct Found {
+    items: Vec<(Value, Vec<String>)>,
+    /// Some login had more results than one page.
+    more: bool,
+    /// Logins whose search failed, while another's worked.
+    failed: Vec<String>,
+}
+
+impl Found {
+    fn errors(&self) -> String {
+        if self.failed.is_empty() {
+            String::new()
+        } else {
+            format!("\n(not read: {})", self.failed.join("; "))
+        }
+    }
+}
+
+async fn search_all(get: Get<'_>, logins: &[String], path: &str) -> Result<Found, String> {
+    let mut found = Found { items: Vec::new(), more: false, failed: Vec::new() };
+    for login in logins {
+        let reply = match get(login, path.to_string(), false).await.and_then(|b| json(&b, "a search")) {
+            Ok(reply) => reply,
+            Err(e) => {
+                found.failed.push(format!("{login}: {e}"));
+                continue;
+            }
+        };
+        let items = reply.get("items").and_then(Value::as_array).cloned().unwrap_or_default();
+        found.more |= reply.get("total_count").and_then(Value::as_u64).unwrap_or_default() > items.len() as u64;
+        for item in items {
+            match found.items.iter_mut().find(|(seen, _)| s(seen, "html_url") == s(&item, "html_url")) {
+                Some((_, by)) => by.push(login.clone()),
+                None => found.items.push((item, vec![login.clone()])),
+            }
+        }
+    }
+    if found.failed.len() == logins.len() {
+        return Err(found.failed.join("; "));
+    }
+    // GitHub's own time format sorts as text.
+    found.items.sort_by(|(a, _), (b, _)| s(b, "updated_at").cmp(s(a, "updated_at")));
+    Ok(found)
 }
 
 fn json(body: &str, what: &str) -> Result<Value, String> {
@@ -133,14 +225,16 @@ fn query_param(query: &str) -> String {
         .collect()
 }
 
-fn search_lines(items: &[Value], now: i64) -> Vec<String> {
+/// One line per item; with `label`, the logins it came through ("for dev-two").
+fn search_lines(items: &[(Value, Vec<String>)], now: i64, label: Option<&str>) -> Vec<String> {
     items
         .iter()
-        .map(|item| {
+        .map(|(item, by)| {
+            let through = label.map(|word| format!(" · {word} {}", by.join(", "))).unwrap_or_default();
             let kind = if item.get("pull_request").is_some() { "PR" } else { "issue" };
             let draft = if item.get("draft").and_then(Value::as_bool) == Some(true) { " · draft" } else { "" };
             format!(
-                "- {}#{} · {} · {kind}, {}{draft} · by {} · opened {}, updated {}\n  {}",
+                "- {}#{} · {} · {kind}, {}{draft} · by {} · opened {}, updated {}{through}\n  {}",
                 repo_of_url(s(item, "repository_url")),
                 item.get("number").and_then(Value::as_u64).unwrap_or_default(),
                 s(item, "title"),
@@ -154,52 +248,39 @@ fn search_lines(items: &[Value], now: i64) -> Vec<String> {
         .collect()
 }
 
-async fn review_queue(get: Get<'_>, login: &str, now: i64) -> Result<String, String> {
-    let q = query_param("is:pr is:open review-requested:@me archived:false");
-    let body = get(format!("/search/issues?q={q}&sort=updated&order=desc&per_page=50"), false).await?;
-    let reply = json(&body, "a search")?;
-    let items = reply.get("items").and_then(Value::as_array).cloned().unwrap_or_default();
-    let total = reply.get("total_count").and_then(Value::as_u64).unwrap_or(items.len() as u64);
-    if items.is_empty() {
-        return Ok(format!("GitHub as {login}: no open PR waits for your review."));
-    }
-    let more = if total > items.len() as u64 { format!(" (showing the {} updated last)", items.len()) } else { String::new() };
-    Ok(format!("GitHub as {login}: {total} open PRs wait for your review{more}.\n{}", search_lines(&items, now).join("\n")))
-}
-
-async fn search(get: Get<'_>, login: &str, query: &str, now: i64) -> Result<String, String> {
-    let body = get(format!("/search/issues?q={}&sort=updated&order=desc&per_page=30", query_param(query)), false).await?;
-    let reply = json(&body, "a search")?;
-    let items = reply.get("items").and_then(Value::as_array).cloned().unwrap_or_default();
-    let total = reply.get("total_count").and_then(Value::as_u64).unwrap_or(items.len() as u64);
-    if items.is_empty() {
-        return Ok(format!("GitHub as {login}: nothing matches `{query}`."));
-    }
-    Ok(format!("GitHub as {login}: {total} results for `{query}`, the {} updated last:\n{}", items.len(), search_lines(&items, now).join("\n")))
-}
-
 /// `https://api.github.com/repos/o/r/pulls/7` → `https://github.com/o/r/pull/7`.
 fn web_url(api: &str) -> String {
     api.replacen("https://api.github.com/repos/", "https://github.com/", 1).replacen("/pulls/", "/pull/", 1)
 }
 
-async fn notifications(get: Get<'_>, login: &str, now: i64) -> Result<String, String> {
-    let body = get("/notifications?per_page=50".into(), false).await?;
-    let items = match json(&body, "notifications")? {
-        Value::Array(items) => items,
-        _ => Vec::new(),
-    };
-    if items.is_empty() {
-        return Ok(format!("GitHub as {login}: no unread notifications."));
+async fn notifications(get: Get<'_>, logins: &[String], now: i64) -> Result<String, String> {
+    let mut items: Vec<(Value, String)> = Vec::new();
+    let mut failed = Vec::new();
+    for login in logins {
+        match get(login, "/notifications?per_page=50".into(), false).await.and_then(|b| json(&b, "notifications")) {
+            Ok(Value::Array(list)) => items.extend(list.into_iter().map(|n| (n, login.clone()))),
+            Ok(_) => {}
+            Err(e) => failed.push(format!("{login}: {e}")),
+        }
     }
+    if failed.len() == logins.len() {
+        return Err(failed.join("; "));
+    }
+    let not_read = if failed.is_empty() { String::new() } else { format!("\n(not read: {})", failed.join("; ")) };
+    if items.is_empty() {
+        return Ok(format!("GitHub as {}: no unread notifications.{not_read}", who(logins)));
+    }
+    items.sort_by(|(a, _), (b, _)| s(b, "updated_at").cmp(s(a, "updated_at")));
+    let labelled = logins.len() > 1;
     let lines: Vec<String> = items
         .iter()
-        .map(|n| {
+        .map(|(n, login)| {
+            let to = if labelled { format!(" · for {login}") } else { String::new() };
             let subject = n.get("subject").cloned().unwrap_or_default();
             let repo = n.get("repository").map(|r| s(r, "full_name").to_string()).unwrap_or_default();
             let url = subject.get("url").and_then(Value::as_str).map(web_url).unwrap_or_default();
             format!(
-                "- {repo} · {} · {} · why: {} · {}{}",
+                "- {repo} · {} · {} · why: {} · {}{to}{}",
                 s(&subject, "type"),
                 s(&subject, "title"),
                 s(n, "reason").replace('_', " "),
@@ -208,7 +289,7 @@ async fn notifications(get: Get<'_>, login: &str, now: i64) -> Result<String, St
             )
         })
         .collect();
-    Ok(format!("GitHub as {login}: {} unread notifications.\n{}", items.len(), lines.join("\n")))
+    Ok(format!("GitHub as {}: {} unread notifications.{not_read}\n{}", who(logins), items.len(), lines.join("\n")))
 }
 
 /// What a reference names: `owner/repo#12`, `repo#12` (owner looked up), or a GitHub URL.
@@ -242,7 +323,7 @@ pub fn parse_reference(text: &str) -> Result<Reference, String> {
 }
 
 /// The owner of `repo` among the repos `login` can reach; an error naming the choices when several do.
-async fn owner_of(get: Get<'_>, repo: &str) -> Result<String, String> {
+async fn owner_of(get: As<'_>, repo: &str) -> Result<String, String> {
     let body = get("/user/repos?per_page=100&affiliation=owner,collaborator,organization_member&sort=pushed".into(), true).await?;
     let mut owners: Vec<String> = pages(&body)
         .iter()
@@ -257,7 +338,7 @@ async fn owner_of(get: Get<'_>, repo: &str) -> Result<String, String> {
     }
 }
 
-async fn read_item(get: Get<'_>, login: &str, reference: &str, now: i64) -> Result<String, String> {
+async fn read_item(get: As<'_>, login: &str, reference: &str, now: i64) -> Result<String, String> {
     let reference = parse_reference(reference)?;
     let owner = match reference.owner {
         Some(owner) => owner,
@@ -356,7 +437,7 @@ fn comment_lines(comments: &[Value], now: i64, inline: bool) -> String {
 }
 
 /// Check runs and commit statuses on the PR's head, one line each; a failure to read is a line too.
-async fn checks(get: Get<'_>, base: &str, sha: &str) -> String {
+async fn checks(get: As<'_>, base: &str, sha: &str) -> String {
     let mut lines = Vec::new();
     match get(format!("{base}/commits/{sha}/check-runs?per_page=100"), false).await.and_then(|b| json(&b, "checks")) {
         Ok(reply) => {
@@ -421,6 +502,7 @@ mod tests {
 
     const NOW: &str = "2026-12-09T09:00:00Z";
 
+    /// Canned replies by path; a key `login|path` answers only that login.
     struct Fake {
         replies: HashMap<String, String>,
         asked: Arc<Mutex<Vec<String>>>,
@@ -431,20 +513,27 @@ mod tests {
             Self { replies: replies.iter().map(|(p, v)| (p.to_string(), v.to_string())).collect(), asked: Arc::default() }
         }
 
-        fn get(&self) -> impl Fn(String, bool) -> BoxFuture<Result<String, String>> + Send + Sync + '_ {
-            move |path, _| {
-                self.asked.lock().unwrap().push(path.clone());
+        fn get(&self) -> impl Fn(&str, String, bool) -> BoxFuture<Result<String, String>> + Send + Sync + '_ {
+            move |login, path, _| {
+                self.asked.lock().unwrap().push(format!("{login}|{path}"));
                 // The longest matching path wins: `/issues/5` must not answer `/issues/5/comments`.
                 let reply = self
                     .replies
                     .iter()
-                    .filter(|(p, _)| path.starts_with(p.as_str()))
-                    .max_by_key(|(p, _)| p.len())
+                    .filter_map(|(key, body)| {
+                        let (only, p) = key.split_once('|').map_or((None, key.as_str()), |(l, p)| (Some(l), p));
+                        (only.is_none_or(|l| l == login) && path.starts_with(p)).then_some((p.len() + only.map_or(0, |_| 1), body))
+                    })
+                    .max_by_key(|(len, _)| *len)
                     .map(|(_, b)| b.clone())
                     .ok_or(format!("404 {path}"));
                 Box::pin(async move { reply })
             }
         }
+    }
+
+    fn one() -> Vec<String> {
+        vec!["dev-one".into()]
     }
 
     fn now() -> i64 {
@@ -473,11 +562,51 @@ mod tests {
     }
 
     #[test]
-    fn no_gh_login_tells_the_user_to_sign_in() {
-        let err = active_login(&[]).unwrap_err();
+    fn every_gh_login_reads_the_active_one_first_and_none_tells_the_user_to_sign_in() {
+        let err = logins(&[]).unwrap_err();
         assert!(err.contains("gh auth login"));
         let accounts = [GhAccount { login: "dev-two".into(), active: false }, GhAccount { login: "dev-one".into(), active: true }];
-        assert_eq!(active_login(&accounts).unwrap(), "dev-one");
+        assert_eq!(logins(&accounts).unwrap(), ["dev-one", "dev-two"]);
+    }
+
+    fn pr(repo: &str, number: u64, updated: &str) -> Value {
+        json!({ "repository_url": format!("https://api.github.com/repos/{repo}"), "number": number, "title": format!("PR {number}"),
+            "state": "open", "user": { "login": "dev-three" }, "pull_request": {}, "created_at": NOW, "updated_at": updated,
+            "html_url": format!("https://github.com/{repo}/pull/{number}") })
+    }
+
+    #[tokio::test]
+    async fn two_logins_merge_their_review_queues_labelled_and_listed_once() {
+        let both = vec!["dev-one".to_string(), "dev-two".to_string()];
+        let fake = Fake::new(&[
+            ("dev-one|/search/issues", json!({ "total_count": 2, "items": [pr("acme/acme-web", 1, "2026-12-08T09:00:00Z"), pr("acme/shared", 5, "2026-12-07T09:00:00Z")] })),
+            ("dev-two|/search/issues", json!({ "total_count": 2, "items": [pr("orbit/app", 9, "2026-12-09T08:00:00Z"), pr("acme/shared", 5, "2026-12-07T09:00:00Z")] })),
+        ]);
+        let text = run(&fake.get(), &both, "lotus_github_review_queue", &json!({}), now()).await.unwrap();
+        assert!(text.starts_with("GitHub as dev-one and dev-two: 3 open PRs wait for your review."), "{text}");
+        let order: Vec<&str> = text.lines().filter(|l| l.starts_with("- ")).collect();
+        assert!(order[0].starts_with("- orbit/app#9") && order[0].ends_with("· for dev-two"), "{text}");
+        assert!(order[1].starts_with("- acme/acme-web#1") && order[1].ends_with("· for dev-one"), "{text}");
+        assert!(order[2].starts_with("- acme/shared#5") && order[2].ends_with("· for dev-one, dev-two"), "{text}");
+
+        // One login failing still shows the other's, and says which was not read.
+        let half = Fake::new(&[("dev-one|/search/issues", json!({ "total_count": 1, "items": [pr("acme/acme-web", 1, NOW)] }))]);
+        let text = run(&half.get(), &both, "lotus_github_review_queue", &json!({}), now()).await.unwrap();
+        assert!(text.contains("acme/acme-web#1") && text.contains("(not read: dev-two: 404"), "{text}");
+        assert!(run(&Fake::new(&[]).get(), &both, "lotus_github_review_queue", &json!({}), now()).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn an_item_the_active_login_cannot_reach_is_read_by_the_next_one() {
+        let both = vec!["dev-one".to_string(), "dev-two".to_string()];
+        let fake = Fake::new(&[
+            ("dev-two|/repos/orbit/app/issues/3/comments", json!([])),
+            ("dev-two|/repos/orbit/app/issues/3", json!({ "title": "Private bug", "state": "open", "user": { "login": "dev-two" }, "body": "x", "created_at": NOW, "updated_at": NOW })),
+        ]);
+        let text = run(&fake.get(), &both, "lotus_github_read_item", &json!({ "ref": "orbit/app#3" }), now()).await.unwrap();
+        assert!(text.starts_with("GitHub as dev-two: orbit/app#3 · Private bug (issue)"), "{text}");
+        let asked = fake.asked.lock().unwrap().clone();
+        assert_eq!(asked[0], "dev-one|/repos/orbit/app/issues/3", "the active login is tried first");
     }
 
     #[tokio::test]
@@ -490,12 +619,12 @@ mod tests {
                 "created_at": "2026-12-06T09:00:00Z", "updated_at": "2026-12-09T07:00:00Z",
                 "html_url": "https://github.com/acme/acme-web/pull/412" }] }),
         )]);
-        let text = run(&fake.get(), "dev-one", "lotus_github_review_queue", &json!({}), now()).await.unwrap();
+        let text = run(&fake.get(), &one(), "lotus_github_review_queue", &json!({}), now()).await.unwrap();
         assert!(text.starts_with("GitHub as dev-one: 1 open PRs wait for your review."), "{text}");
         assert!(text.contains("acme/acme-web#412 · Fix login · PR, open · by dev-two · opened 3 days ago, updated 2 h ago"), "{text}");
 
         let empty = Fake::new(&[("/search/issues", json!({ "total_count": 0, "items": [] }))]);
-        assert_eq!(run(&empty.get(), "dev-one", "lotus_github_review_queue", &json!({}), now()).await.unwrap(), "GitHub as dev-one: no open PR waits for your review.");
+        assert_eq!(run(&empty.get(), &one(), "lotus_github_review_queue", &json!({}), now()).await.unwrap(), "GitHub as dev-one: no open PR waits for your review.");
     }
 
     #[tokio::test]
@@ -516,7 +645,7 @@ mod tests {
             ("/repos/acme/acme-web/commits/abc123/check-runs", json!({ "check_runs": [{ "name": "test", "status": "completed", "conclusion": "failure" }] })),
             ("/repos/acme/acme-web/commits/abc123/status", json!({ "statuses": [{ "context": "ci/legacy", "state": "success" }] })),
         ]);
-        let text = run(&fake.get(), "dev-one", "lotus_github_read_item", &json!({ "ref": "acme-web#412" }), now()).await.unwrap();
+        let text = run(&fake.get(), &one(), "lotus_github_read_item", &json!({ "ref": "acme-web#412" }), now()).await.unwrap();
         for part in [
             "GitHub as dev-one: acme/acme-web#412 · Fix login (PR)",
             "labels: bug",
@@ -533,7 +662,7 @@ mod tests {
             assert!(text.contains(part), "missing {part:?} in:\n{text}");
         }
         // Every call was a read: GitHub paths only, never a write verb (the reader only GETs).
-        assert!(fake.asked.lock().unwrap().iter().all(|p| p.starts_with('/')));
+        assert!(fake.asked.lock().unwrap().iter().all(|p| p.starts_with("dev-one|/")));
     }
 
     #[tokio::test]
@@ -542,11 +671,11 @@ mod tests {
             ("/repos/acme/acme-web/issues/5/comments", json!([])),
             ("/repos/acme/acme-web/issues/5", json!({ "title": "Crash", "state": "open", "user": { "login": "dev-two" }, "body": "", "created_at": NOW, "updated_at": NOW })),
         ]);
-        let text = run(&fake.get(), "dev-one", "lotus_github_read_item", &json!({ "ref": "acme/acme-web#5" }), now()).await.unwrap();
+        let text = run(&fake.get(), &one(), "lotus_github_read_item", &json!({ "ref": "acme/acme-web#5" }), now()).await.unwrap();
         assert!(text.contains("(issue)") && text.contains("## Description\n(empty)") && !text.contains("## Diff"), "{text}");
 
         let two = Fake::new(&[("/user/repos", json!([{ "name": "web", "full_name": "acme/web" }, { "name": "web", "full_name": "orbit/web" }]))]);
-        let err = run(&two.get(), "dev-one", "lotus_github_read_item", &json!({ "ref": "web#1" }), now()).await.unwrap_err();
+        let err = run(&two.get(), &one(), "lotus_github_read_item", &json!({ "ref": "web#1" }), now()).await.unwrap_err();
         assert!(err.contains("acme/web, orbit/web"), "{err}");
     }
 
@@ -567,10 +696,10 @@ mod tests {
             ("/notifications", json!([{ "reason": "review_requested", "updated_at": NOW, "repository": { "full_name": "acme/acme-api" },
                 "subject": { "type": "PullRequest", "title": "Add cache", "url": "https://api.github.com/repos/acme/acme-api/pulls/7" } }])),
         ]);
-        let none = run(&fake.get(), "dev-one", "lotus_github_search", &json!({ "query": "repo:acme/acme-web is:issue label:\"good first\"" }), now()).await.unwrap();
+        let none = run(&fake.get(), &one(), "lotus_github_search", &json!({ "query": "repo:acme/acme-web is:issue label:\"good first\"" }), now()).await.unwrap();
         assert!(none.contains("nothing matches"), "{none}");
-        let text = run(&fake.get(), "dev-one", "lotus_github_notifications", &json!({}), now()).await.unwrap();
+        let text = run(&fake.get(), &one(), "lotus_github_notifications", &json!({}), now()).await.unwrap();
         assert!(text.contains("- acme/acme-api · PullRequest · Add cache · why: review requested · just now\n  https://github.com/acme/acme-api/pull/7"), "{text}");
-        assert!(run(&fake.get(), "dev-one", "lotus_github_search", &json!({ "query": " " }), now()).await.is_err());
+        assert!(run(&fake.get(), &one(), "lotus_github_search", &json!({ "query": " " }), now()).await.is_err());
     }
 }

@@ -308,13 +308,16 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 
 ## Tool baca GitHub untuk LotusBot (#390, 2026-12-09)
 
-- Empat tool Lotus, semuanya GET dengan login `gh` aktif milik user (`hosts.yml`), lewat
+- Empat tool Lotus, semuanya GET dengan **setiap** login github.com di `gh` (`hosts.yml`, akun aktif
+  dulu; diputuskan 2026-12-09: user memakai dua akun). Antrian review, search dan notifikasi diambil per
+  login lalu digabung (satu item sekali, diberi label login); satu PR/issue dibaca oleh login pertama
+  yang bisa. Login yang gagal disebut di hasil, tidak menggagalkan yang lain. Lewat
   `GhCli::read_for_review`: `lotus_github_review_queue` (PR open yang minta review user),
   `lotus_github_read_item` (satu PR/issue: deskripsi, komentar, dan untuk PR juga branch, checks,
   review, komentar baris, daftar file dan diff), `lotus_github_search` (sintaks search GitHub),
   `lotus_github_notifications` (notifikasi belum dibaca; tidak menandai dibaca).
 - `repo#12` tanpa owner dicari di repo yang bisa dibuka login itu; bila lebih dari satu, tool minta
-  `owner/repo#12`. Setiap hasil diawali `GitHub as <login>`. Tanpa login gh: error yang menyuruh
+  `owner/repo#12`. Setiap hasil diawali `GitHub as <login>` (atau `a and b`). Tanpa login gh: error yang menyuruh
   `gh auth login`.
 - Batas ukuran: deskripsi 6.000 karakter, komentar 1.500 dan 30 terbaru, diff 40.000 total dan
   8.000 per file; file sisanya tetap terdaftar.
