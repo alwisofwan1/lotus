@@ -5714,6 +5714,13 @@ pub mod commands {
 
     /// Settings › LotusBot › Morning summary (#388).
     #[tauri::command]
+    pub async fn lotusbot_latest_brief(
+        app: tauri::AppHandle,
+    ) -> Result<Option<crate::automation_host::LatestBrief>, AppError> {
+        automation_runtime(&app)?.latest_brief().map_err(crate::error::other)
+    }
+
+    #[tauri::command]
     pub async fn lotusbot_morning_summary(
         app: tauri::AppHandle,
     ) -> Result<Option<crate::automation_host::MorningSummaryView>, AppError> {
@@ -7398,6 +7405,7 @@ pub fn run() {
             commands::automation_send_result,
             commands::automation_set_enabled,
             commands::automation_delete,
+            commands::lotusbot_latest_brief,
             commands::lotusbot_morning_summary,
             commands::lotusbot_save_morning_summary,
             commands::automation_run_scheduled_now,

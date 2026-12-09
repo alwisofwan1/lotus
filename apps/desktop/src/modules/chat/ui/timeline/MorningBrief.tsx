@@ -34,7 +34,7 @@ export function captionCount(brief: Brief): string {
   return parts.filter(Boolean).join(", ");
 }
 
-function coverStyle(at: number): CSSProperties {
+export function coverStyle(at: number): CSSProperties {
   const { blots, ground } = coverPalette(at);
   const layers = blots.map((b) => `radial-gradient(58% 72% at ${b.x}% ${b.y}%, hsl(${b.hue} ${b.sat}% ${b.light}%) 0%, transparent 62%)`);
   return { background: [...layers, ground].join(", ") };
@@ -46,7 +46,19 @@ function coverStyle(at: number): CSSProperties {
  * here" box with a sticker that opens the item to do first, and the rest as a short list. Every
  * row opens its item: a PR in Lotus Browser, a chat in Chat, a task in Tasks.
  */
-export function MorningBrief({ brief, automation }: { brief: Brief; automation: string }) {
+export function MorningBrief({
+  brief,
+  automation,
+  onOpenThread,
+  onOpened,
+}: {
+  brief: Brief;
+  automation: string;
+  /** Outside a chat (the sheet over the window) there is no turn context to open a thread with. */
+  onOpenThread?: (threadId: string) => void;
+  /** After any item opened: the sheet closes itself. */
+  onOpened?: () => void;
+}) {
   const links = useContext(FileLinksContext);
   const actions = useContext(TurnActionsContext);
   const sides = briefSides(brief.at);
@@ -57,10 +69,11 @@ export function MorningBrief({ brief, automation }: { brief: Brief; automation: 
     if (item.open.kind === "url") {
       void openLink(item.open.target, { click: event?.nativeEvent ?? null, here: links?.browse });
     } else if (item.open.kind === "thread") {
-      actions?.open(item.open.target);
+      (onOpenThread ?? actions?.open)?.(item.open.target);
     } else {
       window.dispatchEvent(new CustomEvent<OpenTaskDetail>(OPEN_TASK_EVENT, { detail: { taskId: item.open.target, workspaceId: item.open.workspace } }));
     }
+    onOpened?.();
   };
 
   return (

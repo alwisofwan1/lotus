@@ -313,6 +313,13 @@ impl PaneOpener for TauriPaneOpener {
 
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct LatestBrief {
+    pub automation: String,
+    pub brief: serde_json::Value,
+}
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MorningSummaryView {
     pub id: String,
     pub enabled: bool,
@@ -679,6 +686,20 @@ impl AutomationRuntime {
     }
 
     /// Settings › LotusBot › Morning summary (#388): the one `morning_summary` automation, if any.
+    /// The last morning brief that was posted, for the card that shows it over the window
+    /// (mockups/lotusbot-brief-arrival.html). Which ones the user has seen is the UI's to keep.
+    pub fn latest_brief(&self) -> Result<Option<LatestBrief>, String> {
+        use lotus_automation::morning_summary::KIND;
+        let automations = self.store.list_automations().map_err(|e| e.to_string())?;
+        let Some(a) = automations.into_iter().find(|a| a.action.kind == KIND) else { return Ok(None) };
+        let Some(draft) = self.store.last_result(&a.id).map_err(|e| e.to_string())? else { return Ok(None) };
+        let brief = &draft.content["brief"];
+        if draft.kind != KIND || !brief.is_object() {
+            return Ok(None);
+        }
+        Ok(Some(LatestBrief { automation: a.name, brief: brief.clone() }))
+    }
+
     pub fn morning_summary(&self) -> Result<Option<MorningSummaryView>, String> {
         use lotus_automation::morning_summary::KIND;
         let automations = self.store.list_automations().map_err(|e| e.to_string())?;

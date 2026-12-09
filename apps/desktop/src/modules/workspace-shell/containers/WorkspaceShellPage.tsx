@@ -29,6 +29,7 @@ import { onSignInPaneRequest, pickSignInWorkspace } from "@/modules/workspace-sh
 import { useShellLayout } from "@/modules/workspace-shell/hooks/useShellLayout";
 import { CodeMode } from "@/modules/workspace-shell/containers/CodeMode";
 import { TasksSurface } from "@/modules/tasks/containers/TasksSurface";
+import { BriefArrival } from "@/modules/chat/ui/brief/BriefArrival";
 import { OPEN_TASK_EVENT, type OpenTaskDetail } from "@/modules/chat/ui/timeline/MorningBrief";
 import { OPEN_AUTOMATION_EVENT } from "@/modules/lotus-settings/services/morning-summary";
 import { TasksNavRow } from "@/modules/tasks/components/TasksNavRow";
@@ -861,6 +862,8 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
           ) : null}
 
         </div>
+        {/* A new morning brief, over every view (#388). */}
+        <BriefArrival onOpenLotusBot={openLotusBotThread} onOpenThread={(threadId) => jumpTo({ kind: "thread", threadId })} />
       </ThreadComposerRegistryProvider>
     </div>
   );

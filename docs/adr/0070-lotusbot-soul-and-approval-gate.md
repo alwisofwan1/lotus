@@ -361,6 +361,11 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - Task in-review tidak ikut "still waiting" (diputuskan Alwi 2026-12-09, opsi A): agent tidak pernah
   menutup task, jadi task lama akan membangunkan brief setiap 2 hari. Task hanya muncul saat baru masuk
   ke in-review.
+- Brief baru juga muncul di atas window Lotus, di tampilan mana pun (diputuskan Alwi 2026-12-09, opsi A,
+  `mockups/lotusbot-brief-arrival.html`): tumpukan kartu kecil di pojok kanan bawah; klik membukanya
+  sebagai lembar di atas window, jadi pengguna tetap di tempatnya, dengan tombol ke LotusBot. Hanya
+  window Lotus, tidak di Pocket. "Sudah dilihat" disimpan per waktu brief di Mac ini, jadi brief yang
+  datang saat Lotus tertutup tampil saat Lotus dibuka (`lotusbot_latest_brief`).
 - Dinyalakan dari Settings › LotusBot › Morning summary (diputuskan Alwi, opsi B): satu saklar membuat
   satu Automation biasa, yang tetap tampil di Automations. Hari kerja 08:00 secara default.
 - Di chat, brief tampil sebagai kartu "Cover" (diputuskan Alwi, opsi B,

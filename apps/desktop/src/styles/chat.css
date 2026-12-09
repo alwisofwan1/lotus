@@ -1855,6 +1855,129 @@ span.chat-quote-review { cursor: default; }
 }
 .chat-brief-k[data-new] { color: var(--ds-success); }
 .chat-brief-foot { margin: 10px 0 0; color: var(--ds-text-quiet); font-size: 12px; }
+/* The brief arriving over the window (#388, mockups/lotusbot-brief-arrival.html, option A). */
+.brief-deck {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 90;
+  width: 300px;
+  height: 208px;
+  animation: brief-land 0.7s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+}
+@keyframes brief-land { from { opacity: 0; transform: translateY(40px) rotate(6deg); } }
+.brief-deck-open { position: absolute; inset: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.brief-deck-open:focus-visible { outline: 2px solid var(--ds-text); outline-offset: 4px; border-radius: 14px; }
+.brief-deck-card {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--ds-border);
+  border-radius: 14px;
+  background: var(--ds-surface-raised);
+  box-shadow: 0 18px 40px -18px color-mix(in oklab, var(--ds-text) 45%, transparent);
+  transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.25, 1.1);
+}
+.brief-deck-card--2 { transform: rotate(5deg) translate(10px, -6px); }
+.brief-deck-card--1 { transform: rotate(2.5deg) translate(5px, -3px); }
+.brief-deck:hover .brief-deck-card--2 { transform: rotate(9deg) translate(26px, -18px); }
+.brief-deck:hover .brief-deck-card--1 { transform: rotate(4.5deg) translate(13px, -9px); }
+.brief-deck:hover .brief-deck-top { transform: translateY(-4px) rotate(-1deg); }
+.brief-deck-top { display: flex; flex-direction: column; overflow: hidden; }
+.brief-deck-cover { position: relative; display: grid; flex: none; place-items: center; width: 100%; height: 96px; overflow: hidden; }
+.brief-deck-cover::after {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(0, 0, 0, 0.25) 1px, transparent 1.2px); /* color-literal-ok: grain dots, the same over any palette */
+  background-size: 4px 4px;
+  content: "";
+  mix-blend-mode: multiply;
+  opacity: 0.35;
+}
+[data-theme-type="dark"] .brief-deck-cover { filter: saturate(0.85) brightness(0.82); }
+.brief-deck-title {
+  position: relative;
+  z-index: 1;
+  color: #fff8d6; /* color-literal-ok: cream title over the picture, read on both themes */
+  text-align: center;
+  text-shadow: 0 2px 12px rgba(40, 25, 10, 0.4); /* color-literal-ok: lifts the title off the picture */
+}
+.brief-deck-title i { display: block; font: italic 500 15px/1 ui-serif, "New York", Georgia, serif; }
+.brief-deck-title b { display: block; font: 600 27px/1 ui-serif, "New York", Georgia, serif; letter-spacing: -0.02em; }
+.brief-deck-body { display: flex; flex: 1; flex-direction: column; gap: 6px; padding: 10px 14px 12px; }
+.brief-deck-lead {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ds-text-secondary);
+  font: italic 14px/1.4 ui-serif, "New York", Georgia, serif;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.brief-deck-meta { margin-top: auto; color: var(--ds-success); font: 10.5px var(--font-mono, ui-monospace, monospace); letter-spacing: 0.05em; text-transform: uppercase; }
+.brief-deck-seal { position: absolute; top: 66px; left: -16px; z-index: 3; display: grid; place-items: center; width: 58px; height: 58px; transform: rotate(-14deg); pointer-events: none; }
+.brief-deck-seal svg { position: absolute; inset: 0; fill: #f2d24b; /* color-literal-ok: the sticker's sun yellow, one colour in both themes */ }
+.brief-deck-seal span { position: relative; color: #1d1a17; /* color-literal-ok: ink on the yellow sticker */ font: italic 700 15px/1 ui-serif, "New York", Georgia, serif; }
+.brief-deck-x {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 4;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.3); /* color-literal-ok: a dark chip over the picture */
+  color: #fff; /* color-literal-ok: on the dark chip */
+  font-size: 14px;
+  line-height: 22px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.brief-deck:hover .brief-deck-x, .brief-deck-x:focus-visible { opacity: 1; }
+.brief-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in oklab, var(--ui-shade, #000) 38%, transparent); /* color-literal-ok: fallback when the ui-kit shade is missing */
+  animation: brief-fade 0.25s both;
+}
+@keyframes brief-fade { from { opacity: 0; } }
+.brief-sheet {
+  width: min(840px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 8px 0 18px;
+  border: 1px solid var(--ds-border);
+  border-radius: 18px;
+  background: var(--ds-bg);
+  box-shadow: 0 40px 90px -30px color-mix(in oklab, var(--ds-text) 55%, transparent);
+  transform-origin: 92% 100%;
+  animation: brief-open 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.05) both;
+}
+@keyframes brief-open { from { opacity: 0.4; transform: translate(240px, 280px) scale(0.36) rotate(4deg); } }
+.brief-sheet .chat-brief-row { padding-block: 16px 0; }
+.brief-sheet-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 760px;
+  margin: 18px auto 0;
+  padding: 14px 64px 0;
+  border-top: 1px solid var(--ds-border);
+  color: var(--ds-text-quiet);
+  font-size: 12px;
+}
+.brief-sheet-foot span { flex: 1; }
+.brief-sheet-btn { padding: 7px 13px; border: 1px solid var(--ds-border); border-radius: 9px; background: var(--ds-surface); color: var(--ds-text); font: inherit; font-size: 13px; cursor: pointer; }
+.brief-sheet-btn--primary { border-color: var(--ds-text); background: var(--ds-text); color: var(--ds-bg); }
+@media (prefers-reduced-motion: reduce) {
+  .brief-deck, .brief-scrim, .brief-sheet { animation: none; }
+  .brief-deck-card { transition: none; }
+}
 /* LotusBot's Soul / About you proposal (#389, mockups/lotusbot-proposal.html) */
 .chat-proposal-kicker { display: inline-flex; align-items: center; gap: 7px; }
 .chat-proposal-kicker .chat-lotusbot-mark { width: 16px; height: 16px; border-radius: 5px; font-size: 9px; }

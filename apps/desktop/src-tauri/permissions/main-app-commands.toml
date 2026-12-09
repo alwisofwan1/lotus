@@ -500,6 +500,7 @@ commands.allow = [
   "automation_send_result",
   "automation_set_enabled",
   "automation_delete",
+  "lotusbot_latest_brief",
   "lotusbot_morning_summary",
   "lotusbot_save_morning_summary",
   "automation_run_scheduled_now",
