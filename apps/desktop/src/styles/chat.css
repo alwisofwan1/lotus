@@ -6134,7 +6134,7 @@ button.chat-problems-txt { cursor: pointer; }
 
 /* #402: Off the record in LotusBot's composer; the dashed border says it is on. */
 .chat-composer[data-off-record] { border-style: dashed; }
-.chat-composer-off-record-note { margin: 0 0 4px; font-size: 12px; color: var(--ds-text-muted); }
+.chat-composer-off-record-note { margin: 0; padding: 12px 16px 0; font-size: 12px; color: var(--ds-text-muted); }
 .chat-composer-off-record {
   padding: 3px 10px;
   border: 1px solid var(--ds-border-subtle);
