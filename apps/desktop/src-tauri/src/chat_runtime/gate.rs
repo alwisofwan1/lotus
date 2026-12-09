@@ -204,6 +204,10 @@ impl ChatRuntime {
             }
             "lotus_chat_merge" => (tool.to_string(), format!("Merge “{}” into this chat's branch", chat("chatId")), chat("chatId")),
             "lotus_chat_discard" => (tool.to_string(), format!("Discard “{}”, its worktree and branch", chat("chatId")), chat("chatId")),
+            "lotus_close_cell" => {
+                let pane = args["paneId"].as_str().unwrap_or_default();
+                (tool.to_string(), "Close an agent and remove its pane".to_string(), pane.to_string())
+            }
             "lotus_automation_delete" => (tool.to_string(), "Delete an automation and its history".to_string(), args["id"].as_str().unwrap_or_default().to_string()),
             "lotus_ensure_fleet" => {
                 let provider = args["provider"].as_str().unwrap_or("agent");

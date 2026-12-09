@@ -397,6 +397,13 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
   dibatasi hanya untuk LotusBot (9029153), lalu dibuka lagi setelah tes live: penolakan membuat
   pengguna bekerja dua kali (diputuskan Alwi 2026-12-09).
 
+## Audit spec #381 (2026-12-09)
+
+- `lotus_close_cell` sekarang `Risky`: ia menghentikan agent dan menghapus pane, yaitu "delete a
+  cell" di spec. Kartunya: "Close an agent and remove its pane" + paneId.
+- Bangun dari Lotus (wake) bukan pesan pengguna: kalau LotusBot sudah membaca konten luar sebelum
+  wake, delegasi di turn wake tetap butuh kartu (§13).
+
 ## Alternatif yang ditolak
 
 - **Konfirmasi lewat prompt (ADR-0065 fase 1)**: bisa dilewati oleh allow rule, bypass mode, atau Soul

@@ -56,7 +56,8 @@ pub const TOOLS: &[ToolClass] = &[
     t("lotus_dispatch_to_cell", SendsPrompt, false),
     t("lotus_read_cell_output", Safe, false),
     t("lotus_wait_cell_idle", Safe, false),
-    t("lotus_close_cell", Safe, false),
+    // Ends an agent and removes its pane: "delete a cell" in the spec (#381).
+    t("lotus_close_cell", Risky, false),
     t("lotus_ensure_fleet", BulkClose, false),
     t("lotus_focus_cell", Safe, false),
     t("lotus_gather_results", Safe, false),

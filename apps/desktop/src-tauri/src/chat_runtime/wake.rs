@@ -152,6 +152,11 @@ impl ChatRuntime {
         } else {
             core.wake_pending.insert(root.to_string(), keep);
         }
+        // A wake is Lotus, not the user: what LotusBot read from outside before it still holds
+        // prompts back in the wake's turn (ADR-0070 §13).
+        if !now.is_empty() && core.outside_seen.contains(root) {
+            core.outside_next_turn.insert(root.to_string());
+        }
         ((!now.is_empty()).then(|| note(&now)), soon)
     }
 

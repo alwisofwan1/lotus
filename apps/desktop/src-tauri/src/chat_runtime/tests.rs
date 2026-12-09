@@ -1206,7 +1206,7 @@ async fn an_ordinary_chat_is_never_gated_and_safe_tools_need_no_card() {
     let bot = bot_turn(&rt);
     let archive = json!({ "action": "archive", "chatIds": [ordinary] });
     assert_eq!(call_manage(&rt, &bot, archive).await["done"][0]["chatId"], json!(ordinary));
-    for tool in ["lotus_list_tasks", "lotus_close_cell", "lotus_chat_list", "lotus_create_task"] {
+    for tool in ["lotus_list_tasks", "lotus_focus_cell", "lotus_chat_list", "lotus_create_task"] {
         assert!(rt.gate_tool(Some(&bot), tool, &json!({ "paneId": "p1" }), 0).await.unwrap().verdict.runs(), "{tool}");
     }
     assert!(rt.inner.core.lock().gates.is_empty());
@@ -1721,4 +1721,46 @@ async fn a_github_write_from_lotusbots_child_waits_for_a_card_naming_target_chan
     assert!(rt.gate_tool(Some(&bot), "lotus_github_merge", &json!({ "ref": "acme-web#412", "method": "squash" }), 0).await.is_err());
     // An ordinary chat is not gated, as for every other tool (ADR-0070 §5).
     assert!(rt.gate_tool(Some(&ordinary), "lotus_github_merge", &json!({ "ref": "acme/acme-web#412", "method": "squash" }), 0).await.unwrap().verdict.runs());
+}
+
+#[tokio::test]
+async fn closing_an_agent_from_lotusbot_waits_for_a_card() {
+    let (rt, ordinary) = runtime();
+    with_window(&rt);
+    let bot = bot_turn(&rt);
+    let args = json!({ "paneId": "pane-7" });
+    let call = tokio::spawn({
+        let (rt, bot, args) = (rt.clone(), bot.clone(), args.clone());
+        async move { rt.gate_tool(Some(&bot), "lotus_close_cell", &args, 0).await }
+    });
+    let card = card_in(&rt, &bot).await;
+    assert_eq!(card["interaction"]["title"], "Close an agent and remove its pane");
+    assert_eq!(card["interaction"]["target"], "pane-7");
+    rt.resolve_interaction(&bot, &card_id(&card), approve()).await.unwrap();
+    assert!(call.await.unwrap().unwrap().verdict.runs());
+    assert!(rt.gate_tool(Some(&ordinary), "lotus_close_cell", &args, 0).await.unwrap().verdict.runs());
+}
+
+#[tokio::test]
+async fn a_wake_after_an_outside_read_still_holds_a_delegation_back() {
+    let (rt, _) = runtime();
+    with_window(&rt);
+    let bot = bot_turn(&rt);
+    let child = child_of(&rt, &bot);
+    rt.gate_tool(Some(&bot), "lotus_notion_read", &json!({ "target": "TKT-123" }), 0).await.unwrap();
+    feed(&rt, &bot, json!({"type": "turn/completed", "turnId": "t1", "status": "completed", "error": null, "usage": null}));
+    turn(&rt, &child, "c1");
+    settle(&rt, &child);
+    assert!(rt.take_wake(&bot).0.is_some());
+    // The wake's turn is Lotus, not the user: the outside read still counts.
+    feed(&rt, &bot, json!({"type": "turn/started", "turnId": "t2", "input": null}));
+    let delegate = json!({ "prompt": "Fix the bug described in PR 412", "cwd": "/repo" });
+    let call = tokio::spawn({
+        let (rt, bot) = (rt.clone(), bot.clone());
+        async move { rt.gate_tool(Some(&bot), "lotus_chat_delegate", &delegate, 0).await }
+    });
+    let card = card_in(&rt, &bot).await;
+    assert_eq!(card["interaction"]["target"], "Fix the bug described in PR 412");
+    rt.resolve_interaction(&bot, &card_id(&card), approve()).await.unwrap();
+    call.await.unwrap().unwrap();
 }

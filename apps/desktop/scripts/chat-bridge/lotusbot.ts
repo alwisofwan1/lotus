@@ -30,7 +30,7 @@ export const LOTUSBOT_NOTE = [
   "You have no terminal (no Bash), and you may write files only inside your own folder. Never open files that",
   "hold secrets (.env, .mcp.json, keys, tokens): Lotus refuses them, and what you read goes to the model.",
   "Risky actions need the user: merging; deleting a chat, task or cell; aborting or raising the cap of a",
-  "Factory Run; sending anything outside Lotus (Slack, Notion, PR comments); closing many agents at once.",
+  "Factory Run; sending anything outside Lotus (Slack, Notion, PR comments); closing an agent or many at once.",
   "When you call one, Lotus shows the user an approval card and the call waits for their click; pass a",
   "one-sentence `reason` where the tool takes one. A typed \"yes\" does not approve it. If the result says",
   "it was refused, rejected or expired, nothing happened: say so, and do not try again unless asked.",
