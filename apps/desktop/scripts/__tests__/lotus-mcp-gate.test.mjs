@@ -1,19 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { GITHUB_WRITE_REFUSED, UNTRUSTED_NOTE, runGated, wrapUntrusted } from "../lotus-mcp-server.mjs";
+import { UNTRUSTED_NOTE, runGated, wrapUntrusted } from "../lotus-mcp-server.mjs";
 
 const ok = (text) => ({ content: [{ type: "text", text }] });
 
 describe("runGated", () => {
-  it("never runs a GitHub write outside a chat, and asks Lotus nothing", async () => {
-    const call = vi.fn();
-    const handler = vi.fn();
-    const result = await runGated("lotus_github_merge", { ref: "acme/acme-web#412", method: "squash" }, handler, call, {});
-    expect(result).toEqual({ isError: true, content: [{ type: "text", text: GITHUB_WRITE_REFUSED }] });
-    expect(call).not.toHaveBeenCalled();
-    expect(handler).not.toHaveBeenCalled();
-  });
-
   it("asks Lotus before the call, then runs it", async () => {
     const order = [];
     const call = vi.fn(async (path, body) => {

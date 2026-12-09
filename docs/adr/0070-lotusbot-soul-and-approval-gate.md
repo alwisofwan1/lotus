@@ -392,10 +392,10 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
   pilihan butuh jenis kartu baru di desktop dan Pocket.
 - Panggilan memakai `GhCli::write_for_lotusbot`: hanya path `/repos/…`, hanya POST/PATCH/PUT/DELETE.
   Push kode tidak ada di sini; itu tetap tugas chat project.
-- Hanya LotusBot dan chat yang ia mulai boleh memakai tool ini (diputuskan Alwi 2026-12-09). Chat
-  biasa ditolak tanpa kartu (`Verdict::NotAllowed`, pesan `GITHUB_WRITE_REFUSED`), dan pane tanpa
-  chat ditolak oleh sidecar sebelum Lotus ditanya. Alasan: tool ini membuat merge dan close jauh
-  lebih mudah daripada `gh` di terminal, dan hanya LotusBot yang punya kartu.
+- Chat biasa (di luar pohon LotusBot) memakai tool ini tanpa kartu, sama seperti tool lain (§5).
+  Chat itu sudah punya Bash dan `gh` sendiri, jadi tool ini tidak menambah kuasa baru. Sempat
+  dibatasi hanya untuk LotusBot (9029153), lalu dibuka lagi setelah tes live: penolakan membuat
+  pengguna bekerja dua kali (diputuskan Alwi 2026-12-09).
 
 ## Alternatif yang ditolak
 
