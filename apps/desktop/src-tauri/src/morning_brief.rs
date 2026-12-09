@@ -167,6 +167,11 @@ impl BriefSources for HostBriefSources {
                     }
                 }
             }
+            // What the user told earlier briefs (#402): hidden rows go, the rest guide the writer.
+            let feedback = crate::brief_feedback::load(&crate::chat_runtime::lotusbot_folder());
+            let (items, notes) = crate::brief_feedback::apply(&feedback, std::mem::take(&mut out.items));
+            out.items = items;
+            out.notes = notes;
             out
         })
     }

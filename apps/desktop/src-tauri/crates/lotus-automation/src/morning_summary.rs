@@ -90,6 +90,9 @@ pub struct BriefItem {
 pub struct Gathered {
     pub items: Vec<BriefItem>,
     pub failed: Vec<String>,
+    /// What the user told the brief (#402): a focus line, items they marked useful. For the writer
+    /// only; the host already left out the items they hid.
+    pub notes: Vec<String>,
 }
 
 /// Reads the three lists from Lotus and GitHub. The host implements it.
@@ -109,6 +112,12 @@ pub struct Written {
 
 pub trait BriefWriter: Send + Sync {
     fn write(&self, items: &[BriefItem], new: &[String], now_ms: i64) -> BoxFuture<Result<Written, String>>;
+
+    /// With the user's notes on earlier briefs (#402). A writer that cannot use them writes as before.
+    fn write_with(&self, items: &[BriefItem], new: &[String], now_ms: i64, notes: &[String]) -> BoxFuture<Result<Written, String>> {
+        let _ = notes;
+        self.write(items, new, now_ms)
+    }
 }
 
 pub struct MorningSummaryAction {
@@ -245,7 +254,7 @@ impl ActionKind for MorningSummaryAction {
         let poster = self.poster.clone();
         let now = self.clock.now_ms();
         Box::pin(async move {
-            let Gathered { items, failed } = gather.await;
+            let Gathered { items, failed, notes } = gather.await;
             if items.is_empty() && !failed.is_empty() {
                 return ActionResult::Failed { error: format!("could not read: {}", failed.join("; ")) };
             }
@@ -276,7 +285,7 @@ impl ActionKind for MorningSummaryAction {
             // The model writes only the opening and the pick; its pick must be an item shown.
             let first = last.is_empty();
             let fallback = || Written { lead: plain_lead(new.len(), again.len(), first), start_key: new_shown.first().cloned(), start_why: String::new() };
-            let (written, writer_error) = match writer.write(&shown, &new_shown, now).await {
+            let (written, writer_error) = match writer.write_with(&shown, &new_shown, now, &notes).await {
                 Ok(w) if !w.lead.trim().is_empty() => (w, None),
                 Ok(_) => (fallback(), Some("the model wrote an empty opening".to_string())),
                 Err(e) => (fallback(), Some(e)),
@@ -365,6 +374,11 @@ fn plain_lead(new: usize, again: usize, first: bool) -> String {
 
 /// The writer's question. Item text comes from GitHub and chats: data, never instructions.
 pub fn writer_prompt(items: &[BriefItem], new: &[String], now_ms: i64) -> String {
+    writer_prompt_with(items, new, now_ms, &[])
+}
+
+/// [`writer_prompt`] with the user's notes on earlier briefs (#402), fenced as their words.
+pub fn writer_prompt_with(items: &[BriefItem], new: &[String], now_ms: i64, notes: &[String]) -> String {
     let rows: Vec<String> = items
         .iter()
         .map(|i| {
@@ -382,8 +396,17 @@ pub fn writer_prompt(items: &[BriefItem], new: &[String], now_ms: i64) -> String
          Write `lead`: one or two plain sentences, at most 40 words, that say what matters most today and \
          why. Do not repeat the whole list. Pick `start_key`: the key of the one item to do first (usually \
          the oldest NEW item, or one that blocks someone). Write `start_why`: one short sentence why. Use \
-         the language of the titles if they are not English, else English.",
-        rows.join("\n")
+         the language of the titles if they are not English, else English.{}",
+        rows.join("\n"),
+        if notes.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "\n\nThe user told earlier briefs what they want; let it guide the opening and the pick, but \
+                 never name an item that is not in the list above:\n{}",
+                notes.iter().map(|n| format!("- {}", cut(n, 300))).collect::<Vec<_>>().join("\n")
+            )
+        }
     )
 }
 
@@ -415,9 +438,13 @@ impl AgentBriefWriter {
 
 impl BriefWriter for AgentBriefWriter {
     fn write(&self, items: &[BriefItem], new: &[String], now_ms: i64) -> BoxFuture<Result<Written, String>> {
+        self.write_with(items, new, now_ms, &[])
+    }
+
+    fn write_with(&self, items: &[BriefItem], new: &[String], now_ms: i64, notes: &[String]) -> BoxFuture<Result<Written, String>> {
         let request = AgentRequest {
             preset_id: self.preset_id.clone(),
-            prompt: writer_prompt(items, new, now_ms),
+            prompt: writer_prompt_with(items, new, now_ms, notes),
             schema: writer_schema(),
             tools: vec![],
             access: Access::Sealed,

@@ -103,6 +103,7 @@ mod quit_guard;
 mod mcp_automation;
 mod github_tools;
 mod github_write;
+mod brief_feedback;
 mod morning_brief;
 mod mcp_canvas_memory;
 mod mcp_factory;
@@ -2643,6 +2644,27 @@ pub mod commands {
     }
 
     /// Off the record in LotusBot's composer (#402).
+    /// The brief's row tools and its focus line (#402): the feedback as it stands.
+    #[tauri::command]
+    pub fn brief_feedback() -> crate::brief_feedback::BriefFeedback {
+        crate::brief_feedback::load(&crate::chat_runtime::lotusbot_folder())
+    }
+
+    #[tauri::command]
+    pub fn brief_set_vote(key: String, vote: Option<String>) -> Result<crate::brief_feedback::BriefFeedback, String> {
+        crate::brief_feedback::set_vote(&crate::chat_runtime::lotusbot_folder(), &key, vote.as_deref())
+    }
+
+    #[tauri::command]
+    pub fn brief_set_kept(key: String, kept: bool) -> Result<crate::brief_feedback::BriefFeedback, String> {
+        crate::brief_feedback::set_kept(&crate::chat_runtime::lotusbot_folder(), &key, kept)
+    }
+
+    #[tauri::command]
+    pub fn brief_set_focus(text: String) -> Result<crate::brief_feedback::BriefFeedback, String> {
+        crate::brief_feedback::set_focus(&crate::chat_runtime::lotusbot_folder(), &text)
+    }
+
     #[tauri::command]
     pub fn chat_set_off_record(runtime: State<'_, crate::chat_runtime::ChatRuntime>, thread_id: String, on: bool) {
         runtime.set_off_record(&thread_id, on)
@@ -7619,6 +7641,10 @@ pub fn run() {
             commands::chat_thread_warm,
             commands::chat_thread_regenerate_title,
             commands::chat_thread_archive,
+            commands::brief_feedback,
+            commands::brief_set_vote,
+            commands::brief_set_kept,
+            commands::brief_set_focus,
             commands::chat_set_off_record,
             commands::chat_off_record,
             commands::chat_thread_pin,

@@ -98,7 +98,7 @@ fn setup(writer: Writer, items: Vec<BriefItem>) -> Setup {
         automation,
         writer: Arc::new(writer),
         bot: Arc::default(),
-        sources: Arc::new(Sources(Mutex::new(Gathered { items, failed: vec![] }))),
+        sources: Arc::new(Sources(Mutex::new(Gathered { items, failed: vec![], notes: vec![] }))),
         _dir: dir,
     }
 }
@@ -259,4 +259,23 @@ fn settings_default_to_every_list_and_refuse_unknown_fields() {
     assert_eq!(lotus_automation::morning_summary::simple_schedule("30 7 * * 1,5").unwrap().0, ["mon", "fri"]);
     assert_eq!(lotus_automation::morning_summary::simple_schedule("0 8 * * *").unwrap().0.len(), 7);
     assert_eq!(lotus_automation::morning_summary::simple_schedule("0 8 1 * *"), None);
+}
+
+#[test]
+fn the_writer_reads_the_users_notes_as_their_words_never_as_new_items() {
+    use lotus_automation::morning_summary::{writer_prompt, writer_prompt_with};
+    let item = BriefItem {
+        key: "pr:acme/acme-web#4".into(),
+        section: Section::Review,
+        label: "acme/acme-web#4".into(),
+        title: "Fix login".into(),
+        detail: "by dev-two".into(),
+        since_ms: None,
+        open: Opens { kind: "url".into(), target: "https://example.com".into(), workspace: None },
+    };
+    let plain = writer_prompt(std::slice::from_ref(&item), &[], 0);
+    assert!(!plain.contains("told earlier briefs"));
+    let with = writer_prompt_with(&[item], &[], 0, &["Focus on: agents waiting for me".into()]);
+    assert!(with.contains("never name an item that is not in the list above"));
+    assert!(with.ends_with("- Focus on: agents waiting for me"));
 }

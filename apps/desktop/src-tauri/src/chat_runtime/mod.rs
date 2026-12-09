@@ -48,6 +48,7 @@ use bridge::{Bridge, BridgeMessage};
 use changes::{Phase, Snapshot};
 pub use delegate::{ChildRequest as ChatChildRequest, DelegateRequest};
 pub use lotusbot::cap_raised as lotusbot_cap_raised;
+pub use lotusbot::folder as lotusbot_folder;
 pub use manage::{ListRequest as ChatListRequest, ManageRequest as ChatManageRequest};
 pub use posted::Post as LotusBotPost;
 pub use proposal::ProposeRequest as LotusBotProposeRequest;

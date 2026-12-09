@@ -1,9 +1,34 @@
 "use client";
-import { useContext, useState, type CSSProperties, type MouseEvent } from "react";
+import { useContext, useEffect, useState, type CSSProperties, type MouseEvent } from "react";
+import { ThumbsDown, ThumbsUp, Pin } from "lucide-react";
 import { openLink } from "@/lib/link-router";
 import { briefSides, briefWeekday, coverPalette, roman, startItem, type BriefItem, type MorningBrief as Brief } from "../../domain/morning-brief";
 import { FileLinksContext } from "../ChatFiles";
 import { TurnActionsContext } from "../ChatTurnActions";
+import { getBriefFeedback, setBriefFocus, setBriefKept, setBriefVote, type BriefFeedback } from "../../runtime/chat-runtime-client";
+
+const NO_FEEDBACK: BriefFeedback = { votes: {}, kept: [], focus: "" };
+
+/** Start of the local day `ms` falls in. */
+function dayStart(ms: number): number {
+  const d = new Date(ms);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+/** The row tools and the focus line (#402): read once, then each change answers with the whole state. */
+function useBriefFeedback(): [BriefFeedback, (change: Promise<BriefFeedback>) => void] {
+  const [feedback, setFeedback] = useState<BriefFeedback>(NO_FEEDBACK);
+  useEffect(() => {
+    let live = true;
+    getBriefFeedback().then((fb) => live && setFeedback(fb), () => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  const apply = (change: Promise<BriefFeedback>) => void change.then(setFeedback, () => {});
+  return [feedback, apply];
+}
 
 /** Asks the shell to open Tasks on one task (#388); WorkspaceShellPage listens. */
 export const OPEN_TASK_EVENT = "lotus:open-task";
@@ -85,6 +110,24 @@ export function MorningBrief({
   const rest = brief.items.filter((i) => i !== first);
   const [expanded, setExpanded] = useState(false);
   const shown = expanded ? rest : rest.slice(0, ROWS_SHOWN);
+  const [feedback, change] = useBriefFeedback();
+  // A brief from an earlier day: rows not kept step back; the thread still has them (#402).
+  const past = brief.at < dayStart(Date.now());
+  const [focus, setFocus] = useState<string | null>(null);
+  const [savedFocus, setSavedFocus] = useState<{ before: string } | null>(null);
+  const vote = (key: string, next: "up" | "down") => change(setBriefVote(key, feedback.votes[key] === next ? null : next));
+  const saveFocus = () => {
+    if (focus === null) return;
+    const before = feedback.focus;
+    change(setBriefFocus(focus));
+    setSavedFocus({ before });
+    setFocus(null);
+  };
+  const undoFocus = () => {
+    if (!savedFocus) return;
+    change(setBriefFocus(savedFocus.before));
+    setSavedFocus(null);
+  };
 
   const open = (item: BriefItem, event?: MouseEvent) => {
     if (item.open.kind === "url") {
@@ -149,8 +192,10 @@ export function MorningBrief({
             {shown.map((item, index) => {
               const ago = age(item.since_ms, brief.at);
               const detail = `${item.detail}${ago && item.section !== "review" ? `, ${ago}` : ""}`;
+              const voted = feedback.votes[item.key];
+              const kept = feedback.kept.includes(item.key);
               return (
-                <li key={item.key}>
+                <li key={item.key} data-vote={voted} data-kept={kept || undefined} data-stale={(past && !kept) || undefined}>
                   {/* One line per item; the whole text is in the tooltip. */}
                   <button type="button" onClick={(e) => open(item, e)} title={`${item.label} · ${item.title} — ${detail}\n${SECTION_NAME[item.section]}`}>
                     <span className="chat-brief-n">{roman(index + 2)}</span>
@@ -159,9 +204,20 @@ export function MorningBrief({
                       <em> — {detail}</em>
                     </span>
                     <span className="chat-brief-k" data-new={item.new || item.again || undefined}>
-                      {item.new ? "new" : item.again ? "still waiting" : item.section === "in_review" ? "in review" : "seen"}
+                      {kept ? "kept" : item.new ? "new" : item.again ? "still waiting" : item.section === "in_review" ? "in review" : "seen"}
                     </span>
                   </button>
+                  <span className="chat-brief-acts">
+                    <button type="button" aria-label={`More like ${item.label}`} title="More like this" aria-pressed={voted === "up"} onClick={() => vote(item.key, "up")}>
+                      <ThumbsUp size={13} strokeWidth={1.8} aria-hidden />
+                    </button>
+                    <button type="button" aria-label={`Hide ${item.label} from later briefs`} title="Less like this: later briefs leave it out" aria-pressed={voted === "down"} onClick={() => vote(item.key, "down")}>
+                      <ThumbsDown size={13} strokeWidth={1.8} aria-hidden />
+                    </button>
+                    <button type="button" aria-label={`Keep ${item.label} in view`} title="Keep in view" aria-pressed={kept} onClick={() => change(setBriefKept(item.key, !kept))}>
+                      <Pin size={13} strokeWidth={1.8} aria-hidden />
+                    </button>
+                  </span>
                 </li>
               );
             })}
@@ -171,6 +227,35 @@ export function MorningBrief({
           <button type="button" className="chat-brief-more" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
             {expanded ? "Show fewer" : `Show ${rest.length - ROWS_SHOWN} more`}
           </button>
+        )}
+        {!past && (
+          <form
+            className="chat-brief-focus"
+            onSubmit={(event) => {
+              event.preventDefault();
+              saveFocus();
+            }}
+          >
+            <label htmlFor={`brief-focus-${brief.at}`}>Tomorrow, focus on</label>
+            <input
+              id={`brief-focus-${brief.at}`}
+              value={focus ?? feedback.focus}
+              placeholder="e.g. acme-web PRs, agents waiting for me"
+              maxLength={300}
+              onChange={(event) => setFocus(event.target.value)}
+            />
+            <button type="submit" disabled={focus === null || focus.trim() === feedback.focus}>
+              Save
+            </button>
+          </form>
+        )}
+        {savedFocus && (
+          <p className="chat-brief-tuned" role="status">
+            Saved. The next brief starts from it.
+            <button type="button" onClick={undoFocus}>
+              Undo
+            </button>
+          </p>
         )}
         {(brief.more.length > 0 || brief.failed.length > 0) && (
           <p className="chat-brief-foot">

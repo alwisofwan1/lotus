@@ -436,6 +436,27 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
   sebelumnya baru muncul setelah hook-nya berbunyi lagi. Toggle Settings tetap satu ("Agents
   waiting for you"), untuk chat dan pane.
 
+## LotusBot lebih interaktif, paket A (#402, 2026-12-10)
+
+Dari riset benchmark asisten (ChatGPT, Claude.ai, Gemini, dan lain-lain), tiga ide kecil tanpa
+panggilan model tambahan:
+
+- **Kartu pertanyaan.** Catatan inti LotusBot menyuruhnya memakai AskUserQuestion saat user harus
+  memilih: 2–4 opsi, saran pertama dengan "(Recommended)". Chat sudah menggambar kartunya. Ya/tidak
+  untuk aksi berisiko tetap memakai kartu approval.
+- **Feedback brief.** Tiap baris punya jempol atas, jempol bawah, dan pin. Jempol bawah membuat
+  brief berikutnya tidak memuat item itu (host membuangnya saat gather). Jempol atas dan baris
+  "Tomorrow, focus on" masuk ke prompt penulis brief sebagai catatan dari user, dan penulis tidak
+  boleh menyebut item yang tidak ada di daftar. Baris tanpa pin di brief dari hari sebelumnya
+  dibuat pudar. Disimpan di `<lotusbot>/brief-feedback.json`, bukan di Memory. Mockup menulis
+  "Tomorrow, also cover", tetapi brief tidak bisa menambah sumber baru, jadi labelnya diganti
+  "focus on" supaya jujur.
+- **Chip Memory dan Off the record.** Chip "Remembered" membuka isi catatan dengan Edit, Forget
+  (bisa Undo, index ikut dipulihkan) dan All memory. Off the record adalah saklar per thread yang
+  disimpan di memori proses: selama menyala, tiap turn membawa `offRecord`, turn diberi tahu untuk
+  tidak menyimpan, dan hook PreToolUse menolak semua tulisan di bawah `memory/`. Mockup memakai
+  model satu pesan, tetapi pesan yang antre membuat flag per pesan rumit, jadi dipilih saklar.
+
 ## Alternatif yang ditolak
 
 - **Konfirmasi lewat prompt (ADR-0065 fase 1)**: bisa dilewati oleh allow rule, bypass mode, atau Soul

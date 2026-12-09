@@ -1827,8 +1827,8 @@ span.chat-quote-review { cursor: default; }
   text-align: center;
 }
 .chat-brief-list { margin: 36px 0 0; padding: 0; list-style: none; }
-.chat-brief-list li { border-top: 1px solid var(--ds-border); }
-.chat-brief-list button {
+.chat-brief-list li { position: relative; border-top: 1px solid var(--ds-border); transition: opacity 0.2s; }
+.chat-brief-list li > button {
   display: grid;
   grid-template-columns: 26px minmax(0, 1fr) auto;
   gap: 12px;
@@ -1843,7 +1843,7 @@ span.chat-quote-review { cursor: default; }
   text-align: left;
   cursor: pointer;
 }
-.chat-brief-list button:hover .chat-brief-what { text-decoration: underline; text-underline-offset: 3px; }
+.chat-brief-list li > button:hover .chat-brief-what { text-decoration: underline; text-underline-offset: 3px; }
 .chat-brief-n { color: var(--ds-text-quiet); font: italic 14px var(--brief-serif); }
 .chat-brief-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-brief-what em { color: var(--ds-text-muted); font-style: normal; }
@@ -1864,9 +1864,69 @@ span.chat-quote-review { cursor: default; }
   letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
+  /* Room for the three row tools that take its place on hover (#402). */
+  min-width: 84px;
+  text-align: right;
 }
 .chat-brief-k[data-new] { color: var(--ds-success); }
 .chat-brief-foot { margin: 10px 0 0; color: var(--ds-text-quiet); font-size: 12px; }
+/* #402: row tools on hover, over the tag; a row hidden from later briefs or from an earlier day steps back. */
+.chat-brief-acts {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 0.15s;
+}
+.chat-brief-list li:hover .chat-brief-acts,
+.chat-brief-list li:focus-within .chat-brief-acts { opacity: 1; }
+/* The tools take the tag's place rather than covering it, so no background has to match. */
+.chat-brief-list li:hover .chat-brief-k,
+.chat-brief-list li:focus-within .chat-brief-k { visibility: hidden; }
+.chat-brief-acts button {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ds-text-muted);
+  cursor: pointer;
+}
+.chat-brief-acts button:hover,
+.chat-brief-acts button[aria-pressed="true"] { background: var(--ds-menu-hover); color: var(--ds-text); }
+.chat-brief-list li[data-vote="down"],
+.chat-brief-list li[data-stale] { opacity: 0.5; }
+.chat-brief-list li[data-vote="down"] .chat-brief-what { text-decoration: line-through; text-decoration-color: var(--ds-text-quiet); }
+.chat-brief-list li[data-kept] .chat-brief-k { color: var(--ds-success); }
+.chat-brief-focus {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 6px 8px 6px 12px;
+  border: 1px dashed var(--ds-border);
+  border-radius: 10px;
+}
+.chat-brief-focus label { color: var(--ds-text-muted); font-size: 12.5px; white-space: nowrap; }
+.chat-brief-focus input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ds-text); font: inherit; font-size: 13.5px; }
+.chat-brief-focus button,
+.chat-brief-tuned button {
+  padding: 3px 10px;
+  border: 1px solid var(--ds-border);
+  border-radius: 8px;
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.chat-brief-focus button:disabled { opacity: 0.4; cursor: default; }
+.chat-brief-tuned { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; color: var(--ds-text-muted); font-size: 12.5px; }
 /* The brief arriving over the window (#388, mockups/lotusbot-brief-arrival.html, option A). */
 .brief-deck {
   position: fixed;

@@ -261,6 +261,29 @@ export function saveLotusBotNote(name: string, text: string): Promise<LotusBotMe
   return call("chat_save_lotusbot_note", { name, text });
 }
 
+/** What the user told the morning brief (#402): votes by item key, kept rows, a focus line. */
+export interface BriefFeedback {
+  votes: Record<string, "up" | "down">;
+  kept: string[];
+  focus: string;
+}
+
+export function getBriefFeedback(): Promise<BriefFeedback> {
+  return call("brief_feedback");
+}
+
+export function setBriefVote(key: string, vote: "up" | "down" | null): Promise<BriefFeedback> {
+  return call("brief_set_vote", { key, vote });
+}
+
+export function setBriefKept(key: string, kept: boolean): Promise<BriefFeedback> {
+  return call("brief_set_kept", { key, kept });
+}
+
+export function setBriefFocus(text: string): Promise<BriefFeedback> {
+  return call("brief_set_focus", { text });
+}
+
 /** Off the record in LotusBot's composer (#402): while on, LotusBot writes nothing to Memory. */
 export function getOffRecord(threadId: string): Promise<boolean> {
   return call("chat_off_record", { threadId });
