@@ -285,6 +285,21 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - Bridge menolak Write/Edit/MultiEdit LotusBot ke `soul.md` dan `profile.md` (huruf besar-kecil
   diabaikan, karena folder macOS juga begitu) dan menunjuk ke `lotus_propose_change`.
 
+## Output Automation "→ LotusBot" (#385, 2026-12-09)
+
+- Automation `agent_prompt` punya output baru `toLotusBot` (config `to_lotusbot`), dikirim otomatis
+  sesudah run seperti DM. Gagal kirim tidak menggagalkan run; hasilnya `content.lotusbot`.
+- Hasil masuk ke chat LotusBot sebagai event `thread/posted` (blok "Automation · nama", bukan bubble),
+  dipotong 4.000 karakter. **Tidak ada giliran dan tidak ada panggilan model** (diputuskan 2026-12-09:
+  tanpa biaya). Thread LotusBot dibuat bila belum ada.
+- Unread memakai kolom baru `last_posted_at`, bukan `last_turn_ended_at`, supaya alert "agent selesai"
+  tidak berbunyi untuk hasil Automation.
+- Pesan user berikutnya ke LotusBot membawa semua blok sejak `turn/started` terakhir, masing-masing di
+  `<untrusted-content source="automation: …">`, di bawah judul yang menyebutnya data. Giliran itu
+  dihitung sudah membaca konten luar (#387), jadi prompt yang diteruskan ke agen lain butuh klik.
+- Hanya desktop (diputuskan 2026-12-09): Pocket belum punya daftar chat. Notifikasi HP bisa jadi task
+  terpisah.
+
 ## Alternatif yang ditolak
 
 - **Konfirmasi lewat prompt (ADR-0065 fase 1)**: bisa dilewati oleh allow rule, bypass mode, atau Soul

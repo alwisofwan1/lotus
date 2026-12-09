@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useContext, useEffect, useState, type CSSProperties } from "react";
-import { Bot, Check, ChevronRight, FilePlus, FileText, Globe, Lightbulb, Pencil, Search, Terminal, Trash2, Wrench, X } from "lucide-react";
+import { Bot, Check, ChevronRight, FilePlus, FileText, Globe, Lightbulb, Pencil, Search, Terminal, Timer, Trash2, Wrench, X } from "lucide-react";
 
 import { itemDestroys } from "../../domain/destructive";
 import { splitHandoff } from "../../domain/handoff";
@@ -101,6 +101,30 @@ function UserRow({ row }: { row: Extract<TimelineRow, { kind: "user" }> }) {
   );
 }
 
+/**
+ * An Automation's result posted into LotusBot's chat (#385, mockups/lotusbot-automation-output.html):
+ * a block, not a bubble, because neither the user nor LotusBot wrote it. LotusBot reads it with the
+ * next message.
+ */
+function PostedBlock({ row }: { row: Extract<TimelineRow, { kind: "posted" }> }) {
+  const time = new Date(row.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return (
+    <section className="chat-row chat-posted" aria-label={`Automation ${row.automation}`}>
+      <header className="chat-posted-head">
+        <Timer size={13} strokeWidth={1.75} aria-hidden />
+        <span className="chat-posted-from">Automation · {row.automation}</span>
+        <time className="chat-posted-time" dateTime={new Date(row.at).toISOString()}>
+          {time}
+        </time>
+      </header>
+      <div className="chat-posted-body">
+        <ChatMarkdown text={row.text} streaming={false} />
+      </div>
+      {row.cut && <p className="chat-posted-foot">Cut at 4,000 characters. The whole result is in Automations › Results.</p>}
+    </section>
+  );
+}
+
 function TimelineRowViewImpl({ row, expanded, onToggle, pending = false }: TimelineRowViewProps) {
   switch (row.kind) {
     case "user":
@@ -130,6 +154,8 @@ function TimelineRowViewImpl({ row, expanded, onToggle, pending = false }: Timel
       );
     case "gap":
       return <GapDivider at={row.at} afterMs={row.afterMs} />;
+    case "posted":
+      return <PostedBlock row={row} />;
     case "fork":
       return <ForkMarker fromThreadId={row.fromThreadId} fromTitle={row.fromTitle} turn={row.turn} worktree={row.worktree} canMove={row.canMove} />;
   }

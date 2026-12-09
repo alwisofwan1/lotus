@@ -1704,6 +1704,26 @@ span.chat-quote-review { cursor: default; }
 .chat-request-change-arrow { font-size: 11px; }
 .chat-request-change-to { font-weight: 500; }
 .chat-request-changes li[data-same] > * { color: var(--ds-text-quiet); }
+/* An Automation's result posted into LotusBot's chat (#385, mockups/lotusbot-automation-output.html) */
+.chat-posted {
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--ds-bg-soft);
+  box-shadow: 0 0 0 1px var(--ds-border-subtle);
+}
+.chat-posted-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ds-border-subtle);
+  color: var(--ds-text-muted);
+  font-size: var(--ds-t-meta);
+}
+.chat-posted-from { color: var(--ds-text); font-weight: 600; }
+.chat-posted-time { margin-left: auto; color: var(--ds-text-quiet); font-variant-numeric: tabular-nums; }
+.chat-posted-body { padding: 10px 14px 12px; color: var(--ds-text-secondary); }
+.chat-posted-foot { margin: 0; padding: 0 14px 10px; color: var(--ds-text-quiet); font-size: 11.5px; }
 /* LotusBot's Soul / About you proposal (#389, mockups/lotusbot-proposal.html) */
 .chat-proposal-kicker { display: inline-flex; align-items: center; gap: 7px; }
 .chat-proposal-kicker .chat-lotusbot-mark { width: 16px; height: 16px; border-radius: 5px; font-size: 9px; }

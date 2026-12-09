@@ -32,11 +32,11 @@ describe("decisionRecord for a proposal", () => {
     title: "Working hours", reason: null, before: "", after: "9–5",
   };
   it("says what happened to which file", () => {
-    expect(decisionRecord(p, { decision: "allowed", message: null, answers: null })).toBe("Applied · About you · Working hours");
-    expect(decisionRecord(p, { decision: "denied", message: PROPOSAL_KEPT, answers: null })).toBe("Kept current · About you · Working hours");
-    expect(decisionRecord(p, { decision: "denied", message: "About you was edited in Settings after this was proposed", answers: null })).toBe(
+    expect(decisionRecord(p, { decision: "allowed", message: null, answers: null, at: 1 })).toBe("Applied · About you · Working hours");
+    expect(decisionRecord(p, { decision: "denied", message: PROPOSAL_KEPT, answers: null, at: 1 })).toBe("Kept current · About you · Working hours");
+    expect(decisionRecord(p, { decision: "denied", message: "About you was edited in Settings after this was proposed", answers: null, at: 1 })).toBe(
       "Not applied · About you · Working hours — About you was edited in Settings after this was proposed",
     );
-    expect(decisionRecord(p, { decision: "expired", message: null, answers: null })).toBe("Timed out after 30 min · About you · Working hours");
+    expect(decisionRecord(p, { decision: "expired", message: null, answers: null, at: 1 })).toBe("Timed out after 30 min · About you · Working hours");
   });
 });

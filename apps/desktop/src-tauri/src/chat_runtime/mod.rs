@@ -23,6 +23,7 @@ mod machines;
 mod manage;
 mod run_state;
 pub(crate) mod memory;
+mod posted;
 mod proposal;
 pub(crate) mod soul;
 mod verify;
@@ -48,6 +49,7 @@ use changes::{Phase, Snapshot};
 pub use delegate::{ChildRequest as ChatChildRequest, DelegateRequest};
 pub use lotusbot::cap_raised as lotusbot_cap_raised;
 pub use manage::{ListRequest as ChatListRequest, ManageRequest as ChatManageRequest};
+pub use posted::Post as LotusBotPost;
 pub use proposal::ProposeRequest as LotusBotProposeRequest;
 use run_state::RunState;
 use store::Store;
@@ -134,6 +136,8 @@ struct Core {
     gate_timeout: std::time::Duration,
     /// Chats under LotusBot that read outside content this turn (ADR-0070 §13); cleared when a turn starts.
     outside_seen: HashSet<String>,
+    /// Threads whose next turn starts with outside content: Automation posts it carries (#385).
+    outside_next_turn: HashSet<String>,
     /// LotusBot's own children that ended a turn it has not been told about, by LotusBot's id (`wake.rs`).
     wake_pending: HashMap<String, Vec<String>>,
     /// LotusBots with a look at `wake_pending` already scheduled.
@@ -180,6 +184,7 @@ impl ChatRuntime {
             gates: HashMap::new(),
             gate_timeout: gate::TIMEOUT,
             outside_seen: HashSet::new(),
+            outside_next_turn: HashSet::new(),
             wake_pending: HashMap::new(),
             wake_scheduled: HashSet::new(),
             wake_delay: wake::DELAY,
@@ -299,6 +304,7 @@ impl ChatRuntime {
             pinned_at: None,
             last_turn_ended_at: None,
             last_read_at: None,
+            last_posted_at: None,
             turn_started_at: None,
             status: None,
             link: None,
@@ -655,13 +661,15 @@ impl ChatRuntime {
         let soul = self.soul_for(thread_id, &lotusbot::folder());
         // The same for the User Profile and the Memory index (#386); the cap is for the bridge's write check.
         let memory = self.memory_for(thread_id, &lotusbot::folder(), &crate::settings::get_settings());
+        // What Automations posted since LotusBot's last turn (#385): read once, with this message.
+        let posted = self.posts_for(thread_id);
         bridge
             .request(
                 "turn/start",
                 json!({
                     "threadId": thread_id, "text": text, "clientRequestId": client_request_id, "attachments": attachments,
                     "agentName": agent_name, "soul": soul, "profile": memory.profile, "memoryIndex": memory.memory_index,
-                    "memoryCap": memory.memory_cap,
+                    "memoryCap": memory.memory_cap, "posted": posted,
                 }),
             )
             .await
@@ -866,6 +874,7 @@ impl ChatRuntime {
             pinned_at: None,
             last_turn_ended_at: None,
             last_read_at: None,
+            last_posted_at: None,
             turn_started_at: None,
             status: None,
             link: None,
@@ -1607,8 +1616,13 @@ impl Core {
             self.lotusbot_starting.remove(thread_id);
         }
         // A new message: what the last turn read from outside no longer holds prompts back.
+        // Unless the message carries Automation posts: those are outside content from its start.
         if store::event_type(&envelope.event) == "turn/started" {
-            self.outside_seen.remove(thread_id);
+            if self.outside_next_turn.remove(thread_id) {
+                self.outside_seen.insert(thread_id.to_string());
+            } else {
+                self.outside_seen.remove(thread_id);
+            }
         }
         // A card left open by a stopped turn can no longer be answered.
         if matches!(store::event_type(&envelope.event), "turn/completed" | "session/ended") {
@@ -1631,6 +1645,8 @@ impl Core {
                 | "session/permissionChanged"
                 // An edited message changes what the rail previews.
                 | "thread/rewound"
+                // An Automation's result makes LotusBot's chat unread (#385).
+                | "thread/posted"
         );
         if let (true, Some(notify)) = (moves_rail, &self.on_rail_change) {
             notify();

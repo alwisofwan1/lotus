@@ -38,6 +38,20 @@ pub trait SelfMessenger: Send + Sync {
     fn dm_self(&self, text: &str) -> BoxFuture<Result<(), String>>;
 }
 
+/// A run's result posted into the LotusBot chat (#385, ADR-0070 §6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LotusBotPost {
+    pub automation_id: String,
+    pub automation_name: String,
+    pub run_id: String,
+    pub text: String,
+}
+
+/// Posts into the LotusBot chat: the app's Chat runtime, which LotusBot reads with the user's next message.
+pub trait LotusBotPoster: Send + Sync {
+    fn post(&self, post: LotusBotPost) -> BoxFuture<Result<(), String>>;
+}
+
 /// `automation.action.config` for `agent_prompt`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -82,6 +96,9 @@ pub struct AgentPromptConfig {
     /// One report file per run in the user's Drive folder, sent automatically.
     #[serde(default)]
     pub google_drive: Option<crate::google::output::DriveOutput>,
+    /// Post the result into the LotusBot chat, automatically (#385).
+    #[serde(default)]
+    pub to_lotusbot: bool,
 }
 
 pub struct AgentPromptAction {
@@ -105,6 +122,8 @@ struct Inner {
     transcripts: Option<Arc<dyn crate::session::Transcripts>>,
     /// The user's Google, for Sheet and Drive outputs. `None`: those outputs are "not sent".
     google: Option<Arc<dyn crate::google::output::GoogleWriter>>,
+    /// The LotusBot chat. `None`: that output is "not sent".
+    lotusbot: Option<Arc<dyn LotusBotPoster>>,
 }
 
 impl AgentPromptAction {
@@ -127,6 +146,7 @@ impl AgentPromptAction {
                 history: None,
                 transcripts: None,
                 google: None,
+                lotusbot: None,
             }),
         }
     }
@@ -161,6 +181,11 @@ impl AgentPromptAction {
     /// Where Sheet and Drive outputs are written.
     pub fn with_google(self, google: Arc<dyn crate::google::output::GoogleWriter>) -> Self {
         self.with_inner(|inner| Inner { google: Some(google), ..inner })
+    }
+
+    /// Where the "→ LotusBot" output posts.
+    pub fn with_lotusbot(self, poster: Arc<dyn LotusBotPoster>) -> Self {
+        self.with_inner(|inner| Inner { lotusbot: Some(poster), ..inner })
     }
 
     /// Where the automation's earlier results are, to hand the last one to the next run.
@@ -423,6 +448,24 @@ impl Inner {
         };
         let mut content = json!({ "text": text, "dm": dm, "channel": config.slack_channel, "scheduled_at_ms": ctx.payload["scheduled_at_ms"] });
         let mut detail = detail;
+        if config.to_lotusbot {
+            // Like the DM: posted now, and a failed post never fails the run.
+            let post = LotusBotPost {
+                automation_id: ctx.automation.id.clone(),
+                automation_name: ctx.automation.name.clone(),
+                run_id: ctx.run_id.clone(),
+                text: text.clone(),
+            };
+            let outcome = match &self.lotusbot {
+                Some(poster) => match poster.post(post).await {
+                    Ok(()) => "sent".to_string(),
+                    Err(e) => format!("not sent: {e}"),
+                },
+                None => "not sent: LotusBot is not available here".to_string(),
+            };
+            detail = if outcome == "sent" { format!("{detail}; posted to LotusBot") } else { format!("{detail}; LotusBot {outcome}") };
+            content["lotusbot"] = json!(outcome);
+        }
         if config.google_sheet.is_some() || config.google_drive.is_some() {
             // The user's own Sheet and Drive, like the DM: sent now, and a failed write never fails the run.
             let at_ms = ctx.payload["scheduled_at_ms"].as_i64().unwrap_or_else(|| self.clock.now_ms());
@@ -600,6 +643,9 @@ pub struct AgentPromptForm {
     pub google_sheet: Option<SheetForm>,
     #[serde(default)]
     pub google_drive: Option<DriveForm>,
+    /// Post each result into the LotusBot chat (#385).
+    #[serde(default)]
+    pub to_lotus_bot: bool,
 }
 
 /// The form's Google Sheet output, as the UI names it.
@@ -684,6 +730,7 @@ pub fn new_agent_prompt_automation(form: AgentPromptForm) -> Result<crate::model
                 "slack_channel": form.slack_channel.filter(|c| !c.trim().is_empty()),
                 "google_sheet": google_sheet,
                 "google_drive": google_drive,
+                "to_lotusbot": form.to_lotus_bot,
             }),
         ),
         outputs: vec![],

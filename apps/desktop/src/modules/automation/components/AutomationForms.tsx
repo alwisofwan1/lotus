@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageSquare } from "lucide-react";
+import { Bot, MessageSquare } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import type {
@@ -247,6 +247,7 @@ export function ScheduledPromptForm({
   const [reviewQueue, setReviewQueue] = useState(p?.includeReviewRequests ?? true);
   const [dmSelf, setDmSelf] = useState(p?.dmSelf ?? slackConnected);
   const [channel, setChannel] = useState(p?.slackChannel ?? "");
+  const [toLotusBot, setToLotusBot] = useState(p?.toLotusBot ?? false);
   const [name, setName] = useState(initial?.name ?? "");
   const [account, setAccount] = useState<string | null>(p?.account ?? null);
   const [presetId, setPresetId] = useState<string | null>(p?.presetId ?? null);
@@ -310,6 +311,7 @@ export function ScheduledPromptForm({
       dmSelf,
       slackChannel: channel || null,
       ...googleForm(google),
+      toLotusBot,
   });
   const save = async (): Promise<boolean> => {
     setError(null);
@@ -398,6 +400,14 @@ export function ScheduledPromptForm({
             {slackConnected ? null : <span className="au-note">(connect Slack in Connectors first)</span>}
           </label>
         </div>
+        <div className="au-gblock" data-on={toLotusBot || undefined}>
+          <label className="au-check">
+            <input type="checkbox" checked={toLotusBot} onChange={(e) => setToLotusBot(e.target.checked)} />
+            <Bot size={14} strokeWidth={1.75} aria-hidden />
+            LotusBot, posted in its chat
+            <span className="au-note">It reads it with your next message</span>
+          </label>
+        </div>
         {slackConnected ? (
           <Field label="Also a channel" hint="A channel post always waits in Inbox until you press Send.">
             <select className="au-input" value={channel} onChange={(e) => setChannel(e.target.value)}>
@@ -419,7 +429,7 @@ export function ScheduledPromptForm({
           picker={{ pick: (kind) => client.googlePick(kind), cancel: () => client.googleCancelPick() }}
         />
         <p className="au-note">
-          Google gets the result right after each run, like your DM. Every result also lands in Inbox, with a macOS
+          Google and LotusBot get the result right after each run, like your DM. Every result also lands in Inbox, with a macOS
           notification.
         </p>
       </FormSection>

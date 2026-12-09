@@ -180,7 +180,7 @@ async function handle(method: string, rawParams: unknown): Promise<unknown> {
       const note = agentNameNote(thread.toldName, params.agentName);
       thread.toldName = params.agentName || thread.toldName;
       if (params.memoryCap && thread.session instanceof ClaudeSession) thread.session.memoryCap = params.memoryCap;
-      const head = turnInstructions(note, { soul: params.soul, profile: params.profile, memoryIndex: params.memoryIndex });
+      const head = turnInstructions(note, { soul: params.soul, profile: params.profile, memoryIndex: params.memoryIndex, posted: params.posted });
       const text = head ? `${head}${params.text}` : params.text;
       await thread.session.send(text, uuid, params.attachments);
       return { accepted: true, clientRequestId: params.clientRequestId, acceptedAfterMs: Date.now() - startedAt };

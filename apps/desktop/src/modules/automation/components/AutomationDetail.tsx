@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Bot,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -883,6 +884,7 @@ function DeliverySection({ automation: a }: { automation: Automation }) {
       <div className="au-prompt-foot au-prompt-foot--flat">
         <Chip icon={<Inbox size={13} />}>Inbox, with a notification</Chip>
         {p?.dmSelf ? <Chip icon={<SlackMark size={11} />}>Your Slack DM, automatically</Chip> : null}
+        {p?.toLotusBot ? <Chip icon={<Bot size={13} />}>LotusBot's chat, automatically</Chip> : null}
         {p?.slackChannel ? (
           <Chip icon={<Hash size={13} />} title="Channel posts wait for Send">
             Channel post, after you press Send

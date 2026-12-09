@@ -255,7 +255,8 @@ pub fn start(app: &AppHandle) -> Result<AutomationRuntime, lotus_automation::Err
                 .with_submit_tool(submit_tool)
                 .with_workspaces(workspaces.clone())
                 .with_history(Arc::clone(&store))
-                .with_transcripts(Arc::new(HostTranscripts)),
+                .with_transcripts(Arc::new(HostTranscripts))
+                .with_lotusbot(Arc::new(ChatLotusBot(app.clone()))),
         );
     let ask_notice = Arc::new(lotus_automation::ask::AskNotice::default());
     let engine = Engine::new(Arc::clone(&store), registry, Arc::new(SystemClock), EngineConfig::default())
@@ -297,6 +298,26 @@ struct TauriPaneOpener(AppHandle);
 impl PaneOpener for TauriPaneOpener {
     fn open(&self, request: &PaneRequest) -> Result<(), String> {
         self.0.emit(OPEN_PANE_EVENT, request).map_err(|e| format!("could not ask Lotus to open the pane: {e}"))
+    }
+}
+
+/// The "→ LotusBot" output (#385): posts a run's result into LotusBot's chat through the Chat
+/// runtime, looked up on each post because it is managed after the automation host starts.
+struct ChatLotusBot(AppHandle);
+
+impl lotus_automation::agent_prompt::LotusBotPoster for ChatLotusBot {
+    fn post(&self, post: lotus_automation::agent_prompt::LotusBotPost) -> lotus_automation::BoxFuture<Result<(), String>> {
+        use tauri::Manager;
+        let result = match self.0.try_state::<crate::chat_runtime::ChatRuntime>() {
+            Some(chat) => chat.post_to_lotusbot(crate::chat_runtime::LotusBotPost {
+                automation_id: post.automation_id,
+                automation_name: post.automation_name,
+                run_id: post.run_id,
+                text: post.text,
+            }),
+            None => Err("Chat is not running".into()),
+        };
+        Box::pin(async move { result })
     }
 }
 

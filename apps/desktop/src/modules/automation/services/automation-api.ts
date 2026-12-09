@@ -78,6 +78,8 @@ export type AgentPromptSummary = {
   googleSheet?: GoogleSheetOutput | null;
   /** One report file per run in this Drive folder (`root` is My Drive). */
   googleDrive?: GoogleDriveOutput | null;
+  /** Each result is posted into the LotusBot chat (#385); absent in older builds. */
+  toLotusBot?: boolean;
 };
 
 export type GoogleDriveFormat = "google_doc" | "markdown" | "csv";
@@ -419,6 +421,8 @@ export type AgentPromptForm = {
   /** `spreadsheetId: "new"` makes a sheet named after the automation on save. */
   googleSheet: GoogleSheetOutput | null;
   googleDrive: GoogleDriveOutput | null;
+  /** Post each result into the LotusBot chat (#385). */
+  toLotusBot: boolean;
 };
 
 export interface AutomationClient {

@@ -58,10 +58,12 @@ export function startedByLotusBot(thread: ChatThread, threads: readonly ChatThre
 /** Where a thread sits in the Command Rail (plans/chat-command-rail/PLAN.md). */
 export type RailState = "ready" | "waiting" | "running" | "read";
 
-export function railState(thread: Pick<ChatThread, "status" | "lastTurnEndedAt" | "lastReadAt">): RailState {
+export function railState(thread: Pick<ChatThread, "status" | "lastTurnEndedAt" | "lastReadAt" | "lastPostedAt">): RailState {
   if (thread.status === "waiting") return "waiting";
   if (thread.status === "working") return "running";
-  return (thread.lastTurnEndedAt ?? 0) > (thread.lastReadAt ?? 0) ? "ready" : "read";
+  // An Automation's posted result is news too (#385).
+  const news = Math.max(thread.lastTurnEndedAt ?? 0, thread.lastPostedAt ?? 0);
+  return news > (thread.lastReadAt ?? 0) ? "ready" : "read";
 }
 
 /**

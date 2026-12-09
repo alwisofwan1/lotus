@@ -48,6 +48,8 @@ export interface ChatThread {
   /** When its last turn ended, and when it was last opened (Command Rail); null = never. */
   lastTurnEndedAt: number | null;
   lastReadAt: number | null;
+  /** When an Automation last posted into it (#385): news to read, not a finished turn. */
+  lastPostedAt?: number | null;
   /** When the running turn started; null while none runs in this Lotus run. */
   turnStartedAt: number | null;
   /** What it is doing in this Lotus run: working on a turn, or waiting for the user. */

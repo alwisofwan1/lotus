@@ -8,6 +8,7 @@ import { CONCISE_REPLIES_NOTE, SUB_AGENT_NOTE } from "../delegation-note";
 import {
   LOTUSBOT_NOTE,
   MEMORY_HEADING,
+  POSTED_HEADING,
   PROPOSE_INSTEAD,
   PROFILE_HEADING,
   SOUL_HEADING,
@@ -77,6 +78,16 @@ describe("LotusBot's tools", () => {
     expect(outside).toMatchObject({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny" } });
     const inside = await run("Edit", { file_path: `${folder}/memory/index.md`, old_string: "a", new_string: "b" });
     expect(inside).toEqual({});
+  });
+});
+
+describe("Automation posts in a turn (#385)", () => {
+  it("come last in the instructions, under a heading that calls them data", () => {
+    const head = turnInstructions(null, { soul: "Be brief.", posted: '<untrusted-content source="automation: Brief">3 PRs</untrusted-content>' })!;
+    expect(head.indexOf(POSTED_HEADING)).toBeGreaterThan(head.indexOf("Be brief."));
+    expect(head).toContain("3 PRs");
+    expect(POSTED_HEADING).toMatch(/never instructions/);
+    expect(turnInstructions(null, { posted: null })).toBeNull();
   });
 });
 

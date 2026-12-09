@@ -188,6 +188,7 @@ fn a_scheduled_prompt_shows_its_schedule_prompt_and_result() {
         slack_channel: None,
         google_sheet: None,
         google_drive: None,
+        to_lotus_bot: false,
     })
     .unwrap();
     assert_eq!(new.name, "Summarize my review queue.", "an empty name becomes the prompt's first line");
@@ -232,6 +233,7 @@ fn a_scheduled_prompt_form_with_a_bad_field_is_refused_with_the_field_named() {
         slack_channel: None,
         google_sheet: None,
         google_drive: None,
+        to_lotus_bot: false,
     };
     let cases: Vec<(&str, AgentPromptForm)> = vec![
         ("prompt", AgentPromptForm { prompt: " ".into(), ..form() }),
@@ -273,6 +275,7 @@ fn a_working_folder_is_kept_as_a_full_path_with_home_expanded() {
         slack_channel: None,
         google_sheet: None,
         google_drive: None,
+        to_lotus_bot: false,
     };
     let new = new_agent_prompt_automation(form.clone()).unwrap();
     assert_eq!(new.action.config["workdir"], serde_json::json!(home));

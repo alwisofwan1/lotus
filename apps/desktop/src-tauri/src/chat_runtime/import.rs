@@ -113,6 +113,7 @@ pub fn session(
             pinned_at: None,
             last_turn_ended_at: None,
             last_read_at: None,
+            last_posted_at: None,
             turn_started_at: None,
             status: None,
             link: None,

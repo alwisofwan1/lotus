@@ -48,6 +48,8 @@ pub struct ThreadRecord {
     pub last_turn_ended_at: Option<i64>,
     /// When the thread was last opened, or watched while a turn ended.
     pub last_read_at: Option<i64>,
+    /// When an Automation last posted into it (#385): news to read, but not a turn that ended.
+    pub last_posted_at: Option<i64>,
     /// Not stored: when the running turn started, while this Lotus run drives one.
     pub turn_started_at: Option<i64>,
     /// Not stored: "working" or "waiting" while this Lotus run drives it, else None.
@@ -389,6 +391,13 @@ impl Store {
         if !has_role {
             conn.execute_batch("ALTER TABLE chat_threads ADD COLUMN role TEXT;").map_err(|e| e.to_string())?;
         }
+        // When an Automation last posted into the thread (#385): unread, without being a turn end.
+        let has_posted: bool = conn
+            .query_row("SELECT COUNT(*) > 0 FROM pragma_table_info('chat_threads') WHERE name = 'last_posted_at'", [], |row| row.get(0))
+            .map_err(|e| e.to_string())?;
+        if !has_posted {
+            conn.execute_batch("ALTER TABLE chat_threads ADD COLUMN last_posted_at INTEGER;").map_err(|e| e.to_string())?;
+        }
         // LotusBot's cap (ADR-0070 §14): a delegation's first message while it waits for a slot,
         // so a restart does not leave the chat without one.
         let has_queued: bool = conn
@@ -430,7 +439,7 @@ impl Store {
     pub fn thread(&self, id: &str) -> Result<Option<ThreadRecord>, String> {
         self.conn
             .query_row(
-                "SELECT id, cwd, model, permission_mode, provider_session_id, created_at, updated_at, runner, effort, title, provider, imported_from, archived, last_turn_ended_at, last_read_at, account, pinned_at, parent_id, machine, agent_name, role
+                "SELECT id, cwd, model, permission_mode, provider_session_id, created_at, updated_at, runner, effort, title, provider, imported_from, archived, last_turn_ended_at, last_read_at, account, pinned_at, parent_id, machine, agent_name, role, last_posted_at
                  FROM chat_threads WHERE id = ?1",
                 [id],
                 row_to_thread,
@@ -443,7 +452,7 @@ impl Store {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT id, cwd, model, permission_mode, provider_session_id, created_at, updated_at, runner, effort, title, provider, imported_from, archived, last_turn_ended_at, last_read_at, account, pinned_at, parent_id, machine, agent_name, role
+                "SELECT id, cwd, model, permission_mode, provider_session_id, created_at, updated_at, runner, effort, title, provider, imported_from, archived, last_turn_ended_at, last_read_at, account, pinned_at, parent_id, machine, agent_name, role, last_posted_at
                  FROM chat_threads ORDER BY updated_at DESC",
             )
             .map_err(|e| e.to_string())?;
@@ -485,6 +494,8 @@ impl Store {
             .then(|| event.get("mode").and_then(Value::as_str))
             .flatten();
         let ended = (event_type(&event) == "turn/completed").then_some(at);
+        // A posted Automation result is new to read, so the chat turns unread (#385); not a turn end.
+        let posted = (event_type(&event) == "thread/posted").then_some(at);
         let title = (event_type(&event) == "turn/started")
             .then(|| event.pointer("/input/text").and_then(Value::as_str).and_then(title_of))
             .flatten();
@@ -492,10 +503,10 @@ impl Store {
             "UPDATE chat_threads SET updated_at = ?2, provider_session_id = COALESCE(?3, provider_session_id),
              model = COALESCE(?4, model), effort = COALESCE(?5, effort), title = COALESCE(title, ?6),
              last_turn_ended_at = COALESCE(?7, last_turn_ended_at), account = COALESCE(?8, account),
-             permission_mode = COALESCE(?9, permission_mode),
+             permission_mode = COALESCE(?9, permission_mode), last_posted_at = COALESCE(?10, last_posted_at),
              fork_at = CASE WHEN ?3 IS NOT NULL AND ?3 IS NOT provider_session_id THEN NULL ELSE fork_at END
              WHERE id = ?1",
-            params![thread_id, at, session_id, model, effort, title, ended, account, permission],
+            params![thread_id, at, session_id, model, effort, title, ended, account, permission, posted],
         )
         .map_err(|e| e.to_string())
         // A deleted thread's late events (#291) are dropped, not kept as orphans.
@@ -859,6 +870,26 @@ impl Store {
         self.update_thread(thread_id, "UPDATE chat_threads SET cwd = ?2 WHERE id = ?1", cwd)
     }
 
+    /// Every `thread/posted` event after the thread's last `turn/started`, oldest first, with its time.
+    pub fn posted_since_last_turn(&self, thread_id: &str) -> Result<Vec<(i64, Value)>, String> {
+        let mut statement = self
+            .conn
+            .prepare(
+                "SELECT at, event FROM chat_events WHERE thread_id = ?1 AND kind = 'thread/posted'
+                 AND seq > (SELECT COALESCE(MAX(seq), 0) FROM chat_events WHERE thread_id = ?1 AND kind = 'turn/started')
+                 ORDER BY seq",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = statement
+            .query_map([thread_id], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)))
+            .map_err(|e| e.to_string())?;
+        rows.map(|row| {
+            let (at, event) = row.map_err(|e| e.to_string())?;
+            Ok((at, serde_json::from_str(&event).map_err(|e| e.to_string())?))
+        })
+        .collect()
+    }
+
     pub fn mark_read(&self, thread_id: &str, at: i64) -> Result<(), String> {
         self.update_thread(thread_id, "UPDATE chat_threads SET last_read_at = ?2 WHERE id = ?1", at)
     }
@@ -932,6 +963,7 @@ fn row_to_thread(row: &rusqlite::Row<'_>) -> rusqlite::Result<ThreadRecord> {
             .and_then(|json| serde_json::from_str(&json).ok()),
         agent_name: row.get(19)?,
         role: row.get(20)?,
+        last_posted_at: row.get(21)?,
         verify: None,
     })
 }
@@ -960,6 +992,7 @@ mod tests {
             pinned_at: None,
             last_turn_ended_at: None,
             last_read_at: None,
+            last_posted_at: None,
             turn_started_at: None,
             status: None,
             link: None,

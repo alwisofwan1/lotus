@@ -492,6 +492,16 @@ describe("Scheduled prompt form: Google outputs", () => {
     return form;
   }
 
+  it("posts results into LotusBot's chat when that card is ticked (#385)", async () => {
+    const client = fakeClient();
+    const form = await openNew(client);
+    const box = within(form).getByRole("checkbox", { name: /LotusBot, posted in its chat/ });
+    expect(box).not.toBeChecked();
+    fireEvent.click(box);
+    fireEvent.click(within(form).getByRole("button", { name: "Create automation" }));
+    await waitFor(() => expect(client.createAgentPrompt).toHaveBeenCalledWith(expect.objectContaining({ toLotusBot: true })));
+  });
+
   it("cannot pick Google outputs until Google is connected", async () => {
     const form = await openNew(fakeClient());
     expect(within(form).getByRole("checkbox", { name: /Add rows to a Google Sheet/ })).toBeDisabled();

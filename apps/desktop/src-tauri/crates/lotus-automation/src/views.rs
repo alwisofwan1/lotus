@@ -69,6 +69,8 @@ pub struct AgentPromptView {
     pub slack_channel: Option<String>,
     pub google_sheet: Option<GoogleSheetView>,
     pub google_drive: Option<GoogleDriveView>,
+    /// Each result is posted into the LotusBot chat (#385).
+    pub to_lotus_bot: bool,
 }
 
 /// An automation's Google Sheet output, for the form.
@@ -245,6 +247,7 @@ impl From<&Automation> for AutomationView {
                         columns: s.columns,
                     }),
                     google_drive: c.google_drive.map(|d| GoogleDriveView { folder_id: d.folder_id, format: d.format }),
+                    to_lotus_bot: c.to_lotusbot,
                 }),
             created_at_ms: a.created_at_ms,
             next_run_ms: None,

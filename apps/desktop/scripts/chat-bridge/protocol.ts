@@ -86,6 +86,8 @@ export const turnSendParams = z
     profile: z.string().nullish(),
     memoryIndex: z.string().nullish(),
     memoryCap: z.number().int().positive().nullish(),
+    // Automation results posted into LotusBot's chat since its last turn, already fenced (#385).
+    posted: z.string().nullish(),
   })
   .refine((p) => p.text.trim().length > 0 || p.attachments.length > 0, { message: "message is empty" });
 

@@ -218,6 +218,14 @@ export const threadEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("thread/forked"), fromThreadId: z.string(), fromTitle: z.string(), turn: z.number(), turnId: z.string().optional() }),
   // The fork moved into its own git worktree, its files as at the forked turn (mockups/chat-fork-worktree.html).
   z.object({ type: z.literal("thread/worktree"), branch: z.string() }),
+  // An Automation's result posted into LotusBot's chat (#385): a block, not a message; LotusBot reads it next turn.
+  z.object({
+    type: z.literal("thread/posted"),
+    from: z.object({ kind: z.literal("automation"), id: z.string(), name: z.string(), runId: z.string() }),
+    text: z.string(),
+    // Cut at 4,000 characters; the whole result stays in Automations.
+    cut: z.boolean(),
+  }),
   // A sent message was edited (mockups/chat-user-actions.html): its turn and all after it leave the conversation.
   z.object({ type: z.literal("thread/rewound"), turnId: z.string() }),
 ]);

@@ -59,7 +59,8 @@ export function Recipe({
   if (a.actionKind === "agent_prompt") {
     const p = a.prompt;
     const when = a.schedule ? describeCron(a.schedule.cron) : "When you press Run now";
-    const where = ["Today", p?.dmSelf ? "your Slack DM" : null].filter(Boolean).join(" and ");
+    const places = ["Today", p?.dmSelf ? "your Slack DM" : null, p?.toLotusBot ? "LotusBot's chat" : null].filter((x): x is string => !!x);
+    const where = places.length > 1 ? `${places.slice(0, -1).join(", ")} and ${places.at(-1)}` : places[0];
     return (
       <p className="au-recipe" aria-label={onJump ? "What it does" : undefined}>
         {word(when, "settings", "Change when it runs", "when")}, run {word(agent, "agent", "Change the agent", "agent")} with the prompt below, and put the result in{" "}

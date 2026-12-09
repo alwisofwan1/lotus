@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChatThread } from "../../runtime/chat-runtime-client";
-import { agentsLine, chatTabMark, displayTitle, isLotusBot, isVerifier, placeName, railChildren, railDescendants, railGroups, railSections, shortSince, sinceLabel, startedByLotusBot, statsLine, verifyLabel, visibleChildren } from "../rail";
+import { agentsLine, chatTabMark, railState, displayTitle, isLotusBot, isVerifier, placeName, railChildren, railDescendants, railGroups, railSections, shortSince, sinceLabel, startedByLotusBot, statsLine, verifyLabel, visibleChildren } from "../rail";
 
 const thread = (id: string, cwd: string): ChatThread => ({
   id,
@@ -235,3 +235,12 @@ describe("placeName (mockups/chat-remote-machine.html, decision 4)", () => {
     });
   });
 });
+
+describe("railState with an Automation post (#385)", () => {
+  it("is news until read, like a finished turn", () => {
+    expect(railState({ status: null, lastTurnEndedAt: 10, lastReadAt: 20, lastPostedAt: 30 })).toBe("ready");
+    expect(railState({ status: null, lastTurnEndedAt: 10, lastReadAt: 40, lastPostedAt: 30 })).toBe("read");
+    expect(railState({ status: null, lastTurnEndedAt: 10, lastReadAt: 20 })).toBe("read");
+  });
+});
+

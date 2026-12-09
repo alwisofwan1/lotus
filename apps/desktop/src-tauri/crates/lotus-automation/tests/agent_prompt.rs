@@ -3,7 +3,7 @@ mod common;
 use std::sync::{Arc, Mutex};
 
 use common::*;
-use lotus_automation::agent_prompt::{send_result, AgentPromptAction, SelfMessenger};
+use lotus_automation::agent_prompt::{send_result, AgentPromptAction, LotusBotPost, LotusBotPoster, SelfMessenger};
 use lotus_automation::ask::answer_ask;
 use lotus_automation::agent::Access;
 use lotus_automation::github::PrSummary;
@@ -18,6 +18,19 @@ impl SelfMessenger for Dm {
     fn dm_self(&self, text: &str) -> BoxFuture<Result<(), String>> {
         self.0.lock().unwrap().push(text.to_string());
         Box::pin(async { Ok(()) })
+    }
+}
+
+/// The LotusBot chat: every post, or an error when `fail` is set.
+#[derive(Default)]
+struct Posts(Mutex<Vec<LotusBotPost>>, std::sync::atomic::AtomicBool);
+impl LotusBotPoster for Posts {
+    fn post(&self, post: LotusBotPost) -> BoxFuture<Result<(), String>> {
+        let fail = self.1.load(std::sync::atomic::Ordering::SeqCst);
+        if !fail {
+            self.0.lock().unwrap().push(post);
+        }
+        Box::pin(async move { if fail { Err("the chat is gone".into()) } else { Ok(()) } })
     }
 }
 
@@ -68,6 +81,7 @@ impl lotus_automation::Notifier for Reports {
 struct Setup {
     w: World,
     dm: Arc<Dm>,
+    posts: Arc<Posts>,
     reports: Arc<Reports>,
     transcripts: Arc<std::sync::atomic::AtomicBool>,
     engine: Engine,
@@ -83,6 +97,7 @@ fn setup(config: Value, reply: Value) -> Setup {
 fn setup_with(config: Value, reply: Reply, workspaces: Option<Arc<dyn lotus_automation::workspaces::Workspaces>>) -> Setup {
     let w = world_with(open_pr(), reply, Default::default());
     let dm = Arc::new(Dm::default());
+    let posts = Arc::new(Posts::default());
     let reports = Arc::new(Reports::default());
     let transcripts = Arc::new(std::sync::atomic::AtomicBool::new(true));
     let runs_root = tempfile::tempdir().unwrap();
@@ -94,6 +109,7 @@ fn setup_with(config: Value, reply: Reply, workspaces: Option<Arc<dyn lotus_auto
                 .with_sessions(keeper)
                 .with_clock(Arc::new(Wednesday0900Jakarta))
                 .with_history(Arc::clone(&w.store))
+                .with_lotusbot(posts.clone())
                 .with_transcripts(Arc::new(Transcripts(Arc::clone(&transcripts))));
             match workspaces {
                 Some(ws) => action.with_workspaces(ws),
@@ -116,7 +132,7 @@ fn setup_with(config: Value, reply: Reply, workspaces: Option<Arc<dyn lotus_auto
             1,
         )
         .unwrap();
-    Setup { w, dm, reports, transcripts, engine, automation_id: automation.id, runs_root }
+    Setup { w, dm, posts, reports, transcripts, engine, automation_id: automation.id, runs_root }
 }
 
 /// 2026-09-23 02:00 UTC = Wednesday 09:00 in Asia/Jakarta (UTC+7).
@@ -205,6 +221,38 @@ async fn a_result_for_me_alone_is_delivered_by_dm_and_does_not_wait_for_send() {
     assert_eq!(draft.content["text"], "3 PRs wait.");
     assert_eq!(draft.status, DraftStatus::Sent, "nothing is waiting on the reviewer");
     assert!(s.w.store.list_drafts(DraftStatus::Pending).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_result_for_lotusbot_is_posted_into_its_chat_at_once_and_a_failed_post_never_fails_the_run() {
+    let mut config = base_config();
+    config["dm_self"] = json!(false);
+    config["to_lotusbot"] = json!(true);
+    let s = setup(config, json!({ "text": "3 PRs wait." }));
+    let run = run(&s).await;
+    assert_eq!(run.status, RunStatus::Succeeded);
+    let posts = s.posts.0.lock().unwrap().clone();
+    assert_eq!(posts.len(), 1);
+    assert_eq!((posts[0].automation_name.as_str(), posts[0].text.as_str()), ("Morning brief", "3 PRs wait."));
+    assert_eq!((posts[0].automation_id.as_str(), posts[0].run_id.as_str()), (s.automation_id.as_str(), run.id.as_str()));
+    let draft = s.w.store.draft_for_run(&run.id).unwrap().unwrap();
+    assert_eq!(draft.content["lotusbot"], "sent");
+    assert_eq!(draft.status, DraftStatus::Sent, "nothing waits for Send");
+    assert!(s.dm.0.lock().unwrap().is_empty());
+
+    s.posts.1.store(true, std::sync::atomic::Ordering::SeqCst);
+    let again = run_keyed(&s, "schedule@2").await;
+    assert_eq!(again.status, RunStatus::Succeeded);
+    let draft = s.w.store.draft_for_run(&again.id).unwrap().unwrap();
+    assert_eq!(draft.content["lotusbot"], "not sent: the chat is gone");
+}
+
+#[tokio::test]
+async fn a_result_not_meant_for_lotusbot_is_never_posted() {
+    let s = setup(base_config(), json!({ "text": "3 PRs wait." }));
+    let run = run(&s).await;
+    assert!(s.posts.0.lock().unwrap().is_empty());
+    assert!(s.w.store.draft_for_run(&run.id).unwrap().unwrap().content.get("lotusbot").is_none());
 }
 
 #[tokio::test]

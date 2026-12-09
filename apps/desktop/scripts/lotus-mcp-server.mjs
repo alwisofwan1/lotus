@@ -171,7 +171,7 @@ const AUTOMATION_SCHEMA = {
         "The kind's form, camelCase. pr_review: name, account, presetId, repos, instructions?, workdir?, " +
         "mcpTools?, workspaceId?, openPane?, skill?, maxFiles?, timeoutMinutes?. agent_prompt: prompt, presetId, timezone, days+time or cron, name?, " +
         "workdir?, workspaceId?, openPane?, account?, repos?, reviewerTeam?, includeReviewRequests?, dmSelf?, " +
-        "slackChannel?, googleSheet? {spreadsheetId, tab, columns}, googleDrive? {folderId, format}. See the lotus-automation skill.",
+        "slackChannel?, googleSheet? {spreadsheetId, tab, columns}, googleDrive? {folderId, format}, toLotusBot?. See the lotus-automation skill.",
     },
     slack: {
       type: "object",

@@ -65,6 +65,16 @@ export interface ModelSwitch {
   at: number;
 }
 
+/** An Automation's result posted into the chat (#385). */
+export interface PostedResult {
+  automation: string;
+  text: string;
+  cut: boolean;
+  /** How many turns had started when it came; it shows after the last of them. */
+  afterTurns: number;
+  at: number;
+}
+
 export interface RateLimitState {
   status: string;
   rateLimitType: string | null;
@@ -78,6 +88,7 @@ export interface ThreadState {
   turns: TurnState[];
   interactions: InteractionState[];
   modelSwitches: ModelSwitch[];
+  posts: PostedResult[];
   /** The last limit warning or rejection; cleared by an account switch. */
   rateLimit: RateLimitState | null;
   /** The ccs account picked in this thread; null = the one it was created on. */
@@ -94,6 +105,7 @@ export function emptyThreadState(threadId: string): ThreadState {
     turns: [],
     interactions: [],
     modelSwitches: [],
+    posts: [],
     rateLimit: null,
     account: null,
   };
@@ -201,9 +213,15 @@ function reduce(state: ThreadState, { event, at }: ThreadEventEnvelope): ThreadS
         turns: state.turns.slice(0, cut),
         interactions: state.interactions.filter((i) => i.turnId === null || kept.has(i.turnId)),
         modelSwitches: state.modelSwitches.filter((s) => s.afterTurns <= cut),
+        posts: state.posts.filter((p) => p.afterTurns <= cut),
         forkedFrom: state.forkedFrom && { ...state.forkedFrom, afterTurns: Math.min(state.forkedFrom.afterTurns, cut) },
       };
     }
+    case "thread/posted":
+      return {
+        ...state,
+        posts: [...state.posts, { automation: event.from.name, text: event.text, cut: event.cut, afterTurns: state.turns.length, at }],
+      };
     case "thread/worktree":
       return state.forkedFrom ? { ...state, forkedFrom: { ...state.forkedFrom, worktree: event.branch } } : state;
     case "turn/answered":

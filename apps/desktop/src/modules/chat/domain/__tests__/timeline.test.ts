@@ -464,3 +464,36 @@ describe("screenshotOf", () => {
     expect(screenshotOf(tool("The page did not answer within 1500ms."))).toBeNull();
   });
 });
+
+describe("an Automation's result posted into LotusBot's chat (#385)", () => {
+  const posted = (text: string): ThreadEvent => ({
+    type: "thread/posted",
+    from: { kind: "automation", id: "a1", name: "Morning PR check", runId: "r1" },
+    text,
+    cut: false,
+  });
+
+  it("shows as a block where it came, before any turn or between turns", () => {
+    const state = stateOf([
+      posted("3 PRs wait."),
+      { type: "turn/started", turnId: "u1", input: { text: "Which one first?", clientRequestId: "c1" } },
+      { type: "turn/completed", turnId: "u1", status: "completed", error: null, usage: null },
+      posted("1 PR left."),
+    ]);
+    const rows = buildTimelineRows(state);
+    expect(rows[0]).toEqual({ kind: "posted", id: "posted:0", turnId: null, automation: "Morning PR check", text: "3 PRs wait.", cut: false, at: 1000 });
+    expect(rows.at(-1)).toMatchObject({ kind: "posted", id: "posted:1", text: "1 PR left." });
+    expect(rows.filter((r) => r.kind === "user")).toHaveLength(1);
+  });
+
+  it("goes with the turns it followed when the chat is rewound", () => {
+    const state = stateOf([
+      { type: "turn/started", turnId: "u1", input: null },
+      { type: "turn/completed", turnId: "u1", status: "completed", error: null, usage: null },
+      posted("late"),
+      { type: "thread/rewound", turnId: "u1" },
+    ]);
+    expect(state.posts).toEqual([]);
+  });
+});
+

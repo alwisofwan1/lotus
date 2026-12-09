@@ -316,6 +316,7 @@ export function deliveryFacts(a: Automation, channelName: (id: string) => string
   const p = a.prompt;
   const facts: Facts = [["First", "Inbox, with a notification"]];
   if (p?.dmSelf) facts.push(["Also", "Your Slack DM, automatically"]);
+  if (p?.toLotusBot) facts.push(["Also", "LotusBot's chat, automatically"]);
   if (p?.slackChannel) facts.push(["Then", `Posts to #${channelName(p.slackChannel).replace(/^#/, "")} as you, after Send`]);
   return facts;
 }

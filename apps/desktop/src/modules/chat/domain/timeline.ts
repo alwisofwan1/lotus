@@ -65,6 +65,8 @@ export type TimelineRow =
   // A permission request that is not tied to a step the timeline knows.
   | { kind: "approval"; id: string; turnId: string | null; interaction: InteractionState }
   | { kind: "notice"; id: string; turnId: string | null; tone: "info" | "warning" | "error"; text: string }
+  // An Automation's result posted into LotusBot's chat (#385, mockups/lotusbot-automation-output.html).
+  | { kind: "posted"; id: string; turnId: null; automation: string; text: string; cut: boolean; at: number }
   // The chat sat quiet for at least GAP_MS before this turn (mockups/chat-composer-ux-audit.html, P1).
   | { kind: "gap"; id: string; turnId: string; at: number; afterMs: number }
   // This chat is a fork of another one, made after the turns above (mockups/chat-fork-turn.html).
@@ -128,6 +130,11 @@ export function buildTimelineRows(state: ThreadState): TimelineRow[] {
       }
     });
   };
+  const postsAfter = (count: number) =>
+    state.posts.forEach((p, index) => {
+      if (p.afterTurns === count) rows.push({ kind: "posted", id: `posted:${index}`, turnId: null, automation: p.automation, text: p.text, cut: p.cut, at: p.at });
+    });
+  postsAfter(0);
   let lastActive: number | null = null;
   const turns = adoptLateSteps(state.turns);
   const busy = turns.some((t) => t.status === "running");
@@ -249,6 +256,7 @@ export function buildTimelineRows(state: ThreadState): TimelineRow[] {
       rows.push({ kind: "notice", id: `${turn.id}:end`, turnId: turn.id, tone: "error", text: turn.error ?? "The turn failed." });
     }
     switchesAfter(turnIndex + 1);
+    postsAfter(turnIndex + 1);
     const fork = state.forkedFrom;
     if (fork && fork.afterTurns === turnIndex + 1) {
       rows.push({
@@ -479,7 +487,7 @@ export function subAgentState(state: ThreadState, agentId: string): ThreadState 
     items: own,
   };
   // The thread's own session end is not the sub-agent's to show.
-  return { ...state, session: { ...state.session, ended: false, error: null }, turns: [turn], interactions: [], modelSwitches: [] };
+  return { ...state, session: { ...state.session, ended: false, error: null }, turns: [turn], interactions: [], modelSwitches: [], posts: [] };
 }
 
 /** `lotus_chat_wait`: how many agents it waited for (0 when it does not say); null for any other step. */
@@ -628,6 +636,8 @@ export function sameTimelineRow(a: TimelineRow, b: TimelineRow): boolean {
       return a.text === (b as typeof a).text && a.tone === (b as typeof a).tone;
     case "gap":
       return a.at === (b as typeof a).at && a.afterMs === (b as typeof a).afterMs;
+    case "posted":
+      return a.text === (b as typeof a).text && a.at === (b as typeof a).at;
     case "fork": {
       const other = b as typeof a;
       return a.fromTitle === other.fromTitle && a.worktree === other.worktree && a.canMove === other.canMove;

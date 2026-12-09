@@ -126,8 +126,10 @@ press Approve). Nothing is sent without the user.
 ### `agent_prompt` — run a prompt on a schedule
 
 Trigger: a schedule (days + time + time zone, or a raw cron). Output: the Results list and a macOS
-notification. `dmSelf: true` also sends a Slack DM to the user. A `slackChannel` result waits in the panel
-for the user to press Send.
+notification. `dmSelf: true` also sends a Slack DM to the user. `toLotusBot: true` posts each result
+into the LotusBot chat, where LotusBot reads it with the user's next message (use it when the user wants
+LotusBot to know, e.g. "tell LotusBot", "send it to my assistant"). A `slackChannel` result waits in the
+panel for the user to press Send.
 
 ```json
 {
