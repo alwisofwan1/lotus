@@ -17,6 +17,10 @@ use tokio::sync::oneshot;
 
 use super::{ChatRuntime, Decision};
 
+/// What an ordinary chat reads when it calls a GitHub write tool (#391).
+pub const GITHUB_WRITE_REFUSED: &str =
+    "Only LotusBot and the chats it started can write to GitHub with these tools, after the user approves a card. Nothing was done.";
+
 /// How long a card waits before it is rejected by itself (decided 2026-12-05).
 pub const TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
@@ -40,6 +44,8 @@ pub enum Verdict {
     TimedOut,
     /// No Lotus window to show the card in.
     NoUi,
+    /// This caller may not use the tool at all; no card is shown (GitHub writes from an ordinary chat).
+    NotAllowed { reason: &'static str },
 }
 
 impl Verdict {
@@ -54,6 +60,7 @@ impl Verdict {
             Verdict::Rejected { .. } => "rejected",
             Verdict::TimedOut => "timedOut",
             Verdict::NoUi => "noUi",
+            Verdict::NotAllowed { .. } => "notAllowed",
         }
     }
 
@@ -69,6 +76,7 @@ impl Verdict {
                 "The approval card expired after 30 minutes without an answer; {nothing}. Tell the user, and ask again only if they still want it."
             ),
             Verdict::NoUi => format!("No Lotus window is open to approve this; {nothing}. Ask the user to do it from Lotus."),
+            Verdict::NotAllowed { reason } => reason.to_string(),
         })
     }
 
@@ -152,9 +160,13 @@ impl ChatRuntime {
         use super::tool_risk::{class_of, sends_prompt, Rule};
         let class = class_of(tool);
         let not_gated = ToolGate { verdict: Verdict::NotGated, outside: false };
-        let Some(caller) = caller else { return Ok(not_gated) };
+        // GitHub writes are LotusBot's, behind its card (#391, decided 2026-12-09): an ordinary chat
+        // has no card to wait on, so it is refused rather than let through.
+        let github_write = crate::github_write::is_write(tool);
+        let refused = || ToolGate { verdict: Verdict::NotAllowed { reason: GITHUB_WRITE_REFUSED }, outside: false };
+        let Some(caller) = caller else { return Ok(if github_write { refused() } else { not_gated }) };
         if self.lotusbot_lineage(caller)?.is_none() {
-            return Ok(not_gated);
+            return Ok(if github_write { refused() } else { not_gated });
         }
         let outside = class.is_some_and(|c| c.outside);
         let risky = {
@@ -276,7 +288,7 @@ impl ChatRuntime {
     /// Turns an answered card into its one line of history. `denied` overrides an approval that could
     /// not be carried out, with the reason the line shows.
     pub(super) fn close_card(&self, caller: &str, id: &str, verdict: &Verdict, denied: Option<String>) {
-        if matches!(verdict, Verdict::NotGated | Verdict::NoUi) {
+        if matches!(verdict, Verdict::NotGated | Verdict::NoUi | Verdict::NotAllowed { .. }) {
             return;
         }
         let mut core = self.inner.core.lock();
@@ -286,7 +298,7 @@ impl ChatRuntime {
             (Verdict::Approved, None) => ("allowed", None),
             (Verdict::TimedOut, None) => ("expired", None),
             (Verdict::Rejected { message }, None) => ("denied", message.clone()),
-            (Verdict::NotGated | Verdict::NoUi, None) => unreachable!("returned above"),
+            (Verdict::NotGated | Verdict::NoUi | Verdict::NotAllowed { .. }, None) => unreachable!("returned above"),
         };
         // A deleted chat cannot store it, and needs no history line.
         let _ = core.ingest(

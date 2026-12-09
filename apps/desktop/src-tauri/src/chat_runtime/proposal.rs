@@ -153,7 +153,7 @@ impl ChatRuntime {
             Verdict::Rejected { .. } => answer("kept", verdict.refusal(&nothing).unwrap_or_default()),
             Verdict::TimedOut => answer("timedOut", verdict.refusal(&nothing).unwrap_or_default()),
             Verdict::NoUi => answer("noUi", verdict.refusal(&nothing).unwrap_or_default()),
-            Verdict::NotGated => unreachable!("a proposal card is always shown"),
+            Verdict::NotGated | Verdict::NotAllowed { .. } => unreachable!("a proposal card is always shown"),
         };
         self.close_card(caller, &id, &verdict, None);
         if verdict == Verdict::Approved {

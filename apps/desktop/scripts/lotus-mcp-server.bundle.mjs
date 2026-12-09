@@ -20068,6 +20068,7 @@ var GITHUB_WRITE_TOOLS = [
   "lotus_github_merge",
   "lotus_github_close"
 ];
+var GITHUB_WRITE_REFUSED = "Only LotusBot and the chats it started can write to GitHub with these tools, after the user approves a card. Nothing was done.";
 var REF = { type: "string", description: "The PR or issue in full: owner/repo#12 or its GitHub URL. A bare repo#12 is refused; find the owner with lotus_github_read_item." };
 var AS = { type: "string", description: "Optional: which gh login acts, when the user has several. Default: the active one. The card names it." };
 var WHY = { type: "string", description: "One sentence on why, shown to the user on the approval card." };
@@ -22283,6 +22284,9 @@ function assertTaskCompletionReady(task) {
 }
 async function runGated(name, args, handler, call = callLotus, env = process.env) {
   const caller = env.LOTUS_CHAT_THREAD_ID;
+  if (!caller && GITHUB_WRITE_TOOLS.includes(name)) {
+    return { isError: true, content: [{ type: "text", text: GITHUB_WRITE_REFUSED }] };
+  }
   if (!caller)
     return handler(args);
   const gate = await call("/v1/gate", { callerId: caller, tool: name, args });
@@ -23035,5 +23039,6 @@ export {
   handlers,
   __testables,
   UNTRUSTED_NOTE,
-  SERVER_INSTRUCTIONS
+  SERVER_INSTRUCTIONS,
+  GITHUB_WRITE_REFUSED
 };

@@ -1719,6 +1719,10 @@ async fn a_github_write_from_lotusbots_child_waits_for_a_card_naming_target_chan
 
     // A write that does not name its target in full is refused before any card.
     assert!(rt.gate_tool(Some(&bot), "lotus_github_merge", &json!({ "ref": "acme-web#412", "method": "squash" }), 0).await.is_err());
-    // An ordinary chat is not gated, as for every other tool (ADR-0070 §5).
-    assert!(rt.gate_tool(Some(&ordinary), "lotus_github_merge", &json!({ "ref": "acme/acme-web#412", "method": "squash" }), 0).await.unwrap().verdict.runs());
+    // An ordinary chat may not use them at all (decided 2026-12-09): refused, no card.
+    let merge = json!({ "ref": "acme/acme-web#412", "method": "squash" });
+    let refused = rt.gate_tool(Some(&ordinary), "lotus_github_merge", &merge, 0).await.unwrap();
+    assert_eq!(refused.verdict, gate::Verdict::NotAllowed { reason: gate::GITHUB_WRITE_REFUSED });
+    assert_eq!(refused.verdict.refusal("nothing was done").as_deref(), Some(gate::GITHUB_WRITE_REFUSED));
+    assert!(!rt.gate_tool(None, "lotus_github_merge", &merge, 0).await.unwrap().verdict.runs());
 }
