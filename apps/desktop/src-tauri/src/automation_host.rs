@@ -1798,9 +1798,21 @@ fn flag_value(args: &str, flag: &str) -> Option<String> {
 /// an edited preset applies to the next run without a restart. The id may carry the
 /// automation's model, effort and account on top (`agent::parse_agent_ref`).
 /// Sealed one-shot calls (no tools, no MCP) on the cheap model, as the Slack intake does.
+/// The morning summary's writer: plain `claude` on the cheap model, on the account chosen in Lotus.
+/// Not a delegation preset: none is named "claude" (live 2026-12-09, every brief fell back to the
+/// plain lead with "no preset").
 fn cheap_runner() -> CliAgentRunner {
-    let presets = crate::factory_host::with_model(&delegation_presets(), Some(lotus_graph_run::factory::CHEAP_MODEL.to_string()));
+    let presets: PresetLookup =
+        Arc::new(|_: &str| Some(brief_writer_preset(crate::accounts::find, crate::usage::chosen_account)));
     CliAgentRunner::new(presets, crate::shell_env::login_env_without_unset())
+}
+
+fn brief_writer_preset(
+    find: impl Fn(&str) -> Option<crate::accounts::Account>,
+    chosen: impl FnOnce() -> Option<crate::accounts::Account>,
+) -> Preset {
+    let args = lotus_automation::agent::set_flag("", "--model", lotus_graph_run::factory::CHEAP_MODEL);
+    on_claude_account(Preset { agent: "claude".into(), args, ..Default::default() }, None, find, chosen)
 }
 
 pub(crate) fn delegation_presets() -> PresetLookup {
@@ -2090,6 +2102,14 @@ impl lotus_automation::workspaces::Workspaces for KnownWorkspaces {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_morning_brief_writer_is_plain_claude_on_the_cheap_model() {
+        let preset = super::brief_writer_preset(|_| None, || None);
+        assert_eq!(preset.agent, "claude");
+        assert_eq!(preset.args, format!("--model {}", lotus_graph_run::factory::CHEAP_MODEL));
+        assert!(preset.unavailable.is_none());
+    }
+
     use super::WorkspaceFolder;
 
     mod claude_account {

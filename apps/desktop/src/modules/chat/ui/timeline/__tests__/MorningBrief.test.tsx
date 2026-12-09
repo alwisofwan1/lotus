@@ -37,9 +37,9 @@ describe("MorningBrief (#388, direction B)", () => {
   });
 
   it("says how many are new and how many still wait", () => {
-    expect(captionCount(BRIEF)).toBe("2 new since the last brief");
+    expect(captionCount(BRIEF)).toBe("2 new");
     expect(captionCount({ ...BRIEF, newCount: 0, againCount: 2 })).toBe("2 still waiting");
-    expect(captionCount({ ...BRIEF, againCount: 1 })).toBe("2 new since the last brief, 1 still waiting");
+    expect(captionCount({ ...BRIEF, againCount: 1 })).toBe("2 new, 1 still waiting");
   });
 
   it("opens each item where it lives: a PR in Lotus Browser, a chat in Chat, a task in Tasks", () => {

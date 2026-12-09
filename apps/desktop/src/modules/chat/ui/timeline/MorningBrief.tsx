@@ -28,9 +28,9 @@ function age(since: number | null | undefined, at: number): string | null {
   return `${Math.round(hours / 24)} days`;
 }
 
-/** "3 new since the last brief", "2 still waiting", or both. */
+/** "3 new", "2 still waiting", or both. */
 export function captionCount(brief: Brief): string {
-  const parts = [brief.newCount > 0 ? `${brief.newCount} new since the last brief` : null, brief.againCount > 0 ? `${brief.againCount} still waiting` : null];
+  const parts = [brief.newCount > 0 ? `${brief.newCount} new` : null, brief.againCount > 0 ? `${brief.againCount} still waiting` : null];
   return parts.filter(Boolean).join(", ");
 }
 

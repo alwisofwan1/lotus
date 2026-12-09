@@ -216,9 +216,10 @@ async fn a_task_long_in_review_is_never_brought_up_again() {
 async fn a_failed_model_still_posts_with_a_plain_lead_and_its_own_pick() {
     let s = setup(Writer { fail: true, ..Default::default() }, vec![item("pr:acme/web#4", Section::Review, 5)]);
     let result = s.run("schedule@1").await;
-    assert!(matches!(result, ActionResult::Drafted { .. }), "{result:?}");
+    assert!(matches!(&result, ActionResult::Drafted { detail, .. } if detail.contains("(plain opening: ")), "{result:?}");
     let brief = s.bot.0.lock().unwrap()[0].brief.clone().unwrap();
-    assert_eq!(brief["lead"], "One thing is new since the last brief.");
+    // The first brief has no last brief to compare with.
+    assert_eq!(brief["lead"], "One thing waits for you.");
     assert_eq!(brief["start"]["key"], "pr:acme/web#4");
 }
 

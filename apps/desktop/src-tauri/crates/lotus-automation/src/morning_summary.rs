@@ -274,10 +274,12 @@ impl ActionKind for MorningSummaryAction {
             let new_shown: Vec<String> = shown.iter().filter(|i| raised_now.contains(&i.key)).map(|i| i.key.clone()).collect();
 
             // The model writes only the opening and the pick; its pick must be an item shown.
-            let fallback = || Written { lead: plain_lead(new.len(), again.len()), start_key: new_shown.first().cloned(), start_why: String::new() };
-            let written = match writer.write(&shown, &new_shown, now).await {
-                Ok(w) if !w.lead.trim().is_empty() => w,
-                _ => fallback(),
+            let first = last.is_empty();
+            let fallback = || Written { lead: plain_lead(new.len(), again.len(), first), start_key: new_shown.first().cloned(), start_why: String::new() };
+            let (written, writer_error) = match writer.write(&shown, &new_shown, now).await {
+                Ok(w) if !w.lead.trim().is_empty() => (w, None),
+                Ok(_) => (fallback(), Some("the model wrote an empty opening".to_string())),
+                Err(e) => (fallback(), Some(e)),
             };
             let start_key = written
                 .start_key
@@ -326,10 +328,17 @@ impl ActionKind for MorningSummaryAction {
             ActionResult::Drafted {
                 subject: ctx.automation.name.clone(),
                 content: json!({ "text": text, "keys": keys, "raised": raised, "brief": brief, "lotusbot": outcome }),
-                detail: if again.is_empty() {
-                    format!("{} new; posted to LotusBot", new.len())
-                } else {
-                    format!("{} new, {} still waiting; posted to LotusBot", new.len(), again.len())
+                detail: {
+                    let base = if again.is_empty() {
+                        format!("{} new; posted to LotusBot", new.len())
+                    } else {
+                        format!("{} new, {} still waiting; posted to LotusBot", new.len(), again.len())
+                    };
+                    // A plain opening is still a brief, but the reason must be findable.
+                    match &writer_error {
+                        Some(e) => format!("{base} (plain opening: {})", cut(e, 200)),
+                        None => base,
+                    }
                 },
                 delivered: true,
             }
@@ -337,7 +346,10 @@ impl ActionKind for MorningSummaryAction {
     }
 }
 
-fn plain_lead(new: usize, again: usize) -> String {
+fn plain_lead(new: usize, again: usize, first: bool) -> String {
+    if first {
+        return if new == 1 { "One thing waits for you.".into() } else { format!("{new} things wait for you.") };
+    }
     let fresh = match new {
         0 => None,
         1 => Some("One thing is new since the last brief.".to_string()),
