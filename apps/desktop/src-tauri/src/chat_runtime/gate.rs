@@ -156,7 +156,9 @@ impl ChatRuntime {
         if self.lotusbot_lineage(caller)?.is_none() {
             return Ok(not_gated);
         }
-        let outside = class.is_some_and(|c| c.outside);
+        // A chat's own words are outside content when that chat read outside content (#401).
+        let outside = class.is_some_and(|c| c.outside)
+            || (matches!(tool, "lotus_chat_wait" | "lotus_chat_read") && self.chats_read_outside(args)?);
         let risky = {
             let mut core = self.inner.core.lock();
             let read_outside = core.outside_seen.contains(caller);
@@ -177,6 +179,22 @@ impl ChatRuntime {
         }
         let ask = self.ask_for(tool, args, closes)?;
         Ok(ToolGate { verdict: self.ask_user(Some(caller), ask).await?, outside })
+    }
+
+    /// Whether a chat named in `chatIds` or `chatId` ever brought in outside text (#401).
+    fn chats_read_outside(&self, args: &Value) -> Result<bool, String> {
+        let ids: Vec<&str> = args["chatIds"].as_array().into_iter().flatten().chain(std::iter::once(&args["chatId"])).filter_map(Value::as_str).collect();
+        let mut core = self.inner.core.lock();
+        for id in ids {
+            let events = core.store()?.events_after(id, 0)?;
+            if events.iter().any(|e| {
+                matches!(super::store::event_type(&e.event), "item/started" | "item/completed")
+                    && super::tool_risk::item_reads_outside(&e.event["item"])
+            }) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// The card for a risky Lotus tool call.

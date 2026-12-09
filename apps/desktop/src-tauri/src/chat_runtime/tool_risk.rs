@@ -158,6 +158,33 @@ pub fn sends_prompt(tool: &str, args: &Value) -> bool {
     !prompt_of(tool, args).is_empty()
 }
 
+/// Whether one item of a chat's timeline brought in outside text (#401): a Lotus outside tool, any
+/// other MCP server (Slack, Notion, a browser…), a web fetch or search, or a command that reaches
+/// the network (`gh`, `curl`, `wget`). Best-effort, like the risky command patterns: it reads the
+/// tool's name and the command line, not what came back.
+pub fn item_reads_outside(item: &serde_json::Value) -> bool {
+    match item["kind"].as_str() {
+        Some("tool") => {
+            let name = item["name"].as_str().unwrap_or_default();
+            // Claude: mcp__<server>__<tool>. Codex: "<server> · <tool>".
+            let (server, tool) = match name.strip_prefix("mcp__") {
+                Some(rest) => rest.split_once("__").unwrap_or((rest, "")),
+                None => name.split_once(" · ").unwrap_or(("", name)),
+            };
+            if tool.starts_with("lotus_") && class_of(tool).is_some() {
+                return class_of(tool).is_some_and(|c| c.outside);
+            }
+            !server.is_empty() || matches!(tool, "WebFetch" | "WebSearch" | "web_fetch" | "web_search")
+        }
+        Some("command") => item["command"]
+            .as_str()
+            .unwrap_or_default()
+            .split(|c: char| c.is_whitespace() || ";|&()`$\"'".contains(c))
+            .any(|word| matches!(word, "gh" | "curl" | "wget" | "http" | "https" | "xh")),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -185,6 +212,34 @@ mod tests {
         assert!(missing.is_empty(), "give these a risk class and an outside flag in tool_risk.rs: {missing:?}");
         let stale: Vec<&str> = TOOLS.iter().map(|c| c.name).filter(|name| !tools.iter().any(|t| t == name)).collect();
         assert!(stale.is_empty(), "no longer offered by the sidecar: {stale:?}");
+    }
+
+    #[test]
+    fn an_item_that_brought_in_outside_text_is_recognised() {
+        use serde_json::json;
+        let outside = [
+            json!({ "kind": "tool", "name": "mcp__lotus__lotus_github_read_item" }),
+            json!({ "kind": "tool", "name": "mcp__lotus-dev__lotus_notion_read" }),
+            json!({ "kind": "tool", "name": "lotus · lotus_github_search" }),
+            json!({ "kind": "tool", "name": "mcp__slack__read_channel" }),
+            json!({ "kind": "tool", "name": "WebFetch" }),
+            json!({ "kind": "command", "command": "gh issue view 12 --repo acme/acme-web" }),
+            json!({ "kind": "command", "command": "cd /repo && curl -s https://example.com" }),
+        ];
+        for item in outside {
+            assert!(item_reads_outside(&item), "{item}");
+        }
+        let inside = [
+            json!({ "kind": "tool", "name": "mcp__lotus__lotus_list_tasks" }),
+            json!({ "kind": "tool", "name": "TodoWrite" }),
+            json!({ "kind": "command", "command": "bun run test" }),
+            json!({ "kind": "command", "command": "git log --oneline -5" }),
+            json!({ "kind": "fileRead", "path": "/repo/README.md" }),
+            json!({ "kind": "search", "query": "fn gate" }),
+        ];
+        for item in inside {
+            assert!(!item_reads_outside(&item), "{item}");
+        }
     }
 
     #[test]

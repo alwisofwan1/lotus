@@ -411,6 +411,17 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - Dipindah ke task baru: chat LotusBot di Pocket (story 39) → #399; agent terminal/Code di brief
   (story 36) → #400; hasil chat anak sebagai konten luar → #401.
 
+## Hasil chat anak sebagai konten luar (#401, 2026-12-09)
+
+- Hasil `lotus_chat_wait` dan `lotus_chat_read` ditandai untrusted kalau chat yang dibaca pernah
+  membawa teks dari luar. Lotus melihat timeline chat itu (`tool_risk::item_reads_outside`): tool
+  Lotus yang outside, MCP server lain (Slack, Notion, browser), WebFetch/WebSearch, atau perintah
+  `gh`, `curl`, `wget`. Sesudahnya delegasi dan tell di turn itu butuh kartu, sama seperti §13.
+- Hasil chat yang hanya kerja lokal (test, build, git) tetap polos, jadi delegasi berantai biasa
+  tidak memunculkan kartu.
+- Best-effort, sama seperti pola perintah berisiko. Web search Codex tampil sebagai item `search`,
+  sama dengan Grep, jadi tidak dikenali.
+
 ## Alternatif yang ditolak
 
 - **Konfirmasi lewat prompt (ADR-0065 fase 1)**: bisa dilewati oleh allow rule, bypass mode, atau Soul
