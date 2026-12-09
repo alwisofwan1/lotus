@@ -7,6 +7,15 @@ import { TurnActionsContext } from "../ChatTurnActions";
 
 /** Asks the shell to open Tasks on one task (#388); WorkspaceShellPage listens. */
 export const OPEN_TASK_EVENT = "lotus:open-task";
+/**
+ * Asks the shell to open a Chat thread from anywhere, the canvas route included; no `threadId`
+ * opens LotusBot. WorkspaceShellPage listens.
+ */
+export const OPEN_THREAD_EVENT = "lotus:open-chat-thread";
+export interface OpenThreadDetail {
+  threadId?: string;
+}
+
 export interface OpenTaskDetail {
   taskId: string;
   workspaceId?: string | null;

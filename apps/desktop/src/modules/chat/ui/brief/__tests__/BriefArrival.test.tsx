@@ -14,13 +14,14 @@ vi.mock("@/modules/automation/services/automation-api", () => ({
 vi.mock("@/lib/link-router", () => ({ openLink: vi.fn(async () => {}) }));
 
 import { AT, BRIEF } from "../../../domain/__tests__/morning-brief.fixture";
+import { OPEN_THREAD_EVENT } from "../../timeline/MorningBrief";
 import { BriefArrival } from "../BriefArrival";
 
 const mount = () => {
-  const onOpenLotusBot = vi.fn();
-  const onOpenThread = vi.fn();
-  render(<BriefArrival onOpenLotusBot={onOpenLotusBot} onOpenThread={onOpenThread} />);
-  return { onOpenLotusBot, onOpenThread };
+  const opened: unknown[] = [];
+  window.addEventListener(OPEN_THREAD_EVENT, (e) => opened.push((e as CustomEvent).detail));
+  render(<BriefArrival />);
+  return { opened };
 };
 
 beforeEach(() => {
@@ -53,18 +54,19 @@ describe("a new brief arrives over the window (#388, option A)", () => {
   });
 
   it("× puts it away; the sheet opens a chat in place or hands over to LotusBot", async () => {
-    const { onOpenLotusBot, onOpenThread } = mount();
+    const { opened } = mount();
     await act(async () => {});
     fireEvent.click(screen.getByRole("button", { name: "Open the Wednesday brief" }));
     fireEvent.click(screen.getByText(/Orbit · Ship the migration/));
-    expect(onOpenThread).toHaveBeenCalledWith("t1");
+    expect(opened).toEqual([{ threadId: "t1" }]);
     expect(screen.queryByRole("dialog")).toBeNull();
 
     api.latest = { automation: "Morning summary", brief: { ...BRIEF, at: AT + 1 } };
     await act(async () => api.changed.forEach((on) => on()));
     fireEvent.click(screen.getByRole("button", { name: "Open the Wednesday brief" }));
     fireEvent.click(screen.getByRole("button", { name: "Talk about it in LotusBot →" }));
-    expect(onOpenLotusBot).toHaveBeenCalled();
+    // No thread named: LotusBot itself.
+    expect(opened.at(-1)).toEqual({});
 
     api.latest = { automation: "Morning summary", brief: { ...BRIEF, at: AT + 2 } };
     await act(async () => api.changed.forEach((on) => on()));

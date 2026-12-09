@@ -29,8 +29,7 @@ import { onSignInPaneRequest, pickSignInWorkspace } from "@/modules/workspace-sh
 import { useShellLayout } from "@/modules/workspace-shell/hooks/useShellLayout";
 import { CodeMode } from "@/modules/workspace-shell/containers/CodeMode";
 import { TasksSurface } from "@/modules/tasks/containers/TasksSurface";
-import { BriefArrival } from "@/modules/chat/ui/brief/BriefArrival";
-import { OPEN_TASK_EVENT, type OpenTaskDetail } from "@/modules/chat/ui/timeline/MorningBrief";
+import { OPEN_TASK_EVENT, OPEN_THREAD_EVENT, type OpenTaskDetail, type OpenThreadDetail } from "@/modules/chat/ui/timeline/MorningBrief";
 import { OPEN_AUTOMATION_EVENT } from "@/modules/lotus-settings/services/morning-summary";
 import { TasksNavRow } from "@/modules/tasks/components/TasksNavRow";
 import { AutomationNavRow } from "@/modules/automation/components/AutomationNavRow";
@@ -300,11 +299,13 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
       const taskId = (event as CustomEvent<OpenTaskDetail>).detail?.taskId;
       if (!taskId) return;
       setTaskToShow(taskId);
+      // From the canvas route: come home first, as jumpTo does.
+      if (!shown) router.push("/");
       update({ ...NO_PANEL, tasksOpen: true });
     };
     window.addEventListener(OPEN_TASK_EVENT, onOpenTask);
     return () => window.removeEventListener(OPEN_TASK_EVENT, onOpenTask);
-  }, [update]);
+  }, [router, shown, update]);
   const closeTasks = useCallback(() => update({ tasksOpen: false }), [update]);
   const openAutomation = useCallback(() => update({ ...NO_PANEL, automationOpen: true }), [update]);
   // The automation to land on when Automations opens from Connectors › Used by; null is Inbox.
@@ -671,6 +672,16 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
       (reason: unknown) => console.warn("[lotusbot] could not open LotusBot:", reason),
     );
   }, [jumpTo, setChatThreads]);
+  // The morning brief's sheet opens a thread or LotusBot from any route (#388).
+  useEffect(() => {
+    const onOpenThread = (event: Event) => {
+      const threadId = (event as CustomEvent<OpenThreadDetail>).detail?.threadId;
+      if (threadId) jumpTo({ kind: "thread", threadId });
+      else openLotusBotThread();
+    };
+    window.addEventListener(OPEN_THREAD_EVENT, onOpenThread);
+    return () => window.removeEventListener(OPEN_THREAD_EVENT, onOpenThread);
+  }, [jumpTo, openLotusBotThread]);
   const markCodePaneSeen = statusByMode.code?.onMarkSeen;
   const markSeen = useCallback(
     (target: JumpTarget) => {
@@ -862,8 +873,6 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
           ) : null}
 
         </div>
-        {/* A new morning brief, over every view (#388). */}
-        <BriefArrival onOpenLotusBot={openLotusBotThread} onOpenThread={(threadId) => jumpTo({ kind: "thread", threadId })} />
       </ThreadComposerRegistryProvider>
     </div>
   );

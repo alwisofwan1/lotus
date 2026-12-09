@@ -26,6 +26,7 @@ import {
 import { TerminalV2RuntimeProvider } from "@/modules/codespace/terminal-v2";
 import { Sidebar } from "@/modules/shell/components/Sidebar";
 import { QuitAgentsGuard } from "@/modules/shell/components/QuitAgentsGuard";
+import { BriefArrival } from "@/modules/chat/ui/brief/BriefArrival";
 import { persistLastActiveShellDestination } from "@/modules/shell/services/last-shell-destination";
 import { subscribeToOpenAsk } from "@/modules/automation/services/automation-api";
 import { requestOpenAsk } from "@/modules/automation/services/open-ask-request";
@@ -419,6 +420,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           It sits in the top-right chrome band, so it has to clear the window controls
           on the platforms that put them there (macOS keeps them top-left). */}
       <QuitAgentsGuard />
+      {/* A new morning brief, over every route, the canvas included (#388). */}
+      <BriefArrival />
       <MusicMiniPlayer
         rightOffsetPx={windowsTitleBar ? 188 : desktopWindowControls ? (windowsLikeWindowControls ? 150 : 104) : 14}
       />

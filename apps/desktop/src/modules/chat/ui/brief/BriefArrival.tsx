@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { subscribeToAutomationChanges } from "@/modules/automation/services/automation-api";
 import { briefWeekday } from "../../domain/morning-brief";
 import { briefSeenAt, getLatestBrief, markBriefSeen, type LatestBrief } from "../../runtime/latest-brief";
-import { MorningBrief, captionCount, coverStyle } from "../timeline/MorningBrief";
+import { MorningBrief, OPEN_THREAD_EVENT, captionCount, coverStyle, type OpenThreadDetail } from "../timeline/MorningBrief";
+
+const openThread = (detail: OpenThreadDetail) => window.dispatchEvent(new CustomEvent<OpenThreadDetail>(OPEN_THREAD_EVENT, { detail }));
 
 const STAR = "M50 2l7 10 12-5 2 12 13 1-4 12 11 7-9 9 7 11-12 4 1 13-13-2-5 12-10-8-10 8-5-12-13 2 1-13-12-4 7-11-9-9 11-7-4-12 13-1 2-12 12 5z";
 
@@ -13,9 +15,11 @@ const STAR = "M50 2l7 10 12-5 2 12 13 1-4 12 11 7-9 9 7 11-12 4 1 13-13-2-5 12-1
  * option A): a small deck of cards lands in the bottom-right corner on any view; a click opens
  * the brief as a sheet over the window, so the user stays where they were. × puts it away; the
  * brief itself always stays in LotusBot's chat. A brief that came while Lotus was closed shows at
- * the next start, because "seen" is kept by the brief's time, not by the arrival.
+ * the next start, because "seen" is kept by the brief's time, not by the arrival. Mounted in
+ * AppShell, so it reaches the canvas route too; it opens things through window events the
+ * workspace shell answers.
  */
-export function BriefArrival({ onOpenLotusBot, onOpenThread }: { onOpenLotusBot: () => void; onOpenThread: (threadId: string) => void }) {
+export function BriefArrival() {
   const [latest, setLatest] = useState<LatestBrief | null>(null);
   const [seenAt, setSeenAt] = useState(() => briefSeenAt());
   const [open, setOpen] = useState(false);
@@ -97,7 +101,7 @@ export function BriefArrival({ onOpenLotusBot, onOpenThread }: { onOpenLotusBot:
         <MorningBrief
           brief={brief}
           automation={automation}
-          onOpenThread={onOpenThread}
+          onOpenThread={(threadId) => openThread({ threadId })}
           onOpened={putAway}
         />
         <div className="brief-sheet-foot">
@@ -110,7 +114,7 @@ export function BriefArrival({ onOpenLotusBot, onOpenThread }: { onOpenLotusBot:
             className="brief-sheet-btn brief-sheet-btn--primary"
             onClick={() => {
               putAway();
-              onOpenLotusBot();
+              openThread({});
             }}
           >
             Talk about it in LotusBot →
