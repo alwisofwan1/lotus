@@ -275,8 +275,9 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - Tool Lotus `lotus_propose_change` (`target` soul/profile, teks utuh yang baru, `title`, `reason`).
   Rust (`chat_runtime/proposal.rs`) hanya menerimanya dari thread LotusBot sendiri, bukan dari anaknya,
   lalu menampilkan kartu `kind: "proposal"` di chat LotusBot dengan teks lama dan baru. Kartu memakai
-  mesin yang sama dengan gate (`wait_for_card`/`close_card`): 30 menit, ikut daftar Needs you di
-  Pocket, dan "ya" yang diketik tidak menyimpan apa pun.
+  mesin yang sama dengan gate (`wait_for_card`/`close_card`): 30 menit, dan "ya" yang diketik tidak
+  menyimpan apa pun. Hanya di desktop (diputuskan 2026-12-09): Pocket tidak bisa menampilkan baris
+  lama dan baru, jadi kartu ini tidak ada di Needs you dan jawaban dari HP ditolak.
 - Hanya klik Apply yang menulis file. Soul menyimpan nama dan avatar; yang diganti hanya teksnya.
   Keep current, timeout, atau tidak ada window: file tidak berubah, dan LotusBot diberi tahu.
 - File yang diedit di Settings selama kartu menunggu tidak pernah ditimpa: kartu mematikan Apply

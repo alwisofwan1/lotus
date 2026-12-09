@@ -1521,8 +1521,10 @@ async fn apply_on_a_soul_proposal_writes_only_the_text_and_the_next_turn_carries
     assert_eq!((card["before"].as_str(), card["after"].as_str()), (Some("Tone: neutral."), Some("Tone: casual and warm.")));
     assert_eq!(card["title"], "Casual tone");
     assert_eq!(soul::read(&dir).body, "Tone: neutral.", "nothing is written before the click");
-    // Pocket lists it with the other cards.
-    assert_eq!(rt.waiting_gates()[0]["tool"], "Soul change");
+    // Desktop only: Pocket cannot show the lines, so it neither lists nor answers it.
+    assert!(rt.waiting_gates().is_empty());
+    assert!(rt.answer_gate_from_phone(card["id"].as_str().unwrap(), true).is_err());
+    assert_eq!(soul::read(&dir).body, "Tone: neutral.");
     rt.resolve_interaction(&bot, card["id"].as_str().unwrap(), approve()).await.unwrap();
     let answer = call.await.unwrap().unwrap();
     assert_eq!(answer["result"], "applied");

@@ -297,7 +297,12 @@ impl ChatRuntime {
     pub fn waiting_gates(&self) -> Vec<Value> {
         let mut core = self.inner.core.lock();
         let mut cards: Vec<(i64, String, String, Value)> =
-            core.gates.iter().map(|(id, p)| (p.at, id.clone(), p.thread_id.clone(), p.card.clone())).collect();
+            // A Soul / About you proposal is answered on the desktop only: the phone cannot show its lines (#389).
+            core.gates
+                .iter()
+                .filter(|(_, p)| !is_proposal(&p.card))
+                .map(|(id, p)| (p.at, id.clone(), p.thread_id.clone(), p.card.clone()))
+                .collect();
         cards.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
         let store = core.store().ok();
         cards
@@ -320,9 +325,14 @@ impl ChatRuntime {
 
     /// Pocket's Approve or Reject. False when the card is no longer waiting: the first answer won.
     pub fn answer_gate_from_phone(&self, interaction_id: &str, approve: bool) -> Result<bool, String> {
-        let Some(thread_id) = self.inner.core.lock().gates.get(interaction_id).map(|p| p.thread_id.clone()) else {
+        let Some((thread_id, proposal)) =
+            self.inner.core.lock().gates.get(interaction_id).map(|p| (p.thread_id.clone(), is_proposal(&p.card)))
+        else {
             return Ok(false);
         };
+        if proposal {
+            return Err("A Soul or About you change is answered on the desktop, where its lines show.".into());
+        }
         let decision = if approve {
             Decision::Allow { answers: None, remember: false }
         } else {
@@ -359,6 +369,10 @@ impl ChatRuntime {
 
 /// Cards whose turn is over: nobody can click them, so they end as rejected (the waiting call gets
 /// the closed channel). Called when a chat's turn ends or its session stops.
+fn is_proposal(card: &Value) -> bool {
+    card["kind"] == "proposal"
+}
+
 pub(super) fn close_cards_of(gates: &mut std::collections::HashMap<String, Pending>, thread_id: &str) {
     gates.retain(|_, pending| pending.thread_id != thread_id);
 }
