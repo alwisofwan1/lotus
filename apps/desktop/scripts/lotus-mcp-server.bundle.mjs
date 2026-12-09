@@ -19975,6 +19975,7 @@ var IPC_ROUTE_TIMEOUTS_MS = {
   "/v1/gate": 31 * 60000,
   "/v1/lotusbot-propose": 31 * 60000,
   "/v1/github-read": 90000,
+  "/v1/github": 90000,
   "/v1/spawn-cell": 12000,
   "/v1/close-cell": 8000,
   "/v1/canvas-control": 8000,

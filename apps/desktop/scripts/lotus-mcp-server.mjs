@@ -88,6 +88,7 @@ const IPC_ROUTE_TIMEOUTS_MS = {
   // LotusBot's Soul / About you proposal waits on its card, which expires after 30 min (#389).
   "/v1/lotusbot-propose": 31 * 60_000,
   "/v1/github-read": 90_000, // gh may page through many files.
+  "/v1/github": 90_000, // LotusBot's reads: one gh process per GET, a PR takes ~10 of them.
   "/v1/spawn-cell": 12_000, // Rust already waits up to 6s, add slack.
   "/v1/close-cell": 8_000,
   "/v1/canvas-control": 8_000, // Rust waits up to 6s for the frontend, add slack.
