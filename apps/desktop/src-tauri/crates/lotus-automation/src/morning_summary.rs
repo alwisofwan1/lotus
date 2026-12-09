@@ -250,9 +250,12 @@ impl ActionKind for MorningSummaryAction {
                 return ActionResult::Failed { error: format!("could not read: {}", failed.join("; ")) };
             }
             let new: HashSet<String> = items.iter().map(|i| i.key.clone()).filter(|k| !last.contains_key(k)).collect();
-            // Still waiting after two days, and not brought up for two days: up again.
+            // Still waiting after two days, and not brought up for two days: up again. Not tasks in
+            // review: agents never close them, so they would wake the brief every two days
+            // (decided 2026-12-09); a task comes up only when it newly enters review.
             let again: HashSet<String> = items
                 .iter()
+                .filter(|i| i.section != Section::InReview)
                 .filter(|i| last.get(&i.key).is_some_and(|at| now - at >= REMIND_AFTER_MS))
                 .filter(|i| i.since_ms.is_some_and(|since| now - since >= REMIND_AFTER_MS))
                 .map(|i| i.key.clone())
@@ -355,7 +358,7 @@ pub fn writer_prompt(items: &[BriefItem], new: &[String], now_ms: i64) -> String
         .map(|i| {
             let age = i.since_ms.map(|s| format!("{} h", ((now_ms - s).max(0)) / 3_600_000)).unwrap_or_else(|| "?".into());
             let tag = if new.contains(&i.key) { "NEW" } else { "seen" };
-            let tag = if tag == "seen" && i.since_ms.is_some_and(|s| now_ms - s >= REMIND_AFTER_MS) { "WAITING 2+ DAYS" } else { tag };
+            let tag = if tag == "seen" && i.section != Section::InReview && i.since_ms.is_some_and(|s| now_ms - s >= REMIND_AFTER_MS) { "WAITING 2+ DAYS" } else { tag };
             format!("{} | {} | {} | {} | {} | waiting {age} | {tag}", i.key, section_title(i.section), i.label, cut(&i.title, 120), cut(&i.detail, 160))
         })
         .collect();

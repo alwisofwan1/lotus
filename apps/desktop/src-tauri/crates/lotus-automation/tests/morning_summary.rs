@@ -203,6 +203,16 @@ async fn an_item_still_waiting_after_two_days_comes_up_again_at_most_every_two_d
 }
 
 #[tokio::test]
+async fn a_task_long_in_review_is_never_brought_up_again() {
+    let s = setup(Writer::default(), vec![item("task:k1", Section::InReview, 120)]);
+    let at = Arc::new(std::sync::atomic::AtomicI64::new(NOW));
+    let clock: Arc<dyn Clock> = Arc::new(MovingClock(Arc::clone(&at)));
+    assert!(matches!(s.run_with("schedule@1", Arc::clone(&clock)).await, ActionResult::Drafted { .. }));
+    at.store(NOW + 72 * HOUR, Ordering::SeqCst);
+    assert!(matches!(s.run_with("schedule@2", clock).await, ActionResult::NothingToReport { .. }));
+}
+
+#[tokio::test]
 async fn a_failed_model_still_posts_with_a_plain_lead_and_its_own_pick() {
     let s = setup(Writer { fail: true, ..Default::default() }, vec![item("pr:acme/web#4", Section::Review, 5)]);
     let result = s.run("schedule@1").await;

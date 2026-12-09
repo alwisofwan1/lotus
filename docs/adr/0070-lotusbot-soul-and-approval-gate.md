@@ -358,6 +358,9 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - Item yang masih menunggu lebih dari 2 hari muncul lagi ("still waiting"), paling sering sekali per 2
   hari (diputuskan Alwi 2026-12-09, opsi A). Waktu terakhir sebuah item diangkat disimpan per kunci di
   hasil brief (`raised`). Pagi tanpa item baru dan tanpa item yang jatuh tempo tetap tanpa pesan.
+- Task in-review tidak ikut "still waiting" (diputuskan Alwi 2026-12-09, opsi A): agent tidak pernah
+  menutup task, jadi task lama akan membangunkan brief setiap 2 hari. Task hanya muncul saat baru masuk
+  ke in-review.
 - Dinyalakan dari Settings › LotusBot › Morning summary (diputuskan Alwi, opsi B): satu saklar membuat
   satu Automation biasa, yang tetap tampil di Automations. Hari kerja 08:00 secara default.
 - Di chat, brief tampil sebagai kartu "Cover" (diputuskan Alwi, opsi B,
