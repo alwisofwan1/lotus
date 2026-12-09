@@ -98,6 +98,11 @@ pub const TOOLS: &[ToolClass] = &[
     // Outside readers
     t("lotus_github_read", Safe, true),
     t("lotus_notion_read", Safe, true),
+    // LotusBot's GitHub reads (#390): GET only, as the user's gh login; what they return is outside text.
+    t("lotus_github_review_queue", Safe, true),
+    t("lotus_github_read_item", Safe, true),
+    t("lotus_github_search", Safe, true),
+    t("lotus_github_notifications", Safe, true),
     // The Lotus Browser: every result can carry the page's own text.
     t("lotus_browser_open", Safe, true),
     t("lotus_browser_navigate", Safe, true),

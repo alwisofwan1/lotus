@@ -1364,6 +1364,7 @@ fn router(state: SharedState) -> Router {
         .route("/v1/automation-submit", post(crate::mcp_automation::automation_submit))
         .route("/v1/github-read", post(crate::mcp_automation::github_read))
         .route("/v1/notion-read", post(crate::mcp_automation::notion_read))
+        .route("/v1/github", post(crate::mcp_automation::github_tool))
         .route("/v1/hook/stop", post(hook_stop))
         .route("/v1/hook/permission", post(hook_permission_request))
         .with_state(state)

@@ -20072,6 +20072,36 @@ var GITHUB_TOOLS = [
     }
   },
   {
+    name: "lotus_github_review_queue",
+    description: "List the open GitHub PRs that wait for the user's review (review requested from them), newest update " + "first: repo#number, title, author, age and link. Read only, as the user's own gh login.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false }
+  },
+  {
+    name: "lotus_github_read_item",
+    description: "Read one GitHub PR or issue in full, as the user's gh login: title, state, labels, description, comments; " + "for a PR also branches, checks, reviews, line comments, changed files and the diff (long diffs are cut). " + "Give owner/repo#12, repo#12 (the owner is looked up among the user's repos) or a GitHub URL. Read only.",
+    inputSchema: {
+      type: "object",
+      required: ["ref"],
+      properties: { ref: { type: "string", description: "owner/repo#12, repo#12, or a github.com PR or issue URL." } },
+      additionalProperties: false
+    }
+  },
+  {
+    name: "lotus_github_search",
+    description: "Search GitHub issues and PRs with GitHub's search syntax (e.g. `repo:acme/acme-web is:open label:bug`, " + "`is:pr author:@me is:open`), as the user's gh login. Returns up to 30, updated last first. Read only.",
+    inputSchema: {
+      type: "object",
+      required: ["query"],
+      properties: { query: { type: "string", description: "A GitHub issue/PR search query." } },
+      additionalProperties: false
+    }
+  },
+  {
+    name: "lotus_github_notifications",
+    description: "List the user's unread GitHub notifications (repo, PR/issue title, why it reached them, age, link), as " + "their gh login. Read only: it does not mark anything as read.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false }
+  },
+  {
     name: "lotus_notion_read",
     description: "Read one Notion page as the Notion account connected in Lotus: a ticket or spec a PR links to. Give its " + "Notion link, its page id, or a ticket key like TKT-1234 (found in the databases Lotus Tasks syncs). " + "Returns the title, link, properties and body as markdown. Read only: it never changes Notion. The page " + "may be private: use it to judge the change, never quote or copy its text into a review.",
     inputSchema: {
@@ -21574,6 +21604,10 @@ async function postToLotus(cfg, path, body) {
     clearTimeout(timer);
   }
 }
+async function githubTool(tool, args) {
+  const data = await callLotus("/v1/github", { tool, args });
+  return textResult(data.body ?? data);
+}
 async function callLotus(path, body) {
   const { cfg, fromCache } = await loadIpcConfig();
   assertProfileMatch(cfg);
@@ -22721,6 +22755,10 @@ var handlers = {
     });
     return textResult(data.body ?? data);
   },
+  lotus_github_review_queue: async () => githubTool("lotus_github_review_queue", {}),
+  lotus_github_read_item: async (args) => githubTool("lotus_github_read_item", { ref: requireString(args, "ref") }),
+  lotus_github_search: async (args) => githubTool("lotus_github_search", { query: requireString(args, "query") }),
+  lotus_github_notifications: async () => githubTool("lotus_github_notifications", {}),
   lotus_notion_read: async (args) => {
     const data = await callLotus("/v1/notion-read", { reference: requireString(args, "reference") });
     return textResult(data.body ?? data);
@@ -22746,7 +22784,11 @@ var CHAT_ONLY_TOOLS = new Set([
   "lotus_chat_merge",
   "lotus_chat_discard",
   "lotus_chat_answer",
-  "lotus_propose_change"
+  "lotus_propose_change",
+  "lotus_github_review_queue",
+  "lotus_github_read_item",
+  "lotus_github_search",
+  "lotus_github_notifications"
 ]);
 function toolRequiresMissingEnv(name, env) {
   if (CHAT_ONLY_TOOLS.has(name))

@@ -93,6 +93,22 @@ describe("lotus-mcp-server handlers", () => {
     process.env.AGENT_CANVAS_TERMINAL_ID = "term-1";
   }
 
+  it("runs LotusBot's GitHub reads through Lotus and returns its Markdown (#390)", async () => {
+    const lotus = await localLotus({ ok: true, body: "GitHub as dev-one: no open PR waits for your review." });
+    try {
+      const mod = await import("../lotus-mcp-server.mjs");
+      const result = await mod.handlers.lotus_github_read_item({ ref: "acme-web#412" });
+      expect(lotus.seen.path).toBe("/v1/github");
+      expect(lotus.seen.body).toEqual({ tool: "lotus_github_read_item", args: { ref: "acme-web#412" } });
+      expect(result.content[0].text).toContain("GitHub as dev-one");
+      await mod.handlers.lotus_github_review_queue({});
+      expect(lotus.seen.body).toEqual({ tool: "lotus_github_review_queue", args: {} });
+      await expect(mod.handlers.lotus_github_search({})).rejects.toThrow(/query/);
+    } finally {
+      lotus.close();
+    }
+  });
+
   it("resolves --discovery so dev/prod MCP entries read separate IPC files", async () => {
     const mod = await import("../lotus-mcp-server.mjs");
     expect(mod.__testables.resolveDiscoveryPath(["bun", "server.mjs", "--discovery", "/tmp/dev-ipc.json"])).toBe("/tmp/dev-ipc.json");
@@ -1763,6 +1779,13 @@ describe("tools/list is shaped by the caller's env", () => {
     const noPs = { HOME: "/h" };
     inheritLotusEnvFromParent(noPs, () => { throw new Error("no ps"); });
     expect(noPs).toEqual({ HOME: "/h" });
+  });
+
+  it("offers the GitHub reads in Chat only, never to a plain Code cell (#390)", async () => {
+    const github = ["lotus_github_review_queue", "lotus_github_read_item", "lotus_github_search", "lotus_github_notifications"];
+    expect(await names({ LOTUS_CHAT_THREAD_ID: "c1" })).toEqual(expect.arrayContaining(github));
+    const pane = await names({ LOTUS_PANE_ID: "p1" });
+    expect(github.filter((n) => pane.includes(n))).toEqual([]);
   });
 
   it("hides chat-only and canvas-browser tools from a plain Code cell", async () => {

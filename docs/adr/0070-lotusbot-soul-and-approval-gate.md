@@ -306,6 +306,23 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - Hanya desktop (diputuskan 2026-12-09): Pocket belum punya daftar chat. Notifikasi HP bisa jadi task
   terpisah.
 
+## Tool baca GitHub untuk LotusBot (#390, 2026-12-09)
+
+- Empat tool Lotus, semuanya GET dengan login `gh` aktif milik user (`hosts.yml`), lewat
+  `GhCli::read_for_review`: `lotus_github_review_queue` (PR open yang minta review user),
+  `lotus_github_read_item` (satu PR/issue: deskripsi, komentar, dan untuk PR juga branch, checks,
+  review, komentar baris, daftar file dan diff), `lotus_github_search` (sintaks search GitHub),
+  `lotus_github_notifications` (notifikasi belum dibaca; tidak menandai dibaca).
+- `repo#12` tanpa owner dicari di repo yang bisa dibuka login itu; bila lebih dari satu, tool minta
+  `owner/repo#12`. Setiap hasil diawali `GitHub as <login>`. Tanpa login gh: error yang menyuruh
+  `gh auth login`.
+- Batas ukuran: deskripsi 6.000 karakter, komentar 1.500 dan 30 terbaru, diff 40.000 total dan
+  8.000 per file; file sisanya tetap terdaftar.
+- Registry: keempatnya `Safe` dengan flag konten luar, jadi hasilnya dipagari `<untrusted-content>`
+  dan delegate/tell sesudahnya di giliran yang sama butuh kartu (#387).
+- Hanya ditawarkan di Chat (`CHAT_ONLY_TOOLS`), tidak di pane Code. `lotus_github_read` lama tetap
+  khusus PR review Automation. LotusBot sudah hanya memuat MCP Lotus (`strictMcpConfig`, §12).
+
 ## Alternatif yang ditolak
 
 - **Konfirmasi lewat prompt (ADR-0065 fase 1)**: bisa dilewati oleh allow rule, bypass mode, atau Soul

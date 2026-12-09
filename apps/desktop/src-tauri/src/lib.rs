@@ -101,6 +101,7 @@ mod launch_status;
 mod macos_dock;
 mod quit_guard;
 mod mcp_automation;
+mod github_tools;
 mod mcp_canvas_memory;
 mod mcp_factory;
 mod mcp_notes;

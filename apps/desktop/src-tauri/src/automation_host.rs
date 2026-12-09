@@ -744,6 +744,11 @@ impl AutomationRuntime {
         ReviewWorktreesView { count, bytes }
     }
 
+    /// gh, for LotusBot's GitHub read tools (#390).
+    pub fn github_cli(&self) -> Arc<GhCli> {
+        Arc::clone(&self.github)
+    }
+
     /// A PR review agent's GitHub read, as `account` (see `GhCli::read_for_review`).
     pub async fn github_read(&self, account: &str, path: &str, paginate: bool) -> Result<String, String> {
         self.github.read_for_review(account, path, paginate).await
