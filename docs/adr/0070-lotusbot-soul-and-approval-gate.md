@@ -444,8 +444,10 @@ panggilan model tambahan:
 - **Kartu pertanyaan.** Catatan inti LotusBot menyuruhnya memakai AskUserQuestion saat user harus
   memilih: 2–4 opsi, saran pertama dengan "(Recommended)". Chat sudah menggambar kartunya. Ya/tidak
   untuk aksi berisiko tetap memakai kartu approval.
-- **Feedback brief.** Tiap baris punya jempol atas, jempol bawah, dan pin. Jempol bawah membuat
-  brief berikutnya tidak memuat item itu (host membuangnya saat gather). Jempol atas dan baris
+- **Feedback brief.** Tiap baris punya jempol atas, jempol bawah, dan pin. Jempol bawah
+  menyembunyikan item itu dari brief selama 7 hari (host membuangnya saat gather); setelah itu
+  vote-nya dihapus dan item muncul lagi kalau masih menunggu (diputuskan 2026-12-10, supaya salah
+  klik tidak menghilangkan item penting selamanya). Jempol atas dan baris
   "Tomorrow, focus on" masuk ke prompt penulis brief sebagai catatan dari user, dan penulis tidak
   boleh menyebut item yang tidak ada di daftar. Baris tanpa pin di brief dari hari sebelumnya
   dibuat pudar. Disimpan di `<lotusbot>/brief-feedback.json`, bukan di Memory. Mockup menulis

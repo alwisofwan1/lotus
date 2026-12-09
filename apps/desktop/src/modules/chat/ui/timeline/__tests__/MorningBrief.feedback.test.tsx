@@ -32,9 +32,9 @@ describe("Brief feedback (#402)", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("a thumb down hides the row from later briefs and a second click takes it back", async () => {
+  it("a thumb down hides the row from briefs for 7 days and a second click takes it back", async () => {
     await show();
-    const down = screen.getByRole("button", { name: `Hide ${row.label} from later briefs` });
+    const down = screen.getByRole("button", { name: `Hide ${row.label} from briefs for 7 days` });
     await act(async () => fireEvent.click(down));
     expect(client.setBriefVote).toHaveBeenLastCalledWith(row.key, "down");
     expect(down.closest("li")!.getAttribute("data-vote")).toBe("down");

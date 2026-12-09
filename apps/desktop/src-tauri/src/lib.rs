@@ -2647,12 +2647,14 @@ pub mod commands {
     /// The brief's row tools and its focus line (#402): the feedback as it stands.
     #[tauri::command]
     pub fn brief_feedback() -> crate::brief_feedback::BriefFeedback {
-        crate::brief_feedback::load(&crate::chat_runtime::lotusbot_folder())
+        let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+        crate::brief_feedback::expire(&crate::chat_runtime::lotusbot_folder(), now_ms)
     }
 
     #[tauri::command]
     pub fn brief_set_vote(key: String, vote: Option<String>) -> Result<crate::brief_feedback::BriefFeedback, String> {
-        crate::brief_feedback::set_vote(&crate::chat_runtime::lotusbot_folder(), &key, vote.as_deref())
+        let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+        crate::brief_feedback::set_vote(&crate::chat_runtime::lotusbot_folder(), &key, vote.as_deref(), now_ms)
     }
 
     #[tauri::command]

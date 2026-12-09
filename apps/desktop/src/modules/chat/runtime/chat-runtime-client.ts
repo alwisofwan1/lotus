@@ -266,6 +266,8 @@ export function saveLotusBotNote(name: string, text: string): Promise<LotusBotMe
 /** What the user told the morning brief (#402): votes by item key, kept rows, a focus line. */
 export interface BriefFeedback {
   votes: Record<string, "up" | "down">;
+  /** When each thumb down was given (ms); Lotus clears it 7 days later. */
+  hiddenAt?: Record<string, number>;
   kept: string[];
   focus: string;
 }

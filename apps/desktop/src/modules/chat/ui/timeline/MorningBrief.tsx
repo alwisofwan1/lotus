@@ -211,7 +211,7 @@ export function MorningBrief({
                     <button type="button" aria-label={`More like ${item.label}`} title="More like this" aria-pressed={voted === "up"} onClick={() => vote(item.key, "up")}>
                       <ThumbsUp size={13} strokeWidth={1.8} aria-hidden />
                     </button>
-                    <button type="button" aria-label={`Hide ${item.label} from later briefs`} title="Less like this: later briefs leave it out" aria-pressed={voted === "down"} onClick={() => vote(item.key, "down")}>
+                    <button type="button" aria-label={`Hide ${item.label} from briefs for 7 days`} title="Hide from briefs for 7 days; it comes back if it still waits" aria-pressed={voted === "down"} onClick={() => vote(item.key, "down")}>
                       <ThumbsDown size={13} strokeWidth={1.8} aria-hidden />
                     </button>
                     <button type="button" aria-label={`Keep ${item.label} in view`} title="Keep in view" aria-pressed={kept} onClick={() => change(setBriefKept(item.key, !kept))}>

@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 /// Votes and kept rows past this many are refused: a cap, so the file never grows without end.
 const MAX_KEYS: usize = 500;
 pub const FOCUS_CHARS: usize = 300;
+/// A thumb down hides its item for this long; after it, the item comes back if it still waits (decided 2026-12-10).
+pub const HIDE_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -18,6 +20,9 @@ pub struct BriefFeedback {
     /// Item key → "up" or "down".
     #[serde(default)]
     pub votes: BTreeMap<String, String>,
+    /// Item key → when it got its thumb down (ms): the hide runs out [`HIDE_MS`] later.
+    #[serde(default)]
+    pub hidden_at: BTreeMap<String, i64>,
     #[serde(default)]
     pub kept: BTreeSet<String>,
     #[serde(default)]
@@ -39,8 +44,9 @@ fn save(folder: &Path, feedback: &BriefFeedback) -> Result<(), String> {
 }
 
 /// `vote`: "up", "down", or None to clear it.
-pub fn set_vote(folder: &Path, key: &str, vote: Option<&str>) -> Result<BriefFeedback, String> {
+pub fn set_vote(folder: &Path, key: &str, vote: Option<&str>, now_ms: i64) -> Result<BriefFeedback, String> {
     let mut fb = load(folder);
+    fb.hidden_at.remove(key);
     match vote {
         None => {
             fb.votes.remove(key);
@@ -50,6 +56,9 @@ pub fn set_vote(folder: &Path, key: &str, vote: Option<&str>) -> Result<BriefFee
                 return Err("too many brief votes; clear some first".into());
             }
             fb.votes.insert(key.to_string(), v.to_string());
+            if v == "down" {
+                fb.hidden_at.insert(key.to_string(), now_ms);
+            }
         }
         Some(other) => return Err(format!("unknown vote: {other}")),
     }
@@ -76,6 +85,27 @@ pub fn set_focus(folder: &Path, text: &str) -> Result<BriefFeedback, String> {
     fb.focus = text.trim().chars().take(FOCUS_CHARS).collect();
     save(folder, &fb)?;
     Ok(fb)
+}
+
+/// Clears thumbs down whose hide ran out, so the item comes back as an ordinary row. A thumb
+/// down without a time (none were written that way) runs out now.
+pub fn expire(folder: &Path, now_ms: i64) -> BriefFeedback {
+    let mut fb = load(folder);
+    let out: Vec<String> = fb
+        .votes
+        .iter()
+        .filter(|(key, vote)| *vote == "down" && fb.hidden_at.get(*key).is_none_or(|at| now_ms - at >= HIDE_MS))
+        .map(|(key, _)| key.clone())
+        .collect();
+    if out.is_empty() {
+        return fb;
+    }
+    for key in &out {
+        fb.votes.remove(key);
+        fb.hidden_at.remove(key);
+    }
+    let _ = save(folder, &fb);
+    fb
 }
 
 /// The next brief's items without the ones the user hid, and the notes for its writer.
@@ -116,14 +146,28 @@ mod tests {
     #[test]
     fn a_hidden_item_leaves_the_next_brief_and_a_liked_one_becomes_a_note() {
         let dir = tempfile::tempdir().unwrap();
-        set_vote(dir.path(), "pr:acme/acme-web#4", Some("down")).unwrap();
-        set_vote(dir.path(), "pr:acme/acme-api#8", Some("up")).unwrap();
+        set_vote(dir.path(), "pr:acme/acme-web#4", Some("down"), 0).unwrap();
+        set_vote(dir.path(), "pr:acme/acme-api#8", Some("up"), 0).unwrap();
         set_focus(dir.path(), "  agents waiting for me  ").unwrap();
         let (items, notes) = apply(&load(dir.path()), vec![item("pr:acme/acme-web#4"), item("pr:acme/acme-api#8"), item("pr:acme/docs#1")]);
         assert_eq!(items.iter().map(|i| i.key.as_str()).collect::<Vec<_>>(), ["pr:acme/acme-api#8", "pr:acme/docs#1"]);
         assert_eq!(notes, ["Focus on: agents waiting for me", "Marked useful before: acme/acme-api#8 · Fix login"]);
-        set_vote(dir.path(), "pr:acme/acme-web#4", None).unwrap();
+        set_vote(dir.path(), "pr:acme/acme-web#4", None, 0).unwrap();
         assert_eq!(apply(&load(dir.path()), vec![item("pr:acme/acme-web#4")]).0.len(), 1);
+    }
+
+    #[test]
+    fn a_thumb_down_hides_its_item_for_seven_days_then_it_comes_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let day = 24 * 60 * 60 * 1000;
+        set_vote(dir.path(), "pr:acme/acme-web#4", Some("down"), 10 * day).unwrap();
+        set_vote(dir.path(), "pr:acme/acme-api#8", Some("up"), 10 * day).unwrap();
+        let fb = expire(dir.path(), 16 * day);
+        assert_eq!(apply(&fb, vec![item("pr:acme/acme-web#4")]).0.len(), 0, "six days on: still hidden");
+        let fb = expire(dir.path(), 17 * day);
+        assert_eq!(apply(&fb, vec![item("pr:acme/acme-web#4")]).0.len(), 1, "seven days on: back");
+        assert!(!load(dir.path()).votes.contains_key("pr:acme/acme-web#4"), "the vote is gone, so the row is not drawn as hidden");
+        assert_eq!(load(dir.path()).votes.get("pr:acme/acme-api#8").map(String::as_str), Some("up"), "a thumb up never runs out");
     }
 
     #[test]
@@ -134,7 +178,7 @@ mod tests {
         assert!(load(dir.path()).kept.contains("task:12"));
         set_kept(dir.path(), "task:12", false).unwrap();
         assert!(load(dir.path()).kept.is_empty());
-        assert!(set_vote(dir.path(), "x", Some("sideways")).is_err());
+        assert!(set_vote(dir.path(), "x", Some("sideways"), 0).is_err());
         assert_eq!(set_focus(dir.path(), &"é".repeat(400)).unwrap().focus.chars().count(), FOCUS_CHARS);
         assert!(apply(&BriefFeedback::default(), vec![]).1.is_empty());
     }
