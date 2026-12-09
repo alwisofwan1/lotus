@@ -8,12 +8,11 @@ use serde_json::{json, Value};
 use super::lotusbot::Kind;
 use super::ChatRuntime;
 
-/// The longest result a block keeps; the run in Automations has the rest.
 /// How many posts one turn carries in whole; older ones are listed by name only.
 pub const FULL_POSTS: usize = 5;
 /// How many of those older posts get a line before the rest are counted.
 pub const LISTED_POSTS: usize = 20;
-
+/// The longest result a block keeps; the run in Automations has the rest.
 pub const POST_CHARS: usize = 4_000;
 pub const EVENT: &str = "thread/posted";
 
