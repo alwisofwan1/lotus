@@ -18,14 +18,17 @@ pub type Get<'a> = &'a (dyn Fn(&str, String, bool) -> BoxFuture<Result<String, S
 type As<'a> = &'a (dyn Fn(String, bool) -> BoxFuture<Result<String, String>> + Send + Sync);
 
 /// The longest PR or issue body shown.
-const BODY_CHARS: usize = 6_000;
+const BODY_CHARS: usize = 4_000;
 /// The longest single comment or review shown.
 const COMMENT_CHARS: usize = 1_500;
 /// The newest comments shown; older ones are counted.
-const COMMENTS_SHOWN: usize = 30;
-/// The whole diff shown, and one file's part of it.
-const DIFF_CHARS: usize = 40_000;
-const FILE_DIFF_CHARS: usize = 8_000;
+const COMMENTS_SHOWN: usize = 20;
+/// The whole diff shown, and one file's part of it. Kept so a whole read stays well under ~30 KB:
+/// Claude saves a larger MCP result to a file and the model must read it back (seen live, 50.9 KB).
+/// One file asked for by `file` gets [`ONE_FILE_CHARS`].
+const DIFF_CHARS: usize = 16_000;
+const FILE_DIFF_CHARS: usize = 5_000;
+const ONE_FILE_CHARS: usize = 25_000;
 
 /// Every github.com login gh has, the active one first (decided 2026-12-09: read as all of them);
 /// an error that tells the user what to do when there is none.
@@ -58,10 +61,11 @@ pub async fn run(get: Get<'_>, logins: &[String], tool: &str, args: &Value, now:
         }
         "lotus_github_read_item" => {
             let reference = args.get("ref").and_then(Value::as_str).ok_or("give `ref`, e.g. acme-web#412 or a GitHub URL")?;
+            let file = args.get("file").and_then(Value::as_str).map(str::trim).filter(|f| !f.is_empty());
             let mut failures = Vec::new();
             for login in logins {
                 let as_login = move |path: String, paginate: bool| get(login, path, paginate);
-                match read_item(&as_login, login, reference, now).await {
+                match read_item(&as_login, login, reference, file, now).await {
                     Ok(text) => return Ok(text),
                     Err(e) => failures.push(format!("{login}: {e}")),
                 }
@@ -338,7 +342,7 @@ async fn owner_of(get: As<'_>, repo: &str) -> Result<String, String> {
     }
 }
 
-async fn read_item(get: As<'_>, login: &str, reference: &str, now: i64) -> Result<String, String> {
+async fn read_item(get: As<'_>, login: &str, reference: &str, file: Option<&str>, now: i64) -> Result<String, String> {
     let reference = parse_reference(reference)?;
     let owner = match reference.owner {
         Some(owner) => owner,
@@ -348,6 +352,27 @@ async fn read_item(get: As<'_>, login: &str, reference: &str, now: i64) -> Resul
     let n = reference.number;
     let issue = json(&get(format!("{base}/issues/{n}"), false).await?, "the item")?;
     let is_pr = issue.get("pull_request").is_some();
+    if let Some(file) = file {
+        // One file's whole patch, for a diff the full read cut.
+        if !is_pr {
+            return Err(format!("{owner}/{}#{n} is an issue; `file` is for a PR's diff", reference.repo));
+        }
+        let files = pages(&get(format!("{base}/pulls/{n}/files?per_page=100"), true).await?);
+        let found = files.iter().find(|f| s(f, "filename") == file).or_else(|| files.iter().find(|f| s(f, "filename").ends_with(&format!("/{file}"))));
+        let Some(found) = found else {
+            return Err(format!("{owner}/{}#{n} changes no file {file}", reference.repo));
+        };
+        let patch = s(found, "patch");
+        return Ok(format!(
+            "GitHub as {login}: {owner}/{}#{n} · {} · {} · +{} −{}\n```diff\n{}\n```",
+            reference.repo,
+            s(found, "filename"),
+            s(found, "status"),
+            found.get("additions").and_then(Value::as_u64).unwrap_or_default(),
+            found.get("deletions").and_then(Value::as_u64).unwrap_or_default(),
+            if patch.is_empty() { "(no text diff: binary or too large for GitHub)".to_string() } else { cut(patch, ONE_FILE_CHARS) },
+        ));
+    }
     let labels: Vec<&str> = issue.get("labels").and_then(Value::as_array).map(|l| l.iter().map(|x| s(x, "name")).collect()).unwrap_or_default();
 
     let mut out = vec![format!(
@@ -489,7 +514,8 @@ fn diff(files: &[Value]) -> String {
         spent += part.chars().count();
         patches.push(format!("### {name}\n```diff\n{part}\n```"));
     }
-    let more = if left_out > 0 { format!("\n({left_out} more files changed; their diff is not shown, read one with a narrower question)") } else { String::new() };
+    let more = if left_out > 0 { format!("\n({left_out} more files changed; their diff is not shown)") } else { String::new() };
+    let more = format!("{more}\n(A cut or missing file: read it alone with lotus_github_read_item and `file`.)");
     format!("## Files\n{}\n\n## Diff\n{}{more}", list.join("\n"), patches.join("\n\n"))
 }
 
@@ -666,6 +692,20 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn one_file_of_a_pr_reads_whole_by_name_or_tail() {
+        let long = "+y\n".repeat(4_000);
+        let fake = Fake::new(&[
+            ("/repos/acme/acme-web/issues/7", json!({ "title": "T", "state": "open", "user": { "login": "dev-two" }, "pull_request": {}, "created_at": NOW, "updated_at": NOW })),
+            ("/repos/acme/acme-web/pulls/7/files", json!([{ "filename": "app/mailer.py", "status": "modified", "additions": 4000, "deletions": 0, "patch": long }])),
+        ]);
+        let text = run(&fake.get(), &one(), "lotus_github_read_item", &json!({ "ref": "acme/acme-web#7", "file": "mailer.py" }), now()).await.unwrap();
+        assert!(text.starts_with("GitHub as dev-one: acme/acme-web#7 · app/mailer.py · modified · +4000 −0"), "{text}");
+        assert!(text.matches("+y").count() >= 4_000, "the whole patch, past the full read's budget");
+        let err = run(&fake.get(), &one(), "lotus_github_read_item", &json!({ "ref": "acme/acme-web#7", "file": "nope.rs" }), now()).await.unwrap_err();
+        assert!(err.contains("changes no file nope.rs"), "{err}");
+    }
+
+    #[tokio::test]
     async fn an_issue_reads_without_pr_parts_and_an_ambiguous_repo_name_asks_for_the_owner() {
         let fake = Fake::new(&[
             ("/repos/acme/acme-web/issues/5/comments", json!([])),
@@ -687,6 +727,7 @@ mod tests {
         assert!(text.contains("- f7.rs · modified"), "every file is listed");
         assert!(text.contains("more files changed"), "{}", &text[text.len() - 200..]);
         assert!(text.chars().count() < DIFF_CHARS + 2_000);
+        assert!(text.contains("`file`"), "it says how to read the rest");
     }
 
     #[tokio::test]

@@ -20082,7 +20082,10 @@ var GITHUB_TOOLS = [
     inputSchema: {
       type: "object",
       required: ["ref"],
-      properties: { ref: { type: "string", description: "owner/repo#12, repo#12, or a github.com PR or issue URL." } },
+      properties: {
+        ref: { type: "string", description: "owner/repo#12, repo#12, or a github.com PR or issue URL." },
+        file: { type: "string", description: "Only this changed file's whole diff (a path, or its file name), when the full read cut it." }
+      },
       additionalProperties: false
     }
   },
@@ -22756,7 +22759,7 @@ var handlers = {
     return textResult(data.body ?? data);
   },
   lotus_github_review_queue: async () => githubTool("lotus_github_review_queue", {}),
-  lotus_github_read_item: async (args) => githubTool("lotus_github_read_item", { ref: requireString(args, "ref") }),
+  lotus_github_read_item: async (args) => githubTool("lotus_github_read_item", { ref: requireString(args, "ref"), ...typeof args?.file === "string" && args.file.trim() ? { file: args.file.trim() } : {} }),
   lotus_github_search: async (args) => githubTool("lotus_github_search", { query: requireString(args, "query") }),
   lotus_github_notifications: async () => githubTool("lotus_github_notifications", {}),
   lotus_notion_read: async (args) => {
