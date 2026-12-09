@@ -270,6 +270,20 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
   `<untrusted-content>` ke Memory. Penguat berikutnya: tulisan Memory sesudah membaca konten luar dalam
   satu giliran ikut minta klik, memakai flag outside-content dari #387.
 
+## Usulan perubahan Soul dan User Profile (#389, 2026-12-09)
+
+- Tool Lotus `lotus_propose_change` (`target` soul/profile, teks utuh yang baru, `title`, `reason`).
+  Rust (`chat_runtime/proposal.rs`) hanya menerimanya dari thread LotusBot sendiri, bukan dari anaknya,
+  lalu menampilkan kartu `kind: "proposal"` di chat LotusBot dengan teks lama dan baru. Kartu memakai
+  mesin yang sama dengan gate (`wait_for_card`/`close_card`): 30 menit, ikut daftar Needs you di
+  Pocket, dan "ya" yang diketik tidak menyimpan apa pun.
+- Hanya klik Apply yang menulis file. Soul menyimpan nama dan avatar; yang diganti hanya teksnya.
+  Keep current, timeout, atau tidak ada window: file tidak berubah, dan LotusBot diberi tahu.
+- File yang diedit di Settings selama kartu menunggu tidak pernah ditimpa: kartu mematikan Apply
+  begitu teks di disk berbeda dari teks lama, dan Rust memeriksa lagi saat klik (hasil `stale`).
+- Bridge menolak Write/Edit/MultiEdit LotusBot ke `soul.md` dan `profile.md` (huruf besar-kecil
+  diabaikan, karena folder macOS juga begitu) dan menunjuk ke `lotus_propose_change`.
+
 ## Alternatif yang ditolak
 
 - **Konfirmasi lewat prompt (ADR-0065 fase 1)**: bisa dilewati oleh allow rule, bypass mode, atau Soul

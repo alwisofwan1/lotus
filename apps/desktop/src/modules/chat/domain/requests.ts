@@ -1,6 +1,7 @@
 // What the composer shows while the agent waits on the user: a tool permission or a question.
 // Mockup: mockups/lotus-chat.fig, page "04b Approvals" (#276). Pure; read from thread state only.
 
+import { PROPOSAL_KEPT } from "./lotusbot-proposal";
 import type { Interaction } from "./thread-event";
 import type { InteractionState, ThreadState } from "./thread-state";
 import { displayPath } from "./timeline";
@@ -37,7 +38,7 @@ const TOOL_TITLES: Record<string, string> = {
 
 export function requestTitle(interaction: Interaction): string {
   if (interaction.kind === "question") return interaction.questions[0]?.header || "A question";
-  if (interaction.kind === "gate") return interaction.title;
+  if (interaction.kind === "gate" || interaction.kind === "proposal") return interaction.title;
   const title = TOOL_TITLES[interaction.toolName] ?? `Use ${interaction.toolName}?`;
   return interaction.blockedPath ? title.replace(/\?$/, " outside the folder?") : title;
 }
@@ -101,6 +102,14 @@ export function decisionRecord(interaction: Interaction, resolution: NonNullable
     if (decision === "allowed") return `Approved · ${interaction.title}`;
     if (decision === "expired") return `Timed out after 30 min · ${interaction.title}`;
     return message && message !== GATE_REJECTED ? `Rejected · ${interaction.title} — “${message}”` : `Rejected · ${interaction.title}`;
+  }
+  // LotusBot's Soul / About you proposal (#389): what happened to which file.
+  if (interaction.kind === "proposal") {
+    const what = `${interaction.target === "soul" ? "Soul" : "About you"} · ${interaction.title}`;
+    if (decision === "allowed") return `Applied · ${what}`;
+    if (decision === "expired") return `Timed out after 30 min · ${what}`;
+    if (message && message !== PROPOSAL_KEPT && /edited in Settings|could not save/.test(message)) return `Not applied · ${what} — ${message}`;
+    return message && message !== PROPOSAL_KEPT ? `Kept current · ${what} — “${message}”` : `Kept current · ${what}`;
   }
   if (decision === "expired") return "Timed out";
   if (decision === "allowed") return "Allowed";

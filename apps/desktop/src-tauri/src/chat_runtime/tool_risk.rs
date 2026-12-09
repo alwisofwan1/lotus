@@ -48,6 +48,8 @@ pub const TOOLS: &[ToolClass] = &[
     t("lotus_chat_answer", Safe, false),
     t("lotus_chat_merge", Risky, false),
     t("lotus_chat_discard", Risky, false),
+    // LotusBot's Soul / About you change: its own card is the click (proposal.rs).
+    t("lotus_propose_change", Safe, false),
     // Fleet and terminal cells
     t("lotus_list_fleet", Safe, false),
     t("lotus_spawn_cell", SendsPrompt, false),

@@ -1704,6 +1704,54 @@ span.chat-quote-review { cursor: default; }
 .chat-request-change-arrow { font-size: 11px; }
 .chat-request-change-to { font-weight: 500; }
 .chat-request-changes li[data-same] > * { color: var(--ds-text-quiet); }
+/* LotusBot's Soul / About you proposal (#389, mockups/lotusbot-proposal.html) */
+.chat-proposal-kicker { display: inline-flex; align-items: center; gap: 7px; }
+.chat-proposal-kicker .chat-lotusbot-mark { width: 16px; height: 16px; border-radius: 5px; font-size: 9px; }
+.chat-proposal-file { color: var(--ds-text-quiet); font-weight: 500; }
+.chat-proposal {
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--ds-bg-soft);
+  box-shadow: 0 0 0 1px var(--ds-border-subtle);
+}
+.chat-proposal-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid var(--ds-border-subtle);
+  color: var(--ds-text-quiet);
+  font-size: 11.5px;
+}
+.chat-proposal-bar code { color: var(--ds-text-secondary); font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; }
+.chat-proposal-seg { margin-left: auto; }
+.chat-proposal-seg .ui-seg-btn { height: 22px; padding: 0 8px; font-size: 11.5px; }
+.chat-proposal-lines {
+  max-height: 14rem;
+  overflow-y: auto;
+  padding: 6px 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.chat-proposal-lines > div {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  padding-right: 12px;
+  color: var(--ds-text-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.chat-proposal-lines > div::before { content: ""; color: var(--ds-text-quiet); text-align: center; }
+.chat-proposal-lines > [data-sign="+"] { background: color-mix(in oklab, var(--ds-success) 9%, transparent); color: var(--ds-text); }
+.chat-proposal-lines > [data-sign="+"]::before { content: "+"; color: var(--ds-success); }
+.chat-proposal-lines > [data-sign="-"] {
+  background: color-mix(in oklab, var(--ds-danger) 8%, transparent);
+  color: var(--ds-text-muted);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in oklab, var(--ds-danger) 45%, transparent);
+}
+.chat-proposal-lines > [data-sign="-"]::before { content: "−"; color: var(--ds-danger); }
+.chat-proposal-lines > [data-sign="gap"] { color: var(--ds-text-quiet); font-size: 11.5px; }
 .chat-request-why {
   margin: -4px 0 0;
   color: var(--ds-text-muted);

@@ -215,18 +215,28 @@ impl ChatRuntime {
         if self.lotusbot_lineage(caller)?.is_none() {
             return Ok(Verdict::NotGated);
         }
+        let fields = json!({ "kind": "gate", "toolName": ask.tool, "title": ask.title, "target": ask.target, "reason": ask.reason });
+        let (id, verdict) = self.wait_for_card(caller, fields).await?;
+        self.close_card(caller, &id, &verdict, None);
+        Ok(verdict)
+    }
+
+    /// Shows a card made by Lotus in `caller`'s chat and waits for its click (or the timeout, or the
+    /// card's turn ending). `fields` holds its `kind` and what it says. The card stays on screen until
+    /// [`Self::close_card`]; it is closed for you when this returns `NoUi` or an error.
+    pub(super) async fn wait_for_card(&self, caller: &str, fields: Value) -> Result<(String, Verdict), String> {
         if !self.gate_ui_present() {
-            return Ok(Verdict::NoUi);
+            return Ok((String::new(), Verdict::NoUi));
         }
         let id = format!("gate-{}", uuid::Uuid::new_v4().simple());
         let (tx, rx) = oneshot::channel();
         let timeout = {
             let mut core = self.inner.core.lock();
             let turn = core.run(caller)?.active_turn.as_ref().map(|(turn, ..)| turn.clone());
-            let card = json!({
-                "id": id, "kind": "gate", "itemId": null, "toolName": ask.tool,
-                "title": ask.title, "target": ask.target, "reason": ask.reason,
-            });
+            let mut card = json!({ "id": id, "itemId": null });
+            if let (Some(card), Some(fields)) = (card.as_object_mut(), fields.as_object()) {
+                card.extend(fields.clone());
+            }
             let pending = Pending { thread_id: caller.to_string(), answer: tx, card: card.clone(), at: super::now_ms() };
             core.gates.insert(id.clone(), pending);
             if let Err(error) = core.ingest(caller, json!({ "type": "interaction/requested", "turnId": turn, "interaction": card })) {
@@ -243,21 +253,30 @@ impl ChatRuntime {
             Ok(Err(_)) => Verdict::Rejected { message: None },
             Err(_) => Verdict::TimedOut,
         };
-        guard.runtime = None; // answered here, below
+        guard.runtime = None; // closed by the caller, with close_card
+        Ok((id, verdict))
+    }
+
+    /// Turns an answered card into its one line of history. `denied` overrides an approval that could
+    /// not be carried out, with the reason the line shows.
+    pub(super) fn close_card(&self, caller: &str, id: &str, verdict: &Verdict, denied: Option<String>) {
+        if matches!(verdict, Verdict::NotGated | Verdict::NoUi) {
+            return;
+        }
         let mut core = self.inner.core.lock();
-        core.gates.remove(&id);
-        let (decision, message) = match &verdict {
-            Verdict::Approved => ("allowed", None),
-            Verdict::TimedOut => ("expired", None),
-            Verdict::Rejected { message } => ("denied", message.clone()),
-            Verdict::NotGated | Verdict::NoUi => unreachable!("only a shown card is answered"),
+        core.gates.remove(id);
+        let (decision, message) = match (verdict, denied) {
+            (_, Some(why)) => ("denied", Some(why)),
+            (Verdict::Approved, None) => ("allowed", None),
+            (Verdict::TimedOut, None) => ("expired", None),
+            (Verdict::Rejected { message }, None) => ("denied", message.clone()),
+            (Verdict::NotGated | Verdict::NoUi, None) => unreachable!("returned above"),
         };
         // A deleted chat cannot store it, and needs no history line.
         let _ = core.ingest(
             caller,
             json!({ "type": "interaction/resolved", "interactionId": id, "decision": decision, "message": message, "answers": null }),
         );
-        Ok(verdict)
     }
 
     /// The user's click on a gate card. False when `interaction_id` is not one.

@@ -1473,3 +1473,115 @@ fn only_lotusbot_itself_gets_the_soul_and_saving_it_renames_its_thread() {
     assert_ne!(again.id, bot);
     assert_eq!((again.title.as_deref(), again.agent_name.as_deref()), (Some("Jarvis"), Some("Jarvis")));
 }
+
+// ---- LotusBot proposes a Soul or About you change (#389) ----
+
+fn propose(caller: &str, target: &str, text: &str) -> proposal::ProposeRequest {
+    serde_json::from_value(json!({
+        "callerId": caller, "target": target, "text": text,
+        "title": "Casual tone", "reason": "You asked me to be more casual.",
+    }))
+    .unwrap()
+}
+
+/// The proposal card waiting in `thread`.
+async fn proposal_in(rt: &ChatRuntime, thread: &str) -> Value {
+    for _ in 0..200 {
+        let card = rt.inner.core.lock().store().unwrap().events_after(thread, 0).unwrap().into_iter().rev().find(|e| {
+            store::event_type(&e.event) == "interaction/requested" && e.event["interaction"]["kind"] == "proposal"
+        });
+        if let Some(card) = card {
+            return card.event["interaction"].clone();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    panic!("no proposal card appeared in {thread}");
+}
+
+/// LotusBot's folder (its thread's cwd) with a Soul and an About you already written.
+fn bot_with_files(rt: &ChatRuntime) -> (String, std::path::PathBuf) {
+    let bot = bot_turn(rt);
+    let dir = std::path::PathBuf::from(rt.list_threads().unwrap().into_iter().find(|t| t.id == bot).unwrap().cwd);
+    soul::write(&dir, &soul::Soul { name: "Jarvis".into(), avatar: Some("🦊".into()), body: "Tone: neutral.".into() }).unwrap();
+    memory::write_profile(&dir, "Developer on Orbit.").unwrap();
+    (bot, dir)
+}
+
+#[tokio::test]
+async fn apply_on_a_soul_proposal_writes_only_the_text_and_the_next_turn_carries_it() {
+    let rt = ChatRuntime::with_store(Ok(Store::in_memory()));
+    with_window(&rt);
+    let (bot, dir) = bot_with_files(&rt);
+    let call = tokio::spawn({
+        let (rt, req) = (rt.clone(), propose(&bot, "soul", "Tone: casual and warm."));
+        async move { rt.propose_change(req).await }
+    });
+    let card = proposal_in(&rt, &bot).await;
+    assert_eq!((card["target"].as_str(), card["file"].as_str()), (Some("soul"), Some("soul.md")));
+    assert_eq!((card["before"].as_str(), card["after"].as_str()), (Some("Tone: neutral."), Some("Tone: casual and warm.")));
+    assert_eq!(card["title"], "Casual tone");
+    assert_eq!(soul::read(&dir).body, "Tone: neutral.", "nothing is written before the click");
+    // Pocket lists it with the other cards.
+    assert_eq!(rt.waiting_gates()[0]["tool"], "Soul change");
+    rt.resolve_interaction(&bot, card["id"].as_str().unwrap(), approve()).await.unwrap();
+    let answer = call.await.unwrap().unwrap();
+    assert_eq!(answer["result"], "applied");
+    let saved = soul::read(&dir);
+    assert_eq!((saved.name.as_str(), saved.avatar.as_deref(), saved.body.as_str()), ("Jarvis", Some("🦊"), "Tone: casual and warm."));
+    assert_eq!(rt.soul_for(&bot, &dir).as_deref(), Some("Tone: casual and warm."));
+    assert_eq!(resolution_of(&rt, &bot).unwrap()["decision"], "allowed");
+}
+
+#[tokio::test]
+async fn keep_current_on_a_profile_proposal_leaves_the_file_and_tells_lotusbot() {
+    let rt = ChatRuntime::with_store(Ok(Store::in_memory()));
+    with_window(&rt);
+    let (bot, dir) = bot_with_files(&rt);
+    let call = tokio::spawn({
+        let (rt, req) = (rt.clone(), propose(&bot, "profile", "Developer on Orbit.\nWorks 09:00–17:00."));
+        async move { rt.propose_change(req).await }
+    });
+    let card = proposal_in(&rt, &bot).await;
+    assert_eq!(card["toolName"], "About you change");
+    rt.resolve_interaction(&bot, card["id"].as_str().unwrap(), Decision::Deny { message: "not now".into() }).await.unwrap();
+    let answer = call.await.unwrap().unwrap();
+    assert_eq!(answer["result"], "kept");
+    assert!(answer["message"].as_str().unwrap().contains("About you did not change"), "{answer}");
+    assert_eq!(memory::read_profile(&dir), "Developer on Orbit.");
+    assert_eq!(resolution_of(&rt, &bot).unwrap()["decision"], "denied");
+}
+
+#[tokio::test]
+async fn apply_never_overwrites_an_edit_made_in_settings_while_the_card_waited() {
+    let rt = ChatRuntime::with_store(Ok(Store::in_memory()));
+    with_window(&rt);
+    let (bot, dir) = bot_with_files(&rt);
+    let call = tokio::spawn({
+        let (rt, req) = (rt.clone(), propose(&bot, "profile", "Developer on Orbit. Likes tea."));
+        async move { rt.propose_change(req).await }
+    });
+    let card = proposal_in(&rt, &bot).await;
+    memory::write_profile(&dir, "Edited by hand.").unwrap();
+    rt.resolve_interaction(&bot, card["id"].as_str().unwrap(), approve()).await.unwrap();
+    assert_eq!(call.await.unwrap().unwrap()["result"], "stale");
+    assert_eq!(memory::read_profile(&dir), "Edited by hand.");
+    let resolved = resolution_of(&rt, &bot).unwrap();
+    assert_eq!(resolved["decision"], "denied");
+    assert!(resolved["message"].as_str().unwrap().contains("edited in Settings"));
+}
+
+#[tokio::test]
+async fn only_lotusbot_itself_may_propose_and_an_unchanged_or_oversized_text_shows_no_card() {
+    let rt = ChatRuntime::with_store(Ok(Store::in_memory()));
+    with_window(&rt);
+    let (bot, _dir) = bot_with_files(&rt);
+    let child = child_of(&rt, &bot);
+    let (_, plain) = runtime();
+    assert!(rt.propose_change(propose(&child, "soul", "x")).await.unwrap_err().contains("Only LotusBot"));
+    assert!(rt.propose_change(propose(&plain, "soul", "x")).await.is_err());
+    assert_eq!(rt.propose_change(propose(&bot, "soul", " Tone: neutral. ")).await.unwrap()["result"], "unchanged");
+    assert!(rt.propose_change(propose(&bot, "soul", &"a".repeat(5000))).await.unwrap_err().contains("4096"));
+    assert!(rt.propose_change(propose(&bot, "soul", "---\nname: X\n---\nhi")).await.is_err());
+    assert!(rt.propose_change(propose(&bot, "memory", "x")).await.is_err());
+    assert!(rt.waiting_gates().is_empty());
+}

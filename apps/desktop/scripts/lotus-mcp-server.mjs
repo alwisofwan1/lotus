@@ -85,6 +85,8 @@ const IPC_ROUTE_TIMEOUTS_MS = {
   "/v1/chat-manage": 31 * 60_000,
   // Before each tool call from a chat: may wait on LotusBot's approval card (30 min).
   "/v1/gate": 31 * 60_000,
+  // LotusBot's Soul / About you proposal waits on its card, which expires after 30 min (#389).
+  "/v1/lotusbot-propose": 31 * 60_000,
   "/v1/github-read": 90_000, // gh may page through many files.
   "/v1/spawn-cell": 12_000, // Rust already waits up to 6s, add slack.
   "/v1/close-cell": 8_000,
@@ -1549,6 +1551,29 @@ const TOOLS = [
         chatIds: { type: "array", items: { type: "string" }, minItems: 1 },
         title: { type: "string", description: "The new name, for rename (one chat only); empty goes back to the first message's line." },
         reason: { type: "string", description: "One sentence on why, shown to the user on the approval card." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "lotus_propose_change",
+    description:
+      "LotusBot only. Propose a change to your Soul (how you talk and behave) or to About you (the user's " +
+      "profile: who they are, their hours, their preferences). You cannot write soul.md or profile.md " +
+      "yourself; this shows the user a card with the old and new text, and only their click on Apply " +
+      "saves it. Use it when the user asks you to change how you talk or tells you a lasting fact about " +
+      "themselves that belongs in About you (a passing fact goes in Memory). Send the WHOLE new text of " +
+      "the file, keeping every line that should stay, without the Soul's --- header. Waits for the click " +
+      "(up to 30 minutes). Returns { result, message }: result is applied, kept, timedOut, stale (the user " +
+      "edited the file meanwhile; nothing changed), unchanged or noUi. Tell the user what happened in one line.",
+    inputSchema: {
+      type: "object",
+      required: ["target", "text", "title"],
+      properties: {
+        target: { type: "string", enum: ["soul", "profile"], description: "soul = your Soul; profile = About you." },
+        text: { type: "string", description: "The whole new text of the file, at most 4 KB." },
+        title: { type: "string", description: "What changes, in a few words, e.g. \"Casual tone, always Indonesian\"." },
+        reason: { type: "string", description: "One sentence on why, shown on the card, e.g. what the user asked." },
       },
       additionalProperties: false,
     },
@@ -3093,6 +3118,16 @@ export const handlers = {
     if (typeof args.reason === "string") body.reason = args.reason;
     return textResult(await callLotus("/v1/chat-manage", body));
   },
+  async lotus_propose_change(args) {
+    const body = {
+      target: requireString(args, "target"),
+      text: typeof args?.text === "string" ? args.text : "",
+      title: typeof args?.title === "string" ? args.title : "",
+    };
+    if (process.env.LOTUS_CHAT_THREAD_ID) body.callerId = process.env.LOTUS_CHAT_THREAD_ID;
+    if (typeof args?.reason === "string") body.reason = args.reason;
+    return textResult(await callLotus("/v1/lotusbot-propose", body));
+  },
   async lotus_spawn_cell(args) {
     if (!args || typeof args.provider !== "string") {
       throw new Error("provider is required");
@@ -3312,6 +3347,7 @@ export const handlers = {
  */
 const CHAT_ONLY_TOOLS = new Set([
   "lotus_chat_delegate", "lotus_chat_stop", "lotus_chat_tell", "lotus_chat_merge", "lotus_chat_discard", "lotus_chat_answer",
+  "lotus_propose_change",
 ]);
 
 function toolRequiresMissingEnv(name, env) {

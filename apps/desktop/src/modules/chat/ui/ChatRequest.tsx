@@ -4,8 +4,10 @@ import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { DENIED_WITHOUT_NOTE, GATE_REJECTED, SKIPPED_QUESTION, optionLabel, planOf, requestDetail, requestTitle, splitQuestion } from "../domain/requests";
+import { PROPOSAL_KEPT, proposalCounts, proposalLines } from "../domain/lotusbot-proposal";
 import type { Interaction } from "../domain/thread-event";
-import type { ApprovalDecision } from "../runtime/chat-runtime-client";
+import { getLotusBotProfile, getLotusBotSoul, type ApprovalDecision } from "../runtime/chat-runtime-client";
+import { LotusBotMark, useLotusBotAvatar } from "./LotusBotMark";
 import { ChatMarkdown } from "./timeline/ChatMarkdown";
 
 // Mockup: mockups/lotus-chat.fig, page "04b Approvals" (#276), restyled on "05 Refresh warm" (#280). Buttons only, no keyboard
@@ -32,6 +34,8 @@ export function ChatRequest({ interaction, count, cwd, text, busy, onDecide }: C
         <QuestionPanel key={interaction.id} interaction={interaction} busy={busy} onDecide={onDecide} />
       ) : interaction.kind === "gate" ? (
         <GatePanel interaction={interaction} count={count} text={text} busy={busy} onDecide={onDecide} />
+      ) : interaction.kind === "proposal" ? (
+        <ProposalPanel key={interaction.id} interaction={interaction} count={count} text={text} busy={busy} onDecide={onDecide} />
       ) : (
         <PermissionPanel interaction={interaction} count={count} cwd={cwd} text={text} busy={busy} onDecide={onDecide} />
       )}
@@ -139,6 +143,107 @@ function GatePanel({
         </button>
         <button type="button" className="chat-btn chat-btn--primary" disabled={busy} onClick={() => onDecide({ behavior: "allow" })}>
           Approve
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** The file's text now, or null while unknown: the Soul without its header, or About you. */
+function useCurrentText(target: "soul" | "profile"): string | null {
+  const [current, setCurrent] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    const read = () =>
+      (target === "soul" ? getLotusBotSoul().then((s) => s.soul.body) : getLotusBotProfile().then((p) => p.text))
+        .then((text) => live && setCurrent(text.trim()))
+        .catch(() => undefined);
+    void read();
+    // Settings is a tab away: coming back to the window is when an edit there may have happened.
+    window.addEventListener("focus", read);
+    return () => {
+      live = false;
+      window.removeEventListener("focus", read);
+    };
+  }, [target]);
+  return current;
+}
+
+/**
+ * LotusBot proposes a Soul or About you change (#389, mockups/lotusbot-proposal.html): the old and
+ * new text, and only Apply saves it. Apply is off once the file was edited elsewhere, because it
+ * would overwrite that edit; Rust checks the same again on the click.
+ */
+function ProposalPanel({
+  interaction,
+  count,
+  text,
+  busy,
+  onDecide,
+}: Pick<ChatRequestProps, "count" | "text" | "busy" | "onDecide"> & { interaction: Extract<Interaction, { kind: "proposal" }> }) {
+  const [whole, setWhole] = useState(false);
+  const current = useCurrentText(interaction.target);
+  const avatar = useLotusBotAvatar(true);
+  const stale = current !== null && current !== interaction.before.trim();
+  const label = interaction.target === "soul" ? "Soul" : "About you";
+  const lines = proposalLines(interaction.before, interaction.after);
+  const { added, removed } = proposalCounts(lines);
+  return (
+    <>
+      <div className="chat-request-head">
+        <span className="chat-request-kicker chat-proposal-kicker">
+          <LotusBotMark text={avatar} />
+          LotusBot suggests a change · <span className="chat-proposal-file">{label}</span>
+        </span>
+        {count > 1 && <span className="chat-request-count">1 of {count}</span>}
+      </div>
+      <span className="chat-request-title">{interaction.title}</span>
+      {interaction.reason && <p className="chat-request-why">{`“${interaction.reason}”`}</p>}
+      {stale && (
+        <div className="chat-request-warning">{label} was edited in Settings after this was proposed. Apply would overwrite that edit.</div>
+      )}
+      <div className="chat-proposal">
+        <div className="chat-proposal-bar">
+          <code>{interaction.file}</code>
+          <span>
+            {added} added · {removed} removed
+          </span>
+          <span className="ui-seg chat-proposal-seg" role="group" aria-label="Show">
+            <button type="button" className="ui-seg-btn" aria-pressed={!whole} onClick={() => setWhole(false)}>
+              Changes
+            </button>
+            <button type="button" className="ui-seg-btn" aria-pressed={whole} onClick={() => setWhole(true)}>
+              Whole file
+            </button>
+          </span>
+        </div>
+        <div className="chat-proposal-lines">
+          {whole
+            ? interaction.after.split("\n").map((line, i) => (
+                <div key={i} data-sign=" ">
+                  {line}
+                </div>
+              ))
+            : lines.map((line, i) =>
+                line.sign === "gap" ? (
+                  <div key={i} data-sign="gap">
+                    {line.count} unchanged {line.count === 1 ? "line" : "lines"}
+                  </div>
+                ) : (
+                  <div key={i} data-sign={line.sign}>
+                    {line.text}
+                  </div>
+                ),
+              )}
+        </div>
+      </div>
+      <div className="chat-request-actions">
+        <span className="chat-request-scope">{stale ? "Ask LotusBot to propose again" : "Used from your next message"}</span>
+        <button type="button" className="chat-btn" disabled={busy} onClick={() => onDecide({ behavior: "deny", message: text || PROPOSAL_KEPT })}>
+          Keep current
+        </button>
+        <button type="button" className="chat-btn chat-btn--primary" disabled={busy || stale} onClick={() => onDecide({ behavior: "allow" })}>
+          Apply
         </button>
       </div>
     </>

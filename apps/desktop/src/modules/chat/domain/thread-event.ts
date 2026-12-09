@@ -141,6 +141,21 @@ export const interactionSchema = z.discriminatedUnion("kind", [
     target: z.string(),
     reason: z.string().nullable(),
   }),
+  // LotusBot proposes a change to its Soul or About you (#389): only Apply writes the file. Made by
+  // Lotus, answered like the gate card, and it expires after 30 minutes too.
+  z.object({
+    id: z.string(),
+    kind: z.literal("proposal"),
+    itemId: z.string().nullable(),
+    target: z.enum(["soul", "profile"]),
+    // "Soul change" or "About you change".
+    toolName: z.string(),
+    file: z.string(),
+    title: z.string(),
+    reason: z.string().nullable(),
+    before: z.string(),
+    after: z.string(),
+  }),
 ]);
 export type Interaction = z.infer<typeof interactionSchema>;
 

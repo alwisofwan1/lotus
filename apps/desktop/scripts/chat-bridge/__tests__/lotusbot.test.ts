@@ -8,6 +8,7 @@ import { CONCISE_REPLIES_NOTE, SUB_AGENT_NOTE } from "../delegation-note";
 import {
   LOTUSBOT_NOTE,
   MEMORY_HEADING,
+  PROPOSE_INSTEAD,
   PROFILE_HEADING,
   SOUL_HEADING,
   lotusBotHooks,
@@ -91,6 +92,16 @@ describe("lotusBotToolRefusal", () => {
     expect(lotusBotToolRefusal("Edit", { file_path: `${folder}/../secrets.txt` }, folder)).toMatch(/only inside/);
     expect(lotusBotToolRefusal("MultiEdit", { file_path: `${folder}-old/a.md` }, folder)).toMatch(/only inside/);
     expect(lotusBotToolRefusal("Write", {}, folder)).toMatch(/only inside/);
+  });
+
+  it("refuses a direct write to the Soul or About you, in any case, and points to the proposal tool (#389)", () => {
+    for (const [tool, path] of [["Write", "soul.md"], ["Edit", `${folder}/profile.md`], ["MultiEdit", "SOUL.md"], ["Write", "./Profile.MD"]]) {
+      expect(lotusBotToolRefusal(tool, { file_path: path }, folder)).toBe(PROPOSE_INSTEAD);
+    }
+    expect(PROPOSE_INSTEAD).toContain("lotus_propose_change");
+    expect(lotusBotToolRefusal("Write", { file_path: "memory/soul.md" }, folder)).toBeNull();
+    expect(lotusBotToolRefusal("Read", { file_path: "soul.md" }, folder)).toBeNull();
+    expect(LOTUSBOT_NOTE).toContain("lotus_propose_change");
   });
 
   it("follows a symlink inside the folder to where it really points", () => {

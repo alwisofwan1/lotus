@@ -1328,6 +1328,7 @@ fn router(state: SharedState) -> Router {
         .route("/v1/chat-list", post(chat_list))
         .route("/v1/chat-manage", post(chat_manage))
         .route("/v1/gate", post(tool_gate))
+        .route("/v1/lotusbot-propose", post(lotusbot_propose))
         .route("/v1/spawn-cell", post(spawn_cell))
         .route("/v1/close-cell", post(close_cell))
         .route("/v1/canvas-control", post(canvas_control))
@@ -2679,6 +2680,29 @@ fn ensure_fleet_closes(fleet: &[McpFleetMember], args: &serde_json::Value) -> us
         .count();
     let wanted = args["count"].as_u64().unwrap_or(alive as u64) as usize;
     alive.saturating_sub(wanted)
+}
+
+/// `lotus_propose_change` (#389): LotusBot's Soul or About you change, held on a card until the
+/// user clicks Apply or Keep current. Answers `{ result, message }`.
+async fn lotusbot_propose(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+    Json(req): Json<crate::chat_runtime::LotusBotProposeRequest>,
+) -> Response {
+    if let Err(resp) = check_auth(&headers, state.secret()) {
+        return resp;
+    }
+    use tauri::Manager;
+    let Some(app) = state.app_handle() else {
+        return (StatusCode::SERVICE_UNAVAILABLE, "Lotus app not ready").into_response();
+    };
+    let Some(chat) = app.try_state::<crate::chat_runtime::ChatRuntime>() else {
+        return (StatusCode::SERVICE_UNAVAILABLE, "Chat unavailable").into_response();
+    };
+    match chat.propose_change(req).await {
+        Ok(result) => Json(result).into_response(),
+        Err(error) => (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "ok": false, "error": error }))).into_response(),
+    }
 }
 
 /// `lotus_chat_manage`: the rail's archive, pin, rename and delete, asked of an agent.
