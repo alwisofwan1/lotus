@@ -176,7 +176,7 @@ fn cut(text: &str, max: usize) -> String {
 fn section_title(section: Section) -> &'static str {
     match section {
         Section::Review => "PRs waiting for your review",
-        Section::Waiting => "Chats waiting for you",
+        Section::Waiting => "Agents waiting for you",
         Section::InReview => "Tasks in review",
     }
 }

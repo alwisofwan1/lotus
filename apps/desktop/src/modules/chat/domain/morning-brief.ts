@@ -13,7 +13,8 @@ export const briefItemSchema = z.object({
   title: z.string(),
   detail: z.string(),
   since_ms: z.number().nullable().optional(),
-  open: z.object({ kind: z.enum(["url", "thread", "task"]), target: z.string(), workspace: z.string().nullable().optional() }),
+  /** `pane` (#400): `target` is the pane id and `workspace` its surface, `codespace` or `canvas`. */
+  open: z.object({ kind: z.enum(["url", "thread", "task", "pane"]), target: z.string(), workspace: z.string().nullable().optional() }),
   new: z.boolean(),
   /** Seen before, still waiting after two days: brought up again. */
   again: z.boolean().default(false),

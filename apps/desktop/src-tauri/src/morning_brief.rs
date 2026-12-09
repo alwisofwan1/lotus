@@ -1,6 +1,6 @@
 //! Where the morning summary (#388) reads its three lists: open PRs waiting for the user's review
-//! (every gh login, like LotusBot's GitHub reads), Chat threads waiting for an answer, and Lotus
-//! tasks in review. Fixed rules only; the crate's `morning_summary` action decides what is new.
+//! (every gh login, like LotusBot's GitHub reads), agents waiting for an answer (Chat threads, and
+//! terminal panes in Code or on the canvas, #400), and Lotus tasks in review. Fixed rules only; the crate's `morning_summary` action decides what is new.
 
 use std::sync::Arc;
 
@@ -67,6 +67,31 @@ pub fn chat_item(thread: &crate::chat_runtime::ThreadRecord) -> Option<BriefItem
     })
 }
 
+/// A terminal pane (Code or canvas) whose agent waits for the user (#400): its hook said
+/// `needs-input` at `at_ms`. The key carries that moment, so a later question is new again. Opens
+/// the pane: `workspace` holds its surface (`codespace` or `canvas`).
+pub fn pane_item(member: &crate::mcp_ipc::McpFleetMember, turn: &str, at_ms: u64) -> Option<BriefItem> {
+    if !member.is_alive || turn != "needs-input" {
+        return None;
+    }
+    let folder = std::path::Path::new(&member.cwd).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
+    let place = match member.surface.as_deref() {
+        Some("canvas") => "on the canvas".to_string(),
+        _ if folder.is_empty() => "in Code".to_string(),
+        _ => format!("in {folder}"),
+    };
+    let label = Some(member.display_name.trim()).filter(|n| !n.is_empty()).map(str::to_string).unwrap_or_else(|| folder.clone());
+    Some(BriefItem {
+        key: format!("pane:{}@{at_ms}", member.pane_id),
+        section: Section::Waiting,
+        label,
+        title: member.headline.clone().filter(|h| !h.trim().is_empty()).unwrap_or_else(|| "Waiting at a prompt".into()),
+        detail: format!("waits for your answer, {place}"),
+        since_ms: Some(at_ms as i64),
+        open: Opens { kind: "pane".into(), target: member.pane_id.clone(), workspace: member.surface.clone() },
+    })
+}
+
 pub fn task_item(task: &crate::bridge_tasks::BridgeTask) -> BriefItem {
     BriefItem {
         key: format!("task:{}", task.id),
@@ -123,6 +148,15 @@ impl BriefSources for HostBriefSources {
                         Err(e) => out.failed.push(format!("chats: {e}")),
                     },
                 }
+                // Terminal panes, from the fleet the windows push and the agents' own hooks (#400).
+                // The hook's own timestamp keeps the key stable from one run to the next.
+                if let Some(mcp) = app.try_state::<crate::McpIpcSharedState>() {
+                    for member in mcp.fleet_snapshot() {
+                        if let Some((turn, at_ms)) = mcp.pane_turn(&member.pane_id) {
+                            out.items.extend(pane_item(&member, &turn, at_ms));
+                        }
+                    }
+                }
             }
             if config.tasks {
                 let filter = || crate::bridge_tasks::TaskListFilter { status: Some(crate::bridge_tasks::BridgeTaskStatus::InReview), assignee: None };
@@ -155,5 +189,25 @@ mod tests {
         assert_eq!(one.open.target, "https://github.com/acme/acme-web/pull/4");
         let two = pr_item(&item, &["dev-one".into(), "dev-three".into()], true, now).unwrap();
         assert!(two.detail.ends_with(", for dev-one, dev-three"), "{}", two.detail);
+    }
+
+    fn pane(alive: bool, surface: Option<&str>) -> crate::mcp_ipc::McpFleetMember {
+        serde_json::from_value(json!({ "pane_id": "p1", "workspace_id": "w1", "cwd": "/work/acme-web", "provider": "claude",
+            "display_name": "Lyra", "status": "running", "is_alive": alive, "headline": "Add the login page", "surface": surface }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_terminal_pane_waiting_at_a_prompt_is_an_agent_waiting() {
+        let item = pane_item(&pane(true, Some("codespace")), "needs-input", 1_000).unwrap();
+        assert_eq!(item.key, "pane:p1@1000", "the hook's moment: the same wait keeps its key");
+        assert_eq!((item.label.as_str(), item.title.as_str()), ("Lyra", "Add the login page"));
+        assert_eq!(item.detail, "waits for your answer, in acme-web");
+        assert_eq!((item.open.kind.as_str(), item.open.target.as_str(), item.open.workspace.as_deref()), ("pane", "p1", Some("codespace")));
+        assert_eq!(pane_item(&pane(true, Some("canvas")), "needs-input", 1_000).unwrap().detail, "waits for your answer, on the canvas");
+        // Working, done, or a pane whose agent has exited: nothing waits.
+        assert!(pane_item(&pane(true, None), "running", 1_000).is_none());
+        assert!(pane_item(&pane(true, None), "idle", 1_000).is_none());
+        assert!(pane_item(&pane(false, None), "needs-input", 1_000).is_none());
     }
 }

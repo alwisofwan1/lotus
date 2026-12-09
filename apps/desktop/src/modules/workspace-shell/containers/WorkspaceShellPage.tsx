@@ -30,7 +30,14 @@ import { useShellLayout } from "@/modules/workspace-shell/hooks/useShellLayout";
 import { CodeMode } from "@/modules/workspace-shell/containers/CodeMode";
 import { TasksSurface } from "@/modules/tasks/containers/TasksSurface";
 import { BriefNavRow } from "@/modules/chat/ui/brief/BriefNavRow";
-import { OPEN_TASK_EVENT, OPEN_THREAD_EVENT, type OpenTaskDetail, type OpenThreadDetail } from "@/modules/chat/ui/timeline/MorningBrief";
+import {
+  OPEN_PANE_EVENT,
+  OPEN_TASK_EVENT,
+  OPEN_THREAD_EVENT,
+  type OpenPaneDetail,
+  type OpenTaskDetail,
+  type OpenThreadDetail,
+} from "@/modules/chat/ui/timeline/MorningBrief";
 import { OPEN_AUTOMATION_EVENT } from "@/modules/lotus-settings/services/morning-summary";
 import { TasksNavRow } from "@/modules/tasks/components/TasksNavRow";
 import { AutomationNavRow } from "@/modules/automation/components/AutomationNavRow";
@@ -684,6 +691,17 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
     window.addEventListener(OPEN_THREAD_EVENT, onOpenThread);
     return () => window.removeEventListener(OPEN_THREAD_EVENT, onOpenThread);
   }, [jumpTo, openLotusBotThread]);
+  // A waiting terminal pane from the brief (#400): Code focuses it; a canvas pane opens its canvas.
+  useEffect(() => {
+    const onOpenPane = (event: Event) => {
+      const detail = (event as CustomEvent<OpenPaneDetail>).detail;
+      if (!detail?.paneId) return;
+      if (detail.surface === "canvas") jumpTo({ kind: "mode", mode: "canvas" });
+      else jumpTo({ kind: "pane", paneId: detail.paneId });
+    };
+    window.addEventListener(OPEN_PANE_EVENT, onOpenPane);
+    return () => window.removeEventListener(OPEN_PANE_EVENT, onOpenPane);
+  }, [jumpTo]);
   const markCodePaneSeen = statusByMode.code?.onMarkSeen;
   const markSeen = useCallback(
     (target: JumpTarget) => {

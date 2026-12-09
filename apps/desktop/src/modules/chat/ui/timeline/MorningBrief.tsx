@@ -16,6 +16,13 @@ export interface OpenThreadDetail {
   threadId?: string;
 }
 
+/** Asks the shell to show a terminal pane in Code, or the canvas it is on (#400). */
+export const OPEN_PANE_EVENT = "lotus:open-pane";
+export interface OpenPaneDetail {
+  paneId: string;
+  surface?: string | null;
+}
+
 export interface OpenTaskDetail {
   taskId: string;
   workspaceId?: string | null;
@@ -26,7 +33,7 @@ export const ROWS_SHOWN = 6;
 
 const SECTION_NAME: Record<BriefItem["section"], string> = {
   review: "PRs waiting for your review",
-  waiting: "Chats waiting for you",
+  waiting: "Agents waiting for you",
   in_review: "Tasks in review",
 };
 
@@ -84,6 +91,8 @@ export function MorningBrief({
       void openLink(item.open.target, { click: event?.nativeEvent ?? null, here: links?.browse });
     } else if (item.open.kind === "thread") {
       (onOpenThread ?? actions?.open)?.(item.open.target);
+    } else if (item.open.kind === "pane") {
+      window.dispatchEvent(new CustomEvent<OpenPaneDetail>(OPEN_PANE_EVENT, { detail: { paneId: item.open.target, surface: item.open.workspace } }));
     } else {
       window.dispatchEvent(new CustomEvent<OpenTaskDetail>(OPEN_TASK_EVENT, { detail: { taskId: item.open.target, workspaceId: item.open.workspace } }));
     }

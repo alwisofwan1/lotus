@@ -42,7 +42,7 @@ describe("Settings › LotusBot › Morning summary (#388)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Every day" }));
     await act(async () => {});
     expect(api.save).toHaveBeenLastCalledWith(expect.objectContaining({ days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] }));
-    fireEvent.click(screen.getByRole("switch", { name: "Chats waiting for you" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Agents waiting for you" }));
     await act(async () => {});
     expect(api.save).toHaveBeenLastCalledWith(expect.objectContaining({ chats: false, prs: true }));
 

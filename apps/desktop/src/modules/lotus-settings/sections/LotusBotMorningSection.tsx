@@ -91,7 +91,7 @@ export function LotusBotMorningSection() {
         onChange={(time) => save({ time })}
       />
       <SettingToggleRow title="PRs waiting for your review" description="From every gh account you are signed in to." checked={form.prs} disabled={off} onChange={(prs) => save({ prs })} />
-      <SettingToggleRow title="Chats waiting for you" checked={form.chats} disabled={off} onChange={(chats) => save({ chats })} />
+      <SettingToggleRow title="Agents waiting for you" checked={form.chats} disabled={off} onChange={(chats) => save({ chats })} />
       <SettingToggleRow title="Tasks in review" checked={form.tasks} disabled={off} onChange={(tasks) => save({ tasks })} />
       <SettingRow label={<span aria-live="polite">{error ? `Not saved: ${error}` : morningStatus(saved, now)}</span>} muted>
         {saved && (

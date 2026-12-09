@@ -7,7 +7,7 @@ vi.mock("@/lib/link-router", () => link);
 import { BRIEF } from "../../../domain/__tests__/morning-brief.fixture";
 import { FileLinksContext } from "../../ChatFiles";
 import { TurnActionsContext, type TurnActions } from "../../ChatTurnActions";
-import { MorningBrief, OPEN_TASK_EVENT, captionCount } from "../MorningBrief";
+import { MorningBrief, OPEN_PANE_EVENT, OPEN_TASK_EVENT, captionCount } from "../MorningBrief";
 
 function renderBrief(open = vi.fn()) {
   const browse = vi.fn();
@@ -63,5 +63,15 @@ describe("MorningBrief (#388, direction B)", () => {
     window.addEventListener(OPEN_TASK_EVENT, (e) => seen((e as CustomEvent).detail));
     fireEvent.click(screen.getByText(/Task #390 · GitHub read tools/));
     expect(seen).toHaveBeenCalledWith({ taskId: "k1", workspaceId: "w1" });
+  });
+
+  it("opens a waiting terminal pane where it lives, in Code or on the canvas", () => {
+    const pane = { key: "pane:p1@9", section: "waiting" as const, label: "Lyra", title: "Add the login page", detail: "waits for your answer, in acme-web",
+      since_ms: null, open: { kind: "pane" as const, target: "p1", workspace: "codespace" }, new: true, again: false };
+    render(<MorningBrief brief={{ ...BRIEF, items: [...BRIEF.items, pane] }} automation="Morning summary" />);
+    const seen = vi.fn();
+    window.addEventListener(OPEN_PANE_EVENT, (e) => seen((e as CustomEvent).detail));
+    fireEvent.click(screen.getByText(/Lyra · Add the login page/));
+    expect(seen).toHaveBeenCalledWith({ paneId: "p1", surface: "codespace" });
   });
 });

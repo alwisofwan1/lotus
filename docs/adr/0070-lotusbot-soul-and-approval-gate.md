@@ -425,6 +425,17 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - Best-effort, sama seperti pola perintah berisiko. Web search Codex tampil sebagai item `search`,
   sama dengan Grep, jadi tidak dikenali.
 
+## Agent terminal di morning brief (#400, 2026-12-09)
+
+- Bagian "Agents waiting for you" (dulu "Chats waiting for you") juga memuat pane terminal di Code
+  dan di canvas yang hook-nya bilang `needs-input`. Sumbernya fleet yang dikirim window dan status
+  turn dari hook agent (`McpIpcState::pane_turn`), bukan tebakan dari output PTY.
+- Key `pane:<paneId>@<waktu hook>`: tunggu yang sama tidak dianggap baru, pertanyaan berikutnya baru.
+- Klik baris: pane Code difokuskan; pane canvas membuka Canvas.
+- Batas: status hook hanya ada di memori. Sesudah Lotus dibuka ulang, pane yang sudah menunggu
+  sebelumnya baru muncul setelah hook-nya berbunyi lagi. Toggle Settings tetap satu ("Agents
+  waiting for you"), untuk chat dan pane.
+
 ## Alternatif yang ditolak
 
 - **Konfirmasi lewat prompt (ADR-0065 fase 1)**: bisa dilewati oleh allow rule, bypass mode, atau Soul
