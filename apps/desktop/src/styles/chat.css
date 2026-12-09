@@ -1708,24 +1708,29 @@ span.chat-quote-review { cursor: default; }
 /* The box sits inside the row: the row's own space keeps it clear of the header's 14px fade. */
 .chat-posted-row { padding-block: 16px 8px; }
 .chat-posted {
-  overflow: hidden;
-  border-radius: 12px;
-  background: var(--ds-bg-soft);
-  box-shadow: 0 0 0 1px var(--ds-border-subtle);
+  padding: 12px 16px 14px;
+  border-radius: 14px;
+  background: var(--ds-surface);
+  box-shadow: var(--ds-shadow-edge);
 }
-.chat-posted-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--ds-border-subtle);
-  color: var(--ds-text-muted);
-  font-size: var(--ds-t-meta);
+.chat-posted-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.chat-posted-chip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--ds-stone);
+  color: var(--ds-text-secondary);
 }
-.chat-posted-from { color: var(--ds-text); font-weight: 600; }
-.chat-posted-time { margin-left: auto; color: var(--ds-text-quiet); font-variant-numeric: tabular-nums; }
-.chat-posted-body { padding: 10px 14px 12px; color: var(--ds-text-secondary); }
-.chat-posted-foot { margin: 0; padding: 0 14px 10px; color: var(--ds-text-quiet); font-size: 11.5px; }
+.chat-posted-from { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.chat-posted-from b { overflow: hidden; color: var(--ds-text); font-size: 12.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.chat-posted-from span { color: var(--ds-text-quiet); font-size: 11px; }
+.chat-posted-time { margin-left: auto; color: var(--ds-text-quiet); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+/* Body lines up under the name, past the 24px chip and its 10px gap. */
+.chat-posted-body { padding-left: 34px; color: var(--ds-text-secondary); }
+.chat-posted-foot { margin: 8px 0 0 34px; color: var(--ds-text-quiet); font-size: 11.5px; }
 /* LotusBot's Soul / About you proposal (#389, mockups/lotusbot-proposal.html) */
 .chat-proposal-kicker { display: inline-flex; align-items: center; gap: 7px; }
 .chat-proposal-kicker .chat-lotusbot-mark { width: 16px; height: 16px; border-radius: 5px; font-size: 9px; }

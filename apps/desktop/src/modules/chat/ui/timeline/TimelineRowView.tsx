@@ -117,8 +117,13 @@ function PostedBlock({ row }: { row: Extract<TimelineRow, { kind: "posted" }> })
     <div className="chat-row chat-posted-row">
       <section className="chat-posted" aria-label={`Automation ${row.automation}`}>
         <header className="chat-posted-head">
-          <Timer size={13} strokeWidth={1.75} aria-hidden />
-          <span className="chat-posted-from">Automation · {row.automation}</span>
+          <span className="chat-posted-chip" aria-hidden>
+            <Timer size={13} strokeWidth={1.75} />
+          </span>
+          <span className="chat-posted-from">
+            <b>{row.automation}</b>
+            <span>Automation</span>
+          </span>
           <time className="chat-posted-time" dateTime={new Date(row.at).toISOString()}>
             {time}
           </time>
