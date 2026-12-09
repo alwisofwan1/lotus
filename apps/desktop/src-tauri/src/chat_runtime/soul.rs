@@ -117,6 +117,23 @@ impl ChatRuntime {
         Ok(self.lotusbot_soul())
     }
 
+    /// Renaming LotusBot's own thread (header, rail) renames LotusBot: the name lives in the Soul,
+    /// so it goes there, with the Soul's rules, and the thread follows (#383). False for any other thread.
+    pub(super) fn rename_lotusbot(&self, thread_id: &str, name: &str) -> Result<bool, String> {
+        self.rename_lotusbot_in(&lotusbot::folder(), thread_id, name)
+    }
+
+    pub(super) fn rename_lotusbot_in(&self, dir: &Path, thread_id: &str, name: &str) -> Result<bool, String> {
+        let is_bot = self.inner.core.lock().store()?.thread(thread_id)?.is_some_and(|t| t.role.as_deref() == Some(lotusbot::ROLE));
+        if !is_bot {
+            return Ok(false);
+        }
+        let soul = read(dir);
+        self.save_lotusbot_soul_in(dir, name, soul.avatar.as_deref(), &soul.body)?;
+        self.rail_changed();
+        Ok(true)
+    }
+
     pub(super) fn save_lotusbot_soul_in(&self, dir: &Path, name: &str, avatar: Option<&str>, body: &str) -> Result<Soul, String> {
         let soul = checked(name, avatar, body)?;
         write(dir, &soul)?;

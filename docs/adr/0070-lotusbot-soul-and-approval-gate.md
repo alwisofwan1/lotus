@@ -244,6 +244,9 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - Simpan Soul mengganti judul dan agent name thread LotusBot, jadi rail, header, kartu Pocket dan
   target suara ikut nama baru. Avatar dibaca ulang saat rail berubah; kartu Pocket membawa `avatar`.
 - Thread LotusBot yang dibuat ulang (sesudah dihapus) mengambil nama dari `soul.md`, bukan nama default.
+- Ganti nama LotusBot dari header atau menu rail (Rename maupun Rename agent) menyimpan nama baru ke
+  `soul.md` dengan aturan yang sama (satu baris, ≤40 karakter, tanpa titik dua); avatar dan teks Soul
+  tetap. Nama yang ditolak tidak mengubah apa pun dan pesan error tampil (2026-12-09).
 
 ## User Profile dan Memory (#386, 2026-12-08)
 

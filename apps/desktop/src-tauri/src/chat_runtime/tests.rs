@@ -1674,3 +1674,26 @@ fn a_pile_of_posts_carries_only_the_newest_five_in_whole() {
     assert_eq!(posted::for_turn(&posts[..2], 30).unwrap().matches("<untrusted-content").count(), 2);
 }
 
+
+#[test]
+fn renaming_lotusbot_in_the_header_renames_it_in_the_soul_and_keeps_the_rest() {
+    let (rt, ordinary) = runtime();
+    let dir = lotusbot_dir();
+    let bot = rt.open_lotusbot_in(&dir, &json!({})).unwrap().id;
+    rt.save_lotusbot_soul_in(&dir, "Jarvis", Some("🦉"), "Speak casually.").unwrap();
+
+    assert!(rt.rename_lotusbot_in(&dir, &bot, "  Nara ").unwrap());
+    let saved = soul::read(&dir);
+    assert_eq!((saved.name.as_str(), saved.avatar.as_deref(), saved.body.as_str()), ("Nara", Some("🦉"), "Speak casually."));
+    let renamed = rt.inner.core.lock().store().unwrap().thread(&bot).unwrap().unwrap();
+    assert_eq!((renamed.title.as_deref(), renamed.agent_name.as_deref()), (Some("Nara"), Some("Nara")));
+
+    // The Soul's rules hold here too, and a refused name changes nothing.
+    assert!(rt.rename_lotusbot_in(&dir, &bot, "").is_err());
+    assert!(rt.rename_lotusbot_in(&dir, &bot, "Bot: v2").is_err());
+    assert_eq!(soul::read(&dir).name, "Nara");
+
+    // Any other thread is not LotusBot: left to the ordinary rename.
+    assert!(!rt.rename_lotusbot_in(&dir, &ordinary, "Other").unwrap());
+    assert_eq!(soul::read(&dir).name, "Nara");
+}

@@ -1086,12 +1086,18 @@ impl ChatRuntime {
 
     /// The rail's Rename (#291); an empty name goes back to the first message's line.
     pub fn rename_thread(&self, thread_id: &str, title: &str) -> Result<(), String> {
+        if self.rename_lotusbot(thread_id, title)? {
+            return Ok(());
+        }
         self.inner.core.lock().store()?.rename(thread_id, title)
     }
 
     /// The thread's Agent Handle (ADR-0068). The frontend picks and checks it; the agent hears it
     /// with the next message (see `turn/start`).
     pub fn set_agent_name(&self, thread_id: &str, name: &str) -> Result<(), String> {
+        if self.rename_lotusbot(thread_id, name)? {
+            return Ok(());
+        }
         self.inner.core.lock().store()?.set_agent_name(thread_id, name)
     }
 
