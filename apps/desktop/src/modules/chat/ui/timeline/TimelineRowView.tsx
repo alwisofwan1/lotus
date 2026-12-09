@@ -114,19 +114,21 @@ export function postedMarkdown(text: string): string {
 function PostedBlock({ row }: { row: Extract<TimelineRow, { kind: "posted" }> }) {
   const time = new Date(row.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return (
-    <section className="chat-row chat-posted" aria-label={`Automation ${row.automation}`}>
-      <header className="chat-posted-head">
-        <Timer size={13} strokeWidth={1.75} aria-hidden />
-        <span className="chat-posted-from">Automation · {row.automation}</span>
-        <time className="chat-posted-time" dateTime={new Date(row.at).toISOString()}>
-          {time}
-        </time>
-      </header>
-      <div className="chat-posted-body">
-        <ChatMarkdown text={postedMarkdown(row.text)} streaming={false} />
-      </div>
-      {row.cut && <p className="chat-posted-foot">Cut at 4,000 characters. The whole result is in Automations › Results.</p>}
-    </section>
+    <div className="chat-row chat-posted-row">
+      <section className="chat-posted" aria-label={`Automation ${row.automation}`}>
+        <header className="chat-posted-head">
+          <Timer size={13} strokeWidth={1.75} aria-hidden />
+          <span className="chat-posted-from">Automation · {row.automation}</span>
+          <time className="chat-posted-time" dateTime={new Date(row.at).toISOString()}>
+            {time}
+          </time>
+        </header>
+        <div className="chat-posted-body">
+          <ChatMarkdown text={postedMarkdown(row.text)} streaming={false} />
+        </div>
+        {row.cut && <p className="chat-posted-foot">Cut at 4,000 characters. The whole result is in Automations › Results.</p>}
+      </section>
+    </div>
   );
 }
 

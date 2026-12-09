@@ -1705,6 +1705,8 @@ span.chat-quote-review { cursor: default; }
 .chat-request-change-to { font-weight: 500; }
 .chat-request-changes li[data-same] > * { color: var(--ds-text-quiet); }
 /* An Automation's result posted into LotusBot's chat (#385, mockups/lotusbot-automation-output.html) */
+/* The box sits inside the row: the row's own space keeps it clear of the header's 14px fade. */
+.chat-posted-row { padding-block: 16px 8px; }
 .chat-posted {
   overflow: hidden;
   border-radius: 12px;
