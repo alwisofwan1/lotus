@@ -131,6 +131,17 @@ impl ChatRuntime {
         *self.inner.gate_ui.lock() = Some(Box::new(present));
     }
 
+    pub fn on_gh_logins(&self, logins: impl Fn() -> Vec<String> + Send + Sync + 'static) {
+        *self.inner.gh_logins.lock() = Some(Box::new(logins));
+    }
+
+    fn gh_logins(&self) -> Vec<String> {
+        match self.inner.gh_logins.lock().as_ref() {
+            Some(logins) => logins(),
+            None => crate::github_tools::logins(&crate::automation_host::list_gh_accounts()).unwrap_or_default(),
+        }
+    }
+
     fn gate_ui_present(&self) -> bool {
         self.inner.gate_ui.lock().as_ref().is_some_and(|present| present())
     }
@@ -203,6 +214,11 @@ impl ChatRuntime {
                 "Send a prompt after reading outside content".to_string(),
                 super::tool_risk::prompt_of(tool, args),
             ),
+            // A GitHub write: the card is made from the arguments the write uses (#391).
+            t if crate::github_write::is_write(t) => {
+                let card = crate::github_write::card(t, args, &self.gh_logins())?;
+                (t.to_string(), card.title, card.target)
+            }
             _ => (tool.to_string(), format!("Use {tool}"), args.to_string().chars().take(400).collect()),
         };
         Ok(Ask { tool: tool_label, title, target, reason })

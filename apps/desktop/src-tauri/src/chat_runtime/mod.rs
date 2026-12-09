@@ -110,6 +110,8 @@ struct Inner {
     lotusbot_open: Mutex<()>,
     /// Whether a Lotus window can show an approval card (`gate.rs`); unset means none can.
     gate_ui: Mutex<Option<Box<dyn Fn() -> bool + Send + Sync>>>,
+    /// gh's github.com logins, active first, for a GitHub write's card (#391); tests set their own.
+    gh_logins: Mutex<Option<Box<dyn Fn() -> Vec<String> + Send + Sync>>>,
 }
 
 struct Core {
@@ -199,6 +201,7 @@ impl ChatRuntime {
                 remote: Mutex::new(remote::Remote::default()),
                 lotusbot_open: Mutex::new(()),
                 gate_ui: Mutex::new(None),
+                gh_logins: Mutex::new(None),
             }),
         }
     }

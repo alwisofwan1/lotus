@@ -376,6 +376,25 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
   jam tegak di samping, kotak "Start here" dengan stiker, lalu daftar. PR dibuka di Lotus Browser,
   chat di Chat, task di Tasks. Teksnya tetap ikut sebagai `text`, yang dibaca LotusBot.
 
+## Tool tulis GitHub untuk LotusBot (#391, 2026-12-09)
+
+- Delapan tool di Rust (`src-tauri/src/github_write.rs`): `lotus_github_comment`, `_create_issue`,
+  `_request_reviewers`, `_labels`, `_assignees`, `_rerun_checks`, `_merge`, `_close`. Semuanya
+  `Risky` di `tool_risk.rs`, jadi dari pohon LotusBot tidak ada yang sampai ke GitHub sebelum klik.
+- Kartu dibuat dari argumen yang sama dengan yang dipakai tulisannya (`github_write::card`), dan
+  tulisannya memeriksa argumen itu lagi. Kartu menyebut target persis (`owner/repo#12`), perubahan
+  persis (teks komentar, label +/−, cara merge) dan login: "… as dev-one".
+- Target harus lengkap. `repo#12` ditolak sebelum ada kartu, karena pencarian owner seperti di tool
+  baca akan memilih target sesudah klik.
+- Login: `as` kalau itu salah satu login gh, kalau tidak login aktif. Sama di kartu dan di tulisan.
+- Cara merge dipilih LotusBot dan wajib disebut; kartu menampilkannya, dan kalau salah, pengguna
+  klik Reject (diputuskan Alwi 2026-12-09). Ini menggantikan "dipilih di kartu" di tiket: kartu
+  pilihan butuh jenis kartu baru di desktop dan Pocket.
+- Panggilan memakai `GhCli::write_for_lotusbot`: hanya path `/repos/…`, hanya POST/PATCH/PUT/DELETE.
+  Push kode tidak ada di sini; itu tetap tugas chat project.
+- Chat biasa (di luar pohon LotusBot) tidak di-gate, sama seperti tool lain (§5). Chat itu sudah
+  punya Bash dan `gh` sendiri, jadi tool ini tidak menambah kuasa baru.
+
 ## Alternatif yang ditolak
 
 - **Konfirmasi lewat prompt (ADR-0065 fase 1)**: bisa dilewati oleh allow rule, bypass mode, atau Soul

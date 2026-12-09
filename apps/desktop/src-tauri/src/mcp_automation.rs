@@ -221,8 +221,9 @@ struct GithubToolRequest {
     args: serde_json::Value,
 }
 
-/// `/v1/github`: LotusBot's GitHub read tools (#390). Lotus reads as every gh login, active first,
-/// with GET only; the registry marks every result as outside content, so the sidecar fences it.
+/// `/v1/github`: LotusBot's GitHub tools. Reads (#390) go as every gh login, active first, with GET
+/// only; the registry marks every result as outside content, so the sidecar fences it. Writes (#391)
+/// go as one login, after the approval card.
 pub async fn github_tool(
     State(state): State<SharedState>,
     headers: HeaderMap,
@@ -250,6 +251,19 @@ pub async fn github_tool(
         let (gh, account) = (std::sync::Arc::clone(&gh), account.to_string());
         Box::pin(async move { gh.read_for_review(&account, &path, paginate).await })
     };
+    // A write (#391): the sidecar ran it past the gate first, so from LotusBot's tree it comes here
+    // only after the card was approved; the card was made from these same arguments.
+    if crate::github_write::is_write(&request.tool) {
+        let gh = runtime.github_cli();
+        let write = move |account: &str, method: &'static str, path: String, body: Option<serde_json::Value>| -> lotus_automation::BoxFuture<Result<String, String>> {
+            let (gh, account) = (std::sync::Arc::clone(&gh), account.to_string());
+            Box::pin(async move { gh.write_for_lotusbot(&account, method, &path, body.as_ref()).await })
+        };
+        return match crate::github_write::write(&write, &get, &logins, &request.tool, &request.args).await {
+            Ok(body) => Json(serde_json::json!({ "ok": true, "body": body })).into_response(),
+            Err(e) => refuse(StatusCode::BAD_REQUEST, e),
+        };
+    }
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
     match crate::github_tools::run(&get, &logins, &request.tool, &request.args, now).await {
         Ok(body) => Json(serde_json::json!({ "ok": true, "body": body })).into_response(),

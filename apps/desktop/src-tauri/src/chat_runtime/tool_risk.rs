@@ -103,6 +103,15 @@ pub const TOOLS: &[ToolClass] = &[
     t("lotus_github_read_item", Safe, true),
     t("lotus_github_search", Safe, true),
     t("lotus_github_notifications", Safe, true),
+    // LotusBot's GitHub writes (#391): each waits for the card, which names target, change and login.
+    t("lotus_github_comment", Risky, false),
+    t("lotus_github_create_issue", Risky, false),
+    t("lotus_github_request_reviewers", Risky, false),
+    t("lotus_github_labels", Risky, false),
+    t("lotus_github_assignees", Risky, false),
+    t("lotus_github_rerun_checks", Risky, false),
+    t("lotus_github_merge", Risky, false),
+    t("lotus_github_close", Risky, false),
     // The Lotus Browser: every result can carry the page's own text.
     t("lotus_browser_open", Safe, true),
     t("lotus_browser_navigate", Safe, true),

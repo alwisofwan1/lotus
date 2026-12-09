@@ -207,6 +207,75 @@ const AUTOMATION_SCHEMA = {
  * Lotus puts in LOTUS_REVIEW_GH_ACCOUNT. GET changes nothing on GitHub.
  */
 const REVIEW_GH_ACCOUNT_ENV = "LOTUS_REVIEW_GH_ACCOUNT";
+const GITHUB_WRITE_TOOLS = [
+  "lotus_github_comment", "lotus_github_create_issue", "lotus_github_request_reviewers", "lotus_github_labels",
+  "lotus_github_assignees", "lotus_github_rerun_checks", "lotus_github_merge", "lotus_github_close",
+];
+const REF = { type: "string", description: "The PR or issue in full: owner/repo#12 or its GitHub URL. A bare repo#12 is refused; find the owner with lotus_github_read_item." };
+const AS = { type: "string", description: "Optional: which gh login acts, when the user has several. Default: the active one. The card names it." };
+const WHY = { type: "string", description: "One sentence on why, shown to the user on the approval card." };
+const NAMES = (what) => ({ type: "array", items: { type: "string" }, description: what });
+
+/** LotusBot's GitHub writes (#391). Nothing reaches GitHub before the user approves the card. */
+function githubWriteTools() {
+  // One `name:` line per tool: tool_risk.rs reads the tool list from this file's `name: "lotus_…"` lines.
+  const tool = ({ name, description, properties, required }) => ({
+    name,
+    description: `${description} Waits for the user to approve a card that shows exactly this; nothing happens on GitHub before the click. Returns the link.`,
+    inputSchema: { type: "object", required, properties: { ...properties, as: AS, reason: WHY }, additionalProperties: false },
+  });
+  return [
+    tool({
+      name: "lotus_github_comment",
+      description: "Comment on a GitHub PR or issue as the user's gh login.",
+      properties: { ref: REF, body: { type: "string", description: "The comment, in Markdown, exactly as it will be posted." } },
+      required: ["ref", "body"],
+    }),
+    tool({
+      name: "lotus_github_create_issue",
+      description: "Open a GitHub issue as the user's gh login.",
+      properties: { repo: { type: "string", description: "owner/repo" }, title: { type: "string" }, body: { type: "string", description: "Markdown." }, labels: NAMES("Labels that already exist in the repo.") },
+      required: ["repo", "title"],
+    }),
+    tool({
+      name: "lotus_github_request_reviewers",
+      description: "Ask GitHub users to review a PR.",
+      properties: { ref: REF, reviewers: NAMES("GitHub logins.") },
+      required: ["ref", "reviewers"],
+    }),
+    tool({
+      name: "lotus_github_labels",
+      description: "Add and/or remove labels on a PR or issue.",
+      properties: { ref: REF, add: NAMES("Labels to add."), remove: NAMES("Labels to remove.") },
+      required: ["ref"],
+    }),
+    tool({
+      name: "lotus_github_assignees",
+      description: "Add and/or remove assignees on a PR or issue.",
+      properties: { ref: REF, add: NAMES("GitHub logins to assign."), remove: NAMES("GitHub logins to unassign.") },
+      required: ["ref"],
+    }),
+    tool({
+      name: "lotus_github_rerun_checks",
+      description: "Rerun the failed GitHub Actions jobs on a PR's latest commit.",
+      properties: { ref: REF },
+      required: ["ref"],
+    }),
+    tool({
+      name: "lotus_github_merge",
+      description: "Merge a PR. Say the method; read the PR first, and pick the method the repo uses.",
+      properties: { ref: REF, method: { type: "string", enum: ["merge", "squash", "rebase"] } },
+      required: ["ref", "method"],
+    }),
+    tool({
+      name: "lotus_github_close",
+      description: "Close a PR or issue without merging.",
+      properties: { ref: REF, state_reason: { type: "string", enum: ["completed", "not_planned"], description: "Issues only: why it is closed." } },
+      required: ["ref"],
+    }),
+  ];
+}
+
 const GITHUB_TOOLS = [
   {
     name: "lotus_github_read",
@@ -268,6 +337,9 @@ const GITHUB_TOOLS = [
       "their gh login. Read only: it does not mark anything as read.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
+  // LotusBot's GitHub writes (#391): each waits for the user's click on an approval card that names
+  // the exact target, the exact change and the gh login; Lotus makes the card from these arguments.
+  ...githubWriteTools(),
   {
     name: "lotus_notion_read",
     description:
@@ -3374,6 +3446,8 @@ export const handlers = {
     githubTool("lotus_github_read_item", { ref: requireString(args, "ref"), ...(typeof args?.file === "string" && args.file.trim() ? { file: args.file.trim() } : {}) }),
   lotus_github_search: async (args) => githubTool("lotus_github_search", { query: requireString(args, "query") }),
   lotus_github_notifications: async () => githubTool("lotus_github_notifications", {}),
+  // Lotus checks the arguments again and runs exactly what the approved card said.
+  ...Object.fromEntries(GITHUB_WRITE_TOOLS.map((name) => [name, async (args) => githubTool(name, args ?? {})])),
   lotus_notion_read: async (args) => {
     const data = await callLotus("/v1/notion-read", { reference: requireString(args, "reference") });
     return textResult(data.body ?? data);
@@ -3405,6 +3479,7 @@ const CHAT_ONLY_TOOLS = new Set([
   "lotus_propose_change",
   // GitHub as the user's own login: for Chat (LotusBot and its chats), not for every pane (#390).
   "lotus_github_review_queue", "lotus_github_read_item", "lotus_github_search", "lotus_github_notifications",
+  ...GITHUB_WRITE_TOOLS,
 ]);
 
 function toolRequiresMissingEnv(name, env) {

@@ -102,6 +102,7 @@ mod macos_dock;
 mod quit_guard;
 mod mcp_automation;
 mod github_tools;
+mod github_write;
 mod morning_brief;
 mod mcp_canvas_memory;
 mod mcp_factory;

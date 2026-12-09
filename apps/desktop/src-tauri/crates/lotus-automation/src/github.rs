@@ -114,6 +114,15 @@ pub fn check_read_path(path: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// A path LotusBot's GitHub writes may change (#391): one repo's REST path, no query, nothing else.
+pub fn check_write_path(path: &str) -> Result<(), String> {
+    check_read_path(path)?;
+    if !path.starts_with("/repos/") || path.contains('?') {
+        return Err(format!("{path:?}: a write goes to one /repos/OWNER/REPO/... path"));
+    }
+    Ok(())
+}
+
 /// GitHub logins: alphanumerics and single hyphens, never leading with one.
 pub(crate) fn is_account(account: &str) -> bool {
     !account.is_empty()
@@ -598,6 +607,31 @@ impl GhCli {
         Ok(body)
     }
 
+    /// LotusBot's GitHub write (#391, ADR-0070 §11): one REST call that changes something, as
+    /// `account`, run by Lotus only after the user approved its card. A `/repos/...` path and
+    /// POST, PATCH, PUT or DELETE only. The reply body, or why it failed.
+    pub async fn write_for_lotusbot(&self, account: &str, method: &str, path: &str, body: Option<&serde_json::Value>) -> Result<String, String> {
+        check_write_path(path)?;
+        if !matches!(method, "POST" | "PATCH" | "PUT" | "DELETE") {
+            return Err(format!("{method} is not a write method"));
+        }
+        let payload = body.map(|b| b.to_string());
+        let mut args = vec!["-X", method, path];
+        if payload.is_some() {
+            args.extend(["--input", "-"]);
+        }
+        let reply = self.api_with(account, &args, payload.as_deref().map(str::as_bytes)).await?;
+        let text = String::from_utf8_lossy(&reply.body).into_owned();
+        if !reply.ok {
+            let detail: String = serde_json::from_str::<serde_json::Value>(&text)
+                .ok()
+                .and_then(|v| v["message"].as_str().map(str::to_string))
+                .unwrap_or_else(|| text.chars().take(300).collect());
+            return Err(format!("{method} {path} failed (HTTP {}): {} {}", reply.status, detail, reply.stderr.trim()).trim().to_string());
+        }
+        Ok(text)
+    }
+
     async fn api(&self, account: &str, args: &[&str]) -> Result<GhReply, String> {
         self.api_with(account, args, None).await
     }
@@ -1037,6 +1071,15 @@ mod read_path_tests {
         }
         for bad in ["--method=POST", "-XPOST", "https://evil.example/x", "/repos/a/../../x", "/graphql", "graphql", "/repos/a b", ""] {
             assert!(check_read_path(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_lotusbot_write_goes_to_one_repo_path_only() {
+        use super::check_write_path;
+        assert!(check_write_path("/repos/acme/acme-web/issues/4/comments").is_ok());
+        for bad in ["/user/repos", "/search/issues", "repos/acme/web/issues/4", "/repos/acme/web/issues?state=all", "/repos/a/../../user", "/graphql"] {
+            assert!(check_write_path(bad).is_err(), "{bad}");
         }
     }
 }

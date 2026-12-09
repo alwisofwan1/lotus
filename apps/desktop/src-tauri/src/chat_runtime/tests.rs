@@ -1697,3 +1697,28 @@ fn renaming_lotusbot_in_the_header_renames_it_in_the_soul_and_keeps_the_rest() {
     assert!(!rt.rename_lotusbot_in(&dir, &ordinary, "Other").unwrap());
     assert_eq!(soul::read(&dir).name, "Nara");
 }
+
+#[tokio::test]
+async fn a_github_write_from_lotusbots_child_waits_for_a_card_naming_target_change_and_login() {
+    let (rt, ordinary) = runtime();
+    with_window(&rt);
+    rt.on_gh_logins(|| vec!["dev-one".to_string(), "dev-two".to_string()]);
+    let bot = rt.open_lotusbot_in(&lotusbot_dir(), &json!({})).unwrap().id;
+    let child = child_of(&rt, &bot);
+    feed(&rt, &child, json!({"type": "turn/started", "turnId": "c1", "input": null}));
+    let comment = json!({ "ref": "acme/acme-web#412", "body": "Approved after the fix.", "as": "dev-two" });
+    let call = tokio::spawn({
+        let (rt, child, args) = (rt.clone(), child.clone(), comment.clone());
+        async move { rt.gate_tool(Some(&child), "lotus_github_comment", &args, 0).await }
+    });
+    let card = card_in(&rt, &child).await;
+    assert_eq!(card["interaction"]["title"], "Comment on acme/acme-web#412 as dev-two");
+    assert_eq!(card["interaction"]["target"], "Approved after the fix.");
+    rt.resolve_interaction(&child, &card_id(&card), approve()).await.unwrap();
+    assert!(call.await.unwrap().unwrap().verdict.runs());
+
+    // A write that does not name its target in full is refused before any card.
+    assert!(rt.gate_tool(Some(&bot), "lotus_github_merge", &json!({ "ref": "acme-web#412", "method": "squash" }), 0).await.is_err());
+    // An ordinary chat is not gated, as for every other tool (ADR-0070 §5).
+    assert!(rt.gate_tool(Some(&ordinary), "lotus_github_merge", &json!({ "ref": "acme/acme-web#412", "method": "squash" }), 0).await.unwrap().verdict.runs());
+}
