@@ -188,6 +188,8 @@ export function claudeToolOptions(input: {
   askGate?: (ask: GateAsk) => Promise<GateAnswer>;
   /** LotusBot's Memory cap in bytes, read at each write: the host sends it with every message. */
   memoryCap?: () => number;
+  /** Off the record (#402), read at each write: the host sends it with every message. */
+  offRecord?: () => boolean;
 }): {
   disallowedTools?: string[];
   hooks?: { PreToolUse: HookCallbackMatcher[] };
@@ -201,7 +203,7 @@ export function claudeToolOptions(input: {
   if (input.lotusbot !== "bot") return hidden.length ? { disallowedTools: hidden } : {};
   return {
     disallowedTools: [...hidden, ...LOTUSBOT_DISALLOWED_TOOLS],
-    hooks: { PreToolUse: lotusBotHooks(input.cwd, input.memoryCap) },
+    hooks: { PreToolUse: lotusBotHooks(input.cwd, input.memoryCap, input.offRecord) },
     strictMcpConfig: true,
     mcpServers: settingsFor(true, input.env, input.readClaudeJson).mcpServers,
   };
@@ -307,6 +309,8 @@ export class ClaudeSession {
   private pendingRules: Promise<void> | null = null;
   /** LotusBot's Memory cap; `turn/start` updates it, so a change in Settings holds from the next message. */
   memoryCap = DEFAULT_MEMORY_CAP;
+  /** Off the record (#402); `turn/start` sets it with each message. */
+  offRecord = false;
 
   constructor(private readonly options: ClaudeSessionOptions) {
     this.sessionId = options.resumeSessionId ?? null;
@@ -354,6 +358,7 @@ export class ClaudeSession {
           env: this.options.env,
           askGate: this.options.askGate,
           memoryCap: () => this.memoryCap,
+          offRecord: () => this.offRecord,
         }),
         includePartialMessages: true,
         // Echoes each input when the CLI takes it in, so a steer is placed where it landed.

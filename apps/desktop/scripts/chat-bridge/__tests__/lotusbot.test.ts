@@ -18,6 +18,8 @@ import {
   lotusBotHooks,
   lotusBotToolRefusal,
   memoryWriteRefusal,
+  OFF_RECORD_NOTE,
+  offRecordRefusal,
   turnInstructions,
 } from "../lotusbot";
 import { threadStartParams } from "../protocol";
@@ -229,6 +231,20 @@ describe("Profile and Memory (#386)", () => {
     ).toMatch(/full/);
     expect(memoryWriteRefusal("Write", { file_path: "notes.md", content: "z".repeat(5000) }, dir, cap)).toBeNull();
     expect(memoryWriteRefusal("Read", { file_path: "memory/a.md" }, dir, cap)).toBeNull();
+  });
+
+  it("refuses every Memory write while Off the record is on, and nothing else (#402)", () => {
+    const dir = home();
+    expect(offRecordRefusal("Write", { file_path: "memory/a.md", content: "x" }, dir)).toMatch(/Off the record is on/);
+    expect(offRecordRefusal("Edit", { file_path: join(dir, "memory/MEMORY.md"), old_string: "a", new_string: "b" }, dir)).toMatch(/Off the record/);
+    expect(offRecordRefusal("Write", { file_path: "notes.md", content: "x" }, dir)).toBeNull();
+    expect(offRecordRefusal("Write", { file_path: "memory-old/a.md", content: "x" }, dir)).toBeNull();
+    expect(offRecordRefusal("Read", { file_path: "memory/a.md" }, dir)).toBeNull();
+  });
+
+  it("tells the turn it is off the record only when it is (#402)", () => {
+    expect(turnInstructions(null, { offRecord: true })).toContain(OFF_RECORD_NOTE);
+    expect(turnInstructions(null, { offRecord: false })).toBeNull();
   });
 
   it("lets a write that shortens Memory through even when Memory is already past a lowered cap", () => {

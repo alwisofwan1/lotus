@@ -140,6 +140,8 @@ struct Core {
     outside_seen: HashSet<String>,
     /// Threads whose next turn starts with outside content: Automation posts it carries (#385).
     outside_next_turn: HashSet<String>,
+    /// LotusBot threads set Off the record (#402): their turns write nothing to Memory. Not kept on disk.
+    off_record: HashSet<String>,
     /// LotusBot's own children that ended a turn it has not been told about, by LotusBot's id (`wake.rs`).
     wake_pending: HashMap<String, Vec<String>>,
     /// LotusBots with a look at `wake_pending` already scheduled.
@@ -187,6 +189,7 @@ impl ChatRuntime {
             gate_timeout: gate::TIMEOUT,
             outside_seen: HashSet::new(),
             outside_next_turn: HashSet::new(),
+            off_record: HashSet::new(),
             wake_pending: HashMap::new(),
             wake_scheduled: HashSet::new(),
             wake_delay: wake::DELAY,
@@ -666,13 +669,14 @@ impl ChatRuntime {
         let memory = self.memory_for(thread_id, &lotusbot::folder(), &crate::settings::get_settings());
         // What Automations posted since LotusBot's last turn (#385): read once, with this message.
         let posted = self.posts_for(thread_id);
+        let off_record = self.off_record(thread_id);
         bridge
             .request(
                 "turn/start",
                 json!({
                     "threadId": thread_id, "text": text, "clientRequestId": client_request_id, "attachments": attachments,
                     "agentName": agent_name, "soul": soul, "profile": memory.profile, "memoryIndex": memory.memory_index,
-                    "memoryCap": memory.memory_cap, "posted": posted,
+                    "memoryCap": memory.memory_cap, "posted": posted, "offRecord": off_record,
                 }),
             )
             .await
@@ -1164,6 +1168,21 @@ impl ChatRuntime {
             self.stop_thread(thread_id).await?;
         }
         Ok(())
+    }
+
+    /// Off the record (#402): while on, the bridge refuses every write to LotusBot's Memory.
+    /// Held in memory only; it starts each app run off. Sent with the next message.
+    pub fn set_off_record(&self, thread_id: &str, on: bool) {
+        let mut core = self.inner.core.lock();
+        if on {
+            core.off_record.insert(thread_id.to_string());
+        } else {
+            core.off_record.remove(thread_id);
+        }
+    }
+
+    pub fn off_record(&self, thread_id: &str) -> bool {
+        self.inner.core.lock().off_record.contains(thread_id)
     }
 
     pub fn pin_thread(&self, thread_id: &str, pinned: bool) -> Result<(), String> {

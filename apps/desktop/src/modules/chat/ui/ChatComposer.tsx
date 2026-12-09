@@ -16,6 +16,7 @@ import { QuoteCards } from "./ChatQuotes";
 import type { Quote } from "../domain/quotes";
 import type { ShownPage } from "../domain/page-context";
 import { PageChips } from "./PageChips";
+import { useOffRecord } from "./LotusBotMark";
 import { ChatRequest } from "./ChatRequest";
 import { ChatQueue, type QueueView } from "./ChatQueue";
 import { MentionPopover, useMentionPicker, type MentionChip } from "./ChatMention";
@@ -51,6 +52,8 @@ const HELD_FOR = {
 
 interface ChatComposerProps {
   threadId: string;
+  /** LotusBot's chat: show Off the record (#402). */
+  offRecord?: boolean;
   /** Whose `/` commands and skills the picker lists. */
   runner?: Runner;
   status: ComposerStatus;
@@ -119,7 +122,7 @@ interface ChatComposerProps {
  * turn waits on a request, the request takes the top of the composer and sending is off: the text
  * becomes the note sent with Deny, or the user's own answer to a question.
  */
-export function ChatComposer({ threadId, runner = "claude", status, unread, model, details, onSend, onStop, waiting, cwd, onDecide, fill, onFilled, picks = [], onRemovePick, page = null, onRemovePage, selection = null, onRemoveSelection, onEditorFocus, quotes = [], onRemoveQuote, onEditQuote, plan, agentName = "Claude", folder, changed, chats, voiceLive = false, offline = false, refuse = null, remote = false, queue, focusRef }: ChatComposerProps) {
+export function ChatComposer({ threadId, offRecord: offRecordShown = false, runner = "claude", status, unread, model, details, onSend, onStop, waiting, cwd, onDecide, fill, onFilled, picks = [], onRemovePick, page = null, onRemovePage, selection = null, onRemoveSelection, onEditorFocus, quotes = [], onRemoveQuote, onEditQuote, plan, agentName = "Claude", folder, changed, chats, voiceLive = false, offline = false, refuse = null, remote = false, queue, focusRef }: ChatComposerProps) {
   // What was typed here before another chat was opened (or the app reloaded); read once per mount.
   const [saved] = useState(() => readComposerDraft(threadId));
   const shortcut = useFormatShortcut();
@@ -129,6 +132,7 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const [offRecord, toggleOffRecord] = useOffRecord(threadId, offRecordShown);
   const attach = useChatAttachments({ threadId, anchor: formRef, refuse, initial: saved?.attachments, remote: remote ? "now" : null });
   const { drafts, dropping: fileDropping } = attach;
   // A file dragged from the remote Files tab (file-drag.ts); the composer is its only target.
@@ -439,6 +443,7 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
     <form
       ref={formRef}
       className="chat-composer"
+      data-off-record={offRecord || undefined}
       data-chat-file-drop={remote ? "" : undefined}
       onSubmit={(event) => {
         event.preventDefault();
@@ -513,6 +518,9 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
           </div>
         )}
         {/* A question carries its own answer box, so the editor steps aside while one is open. */}
+        {offRecord && request?.kind !== "question" && (
+          <p className="chat-composer-off-record-note">Off the record: LotusBot saves nothing from this chat to Memory until you turn it off.</p>
+        )}
         <div className="chat-composer-line" hidden={request?.kind === "question"} data-voice-over={voice.capturing && !text.trim() ? true : undefined}>
           <SkillChip slash={slash} />
           <EditorContent editor={editor} className="chat-composer-editor" />
@@ -531,6 +539,17 @@ export function ChatComposer({ threadId, runner = "claude", status, unread, mode
         <div className="chat-composer-foot" hidden={request?.kind === "question"}>
           <AttachButton disabled={request !== null} onPick={attach.pick} />
           {model}
+          {offRecordShown && (
+            <button
+              type="button"
+              className="chat-composer-off-record"
+              aria-pressed={offRecord}
+              title="While on, LotusBot saves nothing to Memory"
+              onClick={toggleOffRecord}
+            >
+              Off the record
+            </button>
+          )}
           {request ? null : voice.polished ? (
             <span className="chat-composer-hint">
               <ChatVoicePolished voice={voice} />

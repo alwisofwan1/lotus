@@ -2642,6 +2642,17 @@ pub mod commands {
         crate::chat_runtime::memory::delete_lotusbot_note(&name)
     }
 
+    /// Off the record in LotusBot's composer (#402).
+    #[tauri::command]
+    pub fn chat_set_off_record(runtime: State<'_, crate::chat_runtime::ChatRuntime>, thread_id: String, on: bool) {
+        runtime.set_off_record(&thread_id, on)
+    }
+
+    #[tauri::command]
+    pub fn chat_off_record(runtime: State<'_, crate::chat_runtime::ChatRuntime>, thread_id: String) -> bool {
+        runtime.off_record(&thread_id)
+    }
+
     #[tauri::command]
     pub fn chat_thread_pin(runtime: State<'_, crate::chat_runtime::ChatRuntime>, thread_id: String, pinned: bool) -> Result<(), String> {
         runtime.pin_thread(&thread_id, pinned)
@@ -7608,6 +7619,8 @@ pub fn run() {
             commands::chat_thread_warm,
             commands::chat_thread_regenerate_title,
             commands::chat_thread_archive,
+            commands::chat_set_off_record,
+            commands::chat_off_record,
             commands::chat_thread_pin,
             commands::chat_open_lotusbot,
             commands::chat_lotusbot_soul,

@@ -162,6 +162,8 @@ commands.allow = [
   "chat_thread_regenerate_title",
   "chat_handoff_seed",
   "chat_thread_archive",
+  "chat_set_off_record",
+  "chat_off_record",
   "chat_thread_pin",
   "chat_open_lotusbot",
   "chat_lotusbot_soul",

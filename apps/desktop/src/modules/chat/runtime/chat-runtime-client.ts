@@ -261,6 +261,15 @@ export function saveLotusBotNote(name: string, text: string): Promise<LotusBotMe
   return call("chat_save_lotusbot_note", { name, text });
 }
 
+/** Off the record in LotusBot's composer (#402): while on, LotusBot writes nothing to Memory. */
+export function getOffRecord(threadId: string): Promise<boolean> {
+  return call("chat_off_record", { threadId });
+}
+
+export function setOffRecord(threadId: string, on: boolean): Promise<void> {
+  return call("chat_set_off_record", { threadId, on });
+}
+
 /** Deletes a note and its lines in the index. */
 export function deleteLotusBotNote(name: string): Promise<LotusBotMemory> {
   return call("chat_delete_lotusbot_note", { name });

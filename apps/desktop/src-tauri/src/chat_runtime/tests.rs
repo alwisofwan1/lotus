@@ -1798,3 +1798,14 @@ async fn a_childs_result_is_outside_content_once_the_child_read_outside_content(
     // An ordinary chat's reads are never judged.
     assert!(!rt.after_tool(Some(&ordinary), "lotus_chat_read", &json!({ "chatId": reader })).unwrap());
 }
+
+#[test]
+fn off_record_is_per_thread_and_starts_off() {
+    let (rt, id) = runtime();
+    assert!(!rt.off_record(&id));
+    rt.set_off_record(&id, true);
+    assert!(rt.off_record(&id));
+    assert!(!rt.off_record("another"));
+    rt.set_off_record(&id, false);
+    assert!(!rt.off_record(&id));
+}

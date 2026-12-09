@@ -1056,6 +1056,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
               key={`composer:${active.id}`}
               focusRef={composerFocus}
               threadId={active.id}
+              offRecord={isLotusBot(active) && !active.machine}
               voiceLive={shown && !inPane}
               runner={active.runner}
               folder={folder}
