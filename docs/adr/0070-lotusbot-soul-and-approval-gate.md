@@ -297,6 +297,9 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
 - Pesan user berikutnya ke LotusBot membawa semua blok sejak `turn/started` terakhir, masing-masing di
   `<untrusted-content source="automation: …">`, di bawah judul yang menyebutnya data. Giliran itu
   dihitung sudah membaca konten luar (#387), jadi prompt yang diteruskan ke agen lain butuh klik.
+- Batas per giliran: 5 hasil terbaru dikirim utuh; yang lebih lama hanya satu baris (nama + waktu),
+  paling banyak 20 baris, sisanya dihitung. Run per jam selama akhir pekan (~48 hasil) tidak membanjiri
+  satu pesan.
 - Hanya desktop (diputuskan 2026-12-09): Pocket belum punya daftar chat. Notifikasi HP bisa jadi task
   terpisah.
 

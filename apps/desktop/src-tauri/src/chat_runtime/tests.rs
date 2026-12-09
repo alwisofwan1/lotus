@@ -1659,3 +1659,18 @@ fn only_lotusbot_itself_reads_posts() {
     rt.post_into(&child, a_post("x")).unwrap();
     assert_eq!(rt.posts_for(&child), None);
 }
+
+#[test]
+fn a_pile_of_posts_carries_only_the_newest_five_in_whole() {
+    let posts: Vec<(i64, serde_json::Value)> = (0..30)
+        .map(|i| (i, json!({ "from": { "name": format!("Run {i}") }, "text": format!("body {i}") })))
+        .collect();
+    let text = posted::for_turn(&posts, 30).unwrap();
+    assert_eq!(text.matches("<untrusted-content").count(), posted::FULL_POSTS);
+    assert!(text.contains("body 29") && !text.contains("body 24"));
+    assert!(text.starts_with("25 older results"));
+    assert!(text.contains("- Run 24,") && text.contains("- and 5 more"));
+    assert!(!text.contains("- Run 4,"));
+    assert_eq!(posted::for_turn(&posts[..2], 30).unwrap().matches("<untrusted-content").count(), 2);
+}
+

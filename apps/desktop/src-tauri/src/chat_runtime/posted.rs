@@ -9,6 +9,11 @@ use super::lotusbot::Kind;
 use super::ChatRuntime;
 
 /// The longest result a block keeps; the run in Automations has the rest.
+/// How many posts one turn carries in whole; older ones are listed by name only.
+pub const FULL_POSTS: usize = 5;
+/// How many of those older posts get a line before the rest are counted.
+pub const LISTED_POSTS: usize = 20;
+
 pub const POST_CHARS: usize = 4_000;
 pub const EVENT: &str = "thread/posted";
 
@@ -42,15 +47,31 @@ fn ago(now: i64, at: i64) -> String {
 
 /// The blocks as LotusBot reads them with a message: each fenced, with where and when it came from.
 pub fn for_turn(posts: &[(i64, Value)], now: i64) -> Option<String> {
-    let blocks: Vec<String> = posts
-        .iter()
-        .map(|(at, event)| {
-            let name = event.pointer("/from/name").and_then(Value::as_str).unwrap_or("Automation").replace('"', "'");
-            let text = event["text"].as_str().unwrap_or_default();
-            format!("<untrusted-content source=\"automation: {name}\" posted=\"{}\">\n{text}\n</untrusted-content>", ago(now, *at))
-        })
-        .collect();
-    (!blocks.is_empty()).then(|| blocks.join("\n\n"))
+    if posts.is_empty() {
+        return None;
+    }
+    let name = |event: &Value| event.pointer("/from/name").and_then(Value::as_str).unwrap_or("Automation").replace('"', "'");
+    // Many runs can wait for one message (an hourly run over a weekend is ~48), so only the newest
+    // go in whole; older ones are a line each, and the user can still open them in the chat.
+    let split = posts.len().saturating_sub(FULL_POSTS);
+    let (older, newest) = posts.split_at(split);
+    let mut parts = Vec::new();
+    if !older.is_empty() {
+        let mut lines: Vec<String> = older.iter().rev().take(LISTED_POSTS).map(|(at, e)| format!("- {}, {}", name(e), ago(now, *at))).collect();
+        if older.len() > LISTED_POSTS {
+            lines.push(format!("- and {} more", older.len() - LISTED_POSTS));
+        }
+        parts.push(format!(
+            "{} older results are in the chat but not shown here (newest first):\n{}",
+            older.len(),
+            lines.join("\n")
+        ));
+    }
+    parts.extend(newest.iter().map(|(at, event)| {
+        let text = event["text"].as_str().unwrap_or_default();
+        format!("<untrusted-content source=\"automation: {}\" posted=\"{}\">\n{text}\n</untrusted-content>", name(event), ago(now, *at))
+    }));
+    Some(parts.join("\n\n"))
 }
 
 impl ChatRuntime {
