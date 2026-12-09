@@ -28,6 +28,12 @@ function age(since: number | null | undefined, at: number): string | null {
   return `${Math.round(hours / 24)} days`;
 }
 
+/** "3 new since the last brief", "2 still waiting", or both. */
+export function captionCount(brief: Brief): string {
+  const parts = [brief.newCount > 0 ? `${brief.newCount} new since the last brief` : null, brief.againCount > 0 ? `${brief.againCount} still waiting` : null];
+  return parts.filter(Boolean).join(", ");
+}
+
 function coverStyle(at: number): CSSProperties {
   const { blots, ground } = coverPalette(at);
   const layers = blots.map((b) => `radial-gradient(58% 72% at ${b.x}% ${b.y}%, hsl(${b.hue} ${b.sat}% ${b.light}%) 0%, transparent 62%)`);
@@ -78,7 +84,7 @@ export function MorningBrief({ brief, automation }: { brief: Brief; automation: 
           <small>
             {automation}
             <br />
-            {brief.newCount} new since the last brief
+            {captionCount(brief)}
           </small>
         </div>
         {first && (
@@ -118,8 +124,8 @@ export function MorningBrief({ brief, automation }: { brief: Brief; automation: 
                         {ago && item.section !== "review" ? `, ${ago}` : ""}
                       </em>
                     </span>
-                    <span className="chat-brief-k" data-new={item.new || undefined}>
-                      {item.new ? "new" : item.section === "in_review" ? "in review" : "seen"}
+                    <span className="chat-brief-k" data-new={item.new || item.again || undefined}>
+                      {item.new ? "new" : item.again ? "still waiting" : item.section === "in_review" ? "in review" : "seen"}
                     </span>
                   </button>
                 </li>

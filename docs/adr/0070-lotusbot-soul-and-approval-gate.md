@@ -355,6 +355,9 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
   panggilan model murah yang tersegel (tanpa tool/MCP, ADR-0056) menulis kalimat pembuka dan memilih
   item "Start here"; daftarnya disusun Lotus, pilihan model yang tidak ada di daftar diganti. Model
   gagal: tetap terkirim dengan kalimat pembuka polos.
+- Item yang masih menunggu lebih dari 2 hari muncul lagi ("still waiting"), paling sering sekali per 2
+  hari (diputuskan Alwi 2026-12-09, opsi A). Waktu terakhir sebuah item diangkat disimpan per kunci di
+  hasil brief (`raised`). Pagi tanpa item baru dan tanpa item yang jatuh tempo tetap tanpa pesan.
 - Dinyalakan dari Settings › LotusBot › Morning summary (diputuskan Alwi, opsi B): satu saklar membuat
   satu Automation biasa, yang tetap tampil di Automations. Hari kerja 08:00 secara default.
 - Di chat, brief tampil sebagai kartu "Cover" (diputuskan Alwi, opsi B,

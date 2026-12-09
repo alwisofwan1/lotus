@@ -21,6 +21,13 @@ impl Clock for FixedClock {
     }
 }
 
+struct MovingClock(Arc<std::sync::atomic::AtomicI64>);
+impl Clock for MovingClock {
+    fn now_ms(&self) -> i64 {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
 struct Sources(Mutex<Gathered>);
 impl BriefSources for Sources {
     fn gather(&self, _: &MorningConfig) -> BoxFuture<Gathered> {
@@ -105,9 +112,13 @@ impl Setup {
 
     /// One run, with its result stored the way the engine stores it.
     async fn run(&self, key: &str) -> ActionResult {
+        self.run_with(key, Arc::new(FixedClock)).await
+    }
+
+    async fn run_with(&self, key: &str, clock: Arc<dyn Clock>) -> ActionResult {
         let ClaimOutcome::Claimed(run) = self.store.claim_run(&self.automation.id, key, 1).unwrap() else { panic!("not claimed") };
         let ctx = ActionContext { automation: self.automation.clone(), run_id: run.id.clone(), payload: Value::Null };
-        let result = self.action().execute(ctx).await;
+        let result = self.action().with_clock(clock).execute(ctx).await;
         if let ActionResult::Drafted { subject, content, .. } = &result {
             let draft = NewDraft { run_id: run.id, automation_id: self.automation.id.clone(), kind: "morning_summary".into(), subject: subject.clone(), content: content.clone() };
             self.store.save_draft(draft, NOW).unwrap();
@@ -158,6 +169,37 @@ async fn new_items_post_one_brief_and_a_quiet_morning_calls_no_model() {
     assert_eq!(items[0]["new"], true);
     assert_eq!(items[1]["new"], false);
     assert_eq!(brief["newCount"], 1);
+}
+
+#[tokio::test]
+async fn an_item_still_waiting_after_two_days_comes_up_again_at_most_every_two_days() {
+    let s = setup(Writer::default(), vec![item("pr:acme/web#4", Section::Review, 72), item("pr:acme/web#5", Section::Review, 1)]);
+    let at = Arc::new(std::sync::atomic::AtomicI64::new(NOW));
+    let clock = Arc::new(MovingClock(Arc::clone(&at)));
+    let run = |key: &'static str| {
+        let s = &s;
+        let clock = Arc::clone(&clock);
+        async move { s.run_with(key, clock).await }
+    };
+    assert!(matches!(run("schedule@1").await, ActionResult::Drafted { .. }));
+
+    // A day later: nothing new, and nothing brought up in the last two days.
+    at.store(NOW + 24 * HOUR, Ordering::SeqCst);
+    assert!(matches!(run("schedule@2").await, ActionResult::NothingToReport { .. }));
+
+    // Two days after the first brief: #4 (waiting 5 days) comes up again; #5 (2 days) too.
+    at.store(NOW + 49 * HOUR, Ordering::SeqCst);
+    let again = run("schedule@3").await;
+    assert!(matches!(&again, ActionResult::Drafted { detail, .. } if detail == "0 new, 2 still waiting; posted to LotusBot"), "{again:?}");
+    let brief = s.bot.0.lock().unwrap()[1].brief.clone().unwrap();
+    assert_eq!(brief["items"][0]["again"], true);
+    assert_eq!(brief["items"][0]["new"], false);
+    assert_eq!(brief["againCount"], 2);
+    assert!(s.bot.0.lock().unwrap()[1].text.contains("(still waiting)"));
+
+    // The next morning: they were just brought up, so quiet again.
+    at.store(NOW + 73 * HOUR, Ordering::SeqCst);
+    assert!(matches!(run("schedule@4").await, ActionResult::NothingToReport { .. }));
 }
 
 #[tokio::test]

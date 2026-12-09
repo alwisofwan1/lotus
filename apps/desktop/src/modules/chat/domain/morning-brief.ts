@@ -15,6 +15,8 @@ export const briefItemSchema = z.object({
   since_ms: z.number().nullable().optional(),
   open: z.object({ kind: z.enum(["url", "thread", "task"]), target: z.string(), workspace: z.string().nullable().optional() }),
   new: z.boolean(),
+  /** Seen before, still waiting after two days: brought up again. */
+  again: z.boolean().default(false),
 });
 
 export const morningBriefSchema = z.object({
@@ -25,6 +27,7 @@ export const morningBriefSchema = z.object({
   items: z.array(briefItemSchema),
   more: z.array(z.object({ section: z.enum(["review", "waiting", "in_review"]), count: z.number() })).default([]),
   newCount: z.number(),
+  againCount: z.number().default(0),
   failed: z.array(z.string()).default([]),
 });
 

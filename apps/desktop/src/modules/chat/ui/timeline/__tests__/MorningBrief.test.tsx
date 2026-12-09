@@ -7,7 +7,7 @@ vi.mock("@/lib/link-router", () => link);
 import { BRIEF } from "../../../domain/__tests__/morning-brief.fixture";
 import { FileLinksContext } from "../../ChatFiles";
 import { TurnActionsContext, type TurnActions } from "../../ChatTurnActions";
-import { MorningBrief, OPEN_TASK_EVENT } from "../MorningBrief";
+import { MorningBrief, OPEN_TASK_EVENT, captionCount } from "../MorningBrief";
 
 function renderBrief(open = vi.fn()) {
   const browse = vi.fn();
@@ -34,6 +34,12 @@ describe("MorningBrief (#388, direction B)", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
     expect(screen.getByText("ii")).toBeTruthy();
     expect(screen.getByText("in review")).toBeTruthy();
+  });
+
+  it("says how many are new and how many still wait", () => {
+    expect(captionCount(BRIEF)).toBe("2 new since the last brief");
+    expect(captionCount({ ...BRIEF, newCount: 0, againCount: 2 })).toBe("2 still waiting");
+    expect(captionCount({ ...BRIEF, againCount: 1 })).toBe("2 new since the last brief, 1 still waiting");
   });
 
   it("opens each item where it lives: a PR in Lotus Browser, a chat in Chat, a task in Tasks", () => {
