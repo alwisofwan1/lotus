@@ -1886,7 +1886,7 @@ span.chat-quote-review { cursor: default; }
   border: 1px solid var(--ds-border);
   border-radius: 14px;
   background: var(--ds-surface-raised);
-  box-shadow: 0 18px 40px -18px color-mix(in oklab, var(--ds-text) 45%, transparent);
+  box-shadow: 0 12px 30px -16px rgba(0, 0, 0, 0.3); /* color-literal-ok: a shadow is dark in both themes */
   transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.25, 1.1);
 }
 .brief-deck-card--2 { transform: rotate(5deg) translate(10px, -6px); }
@@ -1954,9 +1954,9 @@ span.chat-quote-review { cursor: default; }
   display: grid;
   place-items: center;
   padding: 56px 32px;
-  background: color-mix(in oklab, var(--ds-bg) 55%, transparent);
-  -webkit-backdrop-filter: blur(10px) saturate(0.9);
-  backdrop-filter: blur(10px) saturate(0.9);
+  background: color-mix(in oklab, var(--ds-bg) 62%, transparent);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
   animation: brief-fade 0.25s both;
 }
 @keyframes brief-fade { from { opacity: 0; } }
@@ -1970,7 +1970,8 @@ span.chat-quote-review { cursor: default; }
   border: 1px solid var(--ds-border);
   border-radius: 20px;
   background: var(--ds-bg);
-  box-shadow: 0 40px 100px -30px color-mix(in oklab, var(--ds-text) 40%, transparent), 0 0 0 0.5px color-mix(in oklab, var(--ds-text) 8%, transparent);
+  /* Always a dark shadow: one tinted with --ds-text glows white under the card in Dark. */
+  box-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.35); /* color-literal-ok: a shadow is dark in both themes */
   transform-origin: 92% 100%;
   animation: brief-open 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.05) both;
 }
@@ -1993,7 +1994,7 @@ span.chat-quote-review { cursor: default; }
   font: 11.5px var(--font-mono, ui-monospace, monospace);
 }
 .brief-sheet-foot span { flex: 1; }
-.brief-sheet-btn { padding: 8px 15px; border: 1px solid var(--ds-border); border-radius: 10px; background: var(--ds-surface); color: var(--ds-text); font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; }
+.brief-sheet-btn { padding: 8px 15px; border: 1px solid var(--ds-border); border-radius: 10px; background: var(--ds-surface); color: var(--ds-text); font: 500 13.5px/1.2 var(--font-sans, -apple-system, system-ui, sans-serif); cursor: pointer; }
 .brief-sheet-btn:hover { background: var(--ds-surface-raised); }
 .brief-sheet-btn--primary { border-color: var(--ds-text); background: var(--ds-text); color: var(--ds-bg); }
 .brief-sheet-btn--primary:hover { background: color-mix(in oklab, var(--ds-text) 88%, var(--ds-bg)); }
