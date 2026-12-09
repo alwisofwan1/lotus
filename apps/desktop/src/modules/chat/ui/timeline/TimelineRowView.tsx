@@ -101,6 +101,11 @@ function UserRow({ row }: { row: Extract<TimelineRow, { kind: "user" }> }) {
   );
 }
 
+/** A run's "• item" lines are plain text to Markdown and fold into one line; make them a list. */
+export function postedMarkdown(text: string): string {
+  return text.replace(/^(\s*)[•·]\s+/gm, "$1- ");
+}
+
 /**
  * An Automation's result posted into LotusBot's chat (#385, mockups/lotusbot-automation-output.html):
  * a block, not a bubble, because neither the user nor LotusBot wrote it. LotusBot reads it with the
@@ -118,7 +123,7 @@ function PostedBlock({ row }: { row: Extract<TimelineRow, { kind: "posted" }> })
         </time>
       </header>
       <div className="chat-posted-body">
-        <ChatMarkdown text={row.text} streaming={false} />
+        <ChatMarkdown text={postedMarkdown(row.text)} streaming={false} />
       </div>
       {row.cut && <p className="chat-posted-foot">Cut at 4,000 characters. The whole result is in Automations › Results.</p>}
     </section>
