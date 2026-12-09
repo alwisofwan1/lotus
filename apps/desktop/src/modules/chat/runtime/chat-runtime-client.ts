@@ -54,6 +54,8 @@ export interface ChatThread {
   turnStartedAt: number | null;
   /** What it is doing in this Lotus run: working on a turn, or waiting for the user. */
   status: "working" | "waiting" | null;
+  /** While waiting: only questions (AskUserQuestion) wait, no approval. */
+  waitingQuestion?: boolean;
   /** The chat that delegated it (lotus_chat_delegate); null for a chat the user started. */
   parentId: string | null;
   /** The SSH machine whose Lotus Host runs it (plans/chat-remote-host); null/absent = this Mac. */

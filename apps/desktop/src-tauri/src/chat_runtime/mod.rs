@@ -313,7 +313,7 @@ impl ChatRuntime {
             last_read_at: None,
             last_posted_at: None,
             turn_started_at: None,
-            status: None,
+            status: None, waiting_question: false,
             link: None,
             parent_id: None,
             machine,
@@ -520,6 +520,9 @@ impl ChatRuntime {
             thread.verify = core.verifies.get(&thread.id).map(|v| v.to_json());
             let run = core.runs.get(&thread.id);
             thread.turn_started_at = run.and_then(|run| run.active_turn.as_ref().map(|(.., at)| *at));
+            thread.waiting_question = run.is_some_and(|run| {
+                !run.pending_interactions.is_empty() && run.pending_interactions.len() == run.pending_questions.len()
+            });
             thread.status = run.and_then(|run| {
                 if !run.pending_interactions.is_empty() {
                     Some("waiting")
@@ -884,7 +887,7 @@ impl ChatRuntime {
             last_read_at: None,
             last_posted_at: None,
             turn_started_at: None,
-            status: None,
+            status: None, waiting_question: false,
             link: None,
             parent_id: None,
             machine: None,

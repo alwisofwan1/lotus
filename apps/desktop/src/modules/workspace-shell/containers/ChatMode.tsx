@@ -180,6 +180,7 @@ export function ChatMode({
       state,
       time: shortSince(thread.lastTurnEndedAt ?? thread.updatedAt, now),
       runningSince: thread.turnStartedAt ?? undefined,
+      waitingQuestion: thread.waitingQuestion === true,
       draft: draftOf(thread.id),
       children: [...nativeRows(thread.id), ...visibleChildren(children.get(thread.id) ?? [], activeId).map(childRow)],
     };
@@ -202,6 +203,7 @@ export function ChatMode({
           state,
           time: shortSince(state === "ready" ? (thread.lastTurnEndedAt ?? thread.updatedAt) : thread.updatedAt, now),
           runningSince: thread.turnStartedAt ?? undefined,
+          waitingQuestion: thread.waitingQuestion === true,
           draft: draftOf(thread.id),
           avatar: isLotusBot(thread) ? botAvatar : undefined,
           children: unfolded ? [...nativeRows(thread.id), ...visibleChildren(children.get(thread.id) ?? [], activeId).map(childRow)] : undefined,

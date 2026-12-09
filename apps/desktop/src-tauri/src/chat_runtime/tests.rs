@@ -638,7 +638,7 @@ fn a_deleted_remote_chat_frees_its_host_worktree_only_when_no_other_chat_works_t
     let t = |id: &str, cwd: &str, machine: Option<RemoteMachine>| ThreadRecord {
         id: id.into(), cwd: cwd.into(), model: None, permission_mode: "default".into(), runner: "claude".into(), provider: None,
         effort: None, provider_session_id: None, account: None, created_at: 1, updated_at: 1, title: None, imported_from: None,
-        archived: false, pinned_at: None, last_turn_ended_at: None, last_read_at: None, last_posted_at: None, turn_started_at: None, status: None,
+        archived: false, pinned_at: None, last_turn_ended_at: None, last_read_at: None, last_posted_at: None, turn_started_at: None, status: None, waiting_question: false,
         link: None, parent_id: None, machine, agent_name: None, role: None, verify: None,
     };
     let worker = t("worker", wt, Some(on("vps")));
@@ -1808,4 +1808,20 @@ fn off_record_is_per_thread_and_starts_off() {
     assert!(!rt.off_record("another"));
     rt.set_off_record(&id, false);
     assert!(!rt.off_record(&id));
+}
+
+#[test]
+fn a_waiting_question_is_told_apart_from_an_approval() {
+    let (rt, id) = runtime();
+    let listed = |rt: &ChatRuntime| rt.list_threads().unwrap().into_iter().find(|t| t.id == id).unwrap();
+    feed(&rt, &id, json!({"type": "interaction/requested", "interaction": {"id": "q1", "kind": "question", "questions": []}}));
+    let t = listed(&rt);
+    assert_eq!((t.status, t.waiting_question), (Some("waiting"), true));
+    feed(&rt, &id, json!({"type": "interaction/requested", "interaction": {"id": "p1", "kind": "toolPermission", "toolName": "Bash"}}));
+    assert!(!listed(&rt).waiting_question, "an approval waits too");
+    feed(&rt, &id, json!({"type": "interaction/resolved", "interactionId": "p1"}));
+    assert!(listed(&rt).waiting_question);
+    feed(&rt, &id, json!({"type": "interaction/resolved", "interactionId": "q1"}));
+    let t = listed(&rt);
+    assert_eq!((t.status, t.waiting_question), (None, false));
 }

@@ -115,7 +115,7 @@ pub fn session(
             last_read_at: None,
             last_posted_at: None,
             turn_started_at: None,
-            status: None,
+            status: None, waiting_question: false,
             link: None,
             parent_id: None,
             machine: None,

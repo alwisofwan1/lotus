@@ -23,6 +23,8 @@ export interface ThreadRow {
   time: string;
   /** While running: when the turn started, for the live elapsed clock. */
   runningSince?: number;
+  /** While waiting: only questions wait, so the row says Answer, not Approve. */
+  waitingQuestion?: boolean;
   /** Chats it delegated, drawn under it on a hairline spine (mockups/chat-delegation.html). */
   children?: ThreadRow[];
   /** A sub-agent the agent ran itself (D9): read-only, so no menu. */
@@ -336,7 +338,7 @@ function RailRow({
               ) : state === "running" && row.runningSince !== undefined ? (
                 <Elapsed since={row.runningSince} />
               ) : state === "waiting" ? (
-                "Approve"
+                row.waitingQuestion ? "Answer" : "Approve"
               ) : (
                 row.time
               )}

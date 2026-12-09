@@ -52,6 +52,13 @@ describe("Command Rail", () => {
     expect(open.hasAttribute("data-draft")).toBe(false);
   });
 
+  it("says Answer, not Approve, when only a question waits (#402)", () => {
+    renderRail([{ id: "ready", label: "Ready", threads: [{ ...row("q", "waiting"), waitingQuestion: true }] }]);
+    const waiting = screen.getByRole("button", { name: "Thread q, web, Waiting for you" });
+    expect(waiting).toHaveTextContent("Answer");
+    expect(waiting).not.toHaveTextContent("Approve");
+  });
+
   it("draws each group without a count when all its rows show, a waiting row's Approve, and the folder", () => {
     renderRail([
       { id: "ready", label: "Ready", threads: [row("w", "waiting"), row("r", "ready")] },

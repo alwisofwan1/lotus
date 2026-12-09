@@ -17,6 +17,8 @@ pub struct RunState {
     /// Running turn id, the seq of its `turn/started`, and when it started (ms).
     pub active_turn: Option<(String, u64, i64)>,
     pub pending_interactions: HashSet<String>,
+    /// The ones of `pending_interactions` that are questions (AskUserQuestion), not approvals.
+    pub pending_questions: HashSet<String>,
     /// When the thread's last event landed (ms): how long an open session has sat unused.
     pub last_event_at: i64,
     /// Background tasks the session still runs (`session/background`): Claude ends a turn while
@@ -44,6 +46,7 @@ impl RunState {
             "session/ended" => {
                 self.session_live = false;
                 self.pending_interactions.clear();
+                self.pending_questions.clear();
                 self.background = 0;
             }
             "session/background" => self.background = event["running"].as_u64().unwrap_or(0),
@@ -61,12 +64,16 @@ impl RunState {
             }
             "interaction/requested" => {
                 if let Some(id) = str_at("/interaction/id") {
+                    if event.pointer("/interaction/kind").and_then(Value::as_str) == Some("question") {
+                        self.pending_questions.insert(id.clone());
+                    }
                     self.pending_interactions.insert(id);
                 }
             }
             "interaction/resolved" => {
                 if let Some(id) = str_at("/interactionId") {
                     self.pending_interactions.remove(&id);
+                    self.pending_questions.remove(&id);
                 }
             }
             _ => {}

@@ -54,6 +54,9 @@ pub struct ThreadRecord {
     pub turn_started_at: Option<i64>,
     /// Not stored: "working" or "waiting" while this Lotus run drives it, else None.
     pub status: Option<&'static str>,
+    /// Not stored: while "waiting", whether only questions wait (the rail says Answer, not Approve).
+    #[serde(default)]
+    pub waiting_question: bool,
     /// Not stored: a remote thread's stream trouble, "reconnecting" or "down"; None = fine or local.
     pub link: Option<&'static str>,
     /// The thread that delegated this one (`lotus_chat_delegate`); None for a thread you started.
@@ -955,7 +958,7 @@ fn row_to_thread(row: &rusqlite::Row<'_>) -> rusqlite::Result<ThreadRecord> {
         account: row.get(15)?,
         pinned_at: row.get(16)?,
         turn_started_at: None,
-        status: None,
+        status: None, waiting_question: false,
         link: None,
         parent_id: row.get(17)?,
         machine: row
@@ -994,7 +997,7 @@ mod tests {
             last_read_at: None,
             last_posted_at: None,
             turn_started_at: None,
-            status: None,
+            status: None, waiting_question: false,
             link: None,
             parent_id: None,
             machine: None,
