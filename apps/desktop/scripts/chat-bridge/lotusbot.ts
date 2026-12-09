@@ -139,6 +139,9 @@ export function isSecretFile(path: string): boolean {
 export const SECRET_READ_REFUSED =
   "LotusBot does not open files that hold secrets (.env, .mcp.json, keys, tokens): what it reads goes to the model and into the session log. Ask the user, or delegate the work to a chat in the project.";
 
+export const GREP_LINES_REFUSED =
+  "Outside your own folder, Grep may only list matching files (output_mode files_with_matches), not show lines: a line could come from a file that holds secrets. Search again that way, then Read the file you need.";
+
 /** Why LotusBot may not run this tool call, or null when it may. Tested directly. */
 export function lotusBotToolRefusal(toolName: string, input: unknown, folder: string): string | null {
   if (LOTUSBOT_DISALLOWED_TOOLS.includes(toolName)) {
@@ -147,6 +150,13 @@ export function lotusBotToolRefusal(toolName: string, input: unknown, folder: st
   const readKey = READ_PATH_KEYS[toolName];
   const readRaw = readKey ? (input as Record<string, unknown> | null)?.[readKey] : undefined;
   if (typeof readRaw === "string" && readRaw.trim() && isSecretFile(resolve(folder, readRaw))) return SECRET_READ_REFUSED;
+  if (toolName === "Grep" && (input as Record<string, unknown> | null)?.output_mode === "content") {
+    // Outside its folder a Grep lists files, never lines: a line could come from a secret file the
+    // name check above cannot see inside a folder (decided 2026-12-09). Read then opens a file, checked.
+    const where = typeof readRaw === "string" && readRaw.trim() ? realPath(resolve(folder, readRaw)) : realPath(folder);
+    const rel = relative(realPath(folder), where);
+    if (rel.startsWith("..") || isAbsolute(rel)) return GREP_LINES_REFUSED;
+  }
   const key = WRITE_PATH_KEYS[toolName];
   if (!key) return null;
   const raw = (input as Record<string, unknown> | null)?.[key];

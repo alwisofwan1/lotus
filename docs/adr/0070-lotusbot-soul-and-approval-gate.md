@@ -337,8 +337,12 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
   `key.properties`, `*.pem|key|p12|pfx|keystore|jks`, kunci SSH privat, `credentials*`, `secret(s).*`,
   dan isi `~/.ssh`, `~/.config/gh`, `~/.aws`, `~/.docker`, `~/.gnupg`, `~/.kube` (`*.pub` dan
   `known_hosts` boleh). Aturan inti LotusBot juga menyebutnya.
-- Batas yang diketahui: `Grep` pada sebuah folder masih bisa menemukan baris di file secret yang tidak
-  di-ignore git; dan anak LotusBot (punya Bash) tidak dibatasi seperti ini.
+- `Grep` di luar folder LotusBot hanya boleh menyebut file (`files_with_matches` atau `count`), tidak
+  menampilkan baris (`output_mode: content` ditolak; diputuskan 2026-12-09, opsi B). Baris dari file
+  secret di dalam folder repo jadi tidak keluar; file yang dipilih dibuka dengan Read, yang dicek namanya.
+  Di folder LotusBot sendiri (Memory) Grep tetap normal.
+- Batas yang diketahui: token di file biasa (mis. `config.ts`) tidak dikenali, karena yang dicek nama
+  file, bukan isinya; dan anak LotusBot (punya Bash) tidak dibatasi seperti ini.
 
 ## Alternatif yang ditolak
 

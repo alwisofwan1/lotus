@@ -10,6 +10,7 @@ import {
   MEMORY_HEADING,
   POSTED_HEADING,
   SECRET_READ_REFUSED,
+  GREP_LINES_REFUSED,
   isSecretFile,
   PROPOSE_INSTEAD,
   PROFILE_HEADING,
@@ -115,7 +116,18 @@ describe("secret files (decided 2026-12-09: LotusBot reads anywhere but these)",
       expect(lotusBotToolRefusal("Read", { file_path: path }, folder), path).toBeNull();
     }
     expect(lotusBotToolRefusal("Grep", { pattern: "x", path: "/repo" }, folder)).toBeNull();
+    expect(lotusBotToolRefusal("Grep", { pattern: "x", path: "/repo", output_mode: "files_with_matches" }, folder)).toBeNull();
+    expect(lotusBotToolRefusal("Grep", { pattern: "x", path: "/repo", output_mode: "count" }, folder)).toBeNull();
     expect(lotusBotToolRefusal("Glob", { pattern: "**/.env" }, folder)).toBeNull();
+  });
+});
+
+describe("Grep lines outside LotusBot's folder", () => {
+  it("are refused; inside its folder (Memory) they are not", () => {
+    expect(lotusBotToolRefusal("Grep", { pattern: "token", path: "/repo", output_mode: "content" }, folder)).toBe(GREP_LINES_REFUSED);
+    expect(lotusBotToolRefusal("Grep", { pattern: "x", path: `${folder}/../other`, output_mode: "content" }, folder)).toBe(GREP_LINES_REFUSED);
+    expect(lotusBotToolRefusal("Grep", { pattern: "pr", path: `${folder}/memory`, output_mode: "content" }, folder)).toBeNull();
+    expect(lotusBotToolRefusal("Grep", { pattern: "pr", output_mode: "content" }, folder)).toBeNull();
   });
 });
 
