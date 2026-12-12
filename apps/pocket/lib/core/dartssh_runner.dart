@@ -23,6 +23,7 @@ class DartSshRunner implements SshRunner {
     required FutureOr<bool> Function(SshHostKey key) checkHostKey,
     required String command,
     String? stdin,
+    void Function()? onLoggedIn,
   }) async {
     final SSHSocket socket;
     try {
@@ -43,6 +44,7 @@ class DartSshRunner implements SshRunner {
     );
     try {
       await client.authenticated.timeout(timeout);
+      onLoggedIn?.call();
       final session = await client.execute(command);
       final out = session.stdout.cast<List<int>>().transform(utf8.decoder).join();
       final err = session.stderr.cast<List<int>>().transform(utf8.decoder).join();

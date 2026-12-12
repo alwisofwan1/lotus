@@ -1,6 +1,8 @@
-import '../core/ssh.dart';
 import '../models/ssh_target.dart';
 import 'pairing_outcome.dart';
+
+/// Where a connect is, for the three steps on screen.
+enum SshStep { loggingIn, gettingCode, pairing }
 
 sealed class SshPairingOutcome {
   const SshPairingOutcome();

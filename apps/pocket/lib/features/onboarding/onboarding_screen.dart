@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/theme/theme.dart';
 import '../../data/pairing_outcome.dart';
 import '../../data/pairing_repository.dart';
+import '../../data/ssh_pairing.dart';
 import '../../models/pairing.dart';
 import '../../models/pairing_invite.dart';
 import '../shared/back_glyph.dart';
@@ -10,6 +11,8 @@ import '../shared/host_label.dart';
 import '../shared/name_machine.dart';
 import '../shared/state_shapes.dart';
 import 'pairing_diagnosis.dart';
+import 'ssh/ssh_connect_screen.dart';
+import 'ssh/widgets/ssh_entry_row.dart';
 import 'widgets/diagnosis_block.dart';
 import 'widgets/pair_button.dart';
 import 'widgets/pairing_code_cells.dart';
@@ -29,10 +32,14 @@ class OnboardingScreen extends StatefulWidget {
     this.scanner,
     this.onBack,
     this.initialAddress,
+    this.ssh,
     super.key,
   });
 
   final PairingRepository pairing;
+
+  /// "Connect over SSH"; null hides the way in.
+  final SshPairing? ssh;
 
   /// Builds a live camera view, or null in a build with no camera.
   /// A bare function because `features/` may not import `core/`; null hides the button.
@@ -142,6 +149,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
+  void _openSsh() {
+    final ssh = widget.ssh;
+    if (ssh == null || _busy) return;
+    final navigator = Navigator.of(context);
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => SshConnectScreen(
+          ssh: ssh,
+          onBack: navigator.pop,
+          onPaired: () {
+            navigator.pop();
+            widget.onPaired();
+          },
+        ),
+      ),
+    );
+  }
+
   /// A typed code is complete: move focus on, never submit. Pairing on the eighth digit
   /// would register the phone under the default name before the operator reaches it.
   void _codeFilled() {
@@ -180,12 +205,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (!_form) {
       return Scaffold(
         body: SafeArea(
-          child: OrbHero(
-            icon: Icons.qr_code_scanner,
-            title: 'Pair with your Mac',
-            body: 'On your Mac: Settings → Mobile access → Pair a phone. On a VPS: run deploy/pair.sh.',
-            primary: (label: 'Scan pairing code', onTap: _scan),
-            secondary: (label: 'Type the address', onTap: _typeInstead),
+          child: Column(
+            children: [
+              Expanded(
+                child: OrbHero(
+                  icon: Icons.qr_code_scanner,
+                  title: 'Pair with your Mac',
+                  body: 'On your Mac: Settings → Mobile access → Pair a phone.',
+                  primary: (label: 'Scan pairing code', onTap: _scan),
+                  secondary: (label: 'Type the address', onTap: _typeInstead),
+                ),
+              ),
+              if (widget.ssh != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                  child: SshEntryRow(onTap: _openSsh),
+                ),
+            ],
           ),
         ),
       );
@@ -265,6 +301,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             if (_diagnosis != null) ...[
               const SizedBox(height: 22),
               DiagnosisBlock(diagnosis: _diagnosis!),
+            ],
+            if (widget.ssh != null) ...[
+              const SizedBox(height: 32),
+              SshEntryRow(onTap: _openSsh),
             ],
           ],
         ),

@@ -11,6 +11,7 @@ abstract interface class SshRunner {
     required FutureOr<bool> Function(SshHostKey key) checkHostKey,
     required String command,
     String? stdin,
+    void Function()? onLoggedIn,
   });
 }
 
@@ -21,8 +22,6 @@ class SshRun {
   final String stdout;
   final String stderr;
 }
-
-enum SshCause { refused, timedOut, unroutable, authRefused, hostKeyRejected, unknown }
 
 class SshUnavailable implements Exception {
   const SshUnavailable(this.cause, this.reason);

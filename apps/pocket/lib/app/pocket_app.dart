@@ -158,6 +158,7 @@ class _PocketAppState extends State<PocketApp> with WidgetsBindingObserver {
 
   Widget _onboarding() => OnboardingScreen(
         pairing: root.pairing,
+        ssh: root.ssh,
         // The seam becomes a plain builder here, which is the whole point: `features/`
         // gets a way to draw a camera and never a type it could reach the plugin
         // through (ADR-13 no. 1).

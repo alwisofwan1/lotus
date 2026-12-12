@@ -86,6 +86,7 @@ AppearanceSettings appearanceOf(ThemeController theme) => AppearanceSettings(
       MaterialPageRoute<void>(
         builder: (_) => OnboardingScreen(
           pairing: root.pairing,
+          ssh: root.ssh,
           scanner: root.scanner.view,
           onBack: navigator.pop,
           initialAddress: address,

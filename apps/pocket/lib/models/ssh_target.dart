@@ -63,3 +63,6 @@ class SshHostKey {
   @override
   int get hashCode => Object.hash(type, fingerprint);
 }
+
+/// Why no command ran. In `models/` so a screen can word it without reaching `core/`.
+enum SshCause { refused, timedOut, unroutable, authRefused, hostKeyRejected, unknown }

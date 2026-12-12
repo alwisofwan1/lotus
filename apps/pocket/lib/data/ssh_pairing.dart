@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../core/secure_store.dart';
 import '../core/ssh.dart';
+import '../hosts/biometric_gate.dart';
 import '../models/ssh_target.dart';
 import 'pairing_outcome.dart';
 import 'ssh_pairing_outcome.dart';
@@ -19,6 +20,7 @@ class SshPairing {
     required this.runner,
     required this.keyMaker,
     required this.pair,
+    required this.gate,
   });
 
   final SecureStore store;
@@ -26,6 +28,9 @@ class SshPairing {
   final SshKeyMaker keyMaker;
 
   final PairWith pair;
+
+  /// Forgetting a host key lets a different server in, so it asks like any mutation (ADR-8).
+  final BiometricGate gate;
 
   static const String _keyEntry = 'ssh:key';
   static const String _knownPrefix = 'ssh:known:';
@@ -43,13 +48,21 @@ class SshPairing {
   Future<String> authorizedKeysLine() async =>
       'restrict,command="$pairCommand" ${await publicKey()}';
 
-  Future<void> forgetHostKey(SshTarget target) => store.delete('$_knownPrefix${target.knownHostKey}');
+  /// False when the operator did not confirm; the old key then stays trusted.
+  Future<bool> forgetHostKey(SshTarget target) async {
+    final verdict = await gate.authorize('Forget the key of ${target.knownHostKey}');
+    if (!verdict.allowed) return false;
+    await store.delete('$_knownPrefix${target.knownHostKey}');
+    return true;
+  }
 
   Future<SshPairingOutcome> connect({
     required SshTarget target,
     required String deviceName,
     required Future<bool> Function(SshHostKey key) trustNewHost,
+    void Function(SshStep step)? onStep,
   }) async {
+    onStep?.call(SshStep.loggingIn);
     final key = await _loginKey();
     final knownEntry = '$_knownPrefix${target.knownHostKey}';
     final known = _decodeHostKey((await store.readAll())[knownEntry]);
@@ -61,6 +74,7 @@ class SshPairing {
         target: target,
         privateKeyPem: key.privatePem,
         command: pairCommand,
+        onLoggedIn: () => onStep?.call(SshStep.gettingCode),
         checkHostKey: (presented) async {
           if (known != null) {
             if (presented == known) return true;
@@ -88,6 +102,7 @@ class SshPairing {
     final address = body?['address'];
     final code = body?['code'];
     if (address is String && code is String) {
+      onStep?.call(SshStep.pairing);
       return SshPairingFinished(await pair(address: address, code: code, deviceName: deviceName));
     }
     final slug = body?['error'];

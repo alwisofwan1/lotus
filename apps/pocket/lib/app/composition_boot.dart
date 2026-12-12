@@ -13,6 +13,7 @@ Future<CompositionRoot> bootRoot({
   QrScanner? scanner,
   VoiceRecorder? recorder,
   RefreshKeys? refreshKeys,
+  SshRunner? sshRunner,
   AppBuild? build,
   Clock now = systemClock,
 }) async {
@@ -97,6 +98,17 @@ Future<CompositionRoot> bootRoot({
     gate: gate,
   );
 
+  final pairing = PairingRepository(
+    credentials: credentials,
+    registry: registry,
+    transport: http,
+    // Unpairing removes a machine *entirely*: its rows leave the switcher and
+    // the remembered project goes with it, if it was that machine's.
+    fleet: fleet,
+    snippets: snippets,
+    keys: keys,
+  );
+
   return CompositionRoot._(
     credentials: credentials,
     projects: projects,
@@ -120,15 +132,13 @@ Future<CompositionRoot> bootRoot({
     buildSeen: buildSeen,
     themeChoice: themeChoice,
     feedback: feedback,
-    pairing: PairingRepository(
-      credentials: credentials,
-      registry: registry,
-      transport: http,
-      // Unpairing removes a machine *entirely*: its rows leave the switcher and
-      // the remembered project goes with it, if it was that machine's.
-      fleet: fleet,
-      snippets: snippets,
-      keys: keys,
+    pairing: pairing,
+    ssh: SshPairing(
+      store: store,
+      runner: sshRunner ?? const DartSshRunner(),
+      keyMaker: const Ed25519KeyMaker(),
+      pair: pairing.pair,
+      gate: gate,
     ),
     // `UnavailablePushTokens` by default, and that is the honest default: without the
     // messaging plugin and a Firebase project this build genuinely cannot receive a

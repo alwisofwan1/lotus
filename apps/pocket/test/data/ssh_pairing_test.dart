@@ -5,6 +5,7 @@ import 'package:lotus_pocket/core/ssh.dart';
 import 'package:lotus_pocket/data/pairing_outcome.dart';
 import 'package:lotus_pocket/data/ssh_pairing.dart';
 import 'package:lotus_pocket/data/ssh_pairing_outcome.dart';
+import 'package:lotus_pocket/hosts/biometric_gate.dart';
 import 'package:lotus_pocket/models/ssh_target.dart';
 
 import '../support/fake_security.dart';
@@ -31,6 +32,7 @@ class FakeRunner implements SshRunner {
     required FutureOr<bool> Function(SshHostKey key) checkHostKey,
     required String command,
     String? stdin,
+    void Function()? onLoggedIn,
   }) async {
     calls.add((command: command, stdin: stdin, pem: privateKeyPem));
     if (!await checkHostKey(presents)) {
@@ -38,6 +40,7 @@ class FakeRunner implements SshRunner {
     }
     final failure = fail;
     if (failure != null) throw failure;
+    onLoggedIn?.call();
     return answer;
   }
 }
@@ -59,6 +62,7 @@ void main() {
   late List<({String address, String code, String deviceName})> paired;
   late SshPairing ssh;
   late List<SshHostKey> asked;
+  late FakeBiometrics biometrics;
   var trust = true;
 
   setUp(() {
@@ -68,7 +72,9 @@ void main() {
     paired = [];
     asked = [];
     trust = true;
+    biometrics = FakeBiometrics();
     ssh = SshPairing(
+      gate: BiometricGate(biometrics),
       store: store,
       runner: runner,
       keyMaker: keys,
@@ -79,9 +85,10 @@ void main() {
     );
   });
 
-  Future<SshPairingOutcome> connect() => ssh.connect(
+  Future<SshPairingOutcome> connect({void Function(SshStep)? onStep}) => ssh.connect(
         target: _vps,
         deviceName: 'Tablet',
+        onStep: onStep,
         trustNewHost: (key) async {
           asked.add(key);
           return trust;
@@ -102,6 +109,7 @@ void main() {
     test('survives a restart', () async {
       final first = await ssh.publicKey();
       final reborn = SshPairing(
+        gate: BiometricGate(biometrics),
         store: store,
         runner: runner,
         keyMaker: keys,
@@ -159,11 +167,36 @@ void main() {
     test('forgetting a host key lets the next connect ask again', () async {
       await connect();
       runner.presents = _otherKey;
-      await ssh.forgetHostKey(_vps);
+      expect(await ssh.forgetHostKey(_vps), isTrue);
 
       await connect();
 
       expect(asked, [_hostKey, _otherKey]);
+    });
+
+    test('forgetting a host key needs the operator; a refusal keeps it', () async {
+      await connect();
+      biometrics.answer = false;
+
+      expect(await ssh.forgetHostKey(_vps), isFalse);
+      expect(store.entries.keys.where((k) => k.startsWith('ssh:known:')), hasLength(1));
+    });
+
+    test('reports its steps in order', () async {
+      final steps = <SshStep>[];
+
+      await connect(onStep: steps.add);
+
+      expect(steps, [SshStep.loggingIn, SshStep.gettingCode, SshStep.pairing]);
+    });
+
+    test('a refused login never reaches the code step', () async {
+      runner.fail = const SshUnavailable(SshCause.authRefused, 'publickey');
+      final steps = <SshStep>[];
+
+      await connect(onStep: steps.add);
+
+      expect(steps, [SshStep.loggingIn]);
     });
 
     test('a refused login hands back an authorized_keys line pinned to the pairing command', () async {

@@ -3,6 +3,8 @@ import 'dart:async';
 import '../core/biometrics.dart';
 import '../core/build_info.dart';
 import '../core/clock.dart';
+import '../core/dartssh_runner.dart';
+import '../core/ssh.dart';
 import '../core/device_biometrics.dart';
 import '../core/device_voice_recorder.dart';
 import '../core/http_transport.dart';
@@ -33,6 +35,7 @@ import '../data/transcript_pager.dart';
 import '../data/measurement_log.dart';
 import '../data/output_buffer.dart';
 import '../data/pairing_repository.dart';
+import '../data/ssh_pairing.dart';
 import '../data/push_repository.dart';
 import '../data/wake_resolver.dart';
 import '../hosts/biometric_gate.dart';
@@ -78,6 +81,7 @@ class CompositionRoot {
     required this.feedback,
     required this.measurements,
     required this.refreshKeys,
+    required this.ssh,
   });
 
   final Credentials credentials;
@@ -93,6 +97,9 @@ class CompositionRoot {
   final ProjectRepository projects;
   final OutputBuffer output;
   final PairingRepository pairing;
+
+  /// "Connect over SSH": pairs a server with no screen, through [pairing].
+  final SshPairing ssh;
 
   /// Keeps every host that can wake this phone told where to reach it (ADR-4).
   final PushRepository push;
