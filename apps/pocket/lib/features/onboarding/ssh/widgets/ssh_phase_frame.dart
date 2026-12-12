@@ -5,7 +5,13 @@ import '../ssh_type.dart';
 
 /// Shared frame for every phase: title, route, content, actions pinned to the bottom.
 class SshPhaseFrame extends StatelessWidget {
-  const SshPhaseFrame({required this.title, required this.route, required this.children, required this.actions, super.key});
+  const SshPhaseFrame({
+    required this.title,
+    required this.route,
+    required this.children,
+    required this.actions,
+    super.key,
+  });
 
   final String? title;
   final Widget route;

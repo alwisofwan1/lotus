@@ -44,10 +44,7 @@ class VisualHostKey extends StatelessWidget {
           children: [
             for (final level in cells)
               DecoratedBox(
-                decoration: BoxDecoration(
-                  color: inks[level],
-                  borderRadius: const BorderRadius.all(Radius.circular(2)),
-                ),
+                decoration: BoxDecoration(color: inks[level], borderRadius: const BorderRadius.all(Radius.circular(2))),
               ),
           ],
         ),

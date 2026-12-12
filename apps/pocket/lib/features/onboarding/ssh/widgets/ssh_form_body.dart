@@ -88,14 +88,14 @@ class _Understood extends StatelessWidget {
         if (value.text.trim().isEmpty) return Text('user@host, or user@host:port', style: t.meta);
         return switch (readSshTarget(value.text)) {
           SshTargetReadable(:final target) => Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                _Tag(name: 'user', value: target.user),
-                _Tag(name: 'host', value: target.host),
-                _Tag(name: 'port', value: '${target.port}'),
-              ],
-            ),
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              _Tag(name: 'user', value: target.user),
+              _Tag(name: 'host', value: target.host),
+              _Tag(name: 'port', value: '${target.port}'),
+            ],
+          ),
           SshTargetUnreadable(:final reason) => Text(reason, style: t.meta),
         };
       },
@@ -154,7 +154,7 @@ class _KeyRow extends StatelessWidget {
               children: [
                 Text("This phone's key", style: t.label),
                 const SizedBox(height: 2),
-                Text('Can only pair. It cannot open a shell.', style: t.meta),
+                Text('Only makes pairing codes. Lost this phone? Delete its line on the server too.', style: t.meta),
               ],
             ),
           ),
@@ -198,8 +198,10 @@ class SshField extends StatelessWidget {
     final t = context.tokens;
     final base = (mono ? t.mono : t.ui).copyWith(fontSize: 15, height: 20 / 15);
     final radius = context.shape.radius(ShapeRole.field);
-    OutlineInputBorder ring(Color color, double width) =>
-        OutlineInputBorder(borderRadius: radius, borderSide: BorderSide(color: color, width: width));
+    OutlineInputBorder ring(Color color, double width) => OutlineInputBorder(
+      borderRadius: radius,
+      borderSide: BorderSide(color: color, width: width),
+    );
     return TextField(
       controller: controller,
       autofocus: autofocus,

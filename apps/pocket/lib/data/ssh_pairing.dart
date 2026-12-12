@@ -7,11 +7,8 @@ import '../models/ssh_target.dart';
 import 'pairing_outcome.dart';
 import 'ssh_pairing_outcome.dart';
 
-typedef PairWith = Future<PairingOutcome> Function({
-  required String address,
-  required String code,
-  required String deviceName,
-});
+typedef PairWith =
+    Future<PairingOutcome> Function({required String address, required String code, required String deviceName});
 
 /// "Connect over SSH": log in, mint a code with `pair.sh --json`, then pair as a scan would.
 class SshPairing {
@@ -44,9 +41,9 @@ class SshPairing {
   Future<String> publicKey() async => (await _loginKey()).publicLine;
 
   /// The line to add on the server: this key may run [pairCommand] and nothing else,
-  /// so a lost phone cannot open a shell on a host with passwordless sudo.
-  Future<String> authorizedKeysLine() async =>
-      'restrict,command="$pairCommand" ${await publicKey()}';
+  /// so it opens no shell itself. It still mints pairing codes, and a code admits a device to the
+  /// host's terminals: a lost phone needs this line deleted on the server, not only a revoke in Lotus.
+  Future<String> authorizedKeysLine() async => 'restrict,command="$pairCommand" ${await publicKey()}';
 
   /// False when the operator did not confirm; the old key then stays trusted.
   Future<bool> forgetHostKey(SshTarget target) async {
@@ -183,8 +180,7 @@ class _HostCheck {
     SecureStore store,
     String entry,
     Future<bool> Function(SshHostKey key) trustNew,
-  ) async =>
-      _HostCheck._(store, entry, SshPairing._decodeHostKey((await store.readAll())[entry]), trustNew);
+  ) async => _HostCheck._(store, entry, SshPairing._decodeHostKey((await store.readAll())[entry]), trustNew);
 
   final SecureStore _store;
   final String _entry;

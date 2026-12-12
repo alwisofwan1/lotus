@@ -201,36 +201,32 @@ class _SshConnectScreenState extends State<SshConnectScreen> {
   }
 
   Widget _body(_Phase phase, String server) => switch (phase) {
-        _Form() => SshFormBody(
-            server: _server,
-            name: _name,
-            keyLine: _keyLine,
-            serverError: _serverError,
-            routeLabel: server,
-            onChanged: () => setState(() => _serverError = null),
-            onConnect: _connect,
-          ),
-        _Connecting(:final step, :final took, :final withPassword) => SshProgressBody(
-            step: step,
-            took: took,
-            withPassword: withPassword,
-            server: server,
-            onCancel: _back,
-          ),
-        _Failed(:final view) => SshFailureBody(
-            view: view,
-            server: server,
-            onTryAgain: _connect,
-            onForgetKey: _forgetAndRetry,
-            onCancel: _back,
-            password: _password,
-            user: _target?.user ?? '',
-            onAddKey: _addKey,
-          ),
-        _Paired(:final hostLabel) => SshPairedBody(
-            server: server,
-            hostLabel: hostLabel,
-            onOpen: widget.onPaired,
-          ),
-      };
+    _Form() => SshFormBody(
+      server: _server,
+      name: _name,
+      keyLine: _keyLine,
+      serverError: _serverError,
+      routeLabel: server,
+      onChanged: () => setState(() => _serverError = null),
+      onConnect: _connect,
+    ),
+    _Connecting(:final step, :final took, :final withPassword) => SshProgressBody(
+      step: step,
+      took: took,
+      withPassword: withPassword,
+      server: server,
+      onCancel: _back,
+    ),
+    _Failed(:final view) => SshFailureBody(
+      view: view,
+      server: server,
+      onTryAgain: _connect,
+      onForgetKey: _forgetAndRetry,
+      onCancel: _back,
+      password: _password,
+      user: _target?.user ?? '',
+      onAddKey: _addKey,
+    ),
+    _Paired(:final hostLabel) => SshPairedBody(server: server, hostLabel: hostLabel, onOpen: widget.onPaired),
+  };
 }

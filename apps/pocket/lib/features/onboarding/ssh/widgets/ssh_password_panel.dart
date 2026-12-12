@@ -93,7 +93,10 @@ class _SshPasswordPanelState extends State<SshPasswordPanel> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text('Add it from another device', style: t.label.copyWith(fontWeight: FontWeight.w400, color: t.dim)),
+                          Text(
+                            'Add it from another device',
+                            style: t.label.copyWith(fontWeight: FontWeight.w400, color: t.dim),
+                          ),
                           const SizedBox(height: 2),
                           Text('Copy one line to authorized_keys', style: t.meta),
                         ],
@@ -110,7 +113,7 @@ class _SshPasswordPanelState extends State<SshPasswordPanel> {
               ),
             ),
           ),
-          if (_manual) SshCodeBlock(code: manual, note: 'Pairing only, no shell'),
+          if (_manual) SshCodeBlock(code: manual, note: 'Only makes pairing codes'),
         ],
       ],
     );

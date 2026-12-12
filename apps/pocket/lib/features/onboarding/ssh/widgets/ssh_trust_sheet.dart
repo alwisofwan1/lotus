@@ -15,7 +15,9 @@ Future<bool> showSshTrustSheet(BuildContext context, {required SshTarget target,
     barrierColor: sheet.barrier,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (context) => SafeArea(child: _TrustSheet(target: target, hostKey: key)),
+    builder: (context) => SafeArea(
+      child: _TrustSheet(target: target, hostKey: key),
+    ),
   );
   return trusted ?? false;
 }
@@ -38,11 +40,16 @@ class _TrustSheet extends StatelessWidget {
           Text('Is this your server?', style: t.title),
           const SizedBox(height: 8),
           Text.rich(
-            TextSpan(children: [
-              const TextSpan(text: 'First visit to '),
-              TextSpan(text: target.host, style: t.code.copyWith(color: t.dim)),
-              const TextSpan(text: '. Pocket will remember this key and stop if it ever changes.'),
-            ]),
+            TextSpan(
+              children: [
+                const TextSpan(text: 'First visit to '),
+                TextSpan(
+                  text: target.host,
+                  style: t.code.copyWith(color: t.dim),
+                ),
+                const TextSpan(text: '. Pocket will remember this key and stop if it ever changes.'),
+              ],
+            ),
             style: t.prose.copyWith(fontSize: 15, height: 22 / 15),
           ),
           const SizedBox(height: 24),

@@ -161,22 +161,22 @@ class _LinkState extends State<_Link> with SingleTickerProviderStateMixin {
         child: switch (widget.mark) {
           RouteMark.bad => _Broken(color: t.error, ground: t.bg),
           RouteMark.go => AnimatedBuilder(
-              animation: _run,
-              builder: (_, _) => CustomPaint(
-                painter: _RunPainter(
-                  base: t.lineStrong,
-                  runner: t.live,
-                  at: MediaQuery.disableAnimationsOf(context) ? null : AppMotion.curve.transform(_run.value),
-                ),
+            animation: _run,
+            builder: (_, _) => CustomPaint(
+              painter: _RunPainter(
+                base: t.lineStrong,
+                runner: t.live,
+                at: MediaQuery.disableAnimationsOf(context) ? null : AppMotion.curve.transform(_run.value),
               ),
             ),
+          ),
           _ => Center(
-              child: AnimatedContainer(
-                duration: AppMotion.of(context, AppMotion.settle),
-                height: 1.5,
-                color: widget.mark == RouteMark.ok ? t.live : t.lineStrong,
-              ),
+            child: AnimatedContainer(
+              duration: AppMotion.of(context, AppMotion.settle),
+              height: 1.5,
+              color: widget.mark == RouteMark.ok ? t.live : t.lineStrong,
             ),
+          ),
         },
       ),
     );

@@ -87,7 +87,10 @@ class _CopyChipState extends State<CopyChip> {
       excludeSemantics: true,
       child: Material(
         color: t.raise,
-        shape: RoundedRectangleBorder(borderRadius: radius, side: BorderSide(color: t.lineStrong)),
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(color: t.lineStrong),
+        ),
         child: InkWell(
           onTap: _copy,
           borderRadius: radius,
