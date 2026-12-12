@@ -24,6 +24,7 @@ class DartSshRunner implements SshRunner {
     required String command,
     String? stdin,
     void Function()? onLoggedIn,
+    String? password,
   }) async {
     final SSHSocket socket;
     try {
@@ -32,10 +33,25 @@ class DartSshRunner implements SshRunner {
       throw SshUnavailable(_networkCause(e), '$e');
     }
     var keyRejected = false;
+    // Offered once: a second ask means it was wrong, and null ends the attempt instead of looping.
+    var offered = false;
+    String? once() {
+      if (password == null || offered) return null;
+      offered = true;
+      return password;
+    }
+
     final client = SSHClient(
       socket,
       username: target.user,
-      identities: SSHKeyPair.fromPem(privateKeyPem),
+      identities: password == null ? SSHKeyPair.fromPem(privateKeyPem) : null,
+      onPasswordRequest: password == null ? null : once,
+      onUserInfoRequest: password == null
+          ? null
+          : (request) {
+              final answer = once();
+              return answer == null ? null : [for (final p in request.prompts) p.echo ? '' : answer];
+            },
       onVerifyHostKey: (type, fingerprint) async {
         final trusted = await checkHostKey(SshHostKey(type: type, fingerprint: utf8.decode(fingerprint)));
         keyRejected = !trusted;

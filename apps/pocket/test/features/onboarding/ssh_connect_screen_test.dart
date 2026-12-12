@@ -22,6 +22,8 @@ class ScriptedRunner implements SshRunner {
   SshUnavailable? fail;
   String stdout = _codeJson;
   Completer<void>? hold;
+  String? acceptPassword;
+  final List<String?> passwords = [];
 
   @override
   Future<SshRun> run({
@@ -31,8 +33,15 @@ class ScriptedRunner implements SshRunner {
     required String command,
     String? stdin,
     void Function()? onLoggedIn,
+    String? password,
   }) async {
+    passwords.add(password);
     if (!await checkHostKey(_hostKey)) throw const SshUnavailable(SshCause.hostKeyRejected, 'no');
+    if (password != null) {
+      if (password != acceptPassword) throw const SshUnavailable(SshCause.authRefused, 'password');
+      fail = null;
+      return const SshRun(exitCode: 0, stdout: '', stderr: '');
+    }
     final failure = fail;
     if (failure != null) throw failure;
     onLoggedIn?.call();
@@ -169,7 +178,7 @@ void main() {
     await sheetUp(tester);
   });
 
-  testWidgets('a refused key shows the authorized_keys line to copy', (tester) async {
+  testWidgets('a refused key offers the password, with the pinned line one tap away', (tester) async {
     await mount(tester);
     runner.fail = const SshUnavailable(SshCause.authRefused, 'publickey');
 
@@ -179,8 +188,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text("Add this phone's key"), findsOneWidget);
+    expect(find.text('Add key and connect'), findsOneWidget);
+    expect(find.textContaining('lotus-pair --json'), findsNothing);
+    await tester.tap(find.text('Add it from another device'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('restrict,command="lotus-pair --json" ssh-ed25519 AAAA lotus-pocket'), findsOneWidget);
-    expect(find.text('Try again'), findsOneWidget);
   });
 
   testWidgets('a stopped host says what to run', (tester) async {
@@ -194,5 +206,49 @@ void main() {
 
     expect(find.text('Lotus is not running there'), findsOneWidget);
     expect(find.text('sudo systemctl start lotus-host'), findsOneWidget);
+  });
+
+  testWidgets('password once: adds the key, pairs, and keeps no password on screen', (tester) async {
+    pairAnswer = PairingSucceeded(_device());
+    await mount(tester);
+    runner.fail = const SshUnavailable(SshCause.authRefused, 'publickey');
+    runner.acceptPassword = 'hunter2';
+
+    await typeAndConnect(tester, 'dev@100.64.0.10');
+    await sheetUp(tester);
+    await tester.tap(find.text('Trust this server'));
+    await tester.pumpAndSettle();
+    expect(find.text('Password for dev'), findsOneWidget);
+    expect(find.text('Used once to add the key. Never saved.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'hunter2');
+    await tester.pump();
+    await tester.tap(find.text('Add key and connect'));
+    await tester.pumpAndSettle();
+
+    expect(runner.passwords, [null, 'hunter2', null]);
+    expect(find.text('devbox is paired'), findsOneWidget);
+    expect(find.text('hunter2'), findsNothing);
+  });
+
+  testWidgets('a wrong password says so and offers the manual line', (tester) async {
+    await mount(tester);
+    runner.fail = const SshUnavailable(SshCause.authRefused, 'publickey');
+    runner.acceptPassword = 'right';
+
+    await typeAndConnect(tester, 'dev@100.64.0.10');
+    await sheetUp(tester);
+    await tester.tap(find.text('Trust this server'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'wrong');
+    await tester.pump();
+    await tester.tap(find.text('Add key and connect'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('That password did not work.'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+    await tester.tap(find.text('Add it from another device'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('authorized_keys'), findsWidgets);
   });
 }

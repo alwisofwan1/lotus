@@ -20,6 +20,14 @@ void main() {
     expect(v.route.toServer, RouteMark.bad);
   });
 
+  test('a refused key offers the password first; a refused password says so', () {
+    expect(view(const SshKeyNotAccepted('k')).next, SshNextMove.password);
+    expect(view(const SshKeyNotAccepted('k')).passwordRefused, isFalse);
+    final refused = view(const SshPasswordRefused('k'));
+    expect((refused.next, refused.passwordRefused), (SshNextMove.password, true));
+    expect(refused.command, contains("'k'"));
+  });
+
   test('a changed key offers only forgetting it, and shows both keys', () {
     const a = SshHostKey(type: 'ssh-ed25519', fingerprint: 'SHA256:a');
     const b = SshHostKey(type: 'ssh-ed25519', fingerprint: 'SHA256:b');

@@ -21,10 +21,11 @@ class _Form extends _Phase {
 }
 
 class _Connecting extends _Phase {
-  const _Connecting(this.step, this.took);
+  const _Connecting(this.step, this.took, {this.withPassword = false});
 
   final SshStep step;
   final Map<SshStep, Duration> took;
+  final bool withPassword;
 }
 
 class _Failed extends _Phase {
@@ -54,6 +55,7 @@ class SshConnectScreen extends StatefulWidget {
 class _SshConnectScreenState extends State<SshConnectScreen> {
   final _server = TextEditingController();
   final _name = TextEditingController(text: 'Lotus Pocket');
+  final _password = TextEditingController();
   _Phase _phase = const _Form();
   SshTarget? _target;
   String? _keyLine;
@@ -74,6 +76,7 @@ class _SshConnectScreenState extends State<SshConnectScreen> {
   void dispose() {
     _server.dispose();
     _name.dispose();
+    _password.dispose();
     super.dispose();
   }
 
@@ -84,30 +87,52 @@ class _SshConnectScreenState extends State<SshConnectScreen> {
       return;
     }
     final target = (reading as SshTargetReadable).target;
+    await _run(target, null);
+  }
+
+  /// The password is taken out of the field before the call, so it lives only as long as the login.
+  Future<void> _addKey() async {
+    final target = _target;
+    if (target == null || _password.text.isEmpty) return;
+    final password = _password.text;
+    _password.clear();
+    await _run(target, password);
+  }
+
+  Future<void> _run(SshTarget target, String? password) async {
     final attempt = ++_attempt;
     final clock = Stopwatch()..start();
     final took = <SshStep, Duration>{};
-    var current = SshStep.loggingIn;
+    final withPassword = password != null;
+    var current = withPassword ? SshStep.addingKey : SshStep.loggingIn;
     FocusScope.of(context).unfocus();
     Tactile.sent();
     setState(() {
       _target = target;
       _serverError = null;
-      _phase = _Connecting(current, Map.of(took));
+      _phase = _Connecting(current, Map.of(took), withPassword: withPassword);
     });
 
-    final outcome = await widget.ssh.connect(
-      target: target,
-      deviceName: _name.text,
-      trustNewHost: (key) => showSshTrustSheet(context, target: target, key: key),
-      onStep: (step) {
-        if (step == current) return;
-        took[current] = clock.elapsed;
-        clock.reset();
-        current = step;
-        if (mounted && attempt == _attempt) setState(() => _phase = _Connecting(step, Map.of(took)));
-      },
-    );
+    void onStep(SshStep step) {
+      if (step == current) return;
+      took[current] = clock.elapsed;
+      clock.reset();
+      current = step;
+      if (mounted && attempt == _attempt) {
+        setState(() => _phase = _Connecting(step, Map.of(took), withPassword: withPassword));
+      }
+    }
+
+    Future<bool> trust(SshHostKey key) => showSshTrustSheet(context, target: target, key: key);
+    final outcome = password == null
+        ? await widget.ssh.connect(target: target, deviceName: _name.text, trustNewHost: trust, onStep: onStep)
+        : await widget.ssh.addKeyAndConnect(
+            target: target,
+            password: password,
+            deviceName: _name.text,
+            trustNewHost: trust,
+            onStep: onStep,
+          );
     if (!mounted || attempt != _attempt) return;
 
     if (outcome case SshPairingFinished(pairing: PairingSucceeded(:final device))) {
@@ -185,9 +210,10 @@ class _SshConnectScreenState extends State<SshConnectScreen> {
             onChanged: () => setState(() => _serverError = null),
             onConnect: _connect,
           ),
-        _Connecting(:final step, :final took) => SshProgressBody(
+        _Connecting(:final step, :final took, :final withPassword) => SshProgressBody(
             step: step,
             took: took,
+            withPassword: withPassword,
             server: server,
             onCancel: _back,
           ),
@@ -197,6 +223,9 @@ class _SshConnectScreenState extends State<SshConnectScreen> {
             onTryAgain: _connect,
             onForgetKey: _forgetAndRetry,
             onCancel: _back,
+            password: _password,
+            user: _target?.user ?? '',
+            onAddKey: _addKey,
           ),
         _Paired(:final hostLabel) => SshPairedBody(
             server: server,

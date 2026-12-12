@@ -21,7 +21,7 @@ class RouteState {
   static const RouteState paired = RouteState(RouteMark.ok, RouteMark.ok, RouteMark.ok, RouteMark.ok, RouteMark.ok);
 
   static RouteState during(SshStep step) => switch (step) {
-        SshStep.loggingIn =>
+        SshStep.addingKey || SshStep.loggingIn =>
           const RouteState(RouteMark.ok, RouteMark.go, RouteMark.idle, RouteMark.idle, RouteMark.idle),
         SshStep.gettingCode =>
           const RouteState(RouteMark.ok, RouteMark.ok, RouteMark.ok, RouteMark.go, RouteMark.idle),
@@ -36,7 +36,7 @@ class RouteState {
       RouteState(RouteMark.ok, RouteMark.ok, RouteMark.ok, RouteMark.bad, RouteMark.bad);
 }
 
-enum SshNextMove { tryAgain, forgetKey }
+enum SshNextMove { tryAgain, forgetKey, password }
 
 /// A stopped connect, worded as what to do next.
 class SshFailureView {
@@ -50,6 +50,7 @@ class SshFailureView {
     this.next = SshNextMove.tryAgain,
     this.trusted,
     this.presented,
+    this.passwordRefused = false,
   });
 
   final String title;
@@ -65,6 +66,9 @@ class SshFailureView {
   final SshNextMove next;
   final SshHostKey? trusted;
   final SshHostKey? presented;
+
+  /// The last password did not open the server (or it takes keys only).
+  final bool passwordRefused;
 }
 
 const String _reinstall = 'bash packages/host/deploy/install.sh';
@@ -73,13 +77,8 @@ const String _reinstall = 'bash packages/host/deploy/install.sh';
 SshFailureView? failureViewOf(SshPairingOutcome outcome, SshTarget target) => switch (outcome) {
       SshPairingFinished(:final pairing) => _pairingView(pairing),
       SshHostKeyDeclined() => null,
-      SshKeyNotAccepted(:final authorizedKeysLine) => SshFailureView(
-          title: "Add this phone's key",
-          body: 'The server does not know this phone yet. Run this once on it, then try again.',
-          route: RouteState.serverUnreached,
-          command: "echo '$authorizedKeysLine' >> ~/.ssh/authorized_keys",
-          commandNote: 'Pairing only, no shell',
-        ),
+      SshKeyNotAccepted(:final authorizedKeysLine) => _addKeyView(authorizedKeysLine, refused: false),
+      SshPasswordRefused(:final authorizedKeysLine) => _addKeyView(authorizedKeysLine, refused: true),
       SshHostKeyChanged(:final expected, :final presented) => SshFailureView(
           title: "This server's key changed",
           body: 'Pocket stopped before logging in. A reinstall does this. So does someone in the middle.',
@@ -96,6 +95,17 @@ SshFailureView? failureViewOf(SshPairingOutcome outcome, SshTarget target) => sw
         ),
       SshHostNotReady(:final slug, :final message) => _hostView(slug, message),
     };
+
+/// The key is unknown to the server: offer the password once, with the manual line behind a row.
+SshFailureView _addKeyView(String line, {required bool refused}) => SshFailureView(
+      title: "Add this phone's key",
+      body: 'The server does not know this phone yet. Pocket can add its key for you.',
+      route: RouteState.serverUnreached,
+      command: "echo '$line' >> ~/.ssh/authorized_keys",
+      commandNote: 'Pairing only, no shell',
+      next: SshNextMove.password,
+      passwordRefused: refused,
+    );
 
 SshFailureView? _pairingView(PairingOutcome pairing) {
   final diagnosis = PairingDiagnosis.of(pairing);

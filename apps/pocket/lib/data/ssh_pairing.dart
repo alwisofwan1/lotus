@@ -64,9 +64,7 @@ class SshPairing {
   }) async {
     onStep?.call(SshStep.loggingIn);
     final key = await _loginKey();
-    final knownEntry = '$_knownPrefix${target.knownHostKey}';
-    final known = _decodeHostKey((await store.readAll())[knownEntry]);
-    SshHostKey? changedTo;
+    final check = await _HostCheck.load(store, '$_knownPrefix${target.knownHostKey}', trustNewHost);
 
     final SshRun reply;
     try {
@@ -75,27 +73,15 @@ class SshPairing {
         privateKeyPem: key.privatePem,
         command: pairCommand,
         onLoggedIn: () => onStep?.call(SshStep.gettingCode),
-        checkHostKey: (presented) async {
-          if (known != null) {
-            if (presented == known) return true;
-            changedTo = presented;
-            return false;
-          }
-          if (!await trustNewHost(presented)) return false;
-          await store.write(knownEntry, '${presented.type} ${presented.fingerprint}');
-          return true;
-        },
+        checkHostKey: check.verify,
       );
     } on SshUnavailable catch (failure) {
-      final presented = changedTo;
-      if (known != null && presented != null) {
-        return SshHostKeyChanged(expected: known, presented: presented);
-      }
-      return switch (failure.cause) {
-        SshCause.hostKeyRejected => const SshHostKeyDeclined(),
-        SshCause.authRefused => SshKeyNotAccepted(await authorizedKeysLine()),
-        _ => SshUnreachable(failure.cause, failure.reason),
-      };
+      return check.changed ??
+          switch (failure.cause) {
+            SshCause.hostKeyRejected => const SshHostKeyDeclined(),
+            SshCause.authRefused => SshKeyNotAccepted(await authorizedKeysLine()),
+            _ => SshUnreachable(failure.cause, failure.reason),
+          };
     }
 
     final body = _decodeJson(reply.stdout);
@@ -109,6 +95,52 @@ class SshPairing {
     if (slug is String) return SshHostNotReady(slug, '${body?['message'] ?? ''}');
     final said = [reply.stderr.trim(), reply.stdout.trim()].where((s) => s.isNotEmpty).join('\n');
     return SshHostNotReady('unreadable_reply', 'exit ${reply.exitCode}${said.isEmpty ? '' : ': $said'}');
+  }
+
+  /// Logs in once with [password], appends the pinned key line, then pairs with the key as usual.
+  Future<SshPairingOutcome> addKeyAndConnect({
+    required SshTarget target,
+    required String password,
+    required String deviceName,
+    required Future<bool> Function(SshHostKey key) trustNewHost,
+    void Function(SshStep step)? onStep,
+  }) async {
+    onStep?.call(SshStep.addingKey);
+    final key = await _loginKey();
+    final line = await authorizedKeysLine();
+    final check = await _HostCheck.load(store, '$_knownPrefix${target.knownHostKey}', trustNewHost);
+
+    final SshRun reply;
+    try {
+      reply = await runner.run(
+        target: target,
+        privateKeyPem: key.privatePem,
+        password: password,
+        command: installKeyCommand(line),
+        checkHostKey: check.verify,
+      );
+    } on SshUnavailable catch (failure) {
+      return check.changed ??
+          switch (failure.cause) {
+            SshCause.hostKeyRejected => const SshHostKeyDeclined(),
+            SshCause.authRefused => SshPasswordRefused(line),
+            _ => SshUnreachable(failure.cause, failure.reason),
+          };
+    }
+    if (reply.exitCode != 0) {
+      final said = [reply.stderr.trim(), reply.stdout.trim()].where((s) => s.isNotEmpty).join('\n');
+      return SshHostNotReady('key_not_added', 'exit ${reply.exitCode}${said.isEmpty ? '' : ': $said'}');
+    }
+    return connect(target: target, deviceName: deviceName, trustNewHost: trustNewHost, onStep: onStep);
+  }
+
+  /// Appends [line] to `~/.ssh/authorized_keys` unless it is already there, keeping the file private.
+  static String installKeyCommand(String line) {
+    if (line.contains("'")) throw ArgumentError('a key line never holds a single quote: $line');
+    const file = r'"$HOME/.ssh/authorized_keys"';
+    return 'umask 077 && mkdir -p "\$HOME/.ssh" && touch $file && '
+        "{ grep -qxF '$line' $file || "
+        "{ [ -z \"\$(tail -c1 $file)\" ] || echo >> $file; printf '%s\\n' '$line' >> $file; }; }";
   }
 
   Future<SshKeyMaterial> _loginKey() async {
@@ -140,5 +172,42 @@ class SshPairing {
     } on FormatException {
       return null;
     }
+  }
+}
+
+/// Trust on first use for one host:port, shared by the key login and the password login.
+class _HostCheck {
+  _HostCheck._(this._store, this._entry, this._known, this._trustNew);
+
+  static Future<_HostCheck> load(
+    SecureStore store,
+    String entry,
+    Future<bool> Function(SshHostKey key) trustNew,
+  ) async =>
+      _HostCheck._(store, entry, SshPairing._decodeHostKey((await store.readAll())[entry]), trustNew);
+
+  final SecureStore _store;
+  final String _entry;
+  final SshHostKey? _known;
+  final Future<bool> Function(SshHostKey key) _trustNew;
+  SshHostKey? _presentedInstead;
+
+  /// Set when the server showed a different key than the trusted one.
+  SshHostKeyChanged? get changed {
+    final known = _known;
+    final presented = _presentedInstead;
+    return known == null || presented == null ? null : SshHostKeyChanged(expected: known, presented: presented);
+  }
+
+  Future<bool> verify(SshHostKey presented) async {
+    final known = _known;
+    if (known != null) {
+      if (presented == known) return true;
+      _presentedInstead = presented;
+      return false;
+    }
+    if (!await _trustNew(presented)) return false;
+    await _store.write(_entry, '${presented.type} ${presented.fingerprint}');
+    return true;
   }
 }

@@ -174,6 +174,8 @@ class SshField extends StatelessWidget {
     this.mono = false,
     this.autofocus = false,
     this.error = false,
+    this.obscure = false,
+    this.suffix,
     this.keyboardType,
     this.onChanged,
     this.onSubmitted,
@@ -185,6 +187,8 @@ class SshField extends StatelessWidget {
   final bool mono;
   final bool autofocus;
   final bool error;
+  final bool obscure;
+  final Widget? suffix;
   final TextInputType? keyboardType;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
@@ -202,6 +206,7 @@ class SshField extends StatelessWidget {
       keyboardType: keyboardType,
       autocorrect: false,
       enableSuggestions: false,
+      obscureText: obscure,
       textInputAction: onSubmitted == null ? TextInputAction.next : TextInputAction.go,
       onChanged: onChanged,
       onSubmitted: onSubmitted,
@@ -213,6 +218,7 @@ class SshField extends StatelessWidget {
         filled: true,
         fillColor: t.raise,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+        suffixIcon: suffix,
         enabledBorder: ring(error ? t.error : t.lineStrong, error ? 1.5 : 1),
         focusedBorder: ring(error ? t.error : t.text, 1.5),
       ),

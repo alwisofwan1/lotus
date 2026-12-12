@@ -6,25 +6,37 @@ import '../ssh_type.dart';
 import '../ssh_view.dart';
 import 'ssh_buttons.dart';
 import 'ssh_code_block.dart';
+import 'ssh_password_panel.dart';
 import 'ssh_phase_frame.dart';
 import 'ssh_route.dart';
 import 'visual_host_key.dart';
 
 const Map<SshStep, String> _stepNames = {
+  SshStep.addingKey: "Adding this phone's key",
   SshStep.loggingIn: 'Logging in',
   SshStep.gettingCode: 'Getting a pairing code',
   SshStep.pairing: 'Pairing this phone',
 };
 
 const Map<SshStep, String> _stepDone = {
+  SshStep.addingKey: "Added this phone's key",
   SshStep.loggingIn: 'Logged in',
   SshStep.gettingCode: 'Got a pairing code',
   SshStep.pairing: 'Paired',
 };
 
 class SshProgressBody extends StatelessWidget {
-  const SshProgressBody({required this.step, required this.took, required this.server, required this.onCancel, super.key});
+  const SshProgressBody({
+    required this.step,
+    required this.took,
+    required this.server,
+    required this.onCancel,
+    this.withPassword = false,
+    super.key,
+  });
 
+  /// Shows the key-adding step first; only the password path has it.
+  final bool withPassword;
   final SshStep step;
   final Map<SshStep, Duration> took;
   final String server;
@@ -38,11 +50,16 @@ class SshProgressBody extends StatelessWidget {
       actions: [SshQuietButton(label: 'Cancel', onTap: onCancel)],
       children: [
         for (final s in SshStep.values)
-          _StepRow(
-            label: s.index < step.index ? _stepDone[s]! : _stepNames[s]!,
-            state: s.index < step.index ? _StepState.done : (s == step ? _StepState.now : _StepState.later),
-            took: took[s],
-          ),
+          if (withPassword || s != SshStep.addingKey)
+            _StepRow(
+              label: s.index < step.index ? _stepDone[s]! : _stepNames[s]!,
+              state: s.index < step.index ? _StepState.done : (s == step ? _StepState.now : _StepState.later),
+              took: took[s],
+            ),
+        if (withPassword) ...[
+          const SizedBox(height: 16),
+          Text('The password is gone from this phone. Next time, Connect uses the key.', style: context.tokens.meta),
+        ],
       ],
     );
   }
@@ -75,7 +92,10 @@ class _StepRow extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: t.label.copyWith(color: ink, fontWeight: state == _StepState.now ? FontWeight.w500 : FontWeight.w400),
+              style: t.label.copyWith(
+                color: ink,
+                fontWeight: state == _StepState.now ? FontWeight.w500 : FontWeight.w400,
+              ),
             ),
           ),
           if (seconds != null) Text(seconds, style: t.mono.copyWith(fontSize: 12, color: t.muted)),
@@ -106,7 +126,11 @@ class _StepDot extends StatelessWidget {
       alignment: Alignment.center,
       child: switch (state) {
         _StepState.done => Icon(Icons.check_rounded, size: 12, color: t.bg),
-        _StepState.now => Container(width: 6, height: 6, decoration: BoxDecoration(color: t.live, shape: BoxShape.circle)),
+        _StepState.now => Container(
+          width: 6,
+          height: 6,
+          decoration: BoxDecoration(color: t.live, shape: BoxShape.circle),
+        ),
         _StepState.later => null,
       },
     );
@@ -120,11 +144,17 @@ class SshFailureBody extends StatelessWidget {
     required this.onTryAgain,
     required this.onForgetKey,
     required this.onCancel,
+    required this.password,
+    required this.user,
+    required this.onAddKey,
     super.key,
   });
 
   final SshFailureView view;
   final String server;
+  final TextEditingController password;
+  final String user;
+  final VoidCallback onAddKey;
   final VoidCallback onTryAgain;
   final VoidCallback onForgetKey;
   final VoidCallback onCancel;
@@ -141,14 +171,34 @@ class SshFailureBody extends StatelessWidget {
       route: SshRoute(state: view.route, server: server),
       actions: switch (view.next) {
         SshNextMove.tryAgain => [SshPrimaryButton(label: 'Try again', onTap: onTryAgain)],
+        SshNextMove.password => [
+          ValueListenableBuilder(
+            valueListenable: password,
+            builder: (_, value, _) => SshPrimaryButton(
+              label: view.passwordRefused ? 'Try again' : 'Add key and connect',
+              onTap: value.text.isEmpty ? null : onAddKey,
+            ),
+          ),
+        ],
         SshNextMove.forgetKey => [
-            SshSecondaryButton(label: 'Forget the old key', icon: Icons.fingerprint, onTap: onForgetKey),
-            SshQuietButton(label: 'Cancel', onTap: onCancel),
-          ],
+          SshSecondaryButton(label: 'Forget the old key', icon: Icons.fingerprint, onTap: onForgetKey),
+          SshQuietButton(label: 'Cancel', onTap: onCancel),
+        ],
       },
       children: [
         Text(view.body, style: t.prose),
-        if (command != null) ...[
+        if (view.next == SshNextMove.password) ...[
+          const SizedBox(height: 24),
+          SshPasswordPanel(
+            controller: password,
+            user: user,
+            refused: view.passwordRefused,
+            manualCommand: command,
+            onSubmit: () {
+              if (password.text.isNotEmpty) onAddKey();
+            },
+          ),
+        ] else if (command != null) ...[
           const SizedBox(height: 16),
           SshCodeBlock(code: command, note: view.commandNote),
         ],
@@ -156,9 +206,13 @@ class SshFailureBody extends StatelessWidget {
           const SizedBox(height: 16),
           Row(
             children: [
-              Expanded(child: _KeyCompare(label: 'Trusted', fingerprint: trusted.fingerprint, alarm: false)),
+              Expanded(
+                child: _KeyCompare(label: 'Trusted', fingerprint: trusted.fingerprint, alarm: false),
+              ),
               const SizedBox(width: 12),
-              Expanded(child: _KeyCompare(label: 'Now', fingerprint: presented.fingerprint, alarm: true)),
+              Expanded(
+                child: _KeyCompare(label: 'Now', fingerprint: presented.fingerprint, alarm: true),
+              ),
             ],
           ),
         ],
@@ -197,7 +251,12 @@ class _KeyCompare extends StatelessWidget {
             const SizedBox(height: 10),
             VisualHostKey(fingerprint: fingerprint),
             const SizedBox(height: 10),
-            Text(short, style: t.mono.copyWith(fontSize: 12, color: t.dim), maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(
+              short,
+              style: t.mono.copyWith(fontSize: 12, color: t.dim),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ],
         ),
       ),
@@ -222,7 +281,12 @@ class _Details extends StatelessWidget {
         iconColor: t.muted,
         collapsedIconColor: t.muted,
         title: Text('Details', style: t.meta),
-        children: [SelectableText(text, style: t.mono.copyWith(fontSize: 12, height: 18 / 12, color: t.muted))],
+        children: [
+          SelectableText(
+            text,
+            style: t.mono.copyWith(fontSize: 12, height: 18 / 12, color: t.muted),
+          ),
+        ],
       ),
     );
   }

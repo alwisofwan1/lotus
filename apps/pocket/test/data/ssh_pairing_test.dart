@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lotus_pocket/core/ssh.dart';
@@ -24,6 +25,10 @@ class FakeRunner implements SshRunner {
   );
   SshUnavailable? fail;
   final List<({String command, String? stdin, String pem})> calls = [];
+  final List<String?> passwords = [];
+
+  /// When set, a password login fails as a wrong password would.
+  String? acceptPassword;
 
   @override
   Future<SshRun> run({
@@ -33,10 +38,16 @@ class FakeRunner implements SshRunner {
     required String command,
     String? stdin,
     void Function()? onLoggedIn,
+    String? password,
   }) async {
     calls.add((command: command, stdin: stdin, pem: privateKeyPem));
+    passwords.add(password);
     if (!await checkHostKey(presents)) {
       throw const SshUnavailable(SshCause.hostKeyRejected, 'rejected');
+    }
+    if (password != null) {
+      if (password != acceptPassword) throw const SshUnavailable(SshCause.authRefused, 'password');
+      return const SshRun(exitCode: 0, stdout: '', stderr: '');
     }
     final failure = fail;
     if (failure != null) throw failure;
@@ -242,6 +253,80 @@ void main() {
       final notReady = outcome as SshHostNotReady;
       expect(notReady.slug, 'unreadable_reply');
       expect(notReady.message, contains('command not found'));
+    });
+  });
+
+  group('password once', () {
+    Future<SshPairingOutcome> withPassword(String password, {void Function(SshStep)? onStep}) =>
+        ssh.addKeyAndConnect(
+          target: _vps,
+          password: password,
+          deviceName: 'Tablet',
+          onStep: onStep,
+          trustNewHost: (key) async {
+            asked.add(key);
+            return trust;
+          },
+        );
+
+    test('installs the pinned line with the password, then pairs with the key', () async {
+      runner.acceptPassword = 'hunter2';
+      final steps = <SshStep>[];
+
+      final outcome = await withPassword('hunter2', onStep: steps.add);
+
+      expect(runner.passwords, ['hunter2', null]);
+      expect(runner.calls.first.command, contains('restrict,command="lotus-pair --json" ssh-ed25519 AAAA1 lotus-pocket'));
+      expect(runner.calls.last.command, 'lotus-pair --json');
+      expect(paired, hasLength(1));
+      expect(outcome, isA<SshPairingFinished>());
+      expect(steps, [SshStep.addingKey, SshStep.loggingIn, SshStep.gettingCode, SshStep.pairing]);
+      expect(asked, [_hostKey], reason: 'the server is trusted once, not again for the key login');
+    });
+
+    test('a wrong password adds nothing and keeps nothing', () async {
+      runner.acceptPassword = 'right';
+
+      final outcome = await withPassword('wrong');
+
+      expect(outcome, isA<SshPasswordRefused>());
+      expect((outcome as SshPasswordRefused).authorizedKeysLine, contains('lotus-pair'));
+      expect(runner.calls, hasLength(1));
+      expect(store.entries.values.where((v) => v.contains('wrong')), isEmpty);
+    });
+  });
+
+  group('installKeyCommand, run in a real shell', () {
+    const line = 'restrict,command="lotus-pair --json" ssh-ed25519 AAAAx lotus-pocket';
+    late Directory home;
+
+    setUp(() => home = Directory.systemTemp.createTempSync('ssh-home-'));
+    tearDown(() => home.deleteSync(recursive: true));
+
+    Future<String> runIt() async {
+      final r = await Process.run('sh', ['-c', SshPairing.installKeyCommand(line)], environment: {'HOME': home.path});
+      expect(r.exitCode, 0, reason: '${r.stderr}');
+      return File('${home.path}/.ssh/authorized_keys').readAsStringSync();
+    }
+
+    test('creates the file with the line', () async {
+      expect(await runIt(), '$line\n');
+    });
+
+    test('twice still means once', () async {
+      await runIt();
+      expect(await runIt(), '$line\n');
+    });
+
+    test('never glues onto a last line with no newline', () async {
+      Directory('${home.path}/.ssh').createSync();
+      File('${home.path}/.ssh/authorized_keys').writeAsStringSync('ssh-ed25519 OTHER laptop');
+
+      expect(await runIt(), 'ssh-ed25519 OTHER laptop\n$line\n');
+    });
+
+    test('a single quote in a key line is refused, not quoted wrongly', () {
+      expect(() => SshPairing.installKeyCommand("x' ; rm -rf ~ ; '"), throwsArgumentError);
     });
   });
 }

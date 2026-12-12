@@ -5,6 +5,7 @@ import '../models/ssh_target.dart';
 /// The SSH seam: one command, one answer. `data/` never names the SSH library.
 abstract interface class SshRunner {
   /// Throws [SshUnavailable] when no command ran; a non-zero exit is an answer, not a throw.
+  /// With [password], logs in with it instead of the key (only to add the key; never stored).
   Future<SshRun> run({
     required SshTarget target,
     required String privateKeyPem,
@@ -12,6 +13,7 @@ abstract interface class SshRunner {
     required String command,
     String? stdin,
     void Function()? onLoggedIn,
+    String? password,
   });
 }
 

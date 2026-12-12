@@ -2,7 +2,7 @@ import '../models/ssh_target.dart';
 import 'pairing_outcome.dart';
 
 /// Where a connect is, for the three steps on screen.
-enum SshStep { loggingIn, gettingCode, pairing }
+enum SshStep { addingKey, loggingIn, gettingCode, pairing }
 
 sealed class SshPairingOutcome {
   const SshPairingOutcome();
@@ -25,6 +25,13 @@ class SshUnreachable extends SshPairingOutcome {
 /// The server does not know this phone's key yet: [authorizedKeysLine] is what to add.
 class SshKeyNotAccepted extends SshPairingOutcome {
   const SshKeyNotAccepted(this.authorizedKeysLine);
+
+  final String authorizedKeysLine;
+}
+
+/// The password did not open the server, or the server takes keys only. Nothing was added.
+class SshPasswordRefused extends SshPairingOutcome {
+  const SshPasswordRefused(this.authorizedKeysLine);
 
   final String authorizedKeysLine;
 }
