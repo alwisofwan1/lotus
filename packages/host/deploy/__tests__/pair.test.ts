@@ -133,4 +133,64 @@ describe("pair.sh", () => {
     expect(r.code).not.toBe(0);
     expect(r.out).toContain("no admin advert");
   });
+
+  describe("--json (read by Pocket over SSH)", () => {
+    async function pairJson(args: string[]): Promise<{ code: number; stdout: string; body: Record<string, unknown> }> {
+      try {
+        const { stdout } = await run("bash", [PAIR, "--state-dir", dir, "--json", ...args]);
+        return { code: 0, stdout, body: JSON.parse(stdout) as Record<string, unknown> };
+      } catch (err) {
+        const e = err as { code?: number; stdout?: string };
+        const stdout = e.stdout ?? "";
+        return { code: e.code ?? 1, stdout, body: JSON.parse(stdout) as Record<string, unknown> };
+      }
+    }
+
+    it("prints exactly one JSON object: invite, address, code, expiresAt", async () => {
+      const r = await pairJson(["--env-file", env([`LOTUS_MOBILE_ADMIN_SECRET=${SECRET}`])]);
+
+      expect(r.code).toBe(0);
+      expect(r.stdout.trim().split("\n")).toHaveLength(1);
+      expect(r.body).toEqual({
+        invite: "lotus-pair://invite?v=1&address=100.64.0.10%3A8787&code=75447516",
+        address: "100.64.0.10:8787",
+        code: "75447516",
+        expiresAt: expect.any(Number),
+      });
+    });
+
+    it("draws no QR even when qrencode would", async () => {
+      const r = await pairJson(["--env-file", env([`LOTUS_MOBILE_ADMIN_SECRET=${SECRET}`])]);
+
+      expect(r.stdout).not.toContain("Scan the QR");
+    });
+
+    it.each([
+      ["no_admin_secret", () => env(["LOTUS_MODE=standalone"]), [] as string[]],
+      ["secret_refused", () => env(["LOTUS_MOBILE_ADMIN_SECRET=wrong"]), ["--address", "100.64.0.10:8787"]],
+    ])("fails with a stable error slug: %s", async (slug, makeEnv, extra) => {
+      const r = await pairJson(["--env-file", makeEnv(), ...extra]);
+
+      expect(r.code).not.toBe(0);
+      expect(r.body.error).toBe(slug);
+      expect(typeof r.body.message).toBe("string");
+    });
+
+    it("names a loopback bind as its own slug, and mints nothing", async () => {
+      mobile = { host: "127.0.0.1", port: 8787 };
+
+      const r = await pairJson(["--env-file", env([`LOTUS_MOBILE_ADMIN_SECRET=${SECRET}`])]);
+
+      expect(r.body.error).toBe("loopback_bind");
+      expect(minted).toBe(0);
+    });
+
+    it("names a stopped host as its own slug", async () => {
+      rmSync(join(dir, "mobile-admin.json"));
+
+      const r = await pairJson(["--env-file", env([`LOTUS_MOBILE_ADMIN_SECRET=${SECRET}`])]);
+
+      expect(r.body.error).toBe("host_not_running");
+    });
+  });
 });
