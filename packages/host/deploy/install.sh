@@ -17,6 +17,7 @@ DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="/etc/lotus-host.env"
 UNIT_PATH="/etc/systemd/system/lotus-host.service"
 BIN_PATH="/usr/local/bin/lotus-host"
+PAIR_PATH="/usr/local/bin/lotus-pair"
 RUN_USER="${SUDO_USER:-$(id -un)}"
 BINARY=""
 DIST_DIR=""
@@ -299,6 +300,14 @@ ok "$ENV_FILE (0600 $RUN_USER:$RUN_GROUP)"
 render_unit | sudo tee "$UNIT_PATH" >/dev/null
 ok "$UNIT_PATH"
 
+# Pocket's "Connect over SSH" runs `lotus-pair --json` with a key pinned to that command
+# (`restrict,command=` in authorized_keys), so it must exist at a fixed name.
+sudo install -D -m 0755 "$DEPLOY_DIR/pair.sh" /usr/local/lib/lotus-host/pair.sh
+printf '#!/usr/bin/env bash\nexec bash /usr/local/lib/lotus-host/pair.sh --env-file %q "$@"\n' "$ENV_FILE" \
+  | sudo tee "$PAIR_PATH" >/dev/null
+sudo chmod 0755 "$PAIR_PATH"
+ok "$PAIR_PATH"
+
 sudo systemctl daemon-reload
 sudo systemctl enable lotus-host >/dev/null 2>&1
 # `enable --now` starts only a unit that is stopped, so re-running this script against a
@@ -349,7 +358,7 @@ cat <<NEXT
 
 Next:
   journalctl -u lotus-host -f                       watch it
-  bash $DEPLOY_DIR/pair.sh --env-file $ENV_FILE     pair a phone (QR + code)
+  lotus-pair                                        pair a phone (QR + code)
 
 Reaching it from outside is deliberately not this script's job (ADR-C): point the
 private path this machine already has — on devbox-vps, a Cloudflare Tunnel route —

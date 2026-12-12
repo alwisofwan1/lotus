@@ -49,6 +49,9 @@ const Set<String> transportPackages = {
   // answers that — including on cancel, where a leftover clip is the operator's voice
   // left on disk after they decided not to keep it.
   'record',
+  // SSH holds the phone's login key and opens sockets: `core/dartssh_runner.dart` only.
+  'dartssh2',
+  'pinenacl',
 };
 
 /// The single file of a disallowed layer a layer may still reach: the theme barrel.

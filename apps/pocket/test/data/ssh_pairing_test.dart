@@ -1,0 +1,214 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lotus_pocket/core/ssh.dart';
+import 'package:lotus_pocket/data/pairing_outcome.dart';
+import 'package:lotus_pocket/data/ssh_pairing.dart';
+import 'package:lotus_pocket/data/ssh_pairing_outcome.dart';
+import 'package:lotus_pocket/models/ssh_target.dart';
+
+import '../support/fake_security.dart';
+
+const _vps = SshTarget(user: 'dev', host: '100.64.0.10');
+const _hostKey = SshHostKey(type: 'ssh-ed25519', fingerprint: 'SHA256:abc');
+const _otherKey = SshHostKey(type: 'ssh-ed25519', fingerprint: 'SHA256:xyz');
+
+class FakeRunner implements SshRunner {
+  SshHostKey presents = _hostKey;
+  SshRun answer = const SshRun(
+    exitCode: 0,
+    stdout: '{"invite":"lotus-pair://invite?v=1&address=100.64.0.10%3A8787&code=75447516",'
+        '"address":"100.64.0.10:8787","code":"75447516","expiresAt":1}\n',
+    stderr: '',
+  );
+  SshUnavailable? fail;
+  final List<({String command, String? stdin, String pem})> calls = [];
+
+  @override
+  Future<SshRun> run({
+    required SshTarget target,
+    required String privateKeyPem,
+    required FutureOr<bool> Function(SshHostKey key) checkHostKey,
+    required String command,
+    String? stdin,
+  }) async {
+    calls.add((command: command, stdin: stdin, pem: privateKeyPem));
+    if (!await checkHostKey(presents)) {
+      throw const SshUnavailable(SshCause.hostKeyRejected, 'rejected');
+    }
+    final failure = fail;
+    if (failure != null) throw failure;
+    return answer;
+  }
+}
+
+class CountingKeyMaker implements SshKeyMaker {
+  int made = 0;
+
+  @override
+  SshKeyMaterial generate(String comment) {
+    made += 1;
+    return SshKeyMaterial(privatePem: 'PEM-$made', publicLine: 'ssh-ed25519 AAAA$made $comment');
+  }
+}
+
+void main() {
+  late InMemorySecureStore store;
+  late FakeRunner runner;
+  late CountingKeyMaker keys;
+  late List<({String address, String code, String deviceName})> paired;
+  late SshPairing ssh;
+  late List<SshHostKey> asked;
+  var trust = true;
+
+  setUp(() {
+    store = InMemorySecureStore();
+    runner = FakeRunner();
+    keys = CountingKeyMaker();
+    paired = [];
+    asked = [];
+    trust = true;
+    ssh = SshPairing(
+      store: store,
+      runner: runner,
+      keyMaker: keys,
+      pair: ({required address, required code, required deviceName}) async {
+        paired.add((address: address, code: code, deviceName: deviceName));
+        return const PairingCodeRefused();
+      },
+    );
+  });
+
+  Future<SshPairingOutcome> connect() => ssh.connect(
+        target: _vps,
+        deviceName: 'Tablet',
+        trustNewHost: (key) async {
+          asked.add(key);
+          return trust;
+        },
+      );
+
+  group('the login key', () {
+    test('is made once and kept in the secure store', () async {
+      final first = await ssh.publicKey();
+      final again = await ssh.publicKey();
+
+      expect(first, again);
+      expect(first, startsWith('ssh-ed25519 '));
+      expect(keys.made, 1);
+      expect(store.entries.keys.where((k) => k.startsWith('ssh:')), isNotEmpty);
+    });
+
+    test('survives a restart', () async {
+      final first = await ssh.publicKey();
+      final reborn = SshPairing(
+        store: store,
+        runner: runner,
+        keyMaker: keys,
+        pair: ({required address, required code, required deviceName}) async => const PairingCodeRefused(),
+      );
+
+      expect(await reborn.publicKey(), first);
+      expect(keys.made, 1);
+    });
+  });
+
+  group('connect', () {
+    test('runs only the installed pairing command and pairs with what it printed', () async {
+      final outcome = await connect();
+
+      expect(runner.calls.single.command, 'lotus-pair --json');
+      expect(runner.calls.single.stdin, isNull);
+      expect(runner.calls.single.pem, 'PEM-1');
+      expect(paired.single, (address: '100.64.0.10:8787', code: '75447516', deviceName: 'Tablet'));
+      expect(outcome, isA<SshPairingFinished>());
+      expect((outcome as SshPairingFinished).pairing, isA<PairingCodeRefused>());
+    });
+
+    test('asks to trust a new server once, then remembers it', () async {
+      await connect();
+      await connect();
+
+      expect(asked, [_hostKey]);
+    });
+
+    test('a declined server is not remembered and nothing pairs', () async {
+      trust = false;
+
+      final outcome = await connect();
+
+      expect(outcome, isA<SshHostKeyDeclined>());
+      expect(paired, isEmpty);
+      expect(store.entries.keys.where((k) => k.startsWith('ssh:known:')), isEmpty);
+    });
+
+    test('a changed host key stops without asking, naming both keys', () async {
+      await connect();
+      runner.presents = _otherKey;
+      asked.clear();
+
+      final outcome = await connect();
+
+      expect(asked, isEmpty);
+      expect(outcome, isA<SshHostKeyChanged>());
+      final changed = outcome as SshHostKeyChanged;
+      expect((changed.expected, changed.presented), (_hostKey, _otherKey));
+      expect(paired, hasLength(1));
+    });
+
+    test('forgetting a host key lets the next connect ask again', () async {
+      await connect();
+      runner.presents = _otherKey;
+      await ssh.forgetHostKey(_vps);
+
+      await connect();
+
+      expect(asked, [_hostKey, _otherKey]);
+    });
+
+    test('a refused login hands back an authorized_keys line pinned to the pairing command', () async {
+      runner.fail = const SshUnavailable(SshCause.authRefused, 'publickey');
+
+      final outcome = await connect();
+
+      expect(outcome, isA<SshKeyNotAccepted>());
+      final line = (outcome as SshKeyNotAccepted).authorizedKeysLine;
+      expect(line, 'restrict,command="lotus-pair --json" ${await ssh.publicKey()}');
+    });
+
+    test('an unreachable server says why', () async {
+      runner.fail = const SshUnavailable(SshCause.timedOut, 'timed out');
+
+      final outcome = await connect();
+
+      expect(outcome, isA<SshUnreachable>());
+      expect((outcome as SshUnreachable).cause, SshCause.timedOut);
+    });
+
+    test('a host-side refusal keeps the script slug and message', () async {
+      runner.answer = const SshRun(
+        exitCode: 1,
+        stdout: '{"error":"host_not_running","message":"no admin advert at /x"}\n',
+        stderr: '',
+      );
+
+      final outcome = await connect();
+
+      expect(outcome, isA<SshHostNotReady>());
+      final notReady = outcome as SshHostNotReady;
+      expect((notReady.slug, notReady.message), ('host_not_running', 'no admin advert at /x'));
+      expect(paired, isEmpty);
+    });
+
+    test('output that is not the script JSON is reported with stderr', () async {
+      runner.answer = const SshRun(exitCode: 127, stdout: '', stderr: 'bash: command not found\n');
+
+      final outcome = await connect();
+
+      expect(outcome, isA<SshHostNotReady>());
+      final notReady = outcome as SshHostNotReady;
+      expect(notReady.slug, 'unreadable_reply');
+      expect(notReady.message, contains('command not found'));
+    });
+  });
+}

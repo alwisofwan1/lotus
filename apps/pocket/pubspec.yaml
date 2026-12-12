@@ -100,6 +100,10 @@ dependencies:
   markdown: ^7.3.1
   # Code-block colours: highlight.js grammars in pure Dart, rendered to a TextSpan.
   re_highlight: ^0.0.3
+  # "Connect over SSH" (pair a VPS with no laptop). Pure Dart; behind core/dartssh_runner.dart.
+  # pinenacl is dartssh2's own ed25519, named directly because the key maker uses it.
+  dartssh2: ^4.3.0
+  pinenacl: ^0.6.0
 
 dev_dependencies:
   flutter_test:
