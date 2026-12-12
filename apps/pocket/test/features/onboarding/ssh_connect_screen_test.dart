@@ -179,6 +179,7 @@ void main() {
   });
 
   testWidgets('a refused key offers the password, with the pinned line one tap away', (tester) async {
+    pairAnswer = PairingSucceeded(_device());
     await mount(tester);
     runner.fail = const SshUnavailable(SshCause.authRefused, 'publickey');
 
@@ -193,6 +194,11 @@ void main() {
     await tester.tap(find.text('Add it from another device'));
     await tester.pumpAndSettle();
     expect(find.textContaining('restrict,command="lotus-pair --json" ssh-ed25519 AAAA lotus-pocket'), findsOneWidget);
+
+    runner.fail = null;
+    await tester.tap(find.text('I added it. Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text('devbox is paired'), findsOneWidget);
   });
 
   testWidgets('a stopped host says what to run', (tester) async {

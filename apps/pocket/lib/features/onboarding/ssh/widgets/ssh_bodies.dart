@@ -179,6 +179,8 @@ class SshFailureBody extends StatelessWidget {
               onTap: value.text.isEmpty ? null : onAddKey,
             ),
           ),
+          // For a key pasted from another device: try with the key alone.
+          SshQuietButton(label: 'I added it. Try again', onTap: onTryAgain),
         ],
         SshNextMove.forgetKey => [
           SshSecondaryButton(label: 'Forget the old key', icon: Icons.fingerprint, onTap: onForgetKey),
