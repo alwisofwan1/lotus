@@ -1,4 +1,5 @@
-//! Fleet operations: starting and closing cells, the one implementation behind every route.
+//! Fleet operations: starting, closing and messaging cells, the one implementation behind every
+//! route. Messaging lives in [`dispatch`].
 //!
 //! Panes belong to the Lotus window, so each operation asks it (`mcp://spawn-cell`,
 //! `mcp://close-cell`) and waits for its answer through the pending table. Three callers used to
@@ -15,6 +16,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::McpIpcState;
+
+pub(crate) mod dispatch;
 
 /// The window has a runner to launch and a pane to register before it can answer with an id.
 /// Its own spawn bridge allows itself 5s; 10s leaves room for frontend latency.
@@ -33,12 +36,27 @@ pub enum FleetError {
     TimedOut(String),
     /// The window answered with a failure, in its own words.
     Failed(String),
+    /// No cell matches the target.
+    NotFound(String),
+    /// The cell is known but has no live session (it exited).
+    Gone(String),
+    /// The cell cannot take this now: an approval is open, or the name matches several cells.
+    Busy(String),
+    /// The loop guard: too many messages to one cell in a short time.
+    RateLimited(String),
 }
 
 impl fmt::Display for FleetError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::BadRequest(m) | Self::NoWindow(m) | Self::TimedOut(m) | Self::Failed(m) => f.write_str(m),
+            Self::BadRequest(m)
+            | Self::NoWindow(m)
+            | Self::TimedOut(m)
+            | Self::Failed(m)
+            | Self::NotFound(m)
+            | Self::Gone(m)
+            | Self::Busy(m)
+            | Self::RateLimited(m) => f.write_str(m),
         }
     }
 }
@@ -114,7 +132,9 @@ pub async fn close(state: &McpIpcState, pane_id: &str, timeout: Duration) -> Res
         return Err(no_window("close cells"));
     }
     let payload = json!({ "paneId": pane_id });
-    ask(state, "mcp://close-cell", payload, timeout, "close the cell", json!({ "ok": true, "paneId": pane_id })).await
+    let closed = ask(state, "mcp://close-cell", payload, timeout, "close the cell", json!({ "ok": true, "paneId": pane_id })).await?;
+    dispatch::forget_pane(state, pane_id);
+    Ok(closed)
 }
 
 /// What is wrong whatever the window would say. Refused here because otherwise the window starts

@@ -48,7 +48,7 @@ pub struct ListTasksResponse {
 }
 
 pub async fn list_tasks(
-    State(_state): State<ApiState>,
+    State(state): State<ApiState>,
     _: RequireAuth,
     Query(q): Query<ListTasksQuery>,
 ) -> Result<Json<ListTasksResponse>, ApiError> {
@@ -62,7 +62,11 @@ pub async fn list_tasks(
         assignee: None,
     };
 
-    let all = bridge_tasks::list_tasks(&workspace_id, filter).map_err(|e| map_task_err(e))?;
+    let all = state
+        .mcp_state
+        .task_dir()
+        .and_then(|base| bridge_tasks::list_tasks_in(&base, &workspace_id, filter))
+        .map_err(map_task_err)?;
 
     let total = all.len();
     let page = q.page.unwrap_or(1).max(1);
@@ -88,10 +92,7 @@ pub async fn create_task(
     _: RequireAuth,
     Json(input): Json<CreateBridgeTaskInput>,
 ) -> Result<(StatusCode, Json<BridgeTask>), ApiError> {
-    let task = match state.mcp_state.task_base_override() {
-        Some(base) => bridge_tasks::create_task_in(&base, input),
-        None => bridge_tasks::create_task(input),
-    }
+    let task = state.mcp_state.task_dir().and_then(|base| bridge_tasks::create_task_in(&base, input))
     .map_err(map_task_err)?;
     announce(&state, &task);
     Ok((StatusCode::CREATED, Json(task)))
@@ -106,12 +107,15 @@ pub struct TaskWorkspaceQuery {
 }
 
 pub async fn get_task(
-    State(_state): State<ApiState>,
+    State(state): State<ApiState>,
     _: RequireAuth,
     Path(task_id): Path<String>,
     Query(q): Query<TaskWorkspaceQuery>,
 ) -> Result<Json<BridgeTask>, ApiError> {
-    let task = bridge_tasks::get_task(&q.workspace_id, &task_id)
+    let task = state
+        .mcp_state
+        .task_dir()
+        .and_then(|base| bridge_tasks::get_task_in(&base, &q.workspace_id, &task_id))
         .map_err(map_task_err)?
         .ok_or_else(|| ApiError::not_found(format!("task {task_id}")))?;
     Ok(Json(task))
@@ -154,10 +158,7 @@ fn update(
     task_id: &str,
     patch: UpdateBridgeTaskPatch,
 ) -> Result<BridgeTask, ApiError> {
-    match state.mcp_state.task_base_override() {
-        Some(base) => bridge_tasks::update_task_in(&base, workspace_id, task_id, patch),
-        None => bridge_tasks::update_task(workspace_id, task_id, patch),
-    }
+    state.mcp_state.task_dir().and_then(|base| bridge_tasks::update_task_in(&base, workspace_id, task_id, patch))
     .map_err(map_task_err)
 }
 
@@ -486,6 +487,8 @@ mod tests {
     fn router_over(state: &ApiState, dir: &TempDir) -> Router {
         state.mcp_state.set_task_base_for_tests(dir.path().to_path_buf());
         Router::new()
+            .route("/api/tasks", get(list_tasks))
+            .route("/api/tasks/:id", get(get_task))
             .route("/api/tasks/:id", patch(patch_task))
             .route("/api/tasks/:id", delete(cancel_task))
             .layer(axum::Extension((*state.api_key).clone()))
@@ -593,5 +596,38 @@ mod tests {
         assert_eq!(resp.status(), StatusCode::OK);
         assert_eq!(body_json(resp).await["status"], "cancelled");
         assert_eq!(changed_events(&state).len(), 1);
+    }
+
+    /// Reading used the user's real task folder while writing used the test's, so a task the
+    /// phone had just written could not be read back by it.
+    #[tokio::test]
+    async fn get_and_list_read_the_folder_writes_go_to() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = test_state();
+        let task = seed_task(&dir);
+
+        let get = router_over(&state, &dir)
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/tasks/{}?workspaceId=ws-test", task.id))
+                    .header(auth_header().0, auth_header().1)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(get.status(), StatusCode::OK);
+
+        let list = router_over(&state, &dir)
+            .oneshot(
+                Request::builder()
+                    .uri("/api/tasks?workspaceId=ws-test")
+                    .header(auth_header().0, auth_header().1)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(body_json(list).await["total"], 1);
     }
 }

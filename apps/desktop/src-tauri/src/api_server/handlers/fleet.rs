@@ -1216,7 +1216,8 @@ pub struct CloseCellRequest {
 /// `POST /api/fleet/spawn` takes the shared request: the same fields as `/v1/spawn-cell`.
 pub use crate::mcp_ipc::fleet_ops::SpawnRequest as SpawnCellRequest;
 
-/// `POST /api/fleet/dispatch` — writes `command` to the cell's PTY input.
+/// `POST /api/fleet/dispatch` — sends `command` to the cell as the person's message
+/// ([`fleet_ops::dispatch`]): typed into its PTY, or through a canvas agent's bus.
 ///
 /// Status semantics aligned with `withFocus` in lotus-remote:
 /// - **404 Not Found** when `paneId` is not in the current fleet snapshot
@@ -1228,80 +1229,21 @@ pub async fn dispatch(
     _: RequireAuth,
     Json(req): Json<DispatchRequest>,
 ) -> Result<Json<DispatchResponse>, ApiError> {
-    let snapshot = state.mcp_state.fleet_snapshot();
-    let member = snapshot
-        .into_iter()
-        .find(|m| m.pane_id == req.pane_id)
-        .ok_or_else(|| ApiError::not_found(format!("pane {}", req.pane_id)))?;
-
-    let session_id = member
-        .session_id
-        .clone()
-        .ok_or_else(|| ApiError::Gone(format!("pane {} has no live PTY session", req.pane_id)))?;
-
-    // Typing into an open approval dialog answers it: the text is swallowed and Enter picks the
-    // highlighted option (spike 2026-11-28). So a sentence waits until the approval is answered.
-    if state.mcp_state.hook_permissions.is_pending(&req.pane_id) {
-        return Err(ApiError::Conflict(format!(
-            "pane {} is waiting for an approval, not a message",
-            req.pane_id
-        )));
-    }
-
-    // The same plan the MCP dispatch tool builds, rather than a second idea of what
-    // "submit" means. This route used to append `\n`, and a TUI agent — which is what
-    // `claude` and `codex` are — leaves that in its prompt buffer without submitting:
-    // measured on 2026-08-06 against a live Claude Code cell, where the text sat at
-    // the prompt until a single `\r` was written after it. Enter on a real keyboard is
-    // CR, and `build_dispatch_write_plan` has been sending CR all along on the path
-    // the desktop itself uses.
-    let plan = crate::mcp_ipc::build_dispatch_write_plan(
-        &member,
-        req.command.clone(),
-        req.append_newline.unwrap_or(true),
-        None,
-        None,
-        None,
-    );
-    let bytes_written = plan.bytes;
-
-    for (index, write) in plan.writes.iter().enumerate() {
-        // A TUI target gets its submit key as a separate write after a pause, because
-        // one write carrying both can be swallowed while the app is still handling the
-        // paste. Single-write plans never reach this branch.
-        if index > 0 && plan.delay_before_submit_ms > 0 {
-            tokio::time::sleep(std::time::Duration::from_millis(
-                plan.delay_before_submit_ms,
-            ))
-            .await;
-        }
-        pty::write_to_session(session_id.clone(), write.clone(), &state.pty_state)
-            .map_err(ApiError::from)?;
-    }
-
-    let tail_preview = pty::read_output_tail(&session_id, TAIL_PREVIEW_BYTES, &state.pty_state);
-
-    // Ask the window to bring this pane's project on screen.
-    //
-    // **Only this route, deliberately.** Agent-to-agent dispatch goes through the MCP
-    // server's own `/v1/dispatch-to-cell`, and a swarm talks constantly — following every
-    // one of those would leave the board thrashing between projects all day. This route is
-    // the remote operator's, and they are the one person whose attention the view should
-    // track.
-    //
-    // Best-effort, and it must stay that way: the prompt is already in the PTY by now. A
-    // window that is closed, on another route, or slow to answer changes nothing about
-    // what the agent received, so a failure here is not the caller's problem and never
-    // becomes an error they see.
-    let _ = state.mcp_state.emit_to_frontend(
-        "mcp://follow-pane",
-        serde_json::json!({ "paneId": &member.pane_id }),
-    );
-
-    Ok(Json(DispatchResponse {
-        pane_id: member.pane_id,
-        bytes_written,
-        tail_preview,
+    use fleet_ops::dispatch::{dispatch, Caller, Delivered, Message};
+    // Enter is CR, sent the way the desktop sends it: a TUI agent leaves `\n` in its prompt
+    // buffer without submitting (measured 2026-08-06 against a live Claude Code cell).
+    let message = Message { text: req.command, append_newline: req.append_newline.unwrap_or(true), ..Message::default() };
+    let delivered = dispatch(&state.mcp_state, Some(&state.pty_state), &req.pane_id, message, Caller::Operator)
+        .await
+        .map_err(api_error)?;
+    Ok(Json(match delivered {
+        Delivered::Pty { pane_id, session_id, bytes } => DispatchResponse {
+            pane_id,
+            bytes_written: bytes,
+            tail_preview: pty::read_output_tail(&session_id, TAIL_PREVIEW_BYTES, &state.pty_state),
+        },
+        // A canvas agent's answer arrives through its bus, not as terminal output.
+        Delivered::Canvas { pane_id, bytes, .. } => DispatchResponse { pane_id, bytes_written: bytes, tail_preview: String::new() },
     }))
 }
 
@@ -1354,7 +1296,24 @@ fn fleet_response(result: Result<Value, fleet_ops::FleetError>) -> Result<Json<V
         FleetError::BadRequest(m) => ApiError::bad_request(m),
         FleetError::NoWindow(m) | FleetError::TimedOut(m) => ApiError::unavailable(m),
         FleetError::Failed(m) => ApiError::internal(m),
+        other => api_error(other),
     })
+}
+
+/// The phone's statuses for what only messaging returns: 404 unknown pane, 410 no session (the
+/// client clears its focus), 409 approval open. A PTY write that lost its session is 404, as the
+/// route always answered it.
+fn api_error(err: fleet_ops::FleetError) -> ApiError {
+    use fleet_ops::FleetError;
+    match err {
+        FleetError::BadRequest(m) => ApiError::bad_request(m),
+        FleetError::NoWindow(m) | FleetError::TimedOut(m) => ApiError::unavailable(m),
+        FleetError::NotFound(m) => ApiError::not_found(m),
+        FleetError::Gone(m) => ApiError::Gone(m),
+        FleetError::Busy(m) | FleetError::RateLimited(m) => ApiError::Conflict(m),
+        FleetError::Failed(m) if m.contains("not found") => ApiError::not_found(m),
+        FleetError::Failed(m) => ApiError::internal(m),
+    }
 }
 
 /// The renderer clears its session ID on exit. Recover the finished PTY by owner,

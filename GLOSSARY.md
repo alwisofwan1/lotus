@@ -29,7 +29,7 @@ A Bridge Command that routes work to one or more workspace cells.
 _Avoid_: Cell command, agent routing command
 
 **Fleet operation**:
-Starting or closing a workspace cell, asked of the Lotus window and answered once the pane is registered or gone. One implementation serves every caller: an agent's MCP tool, the phone, and `ensure_fleet`.
+Starting, closing or messaging a workspace cell. Starting and closing are asked of the Lotus window and answered once the pane is registered or gone; a message is typed into the pane's PTY, or for a canvas agent handed to its bus. One implementation serves every caller: an agent's MCP tool, the phone, and `ensure_fleet`. A message names its **caller**: an agent (may name its target, held to the loop guard) or a person (exact pane, never rate-limited, the window follows them).
 _Avoid_: spawn request (only one of them), cell action
 
 **Lotus Browser**:

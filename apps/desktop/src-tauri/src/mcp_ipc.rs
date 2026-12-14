@@ -393,8 +393,13 @@ impl McpIpcState {
         self.window_for_tests.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
-    pub(crate) fn task_base_override(&self) -> Option<PathBuf> {
-        self.task_base.read().clone()
+    /// Where tasks are kept: the test's folder when one is set, else the user's. Every task route
+    /// goes through this, so none can write past a test's folder into the real one.
+    pub(crate) fn task_dir(&self) -> Result<PathBuf, crate::bridge_tasks::BridgeTaskError> {
+        match self.task_base.read().clone() {
+            Some(base) => Ok(base),
+            None => Ok(crate::tasks_persist::tasks_dir()?),
+        }
     }
 
     pub fn secret(&self) -> &str {
@@ -1915,10 +1920,7 @@ async fn create_bridge_task(
             // An MCP-created task starts here, so it has no elsewhere to point at.
         source: None,
 };
-    let result = match state.task_base_override() {
-        Some(base) => crate::bridge_tasks::create_task_in(&base, input),
-        None => crate::bridge_tasks::create_task(input),
-    };
+    let result = state.task_dir().and_then(|base| crate::bridge_tasks::create_task_in(&base, input));
     match result {
         Ok(task) => {
             announce_task_changed(&state, &task);
@@ -1936,12 +1938,7 @@ async fn update_bridge_task(
     if let Err(resp) = check_auth(&headers, state.secret()) {
         return resp;
     }
-    let result = match state.task_base_override() {
-        Some(base) => {
-            crate::bridge_tasks::update_task_in(&base, &req.workspace_id, &req.task_id, req.patch)
-        }
-        None => crate::bridge_tasks::update_task(&req.workspace_id, &req.task_id, req.patch),
-    };
+    let result = state.task_dir().and_then(|base| crate::bridge_tasks::update_task_in(&base, &req.workspace_id, &req.task_id, req.patch));
     match result {
         Ok(task) => {
             announce_task_changed(&state, &task);
@@ -1959,17 +1956,7 @@ async fn append_bridge_task_feedback_event(
     if let Err(resp) = check_auth(&headers, state.secret()) {
         return resp;
     }
-    let result = match state.task_base_override() {
-        Some(base) => crate::bridge_tasks::append_feedback_event_in(
-            &base,
-            &req.workspace_id,
-            &req.task_id,
-            req.event,
-        ),
-        None => {
-            crate::bridge_tasks::append_feedback_event(&req.workspace_id, &req.task_id, req.event)
-        }
-    };
+    let result = state.task_dir().and_then(|base| crate::bridge_tasks::append_feedback_event_in(&base, &req.workspace_id, &req.task_id, req.event));
     match result {
         Ok(task) => {
             announce_task_changed(&state, &task);
@@ -1991,10 +1978,7 @@ async fn list_bridge_tasks(
         status: req.status,
         assignee: req.assignee,
     };
-    let result = match state.task_base_override() {
-        Some(base) => crate::bridge_tasks::list_tasks_in(&base, &req.workspace_id, filter),
-        None => crate::bridge_tasks::list_tasks(&req.workspace_id, filter),
-    };
+    let result = state.task_dir().and_then(|base| crate::bridge_tasks::list_tasks_in(&base, &req.workspace_id, filter));
     match result {
         Ok(tasks) => Json(serde_json::json!({ "ok": true, "tasks": tasks })).into_response(),
         Err(err) => task_error_response(err),
@@ -2009,10 +1993,7 @@ async fn get_bridge_task(
     if let Err(resp) = check_auth(&headers, state.secret()) {
         return resp;
     }
-    let result = match state.task_base_override() {
-        Some(base) => crate::bridge_tasks::get_task_in(&base, &req.workspace_id, &req.task_id),
-        None => crate::bridge_tasks::get_task(&req.workspace_id, &req.task_id),
-    };
+    let result = state.task_dir().and_then(|base| crate::bridge_tasks::get_task_in(&base, &req.workspace_id, &req.task_id));
     match result {
         Ok(Some(task)) => Json(serde_json::json!({ "ok": true, "task": task })).into_response(),
         Ok(None) => (
@@ -2042,18 +2023,6 @@ struct DispatchRequest {
     submit_after_paste: Option<bool>,
     #[serde(default)]
     submit_delay_ms: Option<u64>,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct McpTerminalInputPayload {
-    pane_id: String,
-    workspace_id: String,
-    data: String,
-    origin: String,
-    intent: String,
-    submitted: bool,
-    prompt_text: String,
 }
 
 fn default_true() -> bool {
@@ -2170,316 +2139,33 @@ pub(crate) fn build_dispatch_write_plan(
 /// Build the response for a dispatch whose target could not be resolved. Distinguishes
 /// "the UI never pushed a fleet" (503, retryable) from "that name isn't here" (404 with the
 /// live roster) so the caller can self-correct instead of re-guessing (RC4).
-fn dispatch_target_not_found_response(state: &McpIpcState, target: &str) -> Response {
-    if state.fleet_pushed_at().is_none() {
-        return (
-            StatusCode::SERVICE_UNAVAILABLE,
-            format!(
-                "no fleet snapshot has been received from the Lotus UI yet — open or focus a workspace window, then retry dispatch to '{target}'."
-            ),
-        )
-            .into_response();
-    }
-    let mut names: Vec<String> = state
-        .fleet_snapshot()
-        .into_iter()
-        .filter(|m| m.is_alive)
-        .map(|m| m.display_name)
-        .collect();
-    names.sort();
-    names.dedup();
-    let roster = if names.is_empty() {
-        "none".to_string()
-    } else {
-        names.join(", ")
-    };
-    (
-        StatusCode::NOT_FOUND,
-        format!(
-            "no live agent matches '{target}'. Live agents: [{roster}]. Call lotus_list_fleet to refresh, then dispatch by an exact name or pane_id."
-        ),
-    )
-        .into_response()
-}
-
 async fn dispatch_to_cell(
     State(state): State<SharedState>,
     headers: HeaderMap,
     Json(req): Json<DispatchRequest>,
 ) -> Response {
+    use fleet_ops::dispatch::{dispatch, Caller, Delivered, Message};
     if let Err(resp) = check_auth(&headers, state.secret()) {
         return resp;
     }
-    const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(50);
-    const POLL_MAX: std::time::Duration = std::time::Duration::from_millis(3_000);
-
-    // Fast-fail: the fleet snapshot is populated exclusively by the frontend push, so if
-    // nothing has ever been pushed there is no UI that can resolve this dispatch. Return an
-    // actionable, retryable 503 immediately instead of polling out to an opaque 404 (RC4).
-    if state.fleet_pushed_at().is_none() {
-        return (
-            StatusCode::SERVICE_UNAVAILABLE,
-            format!(
-                "no fleet snapshot has been received from the Lotus UI yet — open or focus a workspace window on the canvas, then retry dispatch to '{}'.",
-                req.pane_id
-            ),
-        )
-            .into_response();
-    }
-
-    // Resolve the target with project scoping (RC6). A freshly-spawned pane may not be in the
-    // snapshot yet, so poll briefly; an ambiguous name, by contrast, will never resolve by
-    // waiting, so it returns straight away with a disambiguation hint.
-    let resolve_started = std::time::Instant::now();
-    let mut refresh_requested = false;
-    let member = loop {
-        match state.resolve_dispatch_target(&req.pane_id, req.from_pane_id.as_deref()) {
-            FleetResolution::Unique(m) => break m,
-            FleetResolution::Ambiguous(candidates) => {
-                // 06a follow-up: the wording used to assume every ambiguity spans multiple
-                // projects and told the caller to "dispatch from that project" — useless
-                // advice when the collision is between two agents in the caller's OWN
-                // project (they're already there). Branch on whether the candidates
-                // actually share one workspace_id, and always suggest a real target
-                // (agent_address, falling back to pane_id) instead of a project move.
-                let same_project = candidates
-                    .iter()
-                    .all(|m| m.workspace_id == candidates[0].workspace_id);
-                let where_ = candidates
-                    .iter()
-                    .map(|m| {
-                        let target = m.agent_address.as_deref().unwrap_or(m.pane_id.as_str());
-                        let ws = m.workspace_label.as_deref().unwrap_or(m.workspace_id.as_str());
-                        format!("{} in {}", target, ws)
-                    })
-                    .collect::<Vec<_>>()
-                    .join("; ");
-                let targets = candidates
-                    .iter()
-                    .map(|m| m.agent_address.as_deref().unwrap_or(m.pane_id.as_str()))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                let scope_clause = if same_project {
-                    "it matches more than one agent in this project"
-                } else {
-                    "it matches agents in multiple projects"
-                };
-                return (
-                    StatusCode::CONFLICT,
-                    format!(
-                        "target '{}' is ambiguous — {} ({}). Pass one of these exact targets instead: {}.",
-                        req.pane_id, scope_clause, where_, targets
-                    ),
-                )
-                    .into_response();
-            }
-            FleetResolution::NotFound => {
-                if resolve_started.elapsed() >= POLL_MAX {
-                    return dispatch_target_not_found_response(&state, &req.pane_id);
-                }
-                // Pull-on-miss (F4): the fleet push is on-change, so a genuinely stale snapshot
-                // would never self-correct by polling alone. Prod the frontend to re-push NOW,
-                // turning a single missed push into a self-healing round-trip instead of a 404.
-                //
-                // Enhanced (P1.3): if the snapshot is already stale (>5s), emit the refresh
-                // request AND sleep longer to give the frontend time to push before we retry.
-                // This handles the race where:
-                //   1. Agent spawns, PTY connects, but frontend hasn't pushed yet
-                //   2. Dispatch arrives immediately → 404
-                // Without this fix, agents must wait up to 3s before retrying.
-                if !refresh_requested {
-                    refresh_requested = true;
-                    let _ = state.emit_to_frontend(
-                        "mcp://request-fleet-refresh",
-                        serde_json::json!({ "target": req.pane_id }),
-                    );
-                    // Sleep longer on first miss to give frontend time to push
-                    // (vs 50ms POLL_INTERVAL for subsequent retries)
-                    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-                } else {
-                    // Subsequent retries use shorter interval
-                    tokio::time::sleep(POLL_INTERVAL).await;
-                }
-            }
-        }
+    let message = Message {
+        text: req.command,
+        append_newline: req.append_newline,
+        enter_key: req.enter_key,
+        submit_after_paste: req.submit_after_paste,
+        submit_delay_ms: req.submit_delay_ms,
     };
-
-    // ADR-0030: canvas live agents are bus-dispatchable, not PTY-dispatchable. Route a resolved
-    // `canvas:` member to the frontend message bus (sendAgentMessage, which does session-resume)
-    // instead of pty::write_to_session. We emit the RESOLVED pane_id (not the raw name target) so
-    // the owning window delivers to the exact scoped node instead of re-guessing an ambiguous name.
-    if member.workspace_id.starts_with("canvas:") {
-        // Loop-safety rate-guard, keyed on the resolved canvas pane.
-        {
-            let now = now_ms();
-            let mut history = state.dispatch_history.lock();
-            let entry = history
-                .entry(format!("canvas:{}", member.pane_id))
-                .or_default();
-            entry.retain(|&t| now.saturating_sub(t) < DISPATCH_WINDOW_MS);
-            let recent = dispatches_in_window(entry, now, DISPATCH_WINDOW_MS);
-            if recent >= DISPATCH_LIMIT {
-                return (
-                    StatusCode::TOO_MANY_REQUESTS,
-                    format!(
-                        "handoff rate guard: {} dispatches to '{}' within {}s — possible loop; pausing",
-                        recent,
-                        member.display_name,
-                        DISPATCH_WINDOW_MS / 1000
-                    ),
-                )
-                    .into_response();
-            }
-            entry.push(now);
-        }
-        let (req_id, rx) = state.register_pending();
-        let emit_payload = serde_json::json!({
-            "requestId": req_id,
-            "target": member.pane_id,
-            "text": req.command.clone(),
-            // Who sent it. Already known here (it scopes an ambiguous target to the caller's
-            // project); forwarding it lets the receiving agent see the sender and reply by name
-            // instead of reading every peer message as if the user had typed it.
-            "fromPaneId": req.from_pane_id.clone(),
-        });
-        if let Err(err) = state.emit_to_frontend("mcp://dispatch-to-canvas-agent", emit_payload) {
-            state.pending.lock().remove(&req_id);
-            return (
-                StatusCode::SERVICE_UNAVAILABLE,
-                format!("cannot reach frontend: {err}"),
-            )
-                .into_response();
-        }
-        return match tokio::time::timeout(Duration::from_secs(6), rx).await {
-            Ok(Ok(result)) => {
-                if result.ok {
-                    Json(result.data.unwrap_or_else(|| serde_json::json!({}))).into_response()
-                } else {
-                    (
-                        StatusCode::NOT_FOUND,
-                        result
-                            .error
-                            .unwrap_or_else(|| "canvas dispatch failed".into()),
-                    )
-                        .into_response()
-                }
-            }
-            Ok(Err(_)) => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "canvas dispatch channel closed",
-            )
-                .into_response(),
-            Err(_) => {
-                state.pending.lock().remove(&req_id);
-                (
-                    StatusCode::GATEWAY_TIMEOUT,
-                    "canvas dispatch timed out — is the Lotus window open on the canvas?",
-                )
-                    .into_response()
-            }
-        };
-    }
-
-    // PTY path: the member is resolved; wait briefly for its live session id. A freshly-spawned
-    // pane (spawn_cell immediately followed by dispatch_to_cell) may not carry a session_id yet.
-    let session_started = std::time::Instant::now();
-    let session_id = loop {
-        if let Some(m) = state.resolve_fleet_member(&req.pane_id) {
-            if let Some(sid) = m.session_id.clone() {
-                break sid;
-            }
-        }
-        if session_started.elapsed() >= POLL_MAX {
-            return (
-                StatusCode::NOT_FOUND,
-                format!(
-                    "cell '{}' is in the fleet but has no live PTY session (it may have exited).",
-                    req.pane_id
-                ),
-            )
-                .into_response();
-        }
-        tokio::time::sleep(POLL_INTERVAL).await;
-    };
-    // Enter into an open approval dialog would answer it (spike 2026-11-28).
-    if state.hook_permissions.is_pending(&member.pane_id) {
-        return (
-            StatusCode::CONFLICT,
-            format!(
-                "cell '{}' is waiting for an approval; answer it before sending a message.",
-                req.pane_id
-            ),
-        )
-            .into_response();
-    }
-    // Handoff loop guard: cap dispatches to one target within the window (Fase 2). A runaway
-    // A→B→A ping-pong or fan-out trips this here, at the unbypassable choke point.
-    {
-        let now = now_ms();
-        let mut history = state.dispatch_history.lock();
-        let entry = history.entry(session_id.clone()).or_default();
-        // Prune timestamps outside the window so the buffer can't grow unbounded.
-        entry.retain(|&t| now.saturating_sub(t) < DISPATCH_WINDOW_MS);
-        // Decide via the unit-tested helper so the live path is the one under test.
-        let recent = dispatches_in_window(entry, now, DISPATCH_WINDOW_MS);
-        if recent >= DISPATCH_LIMIT {
-            return (
-                StatusCode::TOO_MANY_REQUESTS,
-                format!(
-                    "handoff rate guard: {} dispatches to '{}' within {}s — possible loop; pausing",
-                    recent,
-                    req.pane_id,
-                    DISPATCH_WINDOW_MS / 1000
-                ),
-            )
-                .into_response();
-        }
-        entry.push(now);
-    }
-    let Some(pty) = state.pty.clone() else {
-        return (StatusCode::SERVICE_UNAVAILABLE, "PTY state unavailable").into_response();
-    };
-    let plan = build_dispatch_write_plan(
-        &member,
-        req.command,
-        req.append_newline,
-        req.enter_key.as_deref(),
-        req.submit_after_paste,
-        req.submit_delay_ms,
-    );
-    let bytes = plan.bytes;
-    for (index, write) in plan.writes.iter().enumerate() {
-        if index > 0 && plan.delay_before_submit_ms > 0 {
-            tokio::time::sleep(Duration::from_millis(plan.delay_before_submit_ms)).await;
-        }
-        if let Err(err) = pty::write_to_session(session_id.clone(), write.clone(), &pty) {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("dispatch failed: {err}"),
-            )
-                .into_response();
-        }
-    }
-    let payload = plan.writes.concat();
-    let _ = state.emit_to_frontend(
-        "mcp://terminal-input",
-        McpTerminalInputPayload {
-            pane_id: member.pane_id,
-            workspace_id: member.workspace_id,
-            prompt_text: payload.trim().to_string(),
-            data: payload,
-            origin: "mcp".to_string(),
-            intent: "conversation-prompt".to_string(),
-            submitted: true,
-        },
-    );
-    Json(serde_json::json!({
-        "ok": true,
-        "sessionId": session_id,
-        "paneId": req.pane_id,
-        "bytesWritten": bytes,
+    let caller = Caller::Agent { from_pane_id: req.from_pane_id.as_deref() };
+    let delivered = dispatch(&state, state.pty.as_ref(), &req.pane_id, message, caller).await;
+    fleet_response(delivered.map(|delivered| match delivered {
+        Delivered::Pty { session_id, bytes, .. } => serde_json::json!({
+            "ok": true,
+            "sessionId": session_id,
+            "paneId": req.pane_id,
+            "bytesWritten": bytes,
+        }),
+        Delivered::Canvas { data, .. } => data,
     }))
-    .into_response()
 }
 
 #[derive(Deserialize)]
@@ -2934,6 +2620,10 @@ fn fleet_response(result: Result<serde_json::Value, fleet_ops::FleetError>) -> R
                 FleetError::NoWindow(_) => StatusCode::SERVICE_UNAVAILABLE,
                 FleetError::TimedOut(_) => StatusCode::GATEWAY_TIMEOUT,
                 FleetError::Failed(_) => StatusCode::INTERNAL_SERVER_ERROR,
+                // Messaging: an agent with no session is as unreachable as one never seen.
+                FleetError::NotFound(_) | FleetError::Gone(_) => StatusCode::NOT_FOUND,
+                FleetError::Busy(_) => StatusCode::CONFLICT,
+                FleetError::RateLimited(_) => StatusCode::TOO_MANY_REQUESTS,
             };
             (status, err.to_string()).into_response()
         }
@@ -6182,12 +5872,9 @@ mod tests {
                 named("p-nova", "canvas:a", "Nova"),
             ],
         );
-        let resp = dispatch_target_not_found_response(&state, "Ghost");
-        assert_eq!(resp.status(), StatusCode::NOT_FOUND);
-        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
-            .await
-            .unwrap();
-        let body = String::from_utf8_lossy(&bytes);
+        let err = fleet_ops::dispatch::not_found(&state, "Ghost");
+        assert!(matches!(err, fleet_ops::FleetError::NotFound(_)));
+        let body = err.to_string();
         assert!(
             body.contains("Atlas") && body.contains("Nova"),
             "expected the live roster in the error, got: {body}"
@@ -7306,28 +6993,6 @@ mod tests {
 
         assert_eq!(plan.writes, vec!["line 1\nline 2\r".to_string()]);
         assert_eq!(plan.delay_before_submit_ms, 0);
-    }
-
-    #[test]
-    fn terminal_input_payload_serializes_for_frontend_hook() {
-        let payload = McpTerminalInputPayload {
-            pane_id: "pane-1".into(),
-            workspace_id: "workspace-1".into(),
-            data: "run\n".into(),
-            origin: "mcp".into(),
-            intent: "conversation-prompt".into(),
-            submitted: true,
-            prompt_text: "run".into(),
-        };
-        let json = serde_json::to_value(payload).unwrap();
-        assert_eq!(json["paneId"], "pane-1");
-        assert_eq!(json["workspaceId"], "workspace-1");
-        assert_eq!(json["data"], "run\n");
-        assert_eq!(json["origin"], "mcp");
-        assert_eq!(json["intent"], "conversation-prompt");
-        assert_eq!(json["submitted"], true);
-        assert_eq!(json["promptText"], "run");
-        assert!(json.get("pane_id").is_none());
     }
 
     #[tokio::test]
