@@ -1,0 +1,11 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/sessions/missing/size/release",
+    "body": {
+      "token": 1
+    }
+  },
+  "status": 204,
+  "response": null
+}

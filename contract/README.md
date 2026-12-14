@@ -73,6 +73,27 @@ UPDATE_CONTRACT_FIXTURES=1 bunx vitest run src/adapters/mobile/__tests__/contrac
 Review the diff before committing. A diff you did not expect is the signal this
 mechanism exists to produce.
 
+## The inner seam: `/api/*` (host → backend)
+
+The host talks to a backend through `ApiClient`, and there are two backends: the desktop
+app (Rust, `apps/desktop/src-tauri/src/api_server`) on a Mac, and the standalone host
+(TypeScript, `packages/host/src/server`) on a VPS. Three files hold them to one contract:
+
+| File | What it holds | Checked by |
+|---|---|---|
+| `api-routes.json` | every `/api` route, with `desktop` / `standalone` flags; the scrollback cap | Rust `api_server/contract_tests.rs` (its router), host `server/__tests__/api-contract.test.ts` (its router and every path `ApiClient` names) |
+| `fixtures/api/*.json` | a request, its status and the response shape, in one shared scene: a live Claude pane `p-1` in `ws-1` | the same two test files (`api-contract-fixtures.test.ts` on the host) |
+| `size-lease-vectors.json` | the phone's size lease, step by step | `lotus-pty/tests/size_lease_vectors.rs`, `server/pty/__tests__/size-lease-vectors.test.ts` |
+
+A route one backend does not serve answers 404 there; `api-routes.json` is the record of
+which. A response is compared by shape: the same JSON types and every key the fixture names
+(a backend may send more). A new route goes into `api-routes.json` in the same commit, or
+both suites go red.
+
+Not in the fixtures, on purpose: `GET /api/projects` (a list on the host, `{ items }` on the
+desktop; `ProjectListing` takes both) and a transcript read for an unknown pane (an empty 200
+on the desktop, a 404 on the host).
+
 ## Fleet ordering: `fleetEpoch` + `fleetSeq`
 
 `fleet.changed` and `GET /m/bootstrap` both carry the whole fleet, and either can arrive

@@ -1,0 +1,14 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/fleet/dispatch",
+    "body": {
+      "paneId": "missing",
+      "command": "hi"
+    }
+  },
+  "status": 404,
+  "response": {
+    "error": "pane missing"
+  }
+}

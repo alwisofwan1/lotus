@@ -98,6 +98,7 @@ Use `createLogger` from `core/logger.ts`. Never use `console.log` or `console.er
 2. Implement `src/server/routes/<name>.ts` — a Hono router factory that receives deps via closure
 3. Register in `src/server/app.ts`
 4. Add the client method to `src/core/api-client.ts` if adapter code needs it
+5. List an `/api` route in `contract/api-routes.json` (which backends serve it); the contract tests on both sides fail until it is there
 
 ---
 

@@ -1,0 +1,73 @@
+{
+  "$comment": "The size lease (ADR-6 addendum): a phone holds a pane at its own size for leaseTtlMs, renewing with its token. Replayed by apps/desktop/src-tauri/crates/lotus-pty/tests/size_lease_vectors.rs and packages/host/src/server/pty/__tests__/size-lease-vectors.test.ts. Sizes are [cols, rows]; at is ms after the case starts; apply null means leave the pane as it is. A resize while a phone holds the pane is left out on purpose: the desktop ignores it (a layout pass is not a person), the standalone host ends the lease (only another client resizes there).",
+  "leaseTtlMs": 30000,
+  "cases": [
+    {
+      "name": "a new hold applies the phone's size, and a release gives the pane's own back",
+      "steps": [
+        { "at": 0, "do": "hold", "token": null, "size": [54, 30], "current": [160, 40], "fresh": 7, "expect": { "held": true, "token": 7, "apply": [54, 30] } },
+        { "at": 1000, "do": "release", "token": 7, "expect": { "apply": [160, 40] } },
+        { "at": 1001, "do": "release", "token": 7, "expect": { "apply": null } }
+      ]
+    },
+    {
+      "name": "a renewal at the same size applies nothing, and one at the lease's end is lost",
+      "steps": [
+        { "at": 0, "do": "hold", "token": null, "size": [54, 30], "current": [160, 40], "fresh": 1, "expect": { "held": true, "token": 1, "apply": [54, 30] } },
+        { "at": 29999, "do": "hold", "token": 1, "size": [54, 30], "current": [54, 30], "fresh": 2, "expect": { "held": true, "token": 1, "apply": null } },
+        { "at": 59999, "do": "hold", "token": 1, "size": [54, 30], "current": [54, 30], "fresh": 3, "expect": { "held": false } }
+      ]
+    },
+    {
+      "name": "a renewal at a new size applies it",
+      "steps": [
+        { "at": 0, "do": "hold", "token": null, "size": [54, 30], "current": [160, 40], "fresh": 1, "expect": { "held": true, "token": 1, "apply": [54, 30] } },
+        { "at": 500, "do": "hold", "token": 1, "size": [30, 54], "current": [54, 30], "fresh": 2, "expect": { "held": true, "token": 1, "apply": [30, 54] } },
+        { "at": 600, "do": "release", "token": 1, "expect": { "apply": [160, 40] } }
+      ]
+    },
+    {
+      "name": "a token that is not the live one is lost and changes nothing",
+      "steps": [
+        { "at": 0, "do": "hold", "token": null, "size": [54, 30], "current": [160, 40], "fresh": 1, "expect": { "held": true, "token": 1, "apply": [54, 30] } },
+        { "at": 10, "do": "hold", "token": 2, "size": [60, 30], "current": [54, 30], "fresh": 3, "expect": { "held": false } },
+        { "at": 20, "do": "release", "token": 2, "expect": { "apply": null } },
+        { "at": 30, "do": "release", "token": 1, "expect": { "apply": [160, 40] } }
+      ]
+    },
+    {
+      "name": "the lease runs out exactly at its end, once",
+      "steps": [
+        { "at": 0, "do": "hold", "token": null, "size": [54, 30], "current": [160, 40], "fresh": 1, "expect": { "held": true, "token": 1, "apply": [54, 30] } },
+        { "at": 29999, "do": "expire", "expect": { "apply": null } },
+        { "at": 30000, "do": "expire", "expect": { "apply": [160, 40] } },
+        { "at": 40000, "do": "expire", "expect": { "apply": null } },
+        { "at": 40001, "do": "hold", "token": 1, "size": [54, 30], "current": [160, 40], "fresh": 2, "expect": { "held": false } }
+      ]
+    },
+    {
+      "name": "a hold without a token replaces the live lease: the operator opened Terminal again",
+      "steps": [
+        { "at": 0, "do": "hold", "token": null, "size": [54, 30], "current": [160, 40], "fresh": 1, "expect": { "held": true, "token": 1, "apply": [54, 30] } },
+        { "at": 100, "do": "hold", "token": null, "size": [60, 30], "current": [54, 30], "fresh": 2, "expect": { "held": true, "token": 2, "apply": [60, 30] } },
+        { "at": 200, "do": "hold", "token": 1, "size": [54, 30], "current": [60, 30], "fresh": 3, "expect": { "held": false } },
+        { "at": 300, "do": "release", "token": 2, "expect": { "apply": [160, 40] } }
+      ]
+    },
+    {
+      "name": "a size set before any hold is the one given back",
+      "steps": [
+        { "at": 0, "do": "resize", "size": [120, 35], "expect": { "apply": [120, 35] } },
+        { "at": 10, "do": "hold", "token": null, "size": [54, 30], "current": [120, 35], "fresh": 1, "expect": { "held": true, "token": 1, "apply": [54, 30] } },
+        { "at": 20, "do": "release", "token": 1, "expect": { "apply": [120, 35] } }
+      ]
+    },
+    {
+      "name": "a hold at the pane's own size applies nothing and gives nothing back",
+      "steps": [
+        { "at": 0, "do": "hold", "token": null, "size": [54, 30], "current": [54, 30], "fresh": 1, "expect": { "held": true, "token": 1, "apply": null } },
+        { "at": 10, "do": "release", "token": 1, "expect": { "apply": null } }
+      ]
+    }
+  ]
+}

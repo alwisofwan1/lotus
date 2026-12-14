@@ -25,7 +25,7 @@
   "apps/desktop/src-tauri/src/agent_hooks/transcript_source.rs": 1689,
   "apps/desktop/src-tauri/src/api_server/handlers/browser.rs": 1625,
   "apps/desktop/src-tauri/src/api_server/handlers/fleet.rs": 1852,
-  "apps/desktop/src-tauri/src/api_server/mod.rs": 1173,
+  "apps/desktop/src-tauri/src/api_server/mod.rs": 1172,
   "apps/desktop/src-tauri/src/automation_host.rs": 2269,
   "apps/desktop/src-tauri/src/bridge_chat.rs": 938,
   "apps/desktop/src-tauri/src/bridge_tasks.rs": 1473,

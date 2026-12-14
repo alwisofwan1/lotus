@@ -32,6 +32,10 @@ _Avoid_: Cell command, agent routing command
 Starting, closing or messaging a workspace cell. Starting and closing are asked of the Lotus window and answered once the pane is registered or gone; a message is typed into the pane's PTY, or for a canvas agent handed to its bus. One implementation serves every caller: an agent's MCP tool, the phone, and `ensure_fleet`. A message names its **caller**: an agent (may name its target, held to the loop guard) or a person (exact pane, never rate-limited, the window follows them).
 _Avoid_: spawn request (only one of them), cell action
 
+**Backend contract**:
+What `/api/*` promises the host, whichever backend serves it: the desktop on a Mac or the standalone host on a VPS. One route list, shared response fixtures and the size lease's test vectors live in `contract/`; both backends' tests read them, so a route that works on a Mac and 404s on a VPS is a red test, not a bug report.
+_Avoid_: API spec, OpenAPI (there is none on purpose)
+
 **Lotus Browser**:
 The browser a person and their agents share while building: one engine behind the browser beside a Chat (the **Preview**) and a Code pane's Browser. It keeps the person's own logins, apart from the agents' own browsers on a Canvas.
 _Avoid_: Preview (that is only its place beside a Chat), webview, embedded browser

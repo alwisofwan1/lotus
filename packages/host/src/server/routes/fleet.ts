@@ -21,7 +21,7 @@ import { dispatchWritePlan, type DispatchWritePlan } from "../fleet/dispatch-pla
 const DEFAULT_PAGE = 1;
 const DEFAULT_PAGE_SIZE = 10;
 const MAX_PAGE_SIZE = 100;
-const MAX_TAIL_BYTES = 64 * 1024;
+export const MAX_TAIL_BYTES = 256 * 1024;
 
 export function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { "Content-Type": "application/json" });

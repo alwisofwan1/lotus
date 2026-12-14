@@ -83,7 +83,7 @@ pub async fn write_to_session(
     Json(req): Json<InputRequest>,
 ) -> Result<StatusCode, ApiError> {
     pty::write_to_session(session_id, req.data, &state.pty_state).map_err(ApiError::from)?;
-    Ok(StatusCode::OK)
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `POST /api/sessions/:id/size` — a phone asks to draw this pane at its own size.
@@ -116,7 +116,7 @@ pub async fn release_size(
     Json(req): Json<ReleaseSizeRequest>,
 ) -> Result<StatusCode, ApiError> {
     pty::release_remote_size(&session_id, req.token, &state.pty_state).map_err(ApiError::from)?;
-    Ok(StatusCode::OK)
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Debug, Deserialize)]

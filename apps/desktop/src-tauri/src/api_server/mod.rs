@@ -3,6 +3,8 @@ pub mod handlers;
 pub mod state;
 #[cfg(test)]
 pub mod tests_support;
+#[cfg(test)]
+mod contract_tests;
 
 use axum::extract::{DefaultBodyLimit, State};
 use axum::routing::{delete, get, patch, post};
@@ -59,10 +61,7 @@ pub fn build_router(state: ApiState) -> Router {
         .route("/api/sessions", post(handlers::sessions::create_session))
         // axum 0.7 uses matchit 0.7 — path parameter syntax is `:name`, not `{name}`.
         // (axum 0.8 introduces `{name}` via matchit 0.8.)
-        .route(
-            "/api/sessions/:id",
-            delete(handlers::sessions::kill_session),
-        )
+        .route("/api/sessions/:id", delete(handlers::sessions::kill_session))
         .route(
             "/api/sessions/:id/input",
             post(handlers::sessions::write_to_session),
@@ -465,7 +464,7 @@ mod tests {
         );
         assert_eq!(
             post_size("/api/sessions/gone/size/release", r#"{"token":3}"#).await,
-            StatusCode::OK
+            StatusCode::NO_CONTENT
         );
     }
 

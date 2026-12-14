@@ -1,0 +1,8 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/api/sessions"
+  },
+  "status": 200,
+  "response": []
+}

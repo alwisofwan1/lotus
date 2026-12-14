@@ -39,6 +39,7 @@ import * as director from "./api-client-director.js";
 import * as projects from "./api-client-projects.js";
 import { buildQueryString } from "./api-client-util.js";
 import { ApiError } from "./api-error.js";
+import { requestTimeoutMs, type TimeoutFor } from "./api-client-timeouts.js";
 import {
   openNotificationStream,
   openSseStream,
@@ -58,6 +59,7 @@ export class ApiClient {
   constructor(
     private readonly baseUrl: string,
     private readonly apiKey: string,
+    private readonly timeoutFor: TimeoutFor = requestTimeoutMs,
   ) {}
 
   // ─── Internal helpers ──────────────────────────────────────────────────────
@@ -75,12 +77,19 @@ export class ApiClient {
     this.request(method, path, body);
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const timeoutMs = this.timeoutFor(method, path);
     const init: RequestInit = {
       method,
       headers: this.authHeaders(),
+      signal: AbortSignal.timeout(timeoutMs),
     };
     if (body !== undefined) init.body = JSON.stringify(body);
-    const resp = await fetch(`${this.baseUrl}${path}`, init);
+    const resp = await fetch(`${this.baseUrl}${path}`, init).catch((e: unknown) => {
+      if (e instanceof Error && e.name === "TimeoutError") {
+        throw new ApiError(504, `${method} ${path} got no answer within ${timeoutMs / 1000}s`);
+      }
+      throw e;
+    });
 
     if (!resp.ok) {
       let message = resp.statusText;
@@ -93,8 +102,8 @@ export class ApiClient {
       throw new ApiError(resp.status, message);
     }
 
-    if (resp.status === 204) return undefined as T;
-    return resp.json() as Promise<T>;
+    const text = resp.status === 204 ? "" : await resp.text();
+    return (text === "" ? undefined : JSON.parse(text)) as T;
   }
 
   // ─── Health ────────────────────────────────────────────────────────────────

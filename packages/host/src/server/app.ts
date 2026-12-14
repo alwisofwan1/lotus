@@ -120,6 +120,27 @@ export interface AppDeps {
 const PERMISSION_TAIL_BYTES = 8 * 1024;
 
 export function createApp(deps: AppDeps): RequestListener {
+  const router = buildRouter(deps);
+  return (req, res) => {
+    const url = req.url ?? "";
+    if (url.startsWith("/api/") || url.startsWith("/v1/")) {
+      const auth = req.headers["authorization"];
+      if (!checkBearer(auth, deps.apiKey)) {
+        res.writeHead(401, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "Unauthorized" }));
+        return;
+      }
+    }
+
+    if (!router.dispatch(req, res)) {
+      res.writeHead(404, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "Not Found" }));
+    }
+  };
+}
+
+/** Every route this host serves; `createApp` puts auth and the 404 in front of it. */
+export function buildRouter(deps: AppDeps): Router {
   const router = new Router();
   // One map, two producers: the shell hook posts to `/v1/hook/turn`, and the drop-file watcher
   // (`adapters/mobile/hooks/watcher.ts`) records the richer payloads into the same place.
@@ -308,21 +329,5 @@ export function createApp(deps: AppDeps): RequestListener {
   router.add("POST", "/v1/tasks/append-feedback-event", appendTaskFeedbackEventHandler(deps.taskStore));
   router.add("POST", "/v1/tasks/list", listTasksHandler(deps.taskStore));
   router.add("POST", "/v1/tasks/get", getTaskHandler(deps.taskStore));
-
-  return (req, res) => {
-    const url = req.url ?? "";
-    if (url.startsWith("/api/") || url.startsWith("/v1/")) {
-      const auth = req.headers["authorization"];
-      if (!checkBearer(auth, deps.apiKey)) {
-        res.writeHead(401, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ error: "Unauthorized" }));
-        return;
-      }
-    }
-
-    if (!router.dispatch(req, res)) {
-      res.writeHead(404, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ error: "Not Found" }));
-    }
-  };
+  return router;
 }

@@ -2858,6 +2858,7 @@ dependencies = [
  "libc",
  "portable-pty",
  "serde",
+ "serde_json",
  "tokio",
  "vt100",
  "windows-sys 0.59.0",

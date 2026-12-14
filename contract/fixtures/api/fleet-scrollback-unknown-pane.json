@@ -1,0 +1,14 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/fleet/scrollback",
+    "body": {
+      "paneId": "missing",
+      "fromByte": 0
+    }
+  },
+  "status": 404,
+  "response": {
+    "error": "pane missing"
+  }
+}

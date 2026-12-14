@@ -35,7 +35,7 @@ const DEFAULT_TAIL_BYTES: usize = 4 * 1024;
 /// pointless, because the poller could never drain a full interval's output in one read no
 /// matter how much survived. Before Fase 2 both were 64KB, so raising either alone would
 /// have changed nothing — and two literals that must agree are two literals that drift.
-const MAX_TAIL_BYTES: usize = pty::OUTPUT_TAIL_BYTES;
+pub(crate) const MAX_TAIL_BYTES: usize = pty::OUTPUT_TAIL_BYTES;
 /// Entries per transcript page. Sixty matches what the ring used to serve, so a client that
 /// sends no `limit` sees at least as much as before rather than less.
 /// Config directories a Claude transcript might live under: the profile this app was
@@ -1451,7 +1451,7 @@ fn is_cli_chrome(line: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     #[test]
     fn last_meaningful_line_skips_chrome_and_strips_escapes() {
         use super::last_meaningful_line;
@@ -1485,7 +1485,7 @@ mod tests {
     use crate::api_server::tests_support::{auth_header, test_state};
     use crate::mcp_ipc::McpFleetMember;
 
-    pub(super) fn member(pane: &str) -> McpFleetMember {
+    pub(crate) fn member(pane: &str) -> McpFleetMember {
         McpFleetMember {
             pane_id: pane.into(),
             agent_address: None,

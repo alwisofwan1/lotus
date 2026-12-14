@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/sessions/missing/input",
+    "body": {
+      "data": "hi"
+    }
+  },
+  "status": 404,
+  "response": {
+    "error": "session not found"
+  }
+}

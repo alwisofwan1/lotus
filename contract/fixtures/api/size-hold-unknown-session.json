@@ -1,0 +1,14 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/sessions/missing/size",
+    "body": {
+      "cols": 54,
+      "rows": 30
+    }
+  },
+  "status": 404,
+  "response": {
+    "error": "session not found"
+  }
+}
