@@ -25,19 +25,55 @@ fn registered_commands() -> Vec<String> {
     let start = source
         .find("generate_handler![")
         .expect("lib.rs registers commands with generate_handler!");
-    let body = &source[start + "generate_handler![".len()..];
-    let end = body.find(']').expect("the handler list is closed");
+    handler_names(&source[start + "generate_handler![".len()..])
+}
 
-    // Comments are stripped per LINE before anything is split on commas. Both lists carry them,
-    // and an entry-wise filter silently eats the first name after every comment — which is how the
-    // first version of this test reported `create_session` as unregistered.
-    strip_line_comments(&body[..end], "//")
-        .split(',')
+/// The command names of a handler list, given the text right after its opening `[`.
+///
+/// The list ends at the `]` that closes it, not the first `]`: an attribute such as
+/// `#[cfg(unix)]` on an entry has one of its own. Reading to the first `]` cut the list at the
+/// first `#[cfg(unix)]` (seen 2026-12-14: every later command read as unregistered). Attributes
+/// are dropped, so the command under one still counts. Comments are stripped per LINE before
+/// anything is split on commas: an entry-wise filter silently eats the first name after every
+/// comment — which is how the first version of this test reported `create_session` as
+/// unregistered.
+fn handler_names(after_open: &str) -> Vec<String> {
+    let text = strip_line_comments(after_open, "//");
+    let mut list = String::new();
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            ']' => break,
+            '#' if chars.peek() == Some(&'[') => {
+                let mut depth = 0;
+                for a in chars.by_ref() {
+                    match a {
+                        '[' => depth += 1,
+                        ']' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            _ => list.push(c),
+        }
+    }
+    list.split(',')
         .map(str::trim)
         .filter(|entry| !entry.is_empty())
         .map(|entry| entry.rsplit("::").next().unwrap_or(entry).trim().to_string())
         .filter(|name| !name.is_empty())
         .collect()
+}
+
+#[test]
+fn a_command_under_an_attribute_is_read_and_does_not_end_the_list() {
+    let list = "\n  commands::a,\n  #[cfg(unix)]\n  commands::b, // note\n  commands::c,\n]) more";
+    assert_eq!(handler_names(list), vec!["a", "b", "c"]);
 }
 
 /// The names inside `commands.allow = [ … ]` of the first-party permission set.
