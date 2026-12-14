@@ -99,16 +99,11 @@ impl Bridge {
             }
             reader_alive.store(false, Ordering::SeqCst);
             for (_, waiter) in reader_pending.lock().drain() {
-                let _ = waiter.send(Err("the chat bridge exited".into()));
+                let _ = waiter.send(Err("The chat bridge stopped unexpectedly.".into()));
             }
             // Let the stderr reader catch up so the tail holds the reason.
             tokio::time::sleep(Duration::from_millis(50)).await;
-            let tail = stderr_tail.lock().trim().to_string();
-            let error = if tail.is_empty() {
-                "the chat bridge exited".to_string()
-            } else {
-                format!("the chat bridge exited: {tail}")
-            };
+            let error = exit_error(&stderr_tail.lock());
             on_message(BridgeMessage::Exited { error });
         });
 
@@ -149,7 +144,7 @@ impl Bridge {
         }
         match tokio::time::timeout(REQUEST_TIMEOUT, rx).await {
             Ok(Ok(result)) => result,
-            Ok(Err(_)) => Err("the chat bridge exited".into()),
+            Ok(Err(_)) => Err("The chat bridge stopped unexpectedly.".into()),
             Err(_) => {
                 self.pending.lock().remove(&id);
                 Err(format!(
@@ -238,8 +233,38 @@ fn route_line(line: &str, pending: &Pending, on_message: &impl Fn(BridgeMessage)
     }
 }
 
+/// What the chat shows when the bridge process ends: the end of its stderr, without the bridge's
+/// own `[chat-bridge] …` log lines. Those are notes (`ready`, a dropped line), never the cause; a
+/// real crash prints its error and stack without the prefix. Seen 2026-12-14: a killed bridge
+/// read "the chat bridge exited: [chat-bridge] ready".
+fn exit_error(stderr_tail: &str) -> String {
+    let reason: Vec<&str> = stderr_tail
+        .lines()
+        .filter(|line| !line.starts_with("[chat-bridge] ") && !line.trim().is_empty())
+        .collect();
+    if reason.is_empty() {
+        "The chat bridge stopped unexpectedly.".to_string()
+    } else {
+        format!("The chat bridge stopped: {}", reason.join("\n"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::exit_error;
+
+    #[test]
+    fn the_bridges_own_log_lines_are_not_the_reason_it_stopped() {
+        assert_eq!(exit_error("[chat-bridge] ready\n"), "The chat bridge stopped unexpectedly.");
+        assert_eq!(exit_error(""), "The chat bridge stopped unexpectedly.");
+    }
+
+    #[test]
+    fn a_real_crash_keeps_its_own_words() {
+        let tail = "[chat-bridge] ready\nTypeError: x is undefined\n    at main.ts:12\n";
+        assert_eq!(exit_error(tail), "The chat bridge stopped: TypeError: x is undefined\n    at main.ts:12");
+    }
+
     use super::*;
 
     #[test]
