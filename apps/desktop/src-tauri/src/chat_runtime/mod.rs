@@ -11,15 +11,15 @@
 mod api;
 mod attachments;
 mod auth;
-mod bridge;
+pub(crate) mod bridge;
 pub(crate) mod changes;
 mod delegate;
-mod gate;
+pub(crate) mod gate;
 mod tool_risk;
 mod import;
 mod launch;
 mod lotusbot;
-mod machines;
+pub(crate) mod machines;
 mod manage;
 mod run_state;
 pub(crate) mod memory;

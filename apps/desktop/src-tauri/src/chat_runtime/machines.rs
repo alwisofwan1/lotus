@@ -15,7 +15,7 @@ use crate::ssh_config::SshConfigHost;
 
 /// One machine's project list; a machine behind an expired sign-in would otherwise hold the tool
 /// for ssh's own 35 s budget.
-const LIST_TIMEOUT: Duration = Duration::from_secs(20);
+pub(crate) const LIST_TIMEOUT: Duration = Duration::from_secs(20);
 
 const GIT_HOSTS: &[&str] = &["bitbucket.org", "github.com", "gitlab.com", "ssh.github.com"];
 

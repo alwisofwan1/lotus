@@ -257,6 +257,8 @@ Single flow: user types a prompt → `claude --dangerously-skip-permissions --pr
 
 When developing Bridge: remember the sidecar is a **separate process** spawned by Claude CLI (not by Lotus). It re-reads IPC config per tool call so Lotus restart does not require killing it.
 
+A new IPC route gets its sidecar timeout in `scripts/lotus-mcp-routes.json` and, in `src-tauri/src/mcp_ipc/routes.rs`, a Rust budget or a place in `LOCAL`/`UNTRACED`; the tests there fail until both sides agree. Auth is one router layer, so a handler never checks the bearer itself. After changing the sidecar, run `bun run mcp:bundle` and commit the bundle with it (the app ships the bundle).
+
 ### Build Pipeline
 
 - Next.js is configured with `output: "export"` only when `TAURI_ENV_TARGET_TRIPLE` is set — produces a static site in `out/`

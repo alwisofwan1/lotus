@@ -158,7 +158,7 @@ pub fn validate_bearer(parts: &Parts, key: &ApiKey) -> bool {
 
 /// Byte-by-byte comparison that always reads all bytes of the longer input,
 /// preventing early-exit timing leaks.
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;
     }

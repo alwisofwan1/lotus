@@ -25,12 +25,12 @@ use crate::mcp_ipc::{
 use crate::pty::{self, PtyState};
 
 /// How long an agent's dispatch waits for a just-started pane to show up with a session.
-const POLL_MAX: Duration = Duration::from_millis(3_000);
+pub(crate) const POLL_MAX: Duration = Duration::from_millis(3_000);
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
 /// The first miss waits longer: it asked the window to push its fleet again.
 const FIRST_MISS_WAIT: Duration = Duration::from_millis(500);
 /// A canvas agent's message goes through the window's bus, which resumes its session.
-const CANVAS_TIMEOUT: Duration = Duration::from_secs(6);
+pub(crate) const CANVAS_TIMEOUT: Duration = Duration::from_secs(6);
 
 /// Who is sending the message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

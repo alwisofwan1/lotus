@@ -21,7 +21,7 @@ use super::launch::LaunchCommand;
 
 /// Must match `CHAT_BRIDGE_PROTOCOL_VERSION` in `scripts/chat-bridge/protocol.ts`.
 const PROTOCOL_VERSION: u64 = 0;
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+pub(crate) const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const STDERR_TAIL_CHARS: usize = 4_000;
 
 pub enum BridgeMessage {

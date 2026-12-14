@@ -16,7 +16,7 @@ use serde::Deserialize;
 use tauri::Manager;
 
 use crate::automation_host::AutomationRuntime;
-use crate::mcp_ipc::{check_auth, SharedState};
+use crate::mcp_ipc::SharedState;
 
 pub(crate) const SKILL: &str = include_str!("../../scripts/lotus-automation-skill.md");
 
@@ -73,9 +73,6 @@ pub async fn automation(
     headers: HeaderMap,
     Json(body): Json<serde_json::Value>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     if headers.contains_key(AUTOMATION_RUN_HEADER) {
         return refuse(
             StatusCode::FORBIDDEN,
@@ -147,12 +144,8 @@ pub(crate) struct SubmitRequest {
 
 pub async fn automation_submit(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(body): Json<serde_json::Value>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     let request: SubmitRequest = match serde_json::from_value(body) {
         Ok(request) => request,
         Err(e) => return refuse(StatusCode::BAD_REQUEST, format!("request: {e}")),
@@ -192,12 +185,8 @@ struct GithubReadRequest {
 /// as, outside the agent's sandbox; the agent never holds a token. GET changes nothing on GitHub.
 pub async fn github_read(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(body): Json<serde_json::Value>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     let request: GithubReadRequest = match serde_json::from_value(body) {
         Ok(request) => request,
         Err(e) => return refuse(StatusCode::BAD_REQUEST, format!("request: {e}")),
@@ -226,12 +215,8 @@ struct GithubToolRequest {
 /// go as one login, after the approval card.
 pub async fn github_tool(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(body): Json<serde_json::Value>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     let request: GithubToolRequest = match serde_json::from_value(body) {
         Ok(request) => request,
         Err(e) => return refuse(StatusCode::BAD_REQUEST, format!("request: {e}")),
@@ -280,12 +265,8 @@ struct NotionReadRequest {
 /// connected Notion token, outside the agent's sandbox; the agent never holds it. Never a write.
 pub async fn notion_read(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(body): Json<serde_json::Value>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     let request: NotionReadRequest = match serde_json::from_value(body) {
         Ok(request) => request,
         Err(e) => return refuse(StatusCode::BAD_REQUEST, format!("request: {e}")),
@@ -318,10 +299,7 @@ mod tests {
 
     async fn call(h: HeaderMap, body: serde_json::Value) -> (StatusCode, String) {
         let state: SharedState = Arc::new(crate::mcp_ipc::McpIpcState::new("tok".into()));
-        let resp = automation(State(state), h, Json(body)).await;
-        let status = resp.status();
-        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
-        (status, String::from_utf8_lossy(&bytes).into_owned())
+        crate::mcp_ipc::routes::call_guarded(automation, state, h, body).await
     }
 
     #[test]
@@ -392,10 +370,7 @@ mod tests {
 
     async fn submit(h: HeaderMap, body: serde_json::Value) -> (StatusCode, String) {
         let state: SharedState = Arc::new(crate::mcp_ipc::McpIpcState::new("tok".into()));
-        let resp = automation_submit(State(state), h, Json(body)).await;
-        let status = resp.status();
-        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
-        (status, String::from_utf8_lossy(&bytes).into_owned())
+        crate::mcp_ipc::routes::call_guarded(automation_submit, state, h, body).await
     }
 
     #[tokio::test]

@@ -19937,6 +19937,48 @@ import { request as httpRequest } from "http";
 import { appendFile, readFile } from "fs/promises";
 import { homedir } from "os";
 import { dirname, join } from "path";
+// scripts/lotus-mcp-routes.json
+var lotus_mcp_routes_default = {
+  $comment: "How long the MCP sidecar waits for each Lotus IPC route before it gives up, in ms. Read by scripts/lotus-mcp-server.mjs; src-tauri/src/mcp_ipc/routes.rs tests that each is longer than the route can take in Rust.",
+  default: 8000,
+  routes: {
+    "/v1/list-fleet": 5000,
+    "/v1/chat-delegate": 180000,
+    "/v1/chat-machines": 30000,
+    "/v1/chat-wait": 1860000,
+    "/v1/chat-manage": 1860000,
+    "/v1/gate": 1860000,
+    "/v1/lotusbot-propose": 1860000,
+    "/v1/github-read": 90000,
+    "/v1/github": 90000,
+    "/v1/spawn-cell": 12000,
+    "/v1/close-cell": 8000,
+    "/v1/canvas-control": 8000,
+    "/v1/canvas-draw": 8000,
+    "/v1/canvas-read-shapes": 8000,
+    "/v1/canvas-collaboration": 8000,
+    "/v1/canvas-memory": 5000,
+    "/v1/dispatch-to-cell": 12000,
+    "/v1/read-cell-output": 5000,
+    "/v1/tasks/create": 5000,
+    "/v1/tasks/update": 5000,
+    "/v1/tasks/append-feedback-event": 5000,
+    "/v1/tasks/list": 5000,
+    "/v1/tasks/get": 5000,
+    "/v1/wait-cell-idle": 65000,
+    "/v1/ensure-fleet": 80000,
+    "/v1/gather-results": 80000,
+    "/v1/browser/read": 150000,
+    "/v1/browser/act": 150000,
+    "/v1/browser/navigate": 160000,
+    "/v1/browser/wait": 40000,
+    "/v1/browser/view": 15000,
+    "/v1/browser/screenshot": 150000,
+    "/v1/chat-stop": 35000
+  }
+};
+
+// scripts/lotus-mcp-server.mjs
 var DEFAULT_IPC_CONFIG_PATH = join(homedir(), ".claude", "lotus-mcp-ipc.json");
 function resolveDiscoveryPath(argv = process.argv) {
   const args = Array.isArray(argv) ? argv : [];
@@ -19966,41 +20008,8 @@ function deriveOwnProfileKey(path = IPC_CONFIG_PATH) {
   return null;
 }
 var OWN_PROFILE_KEY = deriveOwnProfileKey();
-var IPC_ROUTE_TIMEOUTS_MS = {
-  "/v1/list-fleet": 5000,
-  "/v1/chat-delegate": 180000,
-  "/v1/chat-machines": 30000,
-  "/v1/chat-wait": 31 * 60000,
-  "/v1/chat-manage": 31 * 60000,
-  "/v1/gate": 31 * 60000,
-  "/v1/lotusbot-propose": 31 * 60000,
-  "/v1/github-read": 90000,
-  "/v1/github": 90000,
-  "/v1/spawn-cell": 12000,
-  "/v1/close-cell": 8000,
-  "/v1/canvas-control": 8000,
-  "/v1/canvas-draw": 8000,
-  "/v1/canvas-read-shapes": 8000,
-  "/v1/canvas-collaboration": 8000,
-  "/v1/canvas-memory": 5000,
-  "/v1/dispatch-to-cell": 5000,
-  "/v1/read-cell-output": 5000,
-  "/v1/tasks/create": 5000,
-  "/v1/tasks/update": 5000,
-  "/v1/tasks/append-feedback-event": 5000,
-  "/v1/tasks/list": 5000,
-  "/v1/tasks/get": 5000,
-  "/v1/wait-cell-idle": 65000,
-  "/v1/ensure-fleet": 80000,
-  "/v1/gather-results": 80000,
-  "/v1/browser/read": 150000,
-  "/v1/browser/act": 150000,
-  "/v1/browser/navigate": 160000,
-  "/v1/browser/wait": 40000,
-  "/v1/browser/view": 15000,
-  "/v1/browser/screenshot": 150000
-};
-var IPC_DEFAULT_TIMEOUT_MS = 8000;
+var IPC_ROUTE_TIMEOUTS_MS = lotus_mcp_routes_default.routes;
+var IPC_DEFAULT_TIMEOUT_MS = lotus_mcp_routes_default.default;
 var TASK_STATUSES = ["todo", "in-progress", "blocked", "in-review", "complete", "cancelled"];
 function resolveTimeoutForPath(path) {
   return IPC_ROUTE_TIMEOUTS_MS[path] ?? IPC_DEFAULT_TIMEOUT_MS;

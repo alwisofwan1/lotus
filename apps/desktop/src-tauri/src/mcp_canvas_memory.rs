@@ -2,14 +2,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::{
     extract::State,
-    http::{HeaderMap, StatusCode},
+    http::StatusCode,
     response::{IntoResponse, Response},
     Json,
 };
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter};
 
-use crate::mcp_ipc::{check_auth, SharedState};
+use crate::mcp_ipc::SharedState;
 
 const CODECANVAS_MEMORY_UPDATED_EVENT: &str = "codecanvas://memory-updated";
 
@@ -50,12 +50,8 @@ fn emit_updated(app: &AppHandle, project_id: &str, item_id: &str, action: &str) 
 
 pub async fn canvas_memory(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(req): Json<CanvasMemoryRequest>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     let app = match state.app_handle() {
         Some(app) => app,
         None => {

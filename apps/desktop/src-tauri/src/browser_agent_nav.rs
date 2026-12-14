@@ -29,11 +29,11 @@ pub const NAVIGATE_EVENT: &str = "browser-preview-agent-navigate";
 pub const STATUS_EVENT: &str = "browser-preview-agent-status";
 
 /// How long a Chat or Code workspace has to put a browser on screen.
-const OPEN_WAIT: Duration = Duration::from_secs(8);
+pub(crate) const OPEN_WAIT: Duration = Duration::from_secs(8);
 /// How long a page has to start loading after the bar was told to go.
-const START_WAIT: Duration = Duration::from_secs(10);
+pub(crate) const START_WAIT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(200);
-const CHECK_BUDGET: Duration = Duration::from_millis(1500);
+pub(crate) const CHECK_BUDGET: Duration = Duration::from_millis(1500);
 /// After `complete`, how long a navigation waits more for a single-page app to draw and go still.
 const SETTLE_CAP: Duration = Duration::from_secs(4);
 /// The DOM has not changed for this long: the page is drawn.

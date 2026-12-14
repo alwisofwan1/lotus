@@ -43,6 +43,7 @@ mod nested_stop;
 /// Blocking `PermissionRequest` hook: a TUI pane's approval answered from the phone.
 pub(crate) mod hook_permission;
 pub(crate) mod fleet_ops;
+pub(crate) mod routes;
 
 /// Snapshot of a single Terminal cell. Mirrors `FleetMember` on the TS side so
 /// Claude can consume the same shape it sees in the GUI. Optional fields are
@@ -1374,6 +1375,7 @@ fn router(state: SharedState) -> Router {
         .route("/v1/github", post(crate::mcp_automation::github_tool))
         .route("/v1/hook/stop", post(hook_stop))
         .route("/v1/hook/permission", post(hook_permission_request))
+        .route_layer(axum::middleware::from_fn_with_state(state.clone(), routes::require_bearer))
         .with_state(state)
 }
 
@@ -1386,7 +1388,7 @@ pub(crate) fn check_auth(headers: &HeaderMap, expected: &str) -> Result<(), Resp
     let token = header
         .strip_prefix("Bearer ")
         .ok_or_else(|| (StatusCode::UNAUTHORIZED, "bad scheme").into_response())?;
-    if token != expected {
+    if !crate::api_auth::constant_time_eq(token.as_bytes(), expected.as_bytes()) {
         return Err((StatusCode::UNAUTHORIZED, "bad token").into_response());
     }
     Ok(())
@@ -1436,10 +1438,7 @@ struct PingResponse {
     service: &'static str,
 }
 
-async fn ping(State(state): State<SharedState>, headers: HeaderMap) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
+async fn ping() -> Response {
     Json(PingResponse {
         ok: true,
         service: "lotus-mcp",
@@ -1567,12 +1566,8 @@ fn attach_scope(
 
 async fn list_fleet(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     body: Result<Json<ListFleetRequest>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     let req = match body {
         Ok(Json(req)) => req,
         Err(rejection) => {
@@ -1881,13 +1876,8 @@ fn task_error_response(err: crate::bridge_tasks::BridgeTaskError) -> Response {
 // MCP tool round-trips here. Validation failures come back as ok:false data so the
 // agent can correct; only genuine IO errors are a 500.
 async fn save_canvas_theme_ipc(
-    State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(spec): Json<serde_json::Value>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     match crate::canvas_themes::save_canvas_theme(spec) {
         Ok(result) => Json(result).into_response(),
         Err(err) => (
@@ -1900,12 +1890,8 @@ async fn save_canvas_theme_ipc(
 
 async fn create_bridge_task(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(req): Json<CreateBridgeTaskRequest>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     let input = crate::bridge_tasks::CreateBridgeTaskInput {
         workspace_id: req.workspace_id,
         team_id: None,
@@ -1932,12 +1918,8 @@ async fn create_bridge_task(
 
 async fn update_bridge_task(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(req): Json<UpdateBridgeTaskRequest>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     let result = state.task_dir().and_then(|base| crate::bridge_tasks::update_task_in(&base, &req.workspace_id, &req.task_id, req.patch));
     match result {
         Ok(task) => {
@@ -1950,12 +1932,8 @@ async fn update_bridge_task(
 
 async fn append_bridge_task_feedback_event(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(req): Json<AppendBridgeTaskFeedbackEventRequest>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     let result = state.task_dir().and_then(|base| crate::bridge_tasks::append_feedback_event_in(&base, &req.workspace_id, &req.task_id, req.event));
     match result {
         Ok(task) => {
@@ -1968,12 +1946,8 @@ async fn append_bridge_task_feedback_event(
 
 async fn list_bridge_tasks(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(req): Json<ListBridgeTasksRequest>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     let filter = crate::bridge_tasks::TaskListFilter {
         status: req.status,
         assignee: req.assignee,
@@ -1987,12 +1961,8 @@ async fn list_bridge_tasks(
 
 async fn get_bridge_task(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(req): Json<GetBridgeTaskRequest>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     let result = state.task_dir().and_then(|base| crate::bridge_tasks::get_task_in(&base, &req.workspace_id, &req.task_id));
     match result {
         Ok(Some(task)) => Json(serde_json::json!({ "ok": true, "task": task })).into_response(),
@@ -2141,13 +2111,9 @@ pub(crate) fn build_dispatch_write_plan(
 /// live roster) so the caller can self-correct instead of re-guessing (RC4).
 async fn dispatch_to_cell(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(req): Json<DispatchRequest>,
 ) -> Response {
     use fleet_ops::dispatch::{dispatch, Caller, Delivered, Message};
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     let message = Message {
         text: req.command,
         append_newline: req.append_newline,
@@ -2179,10 +2145,7 @@ struct ChatReadRequest {
 }
 
 /// `lotus_chat_read`: another agent reads a Chat thread it continues (handoff), a page at a time.
-async fn chat_read(State(state): State<SharedState>, headers: HeaderMap, Json(req): Json<ChatReadRequest>) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
+async fn chat_read(State(state): State<SharedState>, Json(req): Json<ChatReadRequest>) -> Response {
     use tauri::Manager;
     let Some(app) = state.app_handle() else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Lotus app not ready").into_response();
@@ -2201,12 +2164,8 @@ async fn chat_read(State(state): State<SharedState>, headers: HeaderMap, Json(re
 /// `lotus_chat_delegate`: a chat starts a child chat on any runner, model and effort.
 async fn chat_delegate(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(req): Json<crate::chat_runtime::DelegateRequest>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     use tauri::Manager;
     let Some(app) = state.app_handle() else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Lotus app not ready").into_response();
@@ -2221,10 +2180,7 @@ async fn chat_delegate(
 }
 
 /// `lotus_chat_machines`: the user's SSH machines and the projects their Lotus Hosts hold (#396).
-async fn chat_machines(State(state): State<SharedState>, headers: HeaderMap) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
+async fn chat_machines(State(state): State<SharedState>) -> Response {
     use tauri::Manager;
     let Some(app) = state.app_handle() else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Lotus app not ready").into_response();
@@ -2247,10 +2203,7 @@ struct ChatWaitRequest {
 }
 
 /// `lotus_chat_wait`: the delegating chat collects its children's answers.
-async fn chat_wait(State(state): State<SharedState>, headers: HeaderMap, Json(req): Json<ChatWaitRequest>) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
+async fn chat_wait(State(state): State<SharedState>, Json(req): Json<ChatWaitRequest>) -> Response {
     use tauri::Manager;
     let Some(app) = state.app_handle() else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Lotus app not ready").into_response();
@@ -2259,7 +2212,7 @@ async fn chat_wait(State(state): State<SharedState>, headers: HeaderMap, Json(re
         return (StatusCode::SERVICE_UNAVAILABLE, "Chat unavailable").into_response();
     };
     // Capped under the sidecar's request timeout for this route (31 min).
-    let timeout = std::time::Duration::from_secs(req.timeout_sec.unwrap_or(600).clamp(5, 1800));
+    let timeout = std::time::Duration::from_secs(req.timeout_sec.unwrap_or(600).clamp(5, CHAT_WAIT_MAX_SECS));
     match chat.wait_children(&req.chat_ids, timeout).await {
         Ok(result) => Json(result).into_response(),
         Err(error) => (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "ok": false, "error": error }))).into_response(),
@@ -2274,10 +2227,7 @@ struct ChatStopRequest {
 }
 
 /// `lotus_chat_stop`: the delegating chat stops children it started, and theirs.
-async fn chat_stop(State(state): State<SharedState>, headers: HeaderMap, Json(req): Json<ChatStopRequest>) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
+async fn chat_stop(State(state): State<SharedState>, Json(req): Json<ChatStopRequest>) -> Response {
     use tauri::Manager;
     let Some(app) = state.app_handle() else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Lotus app not ready").into_response();
@@ -2292,10 +2242,7 @@ async fn chat_stop(State(state): State<SharedState>, headers: HeaderMap, Json(re
 }
 
 /// `lotus_chat_tell` / `_merge` / `_discard` / `_answer`: the delegating chat acts on one child.
-async fn chat_child(State(state): State<SharedState>, headers: HeaderMap, Json(req): Json<crate::chat_runtime::ChatChildRequest>) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
+async fn chat_child(State(state): State<SharedState>, Json(req): Json<crate::chat_runtime::ChatChildRequest>) -> Response {
     use tauri::Manager;
     let Some(app) = state.app_handle() else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Lotus app not ready").into_response();
@@ -2310,10 +2257,7 @@ async fn chat_child(State(state): State<SharedState>, headers: HeaderMap, Json(r
 }
 
 /// `lotus_chat_list`: an agent finds chats by title or folder, to manage them when asked.
-async fn chat_list(State(state): State<SharedState>, headers: HeaderMap, Json(req): Json<crate::chat_runtime::ChatListRequest>) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
+async fn chat_list(State(state): State<SharedState>, Json(req): Json<crate::chat_runtime::ChatListRequest>) -> Response {
     use tauri::Manager;
     let Some(app) = state.app_handle() else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Lotus app not ready").into_response();
@@ -2339,10 +2283,7 @@ struct ToolGateRequest {
 
 /// Asked by the sidecar before every Lotus tool call from a chat (ADR-0070 §4, §13): runs it, or
 /// holds it on LotusBot's approval card. Answers `{ runs, verdict, message, outside }`.
-async fn tool_gate(State(state): State<SharedState>, headers: HeaderMap, Json(req): Json<ToolGateRequest>) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
+async fn tool_gate(State(state): State<SharedState>, Json(req): Json<ToolGateRequest>) -> Response {
     use tauri::Manager;
     let Some(app) = state.app_handle() else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Lotus app not ready").into_response();
@@ -2359,10 +2300,7 @@ async fn tool_gate(State(state): State<SharedState>, headers: HeaderMap, Json(re
 
 /// Asked by the sidecar after a chat-reading tool ran (#401): `{ outside }`, whether to wrap its
 /// result as untrusted because the chat it read brought in outside text.
-async fn tool_gate_after(State(state): State<SharedState>, headers: HeaderMap, Json(req): Json<ToolGateRequest>) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
+async fn tool_gate_after(State(state): State<SharedState>, Json(req): Json<ToolGateRequest>) -> Response {
     use tauri::Manager;
     let Some(app) = state.app_handle() else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Lotus app not ready").into_response();
@@ -2394,12 +2332,8 @@ fn ensure_fleet_closes(fleet: &[McpFleetMember], args: &serde_json::Value) -> us
 /// user clicks Apply or Keep current. Answers `{ result, message }`.
 async fn lotusbot_propose(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(req): Json<crate::chat_runtime::LotusBotProposeRequest>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     use tauri::Manager;
     let Some(app) = state.app_handle() else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Lotus app not ready").into_response();
@@ -2414,10 +2348,7 @@ async fn lotusbot_propose(
 }
 
 /// `lotus_chat_manage`: the rail's archive, pin, rename and delete, asked of an agent.
-async fn chat_manage(State(state): State<SharedState>, headers: HeaderMap, Json(req): Json<crate::chat_runtime::ChatManageRequest>) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
+async fn chat_manage(State(state): State<SharedState>, Json(req): Json<crate::chat_runtime::ChatManageRequest>) -> Response {
     use tauri::Manager;
     let Some(app) = state.app_handle() else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Lotus app not ready").into_response();
@@ -2444,15 +2375,11 @@ struct ReadCellRequest {
 
 async fn read_cell_output(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(req): Json<ReadCellRequest>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     // Same race as dispatch_to_cell. Brief poll before reporting "no session".
     const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(50);
-    const POLL_MAX: std::time::Duration = std::time::Duration::from_millis(3_000);
+    const POLL_MAX: std::time::Duration = CELL_POLL_MAX;
     let started = std::time::Instant::now();
     let session_id = loop {
         if let Some(sid) = state.resolve_session_id(&req.pane_id) {
@@ -2505,12 +2432,8 @@ struct GatherResultsRequest {
 /// parallel (mirrors `ensure_fleet`), then its output tail is read.
 async fn gather_results(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(req): Json<GatherResultsRequest>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     if req.pane_ids.is_empty() {
         return (StatusCode::BAD_REQUEST, "pane_ids must be non-empty").into_response();
     }
@@ -2582,12 +2505,8 @@ async fn gather_results(
 /// `/v1/spawn-cell`: the window starts the cell (`fleet_ops::spawn`).
 async fn spawn_cell(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(req): Json<fleet_ops::SpawnRequest>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     fleet_response(fleet_ops::spawn(&state, &req, fleet_ops::SPAWN_TIMEOUT).await)
 }
 
@@ -2599,12 +2518,8 @@ struct CloseCellRequest {
 /// `/v1/close-cell`: the window closes the pane (`fleet_ops::close`).
 async fn close_cell(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(req): Json<CloseCellRequest>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     fleet_response(fleet_ops::close(&state, &req.pane_id, fleet_ops::CLOSE_TIMEOUT).await)
 }
 
@@ -2644,12 +2559,8 @@ struct CanvasControlRequest {
 /// disabled the frontend resolves this request with a denial, not the Rust side.
 async fn canvas_control(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(req): Json<CanvasControlRequest>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     let action = req.action.trim().to_lowercase();
     if action != "focus" && action != "arrange" {
         return (
@@ -2689,7 +2600,7 @@ async fn canvas_control(
         )
             .into_response();
     }
-    match tokio::time::timeout(Duration::from_secs(6), rx).await {
+    match tokio::time::timeout(CANVAS_ANSWER_TIMEOUT, rx).await {
         Ok(Ok(result)) => {
             if result.ok {
                 Json(
@@ -2734,12 +2645,8 @@ const MAX_DRAW_OPS: usize = 60;
 /// generate diagrams" (Settings → Canvas). When disabled the frontend resolves with a denial (403).
 async fn canvas_draw(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(req): Json<serde_json::Value>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     let obj = match req.as_object() {
         Some(obj) => obj,
         None => {
@@ -2823,7 +2730,7 @@ async fn canvas_draw(
         )
             .into_response();
     }
-    match tokio::time::timeout(Duration::from_secs(6), rx).await {
+    match tokio::time::timeout(CANVAS_ANSWER_TIMEOUT, rx).await {
         Ok(Ok(result)) => {
             if result.ok {
                 Json(
@@ -2861,10 +2768,7 @@ async fn canvas_draw(
 /// Agent canvas read-back: return a tiered snapshot of the canvas (shapes + connectors) so the
 /// agent can edit an existing diagram. Read-only round-trip to `mcp://canvas-read-shapes`; honoured
 /// under the same "Let agents draw & generate diagrams" gate (reading enables editing).
-async fn canvas_read_shapes(State(state): State<SharedState>, headers: HeaderMap) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
+async fn canvas_read_shapes(State(state): State<SharedState>) -> Response {
     let (req_id, rx) = state.register_pending();
     if let Err(err) = state.emit_to_frontend(
         "mcp://canvas-read-shapes",
@@ -2877,7 +2781,7 @@ async fn canvas_read_shapes(State(state): State<SharedState>, headers: HeaderMap
         )
             .into_response();
     }
-    match tokio::time::timeout(Duration::from_secs(6), rx).await {
+    match tokio::time::timeout(CANVAS_ANSWER_TIMEOUT, rx).await {
         Ok(Ok(result)) => {
             if result.ok {
                 Json(
@@ -3435,12 +3339,8 @@ fn canvas_collaboration_project_backed(
 /// Canvas run context.
 async fn canvas_collaboration(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(req): Json<CanvasCollaborationRequest>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     let action = req.action.trim().to_lowercase();
     let known = [
         "list-participants",
@@ -3529,7 +3429,7 @@ async fn canvas_collaboration(
         )
             .into_response();
     }
-    match tokio::time::timeout(Duration::from_secs(6), rx).await {
+    match tokio::time::timeout(CANVAS_ANSWER_TIMEOUT, rx).await {
         Ok(Ok(result)) => {
             if result.ok {
                 Json(
@@ -3604,6 +3504,12 @@ const READY_SHELL_SIGNATURES: &[&str] = &["\n$ ", "\n% ", "\n> "];
 /// client-side timeout slack. The sidecar disconnects at 65s, so we cap
 /// marginally under that to always return a body instead of an abort.
 const WAIT_IDLE_CEILING_MS: u64 = 60_000;
+/// How long a read or wait looks for a pane just started, before it says there is none.
+const CELL_POLL_MAX: Duration = Duration::from_millis(3_000);
+/// How long a canvas tool waits for the window to answer.
+const CANVAS_ANSWER_TIMEOUT: Duration = Duration::from_secs(6);
+/// The longest `lotus_chat_wait` may wait for a chat to finish.
+const CHAT_WAIT_MAX_SECS: u64 = 1800;
 
 /// Pick a reasonable default wait timeout for a cell when the caller did not
 /// specify one. Agent CLIs take longer to render their first prompt than a
@@ -3961,17 +3867,13 @@ async fn wait_for_cell_ready(
 
 async fn wait_cell_idle(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(req): Json<WaitIdleRequest>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     // Same race as dispatch_to_cell: when called immediately after spawn the
     // pane's session may not yet be visible in the fleet snapshot. Wait
     // briefly before declaring 404.
     const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(50);
-    const POLL_MAX: std::time::Duration = std::time::Duration::from_millis(3_000);
+    const POLL_MAX: std::time::Duration = CELL_POLL_MAX;
     let session_resolve_started = std::time::Instant::now();
     let session_id = loop {
         if let Some(sid) = state.resolve_session_id(&req.pane_id) {
@@ -4085,12 +3987,8 @@ fn usage_limit_text(error: Option<&str>, message: Option<&str>) -> Option<String
 /// wake than a dropped turn-end signal.
 async fn hook_stop(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(req): Json<HookStopRequest>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     let pane_id = req.pane_id.trim().to_string();
     if pane_id.is_empty() {
         return (StatusCode::BAD_REQUEST, "pane_id is required").into_response();
@@ -4168,9 +4066,6 @@ async fn hook_permission_request(
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     let no_decision = || (StatusCode::OK, String::new()).into_response();
     let header = |name: &str| {
         headers
@@ -4257,12 +4152,8 @@ struct EnsureFleetRequest {
 /// tool turns into one, shaving the per-turn LLM latency.
 async fn ensure_fleet(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(req): Json<EnsureFleetRequest>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     if req.provider.trim().is_empty() {
         return (StatusCode::BAD_REQUEST, "provider required").into_response();
     }

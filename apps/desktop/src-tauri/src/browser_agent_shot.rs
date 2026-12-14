@@ -32,7 +32,7 @@ const MAX_SIDE: u32 = 1600;
 /// How long a scroll to the element has to draw before the picture.
 const SCROLL_SETTLE: Duration = Duration::from_millis(150);
 /// How long the page has to say where the element is.
-const RECT_BUDGET: Duration = Duration::from_millis(1500);
+pub(crate) const RECT_BUDGET: Duration = Duration::from_millis(1500);
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -1,6 +1,6 @@
 {
   "apps/desktop/scripts/__tests__/lotus-mcp-server.test.mjs": 1836,
-  "apps/desktop/scripts/lotus-mcp-server.mjs": 3699,
+  "apps/desktop/scripts/lotus-mcp-server.mjs": 3654,
   "apps/desktop/src-tauri/crates/lotus-automation/src/agent_prompt.rs": 741,
   "apps/desktop/src-tauri/crates/lotus-automation/src/agent.rs": 1200,
   "apps/desktop/src-tauri/crates/lotus-automation/src/github.rs": 1085,
@@ -49,7 +49,7 @@
   "apps/desktop/src-tauri/src/host_runtime/supervisor.rs": 1060,
   "apps/desktop/src-tauri/src/lib.rs": 8082,
   "apps/desktop/src-tauri/src/mcp_config.rs": 2517,
-  "apps/desktop/src-tauri/src/mcp_ipc.rs": 7517,
+  "apps/desktop/src-tauri/src/mcp_ipc.rs": 7408,
   "apps/desktop/src-tauri/src/model_registry.rs": 788,
   "apps/desktop/src-tauri/src/nl_model.rs": 1512,
   "apps/desktop/src-tauri/src/notes.rs": 721,

@@ -16,7 +16,7 @@ use tauri::Manager;
 
 use crate::graph_run_host::GraphRunHost;
 use crate::mcp_automation::AUTOMATION_RUN_HEADER;
-use crate::mcp_ipc::{check_auth, SharedState};
+use crate::mcp_ipc::SharedState;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -58,9 +58,6 @@ pub async fn save_spec(
     headers: HeaderMap,
     Json(body): Json<serde_json::Value>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     if headers.contains_key(AUTOMATION_RUN_HEADER) {
         return refuse(StatusCode::FORBIDDEN, "an agent an automation started cannot write a Factory spec");
     }
@@ -104,10 +101,7 @@ mod tests {
 
     async fn call(h: HeaderMap, body: serde_json::Value) -> (StatusCode, String) {
         let state: SharedState = Arc::new(crate::mcp_ipc::McpIpcState::new("tok".into()));
-        let resp = save_spec(State(state), h, Json(body)).await;
-        let status = resp.status();
-        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
-        (status, String::from_utf8_lossy(&bytes).into_owned())
+        crate::mcp_ipc::routes::call_guarded(save_spec, state, h, body).await
     }
 
     #[tokio::test]

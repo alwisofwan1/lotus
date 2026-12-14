@@ -30,6 +30,7 @@ import { request as httpRequest } from "node:http";
 import { appendFile, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import ROUTE_TIMEOUTS from "./lotus-mcp-routes.json" with { type: "json" };
 
 const DEFAULT_IPC_CONFIG_PATH = join(homedir(), ".claude", "lotus-mcp-ipc.json");
 
@@ -70,58 +71,12 @@ function deriveOwnProfileKey(path = IPC_CONFIG_PATH) {
 const OWN_PROFILE_KEY = deriveOwnProfileKey();
 
 /**
- * Per-route client-side abort timeout. A hardcoded global 5s cap used to
- * strangle `lotus_wait_cell_idle` whose semantic timeout can legitimately
- * reach 60s — the sidecar would disconnect the client at 5s even though
- * Rust was still waiting. Default 8s, wait-cell-idle gets 65s so it always
- * exceeds Rust's `timeout_ms` (capped at 60s server-side).
+ * Per-route client-side abort timeout, from `lotus-mcp-routes.json`. Each must outlast what the
+ * route can take in Rust; `src-tauri/src/mcp_ipc/routes.rs` tests that against the Rust constants,
+ * so raise a number there, never here.
  */
-const IPC_ROUTE_TIMEOUTS_MS = {
-  "/v1/list-fleet": 5_000,
-  "/v1/chat-delegate": 180_000, // model list + worktree + a cold agent start.
-  "/v1/chat-machines": 30_000, // Rust gives each machine 20 s, all at once.
-  "/v1/chat-wait": 31 * 60_000, // Rust waits at most 30 min, add slack.
-  // LotusBot's delete waits on the approval card, which expires after 30 min (ADR-0070 §4).
-  "/v1/chat-manage": 31 * 60_000,
-  // Before each tool call from a chat: may wait on LotusBot's approval card (30 min).
-  "/v1/gate": 31 * 60_000,
-  // LotusBot's Soul / About you proposal waits on its card, which expires after 30 min (#389).
-  "/v1/lotusbot-propose": 31 * 60_000,
-  "/v1/github-read": 90_000, // gh may page through many files.
-  "/v1/github": 90_000, // LotusBot's reads: one gh process per GET, a PR takes ~10 of them.
-  "/v1/spawn-cell": 12_000, // Rust already waits up to 6s, add slack.
-  "/v1/close-cell": 8_000,
-  "/v1/canvas-control": 8_000, // Rust waits up to 6s for the frontend, add slack.
-  "/v1/canvas-draw": 8_000, // Rust waits up to 6s for the frontend, add slack.
-  "/v1/canvas-read-shapes": 8_000, // Rust waits up to 6s for the frontend, add slack.
-  "/v1/canvas-collaboration": 8_000, // Frontend-mediated collaboration ledger/mailbox actions.
-  "/v1/canvas-memory": 5_000, // Native project-backed CodeCanvas memory CRUD.
-  "/v1/dispatch-to-cell": 5_000,
-  "/v1/read-cell-output": 5_000,
-  "/v1/tasks/create": 5_000,
-  "/v1/tasks/update": 5_000,
-  "/v1/tasks/append-feedback-event": 5_000,
-  "/v1/tasks/list": 5_000,
-  "/v1/tasks/get": 5_000,
-  "/v1/wait-cell-idle": 65_000,
-  // Rust waits up to ENSURE_FLEET_SPAWN_TIMEOUT_MS + WAIT_IDLE_CEILING_MS
-  // (8s + 60s). Add slack so the sidecar never disconnects before Rust
-  // finishes the batched flow.
-  "/v1/ensure-fleet": 80_000,
-  // Batched wait+read across N cells; Rust waits up to the per-cell idle ceiling. Generous slack.
-  "/v1/gather-results": 80_000,
-  // The shared browser may ask the human first (Rust waits up to 120s), then runs two page calls.
-  "/v1/browser/read": 150_000,
-  "/v1/browser/act": 150_000,
-  // A site question (up to 120 s) and then the page load.
-  "/v1/browser/navigate": 160_000,
-  "/v1/browser/wait": 40_000,
-  // The bar has 4 s to take the new view.
-  "/v1/browser/view": 15_000,
-  // A site question (up to 120 s), the element's place, then the native picture (up to 15 s).
-  "/v1/browser/screenshot": 150_000,
-};
-const IPC_DEFAULT_TIMEOUT_MS = 8_000;
+const IPC_ROUTE_TIMEOUTS_MS = ROUTE_TIMEOUTS.routes;
+const IPC_DEFAULT_TIMEOUT_MS = ROUTE_TIMEOUTS.default;
 const TASK_STATUSES = ["todo", "in-progress", "blocked", "in-review", "complete", "cancelled"];
 
 function resolveTimeoutForPath(path) {

@@ -1,0 +1,146 @@
+//! What the MCP IPC routes promise their one client, the sidecar (`scripts/lotus-mcp-server.mjs`):
+//! who may call them, and how long each may take.
+//!
+//! The sidecar gives up on a route after the time in `scripts/lotus-mcp-routes.json`. Before
+//! this, that number and the Rust wait it must outlast were kept in step by comments only, and
+//! they drifted: the sidecar dropped `/v1/dispatch-to-cell` after 5 s while a canvas agent's
+//! message may take 9 s in Rust, so the agent heard "timeout" for a message that was delivered,
+//! and a retry sent it twice. [`budgets`] names each route's longest Rust wait from the constants
+//! the handlers use, and the tests hold the manifest to it.
+
+use std::time::Duration;
+
+use axum::extract::{Request, State};
+use axum::middleware::Next;
+use axum::response::Response;
+
+use super::SharedState;
+
+/// The sidecar's timeouts, as it reads them.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const SIDECAR_TIMEOUTS: &str = include_str!("../../../scripts/lotus-mcp-routes.json");
+
+/// Every route takes the bearer secret. One layer instead of a check in each handler: a new
+/// route cannot forget it, and the comparison is constant-time, so the secret cannot be learned
+/// byte by byte from how fast a wrong guess is refused.
+pub(crate) async fn require_bearer(State(state): State<SharedState>, request: Request, next: Next) -> Response {
+    match super::check_auth(request.headers(), state.secret()) {
+        Ok(()) => next.run(request).await,
+        Err(refused) => refused,
+    }
+}
+
+/// The longest each route can take in Rust before it answers, for the routes whose waits are
+/// bounded by a named constant. The sidecar must wait longer (see the tests).
+/// Routes that only touch local state (the task store, a file, a registry) and wait on nothing.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const LOCAL: &[&str] = &[
+    "/v1/tasks/create",
+    "/v1/tasks/update",
+    "/v1/tasks/append-feedback-event",
+    "/v1/tasks/list",
+    "/v1/tasks/get",
+    "/v1/canvas-themes/save",
+    "/v1/browser/targets",
+];
+
+/// Routes whose longest Rust wait is not traced to a named constant yet, so the sidecar's
+/// timeout is their only bound — and a slow answer reaches the agent as "timeout" even when Rust
+/// went on and finished. Each needs a decision (a Rust bound, or a traced budget); listed so a new
+/// route cannot join them unnoticed.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) const UNTRACED: &[(&str, &str)] = &[
+    ("/v1/notion-read", "a Notion API read with no Rust timeout"),
+    ("/v1/github", "one gh process per GET, with no Rust timeout"),
+    ("/v1/github-read", "gh may page through many files, with no Rust timeout"),
+    ("/v1/chat-delegate", "model list, a worktree and a cold agent start"),
+    ("/v1/chat-child", "sends to a child chat, or merges its branch"),
+    ("/v1/chat-read", "may delegate to a chat"),
+    ("/v1/chat-list", "may ask the tool gate"),
+    ("/v1/chat-manage", "LotusBot's delete waits on its approval card"),
+    ("/v1/lotusbot-propose", "waits on LotusBot's proposal card"),
+    ("/v1/gate/after", "records a tool's result after the gate"),
+    ("/v1/automation", "creating one may wait for a Google connection"),
+    ("/v1/automation-submit", "hands a run's result to the automation engine"),
+    ("/v1/browser/read", "the site question, then two page calls"),
+    ("/v1/browser/act", "the site question, then the action and a page call"),
+    ("/v1/canvas-memory", "project memory on disk"),
+    ("/v1/factory/save-spec", "writes a factory spec"),
+];
+
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn budgets() -> Vec<(&'static str, Duration)> {
+    use super::fleet_ops::dispatch;
+    let ms = Duration::from_millis;
+    let idle_ceiling = ms(super::WAIT_IDLE_CEILING_MS);
+    vec![
+        ("/v1/spawn-cell", super::fleet_ops::SPAWN_TIMEOUT),
+        ("/v1/close-cell", super::fleet_ops::CLOSE_TIMEOUT),
+        // An agent's target may need the whole poll, then a canvas agent's bus answer.
+        ("/v1/dispatch-to-cell", dispatch::POLL_MAX + dispatch::CANVAS_TIMEOUT),
+        ("/v1/read-cell-output", super::CELL_POLL_MAX),
+        ("/v1/canvas-control", super::CANVAS_ANSWER_TIMEOUT),
+        ("/v1/canvas-draw", super::CANVAS_ANSWER_TIMEOUT),
+        ("/v1/canvas-read-shapes", super::CANVAS_ANSWER_TIMEOUT),
+        ("/v1/canvas-collaboration", super::CANVAS_ANSWER_TIMEOUT),
+        ("/v1/notes", crate::mcp_notes::CANVAS_WRITE_TIMEOUT),
+        ("/v1/wait-cell-idle", super::CELL_POLL_MAX + idle_ceiling),
+        ("/v1/gather-results", idle_ceiling),
+        ("/v1/ensure-fleet", ms(super::ENSURE_FLEET_SPAWN_TIMEOUT_MS) + idle_ceiling),
+        ("/v1/chat-wait", Duration::from_secs(super::CHAT_WAIT_MAX_SECS)),
+        ("/v1/chat-machines", crate::chat_runtime::machines::LIST_TIMEOUT),
+        // Stopping a turn asks the chat bridge, which may take its whole request time.
+        ("/v1/chat-stop", crate::chat_runtime::bridge::REQUEST_TIMEOUT),
+        // A missing pane makes it ask the window to push the fleet again, once.
+        ("/v1/list-fleet", ms(super::FLEET_PULL_ON_MISS_WAIT_MS)),
+        ("/v1/gate", crate::chat_runtime::gate::TIMEOUT),
+        ("/v1/browser/view", crate::browser_agent_view::VIEW_WAIT),
+        ("/v1/browser/wait", crate::browser_agent_nav::WAIT_MAX),
+        // The site question, then opening the page and checking it.
+        (
+            "/v1/browser/navigate",
+            crate::browser_agent::ASK_TIMEOUT
+                + crate::browser_agent_nav::OPEN_WAIT
+                + crate::browser_agent_nav::START_WAIT
+                + crate::browser_agent_nav::CHECK_BUDGET,
+        ),
+        // The site question, the element's place, then the native picture.
+        (
+            "/v1/browser/screenshot",
+            crate::browser_agent::ASK_TIMEOUT
+                + crate::browser_agent_shot::RECT_BUDGET
+                + ms(crate::canvas_browser_screenshot::SCREENSHOT_TIMEOUT_MAX_MS),
+        ),
+    ]
+}
+
+/// Calls `handler` the way the router does, auth layer included, for a module's own tests.
+#[cfg(test)]
+pub(crate) async fn call_guarded<H, T>(
+    handler: H,
+    state: SharedState,
+    headers: axum::http::HeaderMap,
+    body: serde_json::Value,
+) -> (axum::http::StatusCode, String)
+where
+    H: axum::handler::Handler<T, SharedState>,
+    T: 'static,
+{
+    use tower::ServiceExt;
+    let app = axum::Router::new()
+        .route("/", axum::routing::post(handler))
+        .route_layer(axum::middleware::from_fn_with_state(state.clone(), require_bearer))
+        .with_state(state);
+    let mut request = axum::http::Request::post("/")
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from(body.to_string()))
+        .unwrap();
+    request.headers_mut().extend(headers);
+    let response = app.oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (status, String::from_utf8_lossy(&bytes).into_owned())
+}
+
+#[cfg(test)]
+mod tests;

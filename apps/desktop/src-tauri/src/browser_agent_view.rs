@@ -24,7 +24,7 @@ use crate::browser_targets::Reader;
 pub const VIEW_EVENT: &str = "browser-preview-agent-view";
 
 /// How long the bar has to take the new view.
-const VIEW_WAIT: Duration = Duration::from_secs(4);
+pub(crate) const VIEW_WAIT: Duration = Duration::from_secs(4);
 
 pub const MODES: &[&str] = &["auto", "desktop", "tablet", "mobile"];
 /// The bar's own zoom range.

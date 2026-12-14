@@ -7,13 +7,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::{
     extract::State,
-    http::{HeaderMap, StatusCode},
+    http::StatusCode,
     response::{IntoResponse, Response},
     Json,
 };
 use serde::Deserialize;
 
-use crate::mcp_ipc::{check_auth, SharedState};
+use crate::mcp_ipc::SharedState;
 use crate::notes::{note_view, NoteRecord, NotesReadError, NotesReadQuery, DEFAULT_MAX_CHARS};
 use crate::notes_write::{resolve_write, write_to_store, NotesWriteError, NotesWriteRequest};
 
@@ -23,7 +23,7 @@ const NOTES_WRITE_EVENT: &str = "mcp://notes-write";
 /// registration failed or raced), it adopts the write instead of autosaving over it.
 const NOTES_WRITTEN_EVENT: &str = "notes://written";
 /// A canvas applies a write in milliseconds; this only bounds a window that stopped answering.
-const CANVAS_WRITE_TIMEOUT: Duration = Duration::from_secs(6);
+pub(crate) const CANVAS_WRITE_TIMEOUT: Duration = Duration::from_secs(6);
 
 #[derive(Deserialize)]
 pub(crate) struct NotesRequest {
@@ -71,12 +71,8 @@ fn caller_error(err: &(dyn std::error::Error + Send + Sync + 'static)) -> Status
 
 pub async fn notes(
     State(state): State<SharedState>,
-    headers: HeaderMap,
     Json(req): Json<NotesRequest>,
 ) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
     let Some(app) = state.app_handle() else {
         return (
             StatusCode::SERVICE_UNAVAILABLE,

@@ -4,7 +4,7 @@
 //! `browser_agent_policy`.
 
 use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
@@ -15,7 +15,7 @@ use crate::browser_agent_shot::ShotRequest;
 use crate::browser_agent_view::ViewRequest;
 use crate::browser_read::ReadRequest;
 use crate::browser_targets::Reader;
-use crate::mcp_ipc::{check_auth, SharedState};
+use crate::mcp_ipc::SharedState;
 
 /// Who asks: the sidecar's `LOTUS_CHAT_THREAD_ID` and `LOTUS_PANE_ID`.
 #[derive(Debug, Default, Deserialize)]
@@ -41,10 +41,7 @@ fn pane_name(state: &SharedState, caller: &Caller) -> Option<String> {
     state.fleet_snapshot().into_iter().find(|m| m.pane_id == pane).map(|m| m.display_name)
 }
 
-pub async fn targets(State(state): State<SharedState>, headers: HeaderMap, Json(caller): Json<Caller>) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
+pub async fn targets(State(state): State<SharedState>, Json(caller): Json<Caller>) -> Response {
     let Some(app) = state.app_handle() else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Tauri app handle not registered yet").into_response();
     };
@@ -60,10 +57,7 @@ pub struct ReadBody {
     request: ReadRequest,
 }
 
-pub async fn read(State(state): State<SharedState>, headers: HeaderMap, Json(body): Json<ReadBody>) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
+pub async fn read(State(state): State<SharedState>, Json(body): Json<ReadBody>) -> Response {
     let Some(app) = state.app_handle() else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Tauri app handle not registered yet").into_response();
     };
@@ -83,10 +77,7 @@ pub struct ActBody {
     request: ActRequest,
 }
 
-pub async fn act(State(state): State<SharedState>, headers: HeaderMap, Json(body): Json<ActBody>) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
+pub async fn act(State(state): State<SharedState>, Json(body): Json<ActBody>) -> Response {
     let Some(app) = state.app_handle() else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Tauri app handle not registered yet").into_response();
     };
@@ -106,10 +97,7 @@ pub struct NavBody {
     request: NavRequest,
 }
 
-pub async fn navigate(State(state): State<SharedState>, headers: HeaderMap, Json(body): Json<NavBody>) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
+pub async fn navigate(State(state): State<SharedState>, Json(body): Json<NavBody>) -> Response {
     let Some(app) = state.app_handle() else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Tauri app handle not registered yet").into_response();
     };
@@ -130,10 +118,7 @@ pub struct WaitBody {
     request: WaitRequest,
 }
 
-pub async fn wait(State(state): State<SharedState>, headers: HeaderMap, Json(body): Json<WaitBody>) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
+pub async fn wait(State(state): State<SharedState>, Json(body): Json<WaitBody>) -> Response {
     let Some(app) = state.app_handle() else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Tauri app handle not registered yet").into_response();
     };
@@ -153,10 +138,7 @@ pub struct ViewBody {
     request: ViewRequest,
 }
 
-pub async fn view(State(state): State<SharedState>, headers: HeaderMap, Json(body): Json<ViewBody>) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
+pub async fn view(State(state): State<SharedState>, Json(body): Json<ViewBody>) -> Response {
     let Some(app) = state.app_handle() else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Tauri app handle not registered yet").into_response();
     };
@@ -176,10 +158,7 @@ pub struct ShotBody {
     request: ShotRequest,
 }
 
-pub async fn screenshot(State(state): State<SharedState>, headers: HeaderMap, Json(body): Json<ShotBody>) -> Response {
-    if let Err(resp) = check_auth(&headers, state.secret()) {
-        return resp;
-    }
+pub async fn screenshot(State(state): State<SharedState>, Json(body): Json<ShotBody>) -> Response {
     let Some(app) = state.app_handle() else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Tauri app handle not registered yet").into_response();
     };
