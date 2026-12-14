@@ -936,6 +936,73 @@ impl Store {
             .map(|_| ())
             .map_err(|e| e.to_string())
     }
+
+    /// The items of a turn (from its first event on) that started but never completed, each as
+    /// the `item/completed` that keeps it: status `interrupted`, its text rebuilt from the
+    /// stored deltas. Called before the turn's deltas are compacted away, so an interrupted
+    /// reply keeps the words it had streamed.
+    pub fn open_items(&self, thread_id: &str, from_seq: u64) -> Result<Vec<Value>, String> {
+        let mut open: Vec<(String, Value)> = Vec::new();
+        for envelope in self.events_after(thread_id, from_seq.saturating_sub(1))? {
+            let event = &envelope.event;
+            match event_type(event) {
+                "item/started" => {
+                    if let Some(id) = event.pointer("/item/id").and_then(Value::as_str) {
+                        open.push((id.to_string(), event.clone()));
+                    }
+                }
+                "item/delta" => {
+                    let id = event["itemId"].as_str().unwrap_or_default();
+                    if let Some((_, started)) = open.iter_mut().find(|(open_id, _)| open_id == id) {
+                        if let Some(text) = started.pointer_mut("/item/text") {
+                            let joined = format!("{}{}", text.as_str().unwrap_or_default(), event["delta"].as_str().unwrap_or_default());
+                            *text = Value::String(joined);
+                        }
+                    }
+                }
+                "item/completed" => {
+                    let id = event.pointer("/item/id").and_then(Value::as_str).unwrap_or_default();
+                    open.retain(|(open_id, _)| open_id != id);
+                }
+                _ => {}
+            }
+        }
+        Ok(open
+            .into_iter()
+            .map(|(_, mut started)| {
+                started["type"] = Value::String("item/completed".into());
+                started["item"]["status"] = Value::String("interrupted".into());
+                started
+            })
+            .collect())
+    }
+
+    /// Drops the thread's turn requests that a turn or steer has carried: once delivered, the
+    /// turn itself holds the words. `pending` are the ones still waiting, which stay.
+    pub fn drop_delivered_requests(&self, thread_id: &str, pending: &[(String, Value)]) -> Result<(), String> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT seq, event FROM chat_events WHERE thread_id = ?1 AND kind = 'turn/requested'")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([thread_id], |row| Ok((row.get::<_, u64>(0)?, row.get::<_, String>(1)?)))
+            .map_err(|e| e.to_string())?;
+        let mut delivered = Vec::new();
+        for row in rows {
+            let (seq, json) = row.map_err(|e| e.to_string())?;
+            let event: Value = serde_json::from_str(&json).unwrap_or(Value::Null);
+            let id = event.pointer("/input/clientRequestId").and_then(Value::as_str).unwrap_or_default();
+            if !pending.iter().any(|(waiting, _)| waiting == id) {
+                delivered.push(seq);
+            }
+        }
+        for seq in delivered {
+            self.conn
+                .execute("DELETE FROM chat_events WHERE thread_id = ?1 AND seq = ?2", params![thread_id, seq])
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
 }
 
 fn row_to_thread(row: &rusqlite::Row<'_>) -> rusqlite::Result<ThreadRecord> {

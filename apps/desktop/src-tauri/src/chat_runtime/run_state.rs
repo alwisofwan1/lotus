@@ -11,6 +11,9 @@ use serde_json::{json, Value};
 
 use super::store::event_type;
 
+/// The error of a turn made from a message the bridge never took in.
+pub const UNDELIVERED: &str = "Not delivered — the chat bridge stopped.";
+
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct RunState {
     pub session_live: bool,
@@ -26,6 +29,9 @@ pub struct RunState {
     pub background: u64,
     /// Out of quota (`session/rateLimit` rejected) until this time (ms); cleared by a turn that completes.
     pub limited_until: Option<i64>,
+    /// Turn requests (messages saved before they went to the bridge) no turn or steer has carried
+    /// yet, oldest first: their `clientRequestId` and input.
+    pub pending_requests: Vec<(String, Value)>,
 }
 
 impl RunState {
@@ -50,7 +56,17 @@ impl RunState {
                 self.background = 0;
             }
             "session/background" => self.background = event["running"].as_u64().unwrap_or(0),
-            "turn/started" => self.active_turn = str_at("/turnId").map(|id| (id, seq, at)),
+            "turn/started" => {
+                self.active_turn = str_at("/turnId").map(|id| (id, seq, at));
+                self.delivered(str_at("/input/clientRequestId"));
+            }
+            "turn/requested" => {
+                if let Some(id) = str_at("/input/clientRequestId") {
+                    self.pending_requests.push((id, event["input"].clone()));
+                }
+            }
+            // A steer: the agent took the message in mid-turn.
+            "item/started" | "item/completed" => self.delivered(str_at("/item/clientRequestId")),
             "session/rateLimit" => {
                 self.limited_until = (event["status"] == "rejected").then(|| event["resetsAtMs"].as_i64()).flatten().filter(|t| *t > 0);
             }
@@ -80,6 +96,12 @@ impl RunState {
         }
     }
 
+    fn delivered(&mut self, client_request_id: Option<String>) {
+        if let Some(id) = client_request_id {
+            self.pending_requests.retain(|(pending, _)| *pending != id);
+        }
+    }
+
     /// A live session nobody is using: no turn running, no approval waiting, no event since `cutoff`.
     /// A message is going to the live session. It counts as use: until Claude's first event (seconds
     /// on a cold start) nothing else would tell the reaper the session is not idle.
@@ -106,7 +128,16 @@ impl RunState {
                 "error": error, "usage": null,
             }));
         }
-        if self.session_live || self.active_turn.is_some() {
+        // A message the bridge never took in: kept as a failed turn, so its words stay in the chat.
+        for (id, input) in &self.pending_requests {
+            let turn_id = format!("undelivered-{id}");
+            events.push(json!({ "type": "turn/started", "turnId": turn_id, "input": input }));
+            events.push(json!({
+                "type": "turn/completed", "turnId": turn_id, "status": "failed",
+                "error": UNDELIVERED, "usage": null,
+            }));
+        }
+        if self.session_live || self.active_turn.is_some() || !self.pending_requests.is_empty() {
             events.push(json!({ "type": "session/ended", "error": error }));
         }
         events

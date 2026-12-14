@@ -9,7 +9,7 @@ import "@/lib/zod-jitless"; // its only user since CodeChat's tools went (07p): 
 import { z } from "zod";
 import { morningBriefSchema } from "./morning-brief";
 
-export const THREAD_EVENT_VERSION = 7;
+export const THREAD_EVENT_VERSION = 8;
 
 export const itemStatusSchema = z.enum(["running", "completed", "failed", "declined", "interrupted"]);
 export type ItemStatus = z.infer<typeof itemStatusSchema>;
@@ -187,6 +187,10 @@ export const threadEventSchema = z.discriminatedUnion("type", [
   // How many background tasks (shell, Monitor, agent) the session still runs. Claude ends a turn while
   // they run and wakes by itself when one settles, so a thread with any is not done (Delegate Verify).
   z.object({ type: z.literal("session/background"), running: z.number().int().nonnegative() }),
+  // A Turn request: the runtime saved the message before it went to the bridge. The turn or steer
+  // that carries the same clientRequestId is its delivery; one the bridge never took in becomes a
+  // failed turn when the session ends. Nothing to show by itself: the composer's sent list does.
+  z.object({ type: z.literal("turn/requested"), input: turnInputSchema }),
   z.object({ type: z.literal("turn/started"), turnId: z.string(), input: turnInputSchema.nullable() }),
   z.object({
     type: z.literal("turn/completed"),

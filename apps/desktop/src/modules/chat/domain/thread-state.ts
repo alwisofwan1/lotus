@@ -175,6 +175,8 @@ function reduce(state: ThreadState, { event, at }: ThreadEventEnvelope): ThreadS
             : turn,
         ),
       };
+    case "turn/requested":
+      return state;
     case "turn/started":
       if (state.turns.some((t) => t.id === event.turnId)) return state;
       return {

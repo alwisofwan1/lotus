@@ -617,9 +617,19 @@ _Avoid_: pending message, draft
 A message sent into a running turn with ⌘Enter (or **Steer now** on a **Queued message**). The agent reads it after the current step. Once sent it can no longer be edited.
 _Avoid_: interrupt (that is Stop)
 
+**Turn request**:
+A Chat message Lotus saved before it went to the agent. The turn or **Steer** that carries it is its delivery, after which the request is dropped. If the agent's process ends first, the message stays in the chat as a failed turn ("Not delivered"), with its words.
+_Avoid_: pending message, outbox
+
+**Interrupted reply**:
+An agent reply cut off before it finished, because the agent's process stopped or Lotus quit. It is kept with the words it had streamed so far, marked interrupted, instead of being dropped.
+_Avoid_: partial message, lost reply
+
 ## Relationships
 
 - A **Queued message** becomes a new turn; a **Steer** joins the running one
+- A **Queued message** becomes a **Turn request** only when Lotus sends it; until then it lives in the queue
+- A crash closes the running turn with an **Interrupted reply** and turns every undelivered **Turn request** into a failed turn
 - A **Review note** is a kind of **Quote**: both wait above the composer and go with the next message, so a review is sent as one ordinary message
 - A **Review note** shows as a marker on its lines in the diff while it waits; once sent, it lives only in the sent message
 

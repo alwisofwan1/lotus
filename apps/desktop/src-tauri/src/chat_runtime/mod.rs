@@ -665,6 +665,15 @@ impl ChatRuntime {
         self.start_title(thread_id, text);
         self.apply_lotusbot_model(thread_id).await?;
         let bridge = self.ensure_session(thread_id).await?;
+        // Saved before it goes out, so a bridge that dies before taking it in cannot lose it: the
+        // crash or the next load then keeps it as a failed turn (`RunState::crash_events`).
+        self.inner.core.lock().ingest(
+            thread_id,
+            json!({
+                "type": "turn/requested",
+                "input": { "text": text, "clientRequestId": client_request_id, "attachments": attachments },
+            }),
+        )?;
         // shortcut: a remote thread (remote_send above) is not told its name; pass it to the host when that matters.
         let agent_name = self.inner.core.lock().store()?.thread(thread_id)?.and_then(|r| r.agent_name);
         // Read from disk every message, so a Soul edit reaches the very next reply (#383).
@@ -1628,7 +1637,9 @@ impl Core {
             } else {
                 run.crash_events("Lotus closed while this was running.")
             };
-            run = RunState::default();
+            // Fresh, but still knowing the open turn: closing it then folds its items and compacts.
+            let open_turn = run.active_turn.take();
+            run = RunState { active_turn: open_turn, ..RunState::default() };
             self.runs.insert(thread_id.to_string(), run);
             for event in leftovers {
                 self.ingest(thread_id, event)?;
@@ -1638,6 +1649,16 @@ impl Core {
     }
 
     fn ingest(&mut self, thread_id: &str, event: Value) -> Result<(), String> {
+        // An item the turn left open (a crash, a restart, a bridge that skipped it) is completed
+        // as interrupted first, from its stored deltas: compaction below would drop its words.
+        if store::event_type(&event) == "turn/completed" {
+            let from = self.runs.get(thread_id).and_then(|run| run.active_turn.as_ref()).map(|(_, from, _)| *from);
+            if let Some(from) = from {
+                for item in self.store()?.open_items(thread_id, from)? {
+                    self.ingest(thread_id, item)?;
+                }
+            }
+        }
         let envelope = self.store()?.append(thread_id, now_ms(), event)?;
         let run = self.runs.entry(thread_id.to_string()).or_default();
         let finished_turn = (store::event_type(&envelope.event) == "turn/completed")
@@ -1662,6 +1683,8 @@ impl Core {
         }
         if let Some(from_seq) = finished_turn {
             self.store()?.compact_turn(thread_id, from_seq)?;
+            let pending = self.runs.get(thread_id).map(|run| run.pending_requests.clone()).unwrap_or_default();
+            self.store()?.drop_delivered_requests(thread_id, &pending)?;
         }
         if let Some(subs) = self.subscribers.get_mut(thread_id) {
             subs.retain(|(_, sink)| sink(&envelope));

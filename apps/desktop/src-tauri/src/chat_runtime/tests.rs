@@ -1825,3 +1825,134 @@ fn a_waiting_question_is_told_apart_from_an_approval() {
     let t = listed(&rt);
     assert_eq!((t.status, t.waiting_question), (None, false));
 }
+
+/// Feeds a turn that streamed "Hello" into an agent message that never completed.
+fn stream_half_a_reply(rt: &ChatRuntime, id: &str) {
+    feed(rt, id, json!({"type": "session/configured"}));
+    feed(rt, id, json!({"type": "turn/started", "turnId": "t1", "input": {"text": "hi", "clientRequestId": "c1"}}));
+    feed(rt, id, json!({"type": "item/started", "turnId": "t1", "item": {"id": "a", "kind": "agentMessage", "status": "running", "text": ""}}));
+    feed(rt, id, json!({"type": "item/delta", "turnId": "t1", "itemId": "a", "delta": "Hel"}));
+    feed(rt, id, json!({"type": "item/delta", "turnId": "t1", "itemId": "a", "delta": "lo"}));
+}
+
+/// The text a reload would rebuild for item `a`: its completed text, else its start plus deltas.
+fn reloaded_text(rt: &ChatRuntime, id: &str) -> String {
+    let (seen, sink) = recorder();
+    rt.subscribe(id, 0, sink).unwrap();
+    let seen = seen.lock();
+    if let Some(done) = seen.iter().find(|e| store::event_type(&e.event) == "item/completed" && e.event["item"]["id"] == "a") {
+        return done.event["item"]["text"].as_str().unwrap_or_default().to_string();
+    }
+    seen.iter()
+        .filter(|e| store::event_type(&e.event) == "item/delta" && e.event["itemId"] == "a")
+        .map(|e| e.event["delta"].as_str().unwrap_or_default())
+        .collect()
+}
+
+#[test]
+fn a_bridge_crash_keeps_the_half_streamed_reply() {
+    let (rt, id) = runtime();
+    stream_half_a_reply(&rt, &id);
+    on_bridge_message(&Arc::downgrade(&rt.inner), 0, BridgeMessage::Exited { error: "boom".into() });
+    assert_eq!(reloaded_text(&rt, &id), "Hello");
+}
+
+#[test]
+fn a_restart_keeps_the_half_streamed_reply() {
+    let (rt, id) = runtime();
+    stream_half_a_reply(&rt, &id);
+    rt.inner.core.lock().runs.clear(); // as after a Lotus restart
+    assert_eq!(reloaded_text(&rt, &id), "Hello");
+}
+
+fn request(rt: &ChatRuntime, id: &str, client_request_id: &str, text: &str) {
+    rt.inner
+        .core
+        .lock()
+        .ingest(id, json!({"type": "turn/requested", "input": {"text": text, "clientRequestId": client_request_id}}))
+        .unwrap();
+}
+
+fn history(rt: &ChatRuntime, id: &str) -> Vec<Envelope> {
+    let (seen, sink) = recorder();
+    rt.subscribe(id, 0, sink).unwrap();
+    let seen = seen.lock().clone();
+    seen
+}
+
+fn crash(rt: &ChatRuntime) {
+    on_bridge_message(&Arc::downgrade(&rt.inner), 0, BridgeMessage::Exited { error: "boom".into() });
+}
+
+#[test]
+fn an_interrupted_reply_is_stored_as_an_interrupted_item_and_its_deltas_go() {
+    let (rt, id) = runtime();
+    stream_half_a_reply(&rt, &id);
+    crash(&rt);
+    let seen = history(&rt, &id);
+    assert!(!types(&seen).contains(&"item/delta".to_string()));
+    let done = seen.iter().find(|e| store::event_type(&e.event) == "item/completed").unwrap();
+    assert_eq!(done.event["item"]["status"], "interrupted");
+    assert_eq!(done.event["item"]["kind"], "agentMessage");
+    // Completed before the turn that closed it.
+    let at = |t: &str| types(&seen).iter().position(|x| x == t).unwrap();
+    assert!(at("item/completed") < at("turn/completed"));
+}
+
+#[test]
+fn a_message_the_bridge_never_took_in_becomes_a_failed_turn_on_crash() {
+    let (rt, id) = runtime();
+    feed(&rt, &id, json!({"type": "session/configured"}));
+    request(&rt, &id, "c1", "please fix the build");
+    crash(&rt);
+    let seen = history(&rt, &id);
+    let started = seen.iter().find(|e| store::event_type(&e.event) == "turn/started").unwrap();
+    assert_eq!(started.event["input"]["text"], "please fix the build");
+    let completed = seen.iter().find(|e| store::event_type(&e.event) == "turn/completed").unwrap();
+    assert_eq!(completed.event["status"], "failed");
+    assert_eq!(completed.event["error"], run_state::UNDELIVERED);
+    assert_eq!(completed.event["turnId"], started.event["turnId"]);
+    assert!(rt.inner.core.lock().runs[&id].pending_requests.is_empty());
+}
+
+#[test]
+fn a_message_the_bridge_never_took_in_becomes_a_failed_turn_on_restart() {
+    let (rt, id) = runtime();
+    feed(&rt, &id, json!({"type": "session/configured"}));
+    request(&rt, &id, "c1", "please fix the build");
+    rt.inner.core.lock().runs.clear(); // as after a Lotus restart
+    let seen = history(&rt, &id);
+    let completed = seen.iter().find(|e| store::event_type(&e.event) == "turn/completed").unwrap();
+    assert_eq!(completed.event["error"], run_state::UNDELIVERED);
+}
+
+#[test]
+fn a_delivered_message_leaves_no_request_behind_once_its_turn_ends() {
+    let (rt, id) = runtime();
+    request(&rt, &id, "c1", "hi");
+    feed(&rt, &id, json!({"type": "turn/started", "turnId": "t1", "input": {"text": "hi", "clientRequestId": "c1"}}));
+    feed(&rt, &id, json!({"type": "turn/completed", "turnId": "t1", "status": "completed", "error": null, "usage": null}));
+    assert!(!types(&history(&rt, &id)).contains(&"turn/requested".to_string()));
+    crash(&rt);
+    assert!(!history(&rt, &id).iter().any(|e| e.event["error"] == run_state::UNDELIVERED));
+}
+
+#[test]
+fn a_steer_the_agent_took_in_is_not_reported_undelivered() {
+    let (rt, id) = runtime();
+    feed(&rt, &id, json!({"type": "session/configured"}));
+    feed(&rt, &id, json!({"type": "turn/started", "turnId": "t1", "input": null}));
+    request(&rt, &id, "c2", "also add a test");
+    feed(&rt, &id, json!({"type": "item/completed", "turnId": "t1", "item": {"id": "u", "kind": "userMessage", "status": "completed", "text": "also add a test", "clientRequestId": "c2"}}));
+    crash(&rt);
+    assert!(!history(&rt, &id).iter().any(|e| e.event["error"] == run_state::UNDELIVERED));
+}
+
+#[test]
+fn a_message_still_waiting_survives_another_turn_ending() {
+    let (rt, id) = runtime();
+    feed(&rt, &id, json!({"type": "turn/started", "turnId": "t1", "input": null}));
+    request(&rt, &id, "c3", "next one");
+    feed(&rt, &id, json!({"type": "turn/completed", "turnId": "t1", "status": "completed", "error": null, "usage": null}));
+    assert!(types(&history(&rt, &id)).contains(&"turn/requested".to_string()));
+}
