@@ -35,8 +35,10 @@ clone with `git config core.hooksPath .githooks`. Plans and mockups stay outside
 
 A new code file (`.rs .ts .tsx .mjs .dart`, tests included) holds at most 700 lines. A file that was
 already longer is listed in `tools/file-size-baseline.json` and may never grow: add new code in a new
-module, or move code out first. `node tools/check-file-size.mjs` runs in pre-commit and CI; after a
-file shrinks, `--update` lowers its baseline (it never raises one).
+module, or move code out first. CI runs `node tools/check-file-size.mjs` over every tracked file;
+pre-commit runs it with `--staged`, which checks only the files the commit carries, as staged, so
+another session's unstaged work in this shared checkout never blocks your commit. After a file
+shrinks, `--update` lowers its baseline (it never raises one).
 
 ## Repository layout
 

@@ -2,4 +2,4 @@
 set -e
 top="$(git rev-parse --show-toplevel)"
 "$top/tools/check-private-terms.sh"
-node "$top/tools/check-file-size.mjs"
+node "$top/tools/check-file-size.mjs" --staged

@@ -7,8 +7,13 @@
  * each change leaves it the same size or shorter, so the big files shrink with ordinary work
  * instead of in one risky split. Test files count like any other.
  *
- *   node tools/check-file-size.mjs           check the tracked files (pre-commit, CI)
+ *   node tools/check-file-size.mjs           check every tracked file as it is on disk (CI)
+ *   node tools/check-file-size.mjs --staged  check only the files this commit adds or changes,
+ *                                            as staged (pre-commit)
  *   node tools/check-file-size.mjs --update  lower the baseline to what the files are now
+ *
+ * `--staged` reads the index, not the disk: several sessions share this checkout, and another
+ * session's unstaged lines in a big file must not block a commit that does not touch it.
  *
  * `--update` never raises a number and never adds a file: a baseline only goes down. A file
  * that drops to 700 or fewer leaves the baseline for good. Renaming a listed file means moving
@@ -25,14 +30,27 @@ const GENERATED = [/\/dist\//, /\.bundle\./, /__fixtures__\//, /\/gen\//, /\.g\.
 
 const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
 const baselinePath = join(root, "tools", "file-size-baseline.json");
-const baseline = JSON.parse(readFileSync(baselinePath, "utf8"));
+const staged = process.argv.includes("--staged");
+const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+// The staged copy of a file, or `null` when the index has none.
+const stagedText = (path) => {
+  try {
+    return git("show", `:${path}`);
+  } catch {
+    return null;
+  }
+};
+const baseline = JSON.parse((staged && stagedText("tools/file-size-baseline.json")) || readFileSync(baselinePath, "utf8"));
 
-const files = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" })
+const listed = staged
+  ? git("diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR")
+  : git("ls-files", "-z");
+const files = listed
   .split("\0")
   .filter((path) => CODE.test(path) && !GENERATED.some((pattern) => pattern.test(path)));
 
 const lengthOf = (path) => {
-  const text = readFileSync(join(root, path), "utf8");
+  const text = staged ? stagedText(path) ?? "" : readFileSync(join(root, path), "utf8");
   if (text.length === 0) return 0;
   return text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
 };
@@ -40,7 +58,7 @@ const lengthOf = (path) => {
 const problems = [];
 const lengths = new Map();
 for (const path of files) {
-  if (!existsSync(join(root, path))) continue; // deleted in the working tree, not yet staged
+  if (!staged && !existsSync(join(root, path))) continue; // deleted in the working tree, not yet staged
   const lines = lengthOf(path);
   lengths.set(path, lines);
   const allowed = baseline[path] ?? LIMIT;
@@ -53,7 +71,7 @@ for (const path of files) {
   }
 }
 
-if (process.argv.includes("--update")) {
+if (process.argv.includes("--update") && !staged) {
   const next = {};
   for (const [path, allowed] of Object.entries(baseline)) {
     const lines = lengths.get(path);
