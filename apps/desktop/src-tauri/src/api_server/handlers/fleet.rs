@@ -4,7 +4,7 @@
 //! `/api/fleet/wait`) land in a follow-up slice and route through
 //! `mcp_state` and `pty::read_output_tail`.
 
-use std::time::Duration;
+use crate::mcp_ipc::fleet_ops;
 
 use axum::extract::{Path, Query, State};
 use axum::Json;
@@ -1213,43 +1213,8 @@ pub struct CloseCellRequest {
     pub pane_id: String,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SpawnCellRequest {
-    /// Which agent to launch: `claude`, `codex`, …
-    pub provider: String,
-    /// Optional workspace target; the window uses its active one when absent.
-    #[serde(default)]
-    pub workspace_id: Option<String>,
-    /// First task, typed into the cell once it is up (the orchestrator pattern).
-    #[serde(default)]
-    pub initial_prompt: Option<String>,
-    /// Runner id when it is not the provider's own — how a **custom** runner is named
-    /// (`custom-acme`). The window resolves it against the runner registry; without
-    /// it a custom runner silently becomes whatever `provider` said instead.
-    #[serde(default)]
-    pub runner_id: Option<String>,
-    /// `safe` or `yolo`. **The only moment this can be chosen** — the flag that turns
-    /// the gate off is a process argument, so a running cell cannot be turned back.
-    #[serde(default)]
-    pub permission_mode: Option<String>,
-    /// Model alias and effort, as `bootstrap.runners[]` advertised them (`spawn-tuning` in
-    /// `contract/README.md`). Process arguments too, so this is their one moment as well.
-    /// Absent keeps the CLI's own defaults; the window turns them into the runner's flags.
-    #[serde(default)]
-    pub model: Option<String>,
-    #[serde(default)]
-    pub effort: Option<String>,
-    /// Claude only: the account to run as (`runners[].profiles`, issues/07). Absent = the one
-    /// chosen on this desktop; `default` = `CLAUDE_CONFIG_DIR` unset.
-    #[serde(default)]
-    pub profile_id: Option<String>,
-    /// The agent pane that asked for this spawn. Carried as on `/v1/spawn-cell`, so a pane an
-    /// agent opens through this route also lands in that agent's Code group (#319). The phone
-    /// itself sends none.
-    #[serde(default)]
-    pub from_pane_id: Option<String>,
-}
+/// `POST /api/fleet/spawn` takes the shared request: the same fields as `/v1/spawn-cell`.
+pub use crate::mcp_ipc::fleet_ops::SpawnRequest as SpawnCellRequest;
 
 /// `POST /api/fleet/dispatch` — writes `command` to the cell's PTY input.
 ///
@@ -1360,45 +1325,7 @@ pub async fn close_cell(
     _: RequireAuth,
     Json(req): Json<CloseCellRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    // Asks whether a board is listening, not whether cells exist. Those are different
-    // questions, and keying on the second is what refused a spawn into an empty project.
-    if !state.mcp_state.workspace_ui_seen() {
-        return Err(ApiError::unavailable(
-            "no active Lotus workspace UI — open the Lotus window on a workspace so it can close cells",
-        ));
-    }
-
-    let (request_id, rx) = state.mcp_state.register_pending();
-    state
-        .mcp_state
-        .emit_to_frontend(
-            "mcp://close-cell",
-            serde_json::json!({ "requestId": request_id, "paneId": req.pane_id }),
-        )
-        .map_err(|err| ApiError::unavailable(format!("cannot reach the Lotus window: {err}")))?;
-
-    // Six seconds, the same budget the MCP route uses: removing a pane is local work,
-    // and a longer wait only makes a hung window look like a slow one.
-    match tokio::time::timeout(Duration::from_secs(6), rx).await {
-        Ok(Ok(result)) if result.ok => {
-            Ok(Json(result.data.unwrap_or_else(
-                || serde_json::json!({ "ok": true, "paneId": req.pane_id }),
-            )))
-        }
-        // The window's own words. It knows things this route does not — that the pane
-        // was already gone, that it belongs to another workspace — and paraphrasing
-        // them here would lose the only diagnosis anyone has.
-        Ok(Ok(result)) => Err(ApiError::internal(
-            result.error.unwrap_or_else(|| "close failed".into()),
-        )),
-        Ok(Err(_)) => Err(ApiError::internal("close channel closed")),
-        Err(_) => {
-            state.mcp_state.forget_pending(&request_id);
-            Err(ApiError::unavailable(
-                "the Lotus workspace UI did not close the cell within 6s (is the window open on a workspace?)",
-            ))
-        }
-    }
+    fleet_response(fleet_ops::close(&state.mcp_state, &req.pane_id, fleet_ops::CLOSE_TIMEOUT).await)
 }
 
 /// `POST /api/fleet/spawn` — starts a new cell in the workspace the window is on.
@@ -1416,75 +1343,18 @@ pub async fn spawn_cell(
     _: RequireAuth,
     Json(req): Json<SpawnCellRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    if req.provider.trim().is_empty() {
-        return Err(ApiError::bad_request("provider is required"));
-    }
-    // Checked for shape, not for vocabulary. This route used to insist on `safe`/`yolo`, and
-    // it was a **third** copy of a list that had already moved: the host advertises each
-    // runner's own stops through `bootstrap.runners[].permissions[]`, so a phone offering
-    // `manual` — a stop its own host had just named — was refused here with a 400 that the
-    // host then rethrew as an opaque `Internal Server Error` (measured 2026-08-27).
-    //
-    // The vocabulary belongs to whatever turns a stop into flags, which is
-    // `resolveRunnerCommand` in the window. What is still refused here is the one thing that
-    // is wrong regardless of vocabulary: a field present but empty, which is a caller
-    // asking for a posture and naming none.
-    if let Some(mode) = req.permission_mode.as_deref() {
-        if mode.trim().is_empty() {
-            return Err(ApiError::bad_request(
-                "permissionMode must name a stop from the runner's scale, or be omitted",
-            ));
-        }
-    }
-    // Refused by name here: the window would start the cell and only its PTY would fail, after
-    // the phone had been told it started.
-    if let Some(id) = req.profile_id.as_deref() {
-        if crate::accounts::find(id).is_none() {
-            let known: Vec<String> = crate::accounts::claude_accounts().into_iter().map(|a| a.id).collect();
-            return Err(ApiError::bad_request(format!("no account named \"{id}\" — this machine has {}", known.join(", "))));
-        }
-    }
-    if !state.mcp_state.workspace_ui_seen() {
-        return Err(ApiError::unavailable(
-            "no active Lotus workspace UI — open the Lotus window on a workspace so it can start agents",
-        ));
-    }
+    fleet_response(fleet_ops::spawn(&state.mcp_state, &req, fleet_ops::SPAWN_TIMEOUT).await)
+}
 
-    let (request_id, rx) = state.mcp_state.register_pending();
-    state
-        .mcp_state
-        .emit_to_frontend(
-            "mcp://spawn-cell",
-            serde_json::json!({
-                "requestId": request_id,
-                "provider": req.provider,
-                "workspaceId": req.workspace_id,
-                "initialPrompt": req.initial_prompt,
-                "runnerId": req.runner_id,
-                "permissionMode": req.permission_mode,
-                "model": req.model,
-                "effort": req.effort,
-                "profileId": req.profile_id,
-                "fromPaneId": req.from_pane_id,
-            }),
-        )
-        .map_err(|err| ApiError::unavailable(format!("cannot reach the Lotus window: {err}")))?;
-
-    match tokio::time::timeout(Duration::from_secs(10), rx).await {
-        Ok(Ok(result)) if result.ok => {
-            Ok(Json(result.data.unwrap_or_else(|| serde_json::json!({}))))
-        }
-        Ok(Ok(result)) => Err(ApiError::internal(
-            result.error.unwrap_or_else(|| "spawn failed".into()),
-        )),
-        Ok(Err(_)) => Err(ApiError::internal("spawn channel closed")),
-        Err(_) => {
-            state.mcp_state.forget_pending(&request_id);
-            Err(ApiError::unavailable(
-                "the Lotus workspace UI did not start the agent within 10s (is the window open on a workspace?)",
-            ))
-        }
-    }
+/// The phone's wire for a fleet operation. A timeout is 503 like a missing window: the host reads
+/// 503 as "open the window on a workspace" and passes it through untouched.
+fn fleet_response(result: Result<Value, fleet_ops::FleetError>) -> Result<Json<Value>, ApiError> {
+    use fleet_ops::FleetError;
+    result.map(Json).map_err(|err| match err {
+        FleetError::BadRequest(m) => ApiError::bad_request(m),
+        FleetError::NoWindow(m) | FleetError::TimedOut(m) => ApiError::unavailable(m),
+        FleetError::Failed(m) => ApiError::internal(m),
+    })
 }
 
 /// The renderer clears its session ID on exit. Recover the finished PTY by owner,

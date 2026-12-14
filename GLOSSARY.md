@@ -28,6 +28,10 @@ _Avoid_: Local command, UI command
 A Bridge Command that routes work to one or more workspace cells.
 _Avoid_: Cell command, agent routing command
 
+**Fleet operation**:
+Starting or closing a workspace cell, asked of the Lotus window and answered once the pane is registered or gone. One implementation serves every caller: an agent's MCP tool, the phone, and `ensure_fleet`.
+_Avoid_: spawn request (only one of them), cell action
+
 **Lotus Browser**:
 The browser a person and their agents share while building: one engine behind the browser beside a Chat (the **Preview**) and a Code pane's Browser. It keeps the person's own logins, apart from the agents' own browsers on a Canvas.
 _Avoid_: Preview (that is only its place beside a Chat), webview, embedded browser

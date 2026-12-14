@@ -42,6 +42,7 @@ mod nested_stop;
 
 /// Blocking `PermissionRequest` hook: a TUI pane's approval answered from the phone.
 pub(crate) mod hook_permission;
+pub(crate) mod fleet_ops;
 
 /// Snapshot of a single Terminal cell. Mirrors `FleetMember` on the TS side so
 /// Claude can consume the same shape it sees in the GUI. Optional fields are
@@ -2892,131 +2893,16 @@ async fn gather_results(
     .into_response()
 }
 
-#[derive(Deserialize)]
-struct SpawnCellRequest {
-    provider: String,
-    #[serde(default)]
-    workspace_id: Option<String>,
-    /// Optional first task auto-submitted once the cell is ready (orchestrator spawn-with-brief).
-    #[serde(default)]
-    initial_prompt: Option<String>,
-    /// Optional runner/CLI id override; the frontend defaults it to `provider`.
-    #[serde(default)]
-    runner_id: Option<String>,
-    /// Optional working directory for the new cell.
-    #[serde(default)]
-    cwd: Option<String>,
-    /// Optional role label (orchestration metadata).
-    #[serde(default)]
-    role: Option<String>,
-    /// Pane id of the agent that asked for this spawn (`LOTUS_PANE_ID` in its PTY). Forwarded to
-    /// the frontend so it can count spawn generations and refuse a chain that recurses too deep.
-    /// Absent for a human-invoked spawn, which counts as a root.
-    #[serde(default)]
-    from_pane_id: Option<String>,
-    /// Whether the new cell asks before acting: `safe` or `yolo`. Absent keeps the
-    /// runner's own default, which is what every caller before the phone relied on.
-    #[serde(default)]
-    permission_mode: Option<String>,
-    /// Model alias and effort for the new cell (`spawn-tuning` in `contract/README.md`). Absent
-    /// keeps the CLI's own defaults; the frontend turns them into the runner's flags.
-    #[serde(default)]
-    model: Option<String>,
-    #[serde(default)]
-    effort: Option<String>,
-    /// Canvas Frame to place the new cell in: a Frame id or its exact title. Passed through
-    /// untouched; the canvas resolves it and refuses an unknown one before spawning.
-    #[serde(default)]
-    frame: Option<String>,
-    /// The Lotus task this cell is for. The canvas groups an agent's cells for one task into one
-    /// Frame named after it; passed through untouched. Ignored when `frame` is given.
-    #[serde(default)]
-    task: Option<SpawnCellTask>,
-    /// Claude only: the account to run as (issues/07). Absent = the chosen account.
-    #[serde(default)]
-    profile_id: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize, Serialize)]
-struct SpawnCellTask {
-    id: String,
-    #[serde(default)]
-    title: Option<String>,
-}
-
+/// `/v1/spawn-cell`: the window starts the cell (`fleet_ops::spawn`).
 async fn spawn_cell(
     State(state): State<SharedState>,
     headers: HeaderMap,
-    Json(req): Json<SpawnCellRequest>,
+    Json(req): Json<fleet_ops::SpawnRequest>,
 ) -> Response {
     if let Err(resp) = check_auth(&headers, state.secret()) {
         return resp;
     }
-    if !state.workspace_ui_seen() {
-        return (
-            StatusCode::SERVICE_UNAVAILABLE,
-            "no active Lotus workspace UI — open the Lotus window on a workspace so it can handle spawn requests",
-        )
-            .into_response();
-    }
-    // Refused by name here, as in `fleet.rs`: otherwise the cell starts and only its PTY fails.
-    if let Some(id) = req.profile_id.as_deref() {
-        if crate::accounts::find(id).is_none() {
-            let known: Vec<String> = crate::accounts::claude_accounts().into_iter().map(|a| a.id).collect();
-            return (StatusCode::BAD_REQUEST, format!("no account named \"{id}\" — this machine has {}", known.join(", ")))
-                .into_response();
-        }
-    }
-    let (req_id, rx) = state.register_pending();
-    let emit_payload = serde_json::json!({
-        "requestId": req_id,
-        "provider": req.provider,
-        "workspaceId": req.workspace_id,
-        "initialPrompt": req.initial_prompt,
-        "runnerId": req.runner_id,
-        "cwd": req.cwd,
-        "role": req.role,
-        "fromPaneId": req.from_pane_id,
-        "permissionMode": req.permission_mode,
-        "model": req.model,
-        "effort": req.effort,
-        "frame": req.frame,
-        "task": req.task,
-        "profileId": req.profile_id,
-    });
-    if let Err(err) = state.emit_to_frontend("mcp://spawn-cell", emit_payload) {
-        state.pending.lock().remove(&req_id);
-        return (
-            StatusCode::SERVICE_UNAVAILABLE,
-            format!("cannot reach frontend: {err}"),
-        )
-            .into_response();
-    }
-    // 10s (was 6s): the codespace spawn bridge's own frontend budget is 5s — a 1s margin meant any
-    // added frontend latency surfaced as an opaque 504 instead of the bridge's fallback result.
-    // The sidecar's /v1/spawn-cell client timeout (12s) still bounds the caller.
-    match tokio::time::timeout(Duration::from_secs(10), rx).await {
-        Ok(Ok(result)) => {
-            if result.ok {
-                Json(result.data.unwrap_or_else(|| serde_json::json!({}))).into_response()
-            } else {
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    result.error.unwrap_or_else(|| "spawn failed".into()),
-                )
-                    .into_response()
-            }
-        }
-        Ok(Err(_)) => (StatusCode::INTERNAL_SERVER_ERROR, "spawn channel closed").into_response(),
-        Err(_) => {
-            state.pending.lock().remove(&req_id);
-            (
-                StatusCode::GATEWAY_TIMEOUT,
-                "spawn timed out — the Lotus workspace UI did not resolve the request within 10s (is the window open on a workspace?)",
-            )
-                .into_response()
-        }
-    }
+    fleet_response(fleet_ops::spawn(&state, &req, fleet_ops::SPAWN_TIMEOUT).await)
 }
 
 #[derive(Deserialize)]
@@ -3024,6 +2910,7 @@ struct CloseCellRequest {
     pane_id: String,
 }
 
+/// `/v1/close-cell`: the window closes the pane (`fleet_ops::close`).
 async fn close_cell(
     State(state): State<SharedState>,
     headers: HeaderMap,
@@ -3032,52 +2919,23 @@ async fn close_cell(
     if let Err(resp) = check_auth(&headers, state.secret()) {
         return resp;
     }
-    if !state.workspace_ui_seen() {
-        return (
-            StatusCode::SERVICE_UNAVAILABLE,
-            "no active Lotus workspace UI — open the Lotus window on a workspace so it can handle close requests",
-        )
-            .into_response();
-    }
-    let (req_id, rx) = state.register_pending();
-    let emit_payload = serde_json::json!({
-        "requestId": req_id,
-        "paneId": req.pane_id,
-    });
-    if let Err(err) = state.emit_to_frontend("mcp://close-cell", emit_payload) {
-        state.pending.lock().remove(&req_id);
-        return (
-            StatusCode::SERVICE_UNAVAILABLE,
-            format!("cannot reach frontend: {err}"),
-        )
-            .into_response();
-    }
-    match tokio::time::timeout(Duration::from_secs(6), rx).await {
-        Ok(Ok(result)) => {
-            if result.ok {
-                Json(result.data.unwrap_or_else(|| {
-                    serde_json::json!({
-                        "ok": true,
-                        "paneId": req.pane_id,
-                    })
-                }))
-                .into_response()
-            } else {
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    result.error.unwrap_or_else(|| "close failed".into()),
-                )
-                    .into_response()
-            }
-        }
-        Ok(Err(_)) => (StatusCode::INTERNAL_SERVER_ERROR, "close channel closed").into_response(),
-        Err(_) => {
-            state.pending.lock().remove(&req_id);
-            (
-                StatusCode::GATEWAY_TIMEOUT,
-                "close timed out — the Lotus workspace UI did not resolve the request within 6s (is the window open on a workspace?)",
-            )
-                .into_response()
+    fleet_response(fleet_ops::close(&state, &req.pane_id, fleet_ops::CLOSE_TIMEOUT).await)
+}
+
+/// The MCP wire for a fleet operation: the answer as JSON, an error as plain text. A timeout is
+/// 504 here (the sidecar's own client timeout bounds the caller); the phone's route says 503.
+fn fleet_response(result: Result<serde_json::Value, fleet_ops::FleetError>) -> Response {
+    use fleet_ops::FleetError;
+    match result {
+        Ok(data) => Json(data).into_response(),
+        Err(err) => {
+            let status = match err {
+                FleetError::BadRequest(_) => StatusCode::BAD_REQUEST,
+                FleetError::NoWindow(_) => StatusCode::SERVICE_UNAVAILABLE,
+                FleetError::TimedOut(_) => StatusCode::GATEWAY_TIMEOUT,
+                FleetError::Failed(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            };
+            (status, err.to_string()).into_response()
         }
     }
 }
@@ -4764,33 +4622,10 @@ async fn ensure_fleet(
             let workspace_id = req.workspace_id.clone();
             let from_pane_id = req.from_pane_id.clone();
             handles.push(tokio::spawn(async move {
-                let (req_id, rx) = state_cloned.register_pending();
-                let payload = serde_json::json!({
-                    "requestId": req_id,
-                    "provider": provider,
-                    "workspaceId": workspace_id,
-                    "fromPaneId": from_pane_id,
-                });
-                if let Err(err) = state_cloned.emit_to_frontend("mcp://spawn-cell", payload) {
-                    state_cloned.pending.lock().remove(&req_id);
-                    return Err(format!("emit failed: {err}"));
-                }
-                match tokio::time::timeout(Duration::from_millis(ENSURE_FLEET_SPAWN_TIMEOUT_MS), rx)
+                let req = fleet_ops::SpawnRequest { provider, workspace_id, from_pane_id, ..Default::default() };
+                fleet_ops::spawn(&state_cloned, &req, Duration::from_millis(ENSURE_FLEET_SPAWN_TIMEOUT_MS))
                     .await
-                {
-                    Ok(Ok(result)) => {
-                        if result.ok {
-                            Ok(result.data.unwrap_or_else(|| serde_json::json!({})))
-                        } else {
-                            Err(result.error.unwrap_or_else(|| "spawn failed".into()))
-                        }
-                    }
-                    Ok(Err(_)) => Err("spawn channel closed".into()),
-                    Err(_) => {
-                        state_cloned.pending.lock().remove(&req_id);
-                        Err("spawn timed out".into())
-                    }
-                }
+                    .map_err(|err| err.to_string())
             }));
         }
         for h in handles {
@@ -4811,36 +4646,9 @@ async fn ensure_fleet(
         for pane_id in targets {
             let state_cloned = state.clone();
             handles.push(tokio::spawn(async move {
-                let (req_id, rx) = state_cloned.register_pending();
-                let payload = serde_json::json!({
-                    "requestId": req_id,
-                    "paneId": pane_id,
-                });
-                if let Err(err) = state_cloned.emit_to_frontend("mcp://close-cell", payload) {
-                    state_cloned.pending.lock().remove(&req_id);
-                    return Err((pane_id, format!("emit failed: {err}")));
-                }
-                match tokio::time::timeout(Duration::from_millis(ENSURE_FLEET_CLOSE_TIMEOUT_MS), rx)
+                fleet_ops::close(&state_cloned, &pane_id, Duration::from_millis(ENSURE_FLEET_CLOSE_TIMEOUT_MS))
                     .await
-                {
-                    Ok(Ok(result)) => {
-                        if result.ok {
-                            Ok(result.data.unwrap_or_else(
-                                || serde_json::json!({ "ok": true, "paneId": pane_id }),
-                            ))
-                        } else {
-                            Err((
-                                pane_id,
-                                result.error.unwrap_or_else(|| "close failed".into()),
-                            ))
-                        }
-                    }
-                    Ok(Err(_)) => Err((pane_id, "close channel closed".into())),
-                    Err(_) => {
-                        state_cloned.pending.lock().remove(&req_id);
-                        Err((pane_id, "close timed out".into()))
-                    }
-                }
+                    .map_err(|err| (pane_id, err.to_string()))
             }));
         }
         for h in handles {
@@ -6539,7 +6347,7 @@ mod tests {
         .await;
         assert_eq!(status, 503);
         assert!(
-            body.to_lowercase().contains("cannot reach frontend"),
+            body.to_lowercase().contains("cannot reach the lotus window"),
             "expected frontend resolution failure after passing swarm guard, got: {body}"
         );
         handle.shutdown().await;
