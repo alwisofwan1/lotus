@@ -29,11 +29,12 @@
     "/v1/ensure-fleet": 80000,
     "/v1/gather-results": 80000,
     "/v1/browser/read": 150000,
-    "/v1/browser/act": 150000,
+    "/v1/browser/act": 265000,
     "/v1/browser/navigate": 160000,
     "/v1/browser/wait": 40000,
     "/v1/browser/view": 15000,
     "/v1/browser/screenshot": 150000,
-    "/v1/chat-stop": 35000
+    "/v1/chat-stop": 35000,
+    "/v1/notion-read": 65000
   }
 }

@@ -96,3 +96,14 @@ fn every_route_is_bounded_or_named_as_untraced() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_read_past_its_budget_is_answered_by_rust_first() {
+    let started = std::time::Instant::now();
+    let slow = tokio::time::sleep(Duration::from_secs(30));
+    let refused = within(Duration::from_millis(50), "reading the page", slow).await.unwrap_err();
+    assert_eq!(refused.status(), axum::http::StatusCode::GATEWAY_TIMEOUT);
+    assert!(started.elapsed() < Duration::from_secs(2));
+    let bytes = axum::body::to_bytes(refused.into_body(), usize::MAX).await.unwrap();
+    assert!(String::from_utf8_lossy(&bytes).contains("reading the page took longer than"));
+}

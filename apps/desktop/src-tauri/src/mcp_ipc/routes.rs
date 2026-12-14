@@ -32,6 +32,22 @@ pub(crate) async fn require_bearer(State(state): State<SharedState>, request: Re
 
 /// The longest each route can take in Rust before it answers, for the routes whose waits are
 /// bounded by a named constant. The sidecar must wait longer (see the tests).
+/// Runs a read-only route's work within `budget`. Past it the route answers 504 itself, before
+/// the sidecar gives up: the agent hears what took too long instead of a bare timeout, and the
+/// work is dropped (a `gh` child is killed with it). Only for reads — a write cut halfway would
+/// leave half a change behind.
+pub(crate) async fn within<T>(
+    budget: Duration,
+    what: &str,
+    work: impl std::future::Future<Output = T>,
+) -> Result<T, Response> {
+    use axum::response::IntoResponse;
+    tokio::time::timeout(budget, work).await.map_err(|_| {
+        let message = format!("{what} took longer than {}s; try again, or ask for less", budget.as_secs());
+        (axum::http::StatusCode::GATEWAY_TIMEOUT, message).into_response()
+    })
+}
+
 /// Routes that only touch local state (the task store, a file, a registry) and wait on nothing.
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) const LOCAL: &[&str] = &[
@@ -42,6 +58,12 @@ pub(crate) const LOCAL: &[&str] = &[
     "/v1/tasks/get",
     "/v1/canvas-themes/save",
     "/v1/browser/targets",
+    "/v1/canvas-memory",
+    "/v1/factory/save-spec",
+    "/v1/gate/after",
+    "/v1/chat-read",
+    "/v1/chat-list",
+    "/v1/automation-submit",
 ];
 
 /// Routes whose longest Rust wait is not traced to a named constant yet, so the sidecar's
@@ -50,22 +72,12 @@ pub(crate) const LOCAL: &[&str] = &[
 /// route cannot join them unnoticed.
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) const UNTRACED: &[(&str, &str)] = &[
-    ("/v1/notion-read", "a Notion API read with no Rust timeout"),
-    ("/v1/github", "one gh process per GET, with no Rust timeout"),
-    ("/v1/github-read", "gh may page through many files, with no Rust timeout"),
-    ("/v1/chat-delegate", "model list, a worktree and a cold agent start"),
-    ("/v1/chat-child", "sends to a child chat, or merges its branch"),
-    ("/v1/chat-read", "may delegate to a chat"),
-    ("/v1/chat-list", "may ask the tool gate"),
-    ("/v1/chat-manage", "LotusBot's delete waits on its approval card"),
-    ("/v1/lotusbot-propose", "waits on LotusBot's proposal card"),
-    ("/v1/gate/after", "records a tool's result after the gate"),
-    ("/v1/automation", "creating one may wait for a Google connection"),
-    ("/v1/automation-submit", "hands a run's result to the automation engine"),
-    ("/v1/browser/read", "the site question, then two page calls"),
-    ("/v1/browser/act", "the site question, then the action and a page call"),
-    ("/v1/canvas-memory", "project memory on disk"),
-    ("/v1/factory/save-spec", "writes a factory spec"),
+    // Its reads stop at GITHUB_READ_BUDGET; a write, after the approval card, is never cut.
+    ("/v1/github", "a write after the approval card has no bound"),
+    ("/v1/chat-delegate", "lists models, may reach another machine, makes a worktree and starts the agent"),
+    ("/v1/chat-child", "sends to the child (which may start its bridge), or merges its git branch"),
+    ("/v1/chat-manage", "archiving or deleting a chat stops its bridge"),
+    ("/v1/automation", "creating one prepares its Google form over the network"),
 ];
 
 #[cfg_attr(not(test), allow(dead_code))]
@@ -91,11 +103,30 @@ pub(crate) fn budgets() -> Vec<(&'static str, Duration)> {
         ("/v1/chat-machines", crate::chat_runtime::machines::LIST_TIMEOUT),
         // Stopping a turn asks the chat bridge, which may take its whole request time.
         ("/v1/chat-stop", crate::chat_runtime::bridge::REQUEST_TIMEOUT),
+        ("/v1/notion-read", crate::mcp_automation::NOTION_READ_BUDGET),
+        ("/v1/github-read", crate::mcp_automation::GITHUB_READ_BUDGET),
         // A missing pane makes it ask the window to push the fleet again, once.
         ("/v1/list-fleet", ms(super::FLEET_PULL_ON_MISS_WAIT_MS)),
         ("/v1/gate", crate::chat_runtime::gate::TIMEOUT),
+        // The proposal card waits as long as the gate's.
+        ("/v1/lotusbot-propose", crate::chat_runtime::gate::TIMEOUT),
         ("/v1/browser/view", crate::browser_agent_view::VIEW_WAIT),
         ("/v1/browser/wait", crate::browser_agent_nav::WAIT_MAX),
+        // The site question, then the picture and one page call (a snapshot is the longest read).
+        (
+            "/v1/browser/read",
+            crate::browser_agent::ASK_TIMEOUT
+                + ms(crate::canvas_browser_screenshot::SCREENSHOT_TIMEOUT_MAX_MS)
+                + ms(crate::api_server::handlers::browser::CAPTURE_TIMEOUT_MAX_MS),
+        ),
+        // The site question, the page's preparing call, the question for a sensitive field (a
+        // password, a payment, a file), then the action itself: two questions at most.
+        (
+            "/v1/browser/act",
+            crate::browser_agent::ASK_TIMEOUT * 2
+                + ms(crate::api_server::handlers::browser::CAPTURE_TIMEOUT_MAX_MS) * 2
+                + crate::browser_agent::GLIDE,
+        ),
         // The site question, then opening the page and checking it.
         (
             "/v1/browser/navigate",

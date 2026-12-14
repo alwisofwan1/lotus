@@ -17,7 +17,7 @@ use crate::canvas_browser::{
 
 const CAPTURE_TIMEOUT_DEFAULT_MS: u64 = 1800;
 const CAPTURE_TIMEOUT_MIN_MS: u64 = 500;
-const CAPTURE_TIMEOUT_MAX_MS: u64 = 10_000;
+pub(crate) const CAPTURE_TIMEOUT_MAX_MS: u64 = 10_000;
 
 /// Resolve a caller-supplied capture budget into a clamped, safe deadline. A
 /// slow page can legitimately need longer than the 1800 ms default, but an

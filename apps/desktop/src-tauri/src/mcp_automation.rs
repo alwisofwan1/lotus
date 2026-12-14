@@ -47,6 +47,11 @@ pub fn install_swarm_skill() -> std::io::Result<()> {
 /// Sent by the sidecar when its process carries `LOTUS_AUTOMATION_RUN`.
 pub const AUTOMATION_RUN_HEADER: &str = "x-lotus-automation-run";
 
+/// A Notion page read: two API calls of up to 60 s each, plus waits for Notion's rate limit.
+pub(crate) const NOTION_READ_BUDGET: std::time::Duration = std::time::Duration::from_secs(60);
+/// A GitHub read: one or more `gh api` processes, paged.
+pub(crate) const GITHUB_READ_BUDGET: std::time::Duration = std::time::Duration::from_secs(85);
+
 #[derive(Debug, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum AutomationRequest {
@@ -197,7 +202,12 @@ pub async fn github_read(
     let Some(runtime) = app.try_state::<AutomationRuntime>() else {
         return refuse(StatusCode::SERVICE_UNAVAILABLE, "the automation engine did not start; see the Lotus log");
     };
-    match runtime.github_read(&request.account, &request.path, request.paginate).await {
+    let read = runtime.github_read(&request.account, &request.path, request.paginate);
+    let read = match crate::mcp_ipc::routes::within(GITHUB_READ_BUDGET, "the GitHub read", read).await {
+        Ok(read) => read,
+        Err(refused) => return refused,
+    };
+    match read {
         Ok(body) => Json(serde_json::json!({ "ok": true, "body": body })).into_response(),
         Err(e) => refuse(StatusCode::BAD_REQUEST, e),
     }
@@ -250,7 +260,12 @@ pub async fn github_tool(
         };
     }
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
-    match crate::github_tools::run(&get, &logins, &request.tool, &request.args, now).await {
+    let read = crate::github_tools::run(&get, &logins, &request.tool, &request.args, now);
+    let read = match crate::mcp_ipc::routes::within(GITHUB_READ_BUDGET, "the GitHub read", read).await {
+        Ok(read) => read,
+        Err(refused) => return refused,
+    };
+    match read {
         Ok(body) => Json(serde_json::json!({ "ok": true, "body": body })).into_response(),
         Err(e) => refuse(StatusCode::BAD_REQUEST, e),
     }
@@ -277,7 +292,12 @@ pub async fn notion_read(
     let Some(notion) = app.try_state::<crate::notion_host::NotionHost>() else {
         return refuse(StatusCode::SERVICE_UNAVAILABLE, "Notion is not available in this Lotus");
     };
-    match notion.read_for_review(&request.reference).await {
+    let read = notion.read_for_review(&request.reference);
+    let read = match crate::mcp_ipc::routes::within(NOTION_READ_BUDGET, "the Notion read", read).await {
+        Ok(read) => read,
+        Err(refused) => return refused,
+    };
+    match read {
         Ok(body) => Json(serde_json::json!({ "ok": true, "body": body })).into_response(),
         Err(e) => refuse(StatusCode::BAD_REQUEST, e),
     }

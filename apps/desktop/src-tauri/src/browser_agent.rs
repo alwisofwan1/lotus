@@ -442,7 +442,7 @@ const AGENT_JS: &str = include_str!("../../scripts/browser/preview-agent.js");
 const INSPECT_JS: &str = include_str!("../../scripts/browser/canvas-inspect.js");
 pub const ACTIONS: &[&str] = &["click", "type", "fill_form", "select_option", "press_key", "scroll", "hover"];
 /// How long the cursor glides before the action runs, so the eye can follow it.
-const GLIDE: Duration = Duration::from_millis(380);
+pub(crate) const GLIDE: Duration = Duration::from_millis(380);
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
