@@ -31,6 +31,13 @@ this repo — not even into a test fixture. `tools/check-private-terms.sh` block
 (pre-commit, commit-msg, pre-push and CI); its list lives outside the repo on purpose. Enable the hooks once per
 clone with `git config core.hooksPath .githooks`. Plans and mockups stay outside this repo.
 
+## Files stay at 700 lines or fewer (ratchet)
+
+A new code file (`.rs .ts .tsx .mjs .dart`, tests included) holds at most 700 lines. A file that was
+already longer is listed in `tools/file-size-baseline.json` and may never grow: add new code in a new
+module, or move code out first. `node tools/check-file-size.mjs` runs in pre-commit and CI; after a
+file shrinks, `--update` lowers its baseline (it never raises one).
+
 ## Repository layout
 
 Lotus is a **meta-repository**. Nothing application-level lives at the root:
