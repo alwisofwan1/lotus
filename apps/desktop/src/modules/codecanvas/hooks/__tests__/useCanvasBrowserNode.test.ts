@@ -522,7 +522,7 @@ describe("useCanvasBrowserNode", () => {
     act(() => { result.current.syncBounds(); });
     expect(canvasBrowserApi.syncCanvasBrowserBounds).toHaveBeenCalledWith(
       "node-1",
-      { x: -10000, y: -10000, width: 1, height: 1, zoomFactor: 1 },
+      { x: -10000, y: -10000, width: 1, height: 1, parked: true, zoomFactor: 1 },
     );
   });
 
@@ -535,7 +535,7 @@ describe("useCanvasBrowserNode", () => {
     act(() => { result.current.syncBounds(); });
     expect(canvasBrowserApi.syncCanvasBrowserBounds).toHaveBeenCalledWith(
       "node-1",
-      { x: -10000, y: -10000, width: 1, height: 1, zoomFactor: 1 },
+      { x: -10000, y: -10000, width: 1, height: 1, parked: true, zoomFactor: 1 },
     );
   });
 
@@ -582,7 +582,7 @@ describe("useCanvasBrowserNode", () => {
     expect(result.current.nativeViewSuspended).toBe(true);
     expect(canvasBrowserApi.syncCanvasBrowserBounds).toHaveBeenCalledWith(
       "node-1",
-      { x: -10000, y: -10000, width: 1, height: 1, zoomFactor: 1 },
+      { x: -10000, y: -10000, width: 1, height: 1, parked: true, zoomFactor: 1 },
     );
 
     rerender({ suspendNativeView: false });

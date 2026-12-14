@@ -40,6 +40,7 @@ export interface CanvasNativeBrowserBounds {
   width: number;
   height: number;
   zoomFactor?: number;
+  parked?: boolean;
 }
 
 export interface CanvasRectLike {
@@ -50,7 +51,7 @@ export interface CanvasRectLike {
 }
 
 export const CANVAS_BROWSER_FALLBACK_BOUNDS: CanvasNativeBrowserBounds = { x: 0, y: 0, width: 640, height: 480 };
-export const CANVAS_BROWSER_PARKED_BOUNDS: CanvasNativeBrowserBounds = { x: -10000, y: -10000, width: 1, height: 1 };
+export const CANVAS_BROWSER_PARKED_BOUNDS: CanvasNativeBrowserBounds = { x: -10000, y: -10000, width: 1, height: 1, parked: true };
 export const CANVAS_NATIVE_WEBVIEW_SAFE_INSET = 8;
 export const CANVAS_NATIVE_WEBVIEW_MIN_VISIBLE_SIZE = 8;
 export const CANVAS_BROWSER_BOUNDS_EPSILON = 0.5;

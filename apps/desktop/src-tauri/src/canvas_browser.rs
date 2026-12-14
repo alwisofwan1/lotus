@@ -310,6 +310,10 @@ pub struct CanvasBrowserBounds {
     pub width: f64,
     pub height: f64,
     pub zoom_factor: Option<f64>,
+    /// The frontend parks the node (an overlay is up, or it is off-screen). A flag, not a size:
+    /// the frontend scales sizes by the UI zoom, so a 1×1 signal stopped being 1×1.
+    #[serde(default)]
+    pub parked: bool,
 }
 
 const CANVAS_BROWSER_MIN_ZOOM_FACTOR: f64 = 0.35;
@@ -361,10 +365,9 @@ pub fn focus_canvas_main_webview<R: Runtime>(app: &AppHandle<R>) -> Result<(), A
     Ok(())
 }
 
-/// The frontend parks a node by sending `CANVAS_BROWSER_PARKED_BOUNDS` (1×1 far off-screen);
-/// a live node is never under 8 px. Kept as the wire signal so the frontend is unchanged.
+/// Whether the frontend asked to park the node (see [`CanvasBrowserBounds::parked`]).
 fn is_park_request(bounds: &CanvasBrowserBounds) -> bool {
-    bounds.width <= 1.0 && bounds.height <= 1.0
+    bounds.parked
 }
 
 /// Places a node's browser. A park request hides it off-window at its real size, as Preview
@@ -377,12 +380,7 @@ fn set_canvas_browser_bounds<R: Runtime>(
     let targets = webview.app_handle().try_state::<BrowserTargetRegistry>();
     let label = webview.label();
     if is_park_request(&bounds) {
-        if let Some(targets) = targets.as_ref() {
-            targets.park(label);
-        }
-        // Kept loaded while parked: its video would play on, unseen.
-        crate::browser_preview::pause_all_media(webview);
-        return crate::browser_preview::hide_off_window(webview);
+        return crate::browser_preview::lifecycle::park(webview);
     }
     let was_parked = targets.as_ref().is_some_and(|targets| targets.unpark(label).is_some());
     if let Some(targets) = targets.as_ref() {
@@ -469,7 +467,7 @@ pub fn open_canvas_browser<R: Runtime>(
         // so logs are captured from the page's first line (before any drain).
         .initialization_script(crate::canvas_browser_snapshot::collector_init_script())
         .initialization_script(canvas_browser_title_script())
-        .initialization_script(crate::browser_page_guard::DIALOG_RESET_SCRIPT)
+        .initialization_script(crate::browser_preview::lifecycle::dialog_script(crate::browser_preview::lifecycle::Kind::Canvas))
         .on_navigation(move |nav_url| {
             if let Some(payload) =
                 crate::browser_preview::parse_annotation_navigation_payload(&nav_url)
@@ -602,7 +600,7 @@ pub fn open_canvas_browser<R: Runtime>(
     }
     let add_child_result = window.add_child(builder, position, size);
     let webview = add_child_result.map_err(|e| AppError::Other(e.to_string()))?;
-    crate::browser_page_guard::deny_media_capture(&webview);
+    crate::browser_preview::lifecycle::guard(&webview, crate::browser_preview::lifecycle::Kind::Canvas);
     if let Some(targets) = canvas_targets(app) {
         targets.opened(&label, canvas_owner(terminal_id), registry_bounds(bounds), opened_url);
         if parked_at_open {
@@ -611,7 +609,7 @@ pub fn open_canvas_browser<R: Runtime>(
     }
     if parked_at_open {
         if let Some(webview) = app.get_webview(&label) {
-            crate::browser_preview::hide_off_window(&webview)?;
+            crate::browser_preview::lifecycle::hide_off_window(&webview)?;
         }
     }
     if let Some(webview) = app.get_webview(&label) {
@@ -631,39 +629,23 @@ pub fn close_canvas_browser<R: Runtime>(
     app: &AppHandle<R>,
     terminal_id: &str,
 ) -> Result<(), AppError> {
-    // Drop any local-file serve token this node registered so its allowed root is
-    // no longer reachable once the node is gone.
-    if let Some(store) = app.try_state::<LocalFileServeStore>() {
-        store.remove(terminal_id);
-    }
     if let Some(gate) = app.try_state::<CanvasBrowserPickGate>() {
         gate.stop(terminal_id);
-    }
-    if let Some(targets) = canvas_targets(app) {
-        targets.remove(&browser_webview_label(terminal_id));
-    }
-    if let Some(webview) = get_canvas_webview(app, terminal_id) {
-        crate::browser_preview::close_webview(&webview)?;
     }
     if let Some(store) = app.try_state::<CanvasBrowserAnnotationStore>() {
         store.remove(terminal_id);
     }
-    // Requests still waiting on this browser end now instead of at their deadline.
-    if let Some(rpc) = app.try_state::<crate::browser_page_rpc::PageRpc>() {
-        rpc.forget_target(terminal_id);
-    }
-    // Drop per-terminal guardrail state so a long session of open/close cycles
-    // doesn't accumulate entries. The frontend re-applies a node's persisted
-    // policy / approval mode when it reopens, so this loses nothing durable.
+    // Per-terminal guardrails: the frontend re-applies a node's persisted policy and approval
+    // mode when it reopens, so dropping them loses nothing durable and stops them piling up.
     if let Some(policies) = app.try_state::<CanvasBrowserPolicyStore>() {
         policies.remove(terminal_id);
     }
-    if let Some(modes) =
-        app.try_state::<crate::canvas_browser_approval::CanvasBrowserApprovalModeStore>()
-    {
+    if let Some(modes) = app.try_state::<crate::canvas_browser_approval::CanvasBrowserApprovalModeStore>() {
         modes.remove(terminal_id);
     }
-    Ok(())
+    let label = browser_webview_label(terminal_id);
+    let closing = crate::browser_preview::lifecycle::Closing::Canvas { label: &label, terminal_id };
+    crate::browser_preview::lifecycle::close(app, &closing, get_canvas_webview(app, terminal_id))
 }
 
 /// Error for user-initiated actions against a WebView that no longer exists.
@@ -1350,13 +1332,15 @@ mod tests {
         assert!(err.to_string().contains("too large"));
     }
 
+    /// A park is the frontend's flag, never a size. The size used to be the signal (1×1), and at
+    /// UI zoom 125% the frontend's zoom scaling made it 1.25 px, so the node was shrunk instead
+    /// of hidden (seen 2026-12-14).
     #[test]
-    fn only_the_one_pixel_sentinel_is_a_park_request() {
-        let at = |width: f64, height: f64| CanvasBrowserBounds { x: -10000.0, y: -10000.0, width, height, zoom_factor: None };
-        assert!(is_park_request(&at(1.0, 1.0)));
-        // The smallest live node is 8 px; anything from there on is shown.
-        assert!(!is_park_request(&at(8.0, 8.0)));
-        assert!(!is_park_request(&at(400.0, 1.0)));
+    fn a_park_is_the_flag_not_a_size() {
+        let at = |width: f64, parked: bool| CanvasBrowserBounds { x: -12500.0, y: -12500.0, width, height: width, zoom_factor: None, parked };
+        assert!(is_park_request(&at(1.25, true)));
+        assert!(is_park_request(&at(400.0, true)));
+        assert!(!is_park_request(&at(1.0, false)));
     }
 
     #[test]
@@ -1637,6 +1621,7 @@ mod tests {
             width: 100.0,
             height: 100.0,
             zoom_factor: None,
+            parked: false,
         };
         assert!(sync_canvas_browser_bounds(app.handle(), "no-such-node", bounds).is_ok());
     }

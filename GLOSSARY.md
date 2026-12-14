@@ -48,6 +48,10 @@ _Avoid_: DB monitor, SQLite viewer, database browser
 The CodeSpace module that owns native browser pane lifecycle: URL normalization, host bounds sync, visibility, navigation commands, and disposal policy.
 _Avoid_: Webview hook, resize hook
 
+**Browser lifecycle**:
+The Rust module (`browser_preview::lifecycle`) every Lotus Browser webview passes through once made: the guards a page always gets, parking it off-window, and closing it with everything kept for it. Preview, the Canvas Browser Node and the standalone window all use it (ADR-0071).
+_Avoid_: webview helper, close helper
+
 **Browser Annotation Contract**:
 The CodeSpace module that owns browser annotation event parsing, payload sanitization, webview-label filtering, and AI-context formatting.
 _Avoid_: Annotation JSON cast, annotation formatter helper

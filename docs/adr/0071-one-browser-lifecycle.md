@@ -1,0 +1,37 @@
+# 0071 — Every Lotus Browser webview lives through one lifecycle module
+
+- **Status:** Accepted (2026-12-14)
+- **Deciders:** maintainer
+- **Related:** ADR-0012 (Canvas Browser Node), Lotus Task #374 (popups, dialogs, downloads)
+
+Lotus makes page webviews in three places: the **Preview** / Code pane Browser
+(`browser_preview.rs`), the **Canvas Browser Node** (`canvas_browser.rs`) and the standalone
+Lotus Browser window a link opens when no browser is near. Each place built its own webview and had
+to remember the same rules itself. They drifted:
+
+- the standalone window had none of the guards, so a page there got the microphone and camera with
+  no prompt (wry grants them to any page);
+- a Preview's close left the agent reads waiting on it to run out their budget, and kept an agent's
+  grant for the next page at the same slot; a Canvas close never told the agent side;
+- a Canvas park was signalled by a 1×1 size, which the frontend's UI-zoom scaling turned into
+  1.25 px at 125%, so the node was shrunk instead of hidden.
+
+**Decision.** Each owner still builds its own webview (their navigation handlers really differ), then
+hands it to `browser_preview::lifecycle`:
+
+- `guard(webview, kind)` — after creation, always. Media capture is always denied. Preview also gets
+  the download, popup and dialog watchers; the window gets downloads and popups; a Canvas page gets
+  neither bar-bound watcher. `dialog_script(kind)` picks the page's `alert`/`confirm` answer: only
+  Preview has a bar to ask, the others answer at once.
+- `park(webview)` — hide off-window at its real size, media paused.
+- `close(app, closing, webview)` — forget the registry entry and read grant, the served folder,
+  pending agent reads and the agent's grant, then close the page (`close_webview`, which ends the
+  WebContent process). Owners clear their own stores besides.
+
+A park is an explicit `parked: true` on the bounds, never a size.
+
+A test (`every_page_webview_is_guarded`) counts the webviews each owner makes against its `guard`
+calls, so a new place that makes a page webview cannot skip the guards silently.
+
+**Not decided here:** a sweep when a whole window is destroyed, and one policy/approval/screenshot
+store for all browser kinds. Both need a probe first.

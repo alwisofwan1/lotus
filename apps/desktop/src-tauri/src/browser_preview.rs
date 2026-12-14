@@ -2,6 +2,8 @@
 //! embedded webview per slot, the annotation overlay, and capture. Labels start
 //! `lotus-browser-embed-`; the capability glob, the injected scripts and the reply scheme
 //! `lotus-browser-annotation://` must change together with them.
+pub(crate) mod lifecycle;
+
 use crate::browser_targets::{BrowserTargetRegistry, Jar, Owner};
 use crate::AppError;
 use tauri::{
@@ -199,7 +201,7 @@ pub fn open_embedded_browser_preview<R: Runtime>(
     let mut builder = with_jar(WebviewBuilder::new(&label, WebviewUrl::External(url.clone())), Owner::Preview.jar())
         .initialization_script(POINTER_LOCK_SCRIPT)
         // The page's own alert/confirm/prompt reach the bar (#374); see browser_dialog.
-        .initialization_script(crate::browser_dialog::PLUGIN_DIALOG_FALLBACK_SCRIPT)
+        .initialization_script(lifecycle::dialog_script(lifecycle::Kind::Preview))
         .initialization_script(crate::browser_find::FIND_KEY_SCRIPT)
         // The page's name for the address (#373), the same reporter as a Canvas browser's.
         .initialization_script(crate::canvas_browser::canvas_browser_title_script())
@@ -296,10 +298,7 @@ pub fn open_embedded_browser_preview<R: Runtime>(
             LogicalSize::new(bounds.width, bounds.height),
         )
         .map_err(|err| AppError::Other(err.to_string()))?;
-    crate::browser_page_guard::deny_media_capture(&webview);
-    crate::browser_download::save_attachments(&webview);
-    crate::browser_popup::watch(&webview);
-    crate::browser_dialog::watch(&webview);
+    lifecycle::guard(&webview, lifecycle::Kind::Preview);
     targets(app).opened(&label, Owner::Preview, bounds, url);
 
     Ok(BrowserPreview {
@@ -455,7 +454,7 @@ pub fn set_embedded_browser_preview_visible<R: Runtime>(
         set_pointer_lock(window, false);
     }
 
-    if visible { unpark_embedded_browser_preview(&webview) } else { park_embedded_browser_preview(&webview) }
+    if visible { unpark_embedded_browser_preview(&webview) } else { lifecycle::park(&webview) }
 }
 
 /// A chat Preview browser as a PNG data URL: the element a pick names when `crop` is given
@@ -490,60 +489,11 @@ pub fn close_embedded_browser_preview<R: Runtime>(
     window: &Window<R>,
     slot: Option<&str>,
 ) -> Result<(), AppError> {
-    // Its folder stops being served once the preview is gone.
-    if let Some(store) = app.try_state::<crate::canvas_browser_local_files::LocalFileServeStore>() {
-        store.remove(&embedded_browser_preview_slot_label(window.label(), slot));
-    }
     set_pointer_lock(window, false);
-    targets(app).remove(&embedded_browser_preview_slot_label(window.label(), slot));
-    crate::browser_agent::closed(app, &embedded_browser_preview_slot_label(window.label(), slot));
-    let Some(webview) = get_embedded_browser_preview(app, window, slot) else {
-        return Ok(());
-    };
-
-    close_webview(&webview)
+    let label = embedded_browser_preview_slot_label(window.label(), slot);
+    lifecycle::close(app, &lifecycle::Closing::Preview { label: &label }, get_embedded_browser_preview(app, window, slot))
 }
 
-/// Closes a child webview AND its page. wry 0.54 (`impl Drop for InnerWebView`, macOS) removes the
-/// WKWebView from the window and then `retain()`s it, so a plain `close()` leaves the page loaded
-/// for good: a closed YouTube Preview kept its WebContent process at ~860 MB, with no
-/// `WebPageProxy::close` in the unified log. Closing the page first ends that process.
-pub(crate) fn close_webview<R: Runtime>(webview: &Webview<R>) -> Result<(), AppError> {
-    #[cfg(target_os = "macos")]
-    {
-        // Queued on the main thread ahead of the close below, so it runs first.
-        let result = webview.with_webview(|platform| {
-            use objc2::runtime::AnyObject;
-            use objc2::{msg_send, sel};
-            let wk = platform.inner() as *mut AnyObject;
-            if wk.is_null() {
-                return;
-            }
-            crate::browser_page_guard::forget(wk);
-            crate::browser_download::forget(wk);
-            crate::browser_popup::forget(wk);
-            crate::browser_dialog::forget(wk);
-            // SAFETY: `inner()` is the live WKWebView, and this runs on the main thread.
-            unsafe {
-                let _: () = msg_send![wk, stopLoading];
-                // `_close` is WebKit SPI (WKWebViewPrivate): it closes the page, and WebKit ends
-                // a process left without pages. Checked first so a WebKit without it is
-                // only left with a blank page, not a crash.
-                let can_close: bool = msg_send![wk, respondsToSelector: sel!(_close)];
-                if can_close {
-                    let _: () = msg_send![wk, _close];
-                } else {
-                    let blank = objc2_foundation::NSString::from_str("");
-                    let _: *mut AnyObject = msg_send![wk, loadHTMLString: &*blank, baseURL: std::ptr::null::<AnyObject>()];
-                }
-            }
-        });
-        if let Err(err) = result {
-            eprintln!("[Preview] could not close the page before the browser: {err}");
-        }
-    }
-    webview.close().map_err(|err| AppError::Other(err.to_string()))
-}
 
 fn eval_embedded_browser_preview<R: Runtime>(
     app: &AppHandle<R>,
@@ -677,7 +627,7 @@ pub fn open_browser_preview<R: Runtime>(
         });
     }
 
-    WebviewWindowBuilder::new(
+    let mut builder = WebviewWindowBuilder::new(
         app,
         BROWSER_PREVIEW_WINDOW_LABEL,
         WebviewUrl::External(url),
@@ -686,8 +636,13 @@ pub fn open_browser_preview<R: Runtime>(
     .data_store_identifier(BROWSER_PREVIEW_DATA_STORE)
     .inner_size(1200.0, 820.0)
     .min_inner_size(720.0, 480.0)
-    .build()
-    .map_err(|err| AppError::Other(err.to_string()))?;
+    .initialization_script(lifecycle::dialog_script(lifecycle::Kind::Window))
+    .on_download(crate::browser_download::handler());
+    if let Some(user_agent) = crate::browser_page_guard::safari_user_agent() {
+        builder = builder.user_agent(user_agent);
+    }
+    let window = builder.build().map_err(|err| AppError::Other(err.to_string()))?;
+    lifecycle::guard(window.as_ref(), lifecycle::Kind::Window);
 
     Ok(BrowserPreview {
         label: BROWSER_PREVIEW_WINDOW_LABEL.to_string(),
@@ -783,8 +738,6 @@ pub(crate) fn loopback_refuses(url: &Url) -> bool {
     !addrs.is_empty() && !addrs.iter().any(|addr| std::net::TcpStream::connect_timeout(addr, timeout).is_ok())
 }
 
-const PARKED_AT: f64 = -100_000.0;
-
 /// Largest pick payload: a few images of at most 8 MB each, as data URLs.
 const MAX_ANNOTATION_BYTES: usize = 48 * 1024 * 1024;
 
@@ -814,49 +767,8 @@ pub(crate) fn track_page_load<R: Runtime>(webview: &Webview<R>, started: bool) {
     }
 }
 
-fn park_embedded_browser_preview<R: Runtime>(webview: &Webview<R>) -> Result<(), AppError> {
-    targets(webview).park(webview.label());
-    // A parked page is kept loaded, not unloaded: its video would play on, unseen.
-    pause_all_media(webview);
-    hide_off_window(webview)
-}
 
-/// Pauses every video and audio in the page, cross-origin frames included. The user can play it
-/// again after coming back; nothing resumes on its own.
-pub(crate) fn pause_all_media<R: Runtime>(webview: &Webview<R>) {
-    #[cfg(target_os = "macos")]
-    {
-        let result = webview.with_webview(|platform| {
-            use objc2_web_kit::WKWebView;
-            // SAFETY: on macOS `inner()` is the live WKWebView owned by this webview, and
-            // `with_webview` runs this on the main thread.
-            let wk_ptr = platform.inner() as *mut WKWebView;
-            if let Some(wk) = unsafe { wk_ptr.as_ref() } {
-                unsafe { wk.pauseAllMediaPlaybackWithCompletionHandler(None) };
-            }
-        });
-        if let Err(err) = result {
-            eprintln!("[Preview] could not pause media: {err}");
-        }
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        // Same-origin frames only; WebView2 has no pause-all call.
-        let _ = webview.eval(
-            "document.querySelectorAll('video,audio').forEach(function(m){try{m.pause()}catch(e){}})",
-        );
-    }
-}
 
-/// Hides a browser and moves it out of the window, keeping its size. A hidden WKWebView still
-/// takes file drags (see `browser_targets::Target`), and keeping the size spares the page a
-/// relayout at 1 px wide and back. Shown again by setting its bounds and `show()`.
-pub(crate) fn hide_off_window<R: Runtime>(webview: &Webview<R>) -> Result<(), AppError> {
-    webview.hide().map_err(|err| AppError::Other(err.to_string()))?;
-    webview
-        .set_position(tauri::Position::Logical(LogicalPosition::new(PARKED_AT, PARKED_AT)))
-        .map_err(|err| AppError::Other(err.to_string()))
-}
 
 fn unpark_embedded_browser_preview<R: Runtime>(webview: &Webview<R>) -> Result<(), AppError> {
     if let Some(bounds) = targets(webview).unpark(webview.label()) {

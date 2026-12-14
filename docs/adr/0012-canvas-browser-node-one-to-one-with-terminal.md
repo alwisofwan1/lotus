@@ -13,7 +13,7 @@ Alternatives considered:
 
 ## Decision
 
-One-to-one strict. A TerminalNode has at most one active BrowserNode. Calling `POST /api/browser/open` when a BrowserNode already exists navigates it to the new URL (matching the existing `open_embedded_browser_preview` reuse pattern in `codechat_browser.rs`) rather than spawning a second node.
+One-to-one strict. A TerminalNode has at most one active BrowserNode. Calling `POST /api/browser/open` when a BrowserNode already exists navigates it to the new URL (matching the existing `open_embedded_browser_preview` reuse pattern in `browser_preview.rs`) rather than spawning a second node.
 
 ## Consequences
 

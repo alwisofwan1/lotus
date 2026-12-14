@@ -7,6 +7,13 @@ export interface CanvasBrowserBounds {
   width: number;
   height: number;
   zoomFactor?: number;
+  /** Park the node (off-screen or under an overlay). A flag, so the UI zoom cannot change it. */
+  parked?: boolean;
+}
+
+/** Bounds as Rust takes them: window points, and `parked` always said. */
+function toNativeBounds(bounds: CanvasBrowserBounds): CanvasBrowserBounds {
+  return toWindowRect({ ...bounds, parked: bounds.parked === true });
 }
 
 export interface CanvasBrowserOpenResult {
@@ -26,7 +33,7 @@ export function openCanvasBrowser(
     terminalId: nativeBrowserId,
     url,
     allowedRoot: allowedRoot ?? null,
-    bounds: toWindowRect(bounds),
+    bounds: toNativeBounds(bounds),
   });
 }
 
@@ -47,7 +54,7 @@ export function navigateCanvasBrowser(
 }
 
 export function syncCanvasBrowserBounds(nativeBrowserId: string, bounds: CanvasBrowserBounds): Promise<void> {
-  return tauriInvoke<void>("sync_canvas_browser_bounds", { terminalId: nativeBrowserId, bounds: toWindowRect(bounds) });
+  return tauriInvoke<void>("sync_canvas_browser_bounds", { terminalId: nativeBrowserId, bounds: toNativeBounds(bounds) });
 }
 
 export function reloadCanvasBrowser(nativeBrowserId: string): Promise<void> {
