@@ -56,6 +56,8 @@ export class ClaudeStreamSession implements ProviderBridgeSession {
   private buffer = "";
   /** Resolves when the turn in flight reports its `result`. */
   private turnDone: (() => void) | undefined;
+  /** Inputs written and not yet echoed back, in order: whether each was a steer, and its text. */
+  private readonly unechoed: Array<{ steer: boolean; text: string }> = [];
   /** An operator Stop is on its way: the turn's `result` is a cancel, not a failure. */
   private interrupting = false;
   private readonly approvals: ApprovalHost | undefined;
@@ -162,16 +164,28 @@ export class ClaudeStreamSession implements ProviderBridgeSession {
     const done = new Promise<void>((resolve) => {
       this.turnDone = resolve;
     });
+    this.write(false, text, attachments, note);
+    await done;
+  }
+
+  /** Steers a running turn: Claude takes the line at its next tool boundary, or after the turn ends. */
+  async send(text: string, attachments: readonly PromptAttachment[] = [], note?: string): Promise<void> {
+    const running = this.conversation.hasOpenTurn() || this.unechoed.some((u) => u.steer);
+    if (!this.alive || !running) return this.prompt(text, attachments, note);
+    this.write(true, text, attachments, note);
+  }
+
+  private write(steer: boolean, text: string, attachments: readonly PromptAttachment[], note: string | undefined): void {
+    this.unechoed.push({ steer, text });
     this.child.stdin?.write(
       `${JSON.stringify({ type: "user", message: { role: "user", content: claudeContent(withLotusNote(text, note), attachments) } })}\n`,
     );
-    await done;
   }
 
   /** Control `interrupt` keeps the cell alive (probed 2026-11-24); `SIGINT` under `--print` kills it, so it is only the fallback for a runner too old to answer. */
   async interrupt(timeoutMs = 3_000): Promise<void> {
     if (!this.alive) return;
-    this.interrupting = this.turnDone !== undefined;
+    this.interrupting = this.conversation.hasOpenTurn();
     try {
       await this.control.request({ subtype: "interrupt" }, timeoutMs);
     } catch {
@@ -277,6 +291,11 @@ export class ClaudeStreamSession implements ProviderBridgeSession {
       // the timeline would draw as an `unknown` part — protocol chatter rendered to the
       // operator as a step the agent took.
       if (this.control.settle(message)) continue;
+      if (message.type === "user" && (message as { isReplay?: unknown }).isReplay === true) {
+        const sent = this.unechoed.shift();
+        if (sent?.steer === true) this.conversation.steered(sent.text);
+        continue;
+      }
       if (message.type === "result" && this.interrupting) {
         // The runner reports a stop as an error; the operator asked for it, so it is a cancel.
         message = { ...message, is_error: false, stop_reason: "cancelled" };

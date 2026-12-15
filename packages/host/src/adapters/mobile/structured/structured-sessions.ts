@@ -220,7 +220,8 @@ export class StructuredSessions {
     // turn stopped on an approval would hang this route. Failures land on the conversation lane.
     const note = agentNameNote(h.toldName, agentName);
     if (note !== undefined && agentName !== undefined) h.toldName = agentName.trim();
-    this.queueOf(paneId).offer({ text, attachments, ...(note === undefined ? {} : { note }) });
+    if (h.session.send !== undefined) void h.session.send(text, attachments, note).catch(() => undefined);
+    else this.queueOf(paneId).offer({ text, attachments, ...(note === undefined ? {} : { note }) });
     return "sent";
   }
 

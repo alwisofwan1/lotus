@@ -40,6 +40,8 @@ export interface ProviderBridgeSession {
   start(): Promise<void>;
   /** `note` reaches the agent but not the chat (e.g. its name). */
   prompt(text: string, attachments?: readonly PromptAttachment[], note?: string): Promise<void>;
+  /** Steers a running turn, or starts one when none runs (#416). Absent: messages queue behind the turn. */
+  send?(text: string, attachments?: readonly PromptAttachment[], note?: string): Promise<void>;
   interrupt(): Promise<void>;
   /** Answer a pending permission by its printed key. `false` when nothing was waiting. */
   decide(key: string): boolean;

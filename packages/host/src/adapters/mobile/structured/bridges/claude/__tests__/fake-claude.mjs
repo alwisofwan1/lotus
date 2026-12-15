@@ -1,7 +1,7 @@
 // A minimal `claude --print --output-format stream-json`, so the session can be tested
 // without a subscription. `FAKE_CLAUDE` picks the script: `ok`, `tools`, `silent`,
 // `interruptible` (holds the turn until a control `interrupt`), `deaf` (an old CLI: no controls),
-// `gate` (asks LotusBot's gate socket, as the hook would).
+// `gate` (asks LotusBot's gate socket, as the hook would), `steer` (takes a second line mid-turn).
 import { connect } from "node:net";
 import { createInterface } from "node:readline";
 
@@ -29,6 +29,17 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     });
   }
   const asked = msg.message.content[0].text;
+  // `--replay-user-messages`: the CLI echoes each input as it takes it in.
+  send({ type: "user", isReplay: true, message: { role: "user", content: [{ type: "text", text: asked }] } });
+  if (script === "steer") {
+    // Measured 2026-12-15: a line sent mid-turn is taken at the next tool boundary, one `result` for both.
+    if (turns++ === 0) {
+      return send({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id: "toolu_s", name: "Bash", input: { command: "sleep 3" } }] } });
+    }
+    send({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_s", content: "ok" }] } });
+    send({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: "STEERED" }] } });
+    return send({ type: "result", subtype: "success", stop_reason: "end_turn", is_error: false, session_id: sessionId, num_turns: 1, permission_denials: [] });
+  }
   turns += 1;
   if (script === "silent" || script === "deaf") return; // never answers: the turn stays open
   if (script === "interruptible" && turns === 1) return; // the first turn waits for a Stop

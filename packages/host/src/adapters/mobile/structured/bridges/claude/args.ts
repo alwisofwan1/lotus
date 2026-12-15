@@ -11,6 +11,7 @@ export function buildArgs(opts: ClaudeSessionOptions, mcpConfig?: string, gateSe
     "--input-format", "stream-json",
     "--output-format", "stream-json",
     "--include-partial-messages",
+    "--replay-user-messages",
     "--verbose",
     ...(opts.permissionMode === undefined ? [] : ["--permission-mode", opts.permissionMode]),
     ...(opts.model === undefined ? [] : ["--model", opts.model]),

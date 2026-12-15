@@ -570,3 +570,19 @@ describe("StructuredSessions, the next queued message on a Claude cell", () => {
     expect(turns.every((t) => t.endedAt !== undefined)).toBe(true);
   });
 });
+
+/** #416: a runner that can steer gets every message at once; it decides whether that steers or starts a turn. */
+describe("StructuredSessions, a runner that steers", () => {
+  it("hands a message sent mid-turn straight to the runner", async () => {
+    const { store, sessions } = harness();
+    const member = await store.spawn(spawnReq);
+    const s = sessions[0]!;
+    const sent: string[] = [];
+    Object.assign(s, { send: async (text: string) => { sent.push(text); } });
+    await store.dispatch(member.paneId, "run five steps");
+    s.conversation.apply("turn/started", { turn: { id: "t1", startedAt: 1 } });
+    await store.dispatch(member.paneId, "stop now");
+    expect(sent).toEqual(["run five steps", "stop now"]);
+    expect(s.prompts).toEqual([]);
+  });
+});

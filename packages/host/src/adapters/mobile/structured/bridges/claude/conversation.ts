@@ -145,6 +145,19 @@ export class ClaudeConversation {
     return turnId;
   }
 
+  /** A steer Claude took in (#416): mid-turn it joins that turn; after the turn ended it opens the next. */
+  steered(text: string): void {
+    if (this.openTurnId === undefined) {
+      this.openTurn(text);
+      return;
+    }
+    this.upsert({ type: "user_message", text, ...this.stamp(`${this.openTurnId}-steer-${this.seq}`) });
+  }
+
+  hasOpenTurn(): boolean {
+    return this.openTurnId !== undefined;
+  }
+
   /** One line off the runner's stdout. Anything unreadable becomes an `unknown` part. */
   apply(message: ClaudeMessage): void {
     switch (message.type) {

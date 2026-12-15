@@ -42,6 +42,7 @@ interface OpenApproval {
 
 export class CodexAppServerSession {
   readonly conversation: NativeConversation;
+  private startedTurn: string | undefined;
   private readonly child: ChildProcess;
   private readonly rpc: JsonRpcStdio;
   private rateLimit: ProviderUsage | undefined;
@@ -136,16 +137,39 @@ export class CodexAppServerSession {
   /** One operator ask → one turn. Resolves when Codex has accepted the turn, not when it ends. */
   async prompt(text: string, attachments: readonly PromptAttachment[] = [], note?: string): Promise<void> {
     if (this.threadId === undefined) throw new Error("session not started");
-    const said = withLotusNote(text, note);
     try {
-      await this.rpc.request("turn/start", {
+      const result = (await this.rpc.request("turn/start", {
         threadId: this.threadId,
-        input: attachments.length === 0 ? [{ type: "text", text: said }] : codexInput(said, attachments),
+        input: turnInput(text, attachments, note),
         ...(this.opts.effort === undefined ? {} : { effort: this.opts.effort }),
-      });
+      })) as { turn?: { id?: unknown } } | undefined;
+      // Known before `turn/started` arrives, so a message right behind this one steers it.
+      if (typeof result?.turn?.id === "string") this.startedTurn = result.turn.id;
     } catch (err) {
       this.conversation.refuse(text, err instanceof Error ? err.message : String(err));
     }
+  }
+
+  /** A message while a turn runs steers it (#416); otherwise, or if it ended meanwhile, it starts the next. */
+  async send(text: string, attachments: readonly PromptAttachment[] = [], note?: string): Promise<void> {
+    const running = this.runningTurn();
+    if (this.threadId !== undefined && running !== undefined) {
+      try {
+        await this.rpc.request("turn/steer", { threadId: this.threadId, expectedTurnId: running, input: turnInput(text, attachments, note) });
+        return;
+      } catch {
+        // The turn ended between the check and the steer.
+      }
+    }
+    await this.prompt(text, attachments, note);
+  }
+
+  private runningTurn(): string | undefined {
+    const turns = this.conversation.page().turns;
+    const open = [...turns].reverse().find((t) => t.endedAt === undefined);
+    if (open !== undefined) return open.turnId;
+    const started = this.startedTurn;
+    return started !== undefined && !turns.some((t) => t.turnId === started) ? started : undefined;
   }
 
   async interrupt(): Promise<void> {
@@ -232,4 +256,9 @@ export class CodexAppServerSession {
 function isUsageLimit(params: unknown): boolean {
   const error = (params as { error?: { codexErrorInfo?: unknown } } | undefined)?.error;
   return error?.codexErrorInfo === "usageLimitExceeded";
+}
+
+function turnInput(text: string, attachments: readonly PromptAttachment[], note: string | undefined): unknown[] {
+  const said = withLotusNote(text, note);
+  return attachments.length === 0 ? [{ type: "text", text: said }] : codexInput(said, attachments);
 }
