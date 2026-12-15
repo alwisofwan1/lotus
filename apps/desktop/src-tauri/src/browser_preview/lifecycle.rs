@@ -24,7 +24,8 @@ pub(crate) enum Kind {
     Preview,
     /// An agent's browser on a Canvas: no bar, so dialogs are answered at once.
     Canvas,
-    /// The standalone window a link opens when no browser is near: no bar either.
+    /// The standalone window a link opens when no browser is near: no bar, so a page asks in a
+    /// macOS sheet on the window.
     Window,
 }
 
@@ -34,7 +35,12 @@ pub(crate) enum Kind {
 pub(crate) fn dialog_script(kind: Kind) -> &'static str {
     match kind {
         Kind::Preview => crate::browser_dialog::PLUGIN_DIALOG_FALLBACK_SCRIPT,
-        Kind::Canvas | Kind::Window => crate::browser_page_guard::DIALOG_RESET_SCRIPT,
+        // The window asks in a macOS sheet (#407); elsewhere it has no one to ask.
+        #[cfg(target_os = "macos")]
+        Kind::Window => crate::browser_dialog::PLUGIN_DIALOG_FALLBACK_SCRIPT,
+        #[cfg(not(target_os = "macos"))]
+        Kind::Window => crate::browser_page_guard::DIALOG_RESET_SCRIPT,
+        Kind::Canvas => crate::browser_page_guard::DIALOG_RESET_SCRIPT,
     }
 }
 
@@ -52,6 +58,7 @@ pub(crate) fn guard<R: Runtime>(webview: &Webview<R>, kind: Kind) {
         Kind::Window => {
             crate::browser_download::save_attachments(webview);
             crate::browser_popup::watch(webview);
+            crate::browser_dialog::ask_in_window(webview);
         }
         Kind::Canvas => {}
     }

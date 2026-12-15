@@ -57,11 +57,16 @@ async fn closing_a_canvas_browser_forgets_by_its_label_and_its_terminal_id() {
     assert_eq!(tokio::time::timeout(Duration::from_secs(1), read.reply(Duration::from_secs(60))).await, Ok(None));
 }
 
+/// A Canvas browser has no one to ask, so a page never waits there. The window asks the person
+/// in a macOS sheet (#407), so WebKit must reach Lotus: the page's own functions are left alone.
 #[test]
-fn a_browser_without_a_bar_never_leaves_a_page_waiting_on_a_dialog() {
-    assert_eq!(dialog_script(Kind::Window), crate::browser_page_guard::DIALOG_RESET_SCRIPT);
+fn only_a_browser_with_someone_to_ask_lets_a_page_wait_on_a_dialog() {
     assert_eq!(dialog_script(Kind::Canvas), crate::browser_page_guard::DIALOG_RESET_SCRIPT);
     assert_eq!(dialog_script(Kind::Preview), crate::browser_dialog::PLUGIN_DIALOG_FALLBACK_SCRIPT);
+    #[cfg(target_os = "macos")]
+    assert_eq!(dialog_script(Kind::Window), crate::browser_dialog::PLUGIN_DIALOG_FALLBACK_SCRIPT);
+    #[cfg(not(target_os = "macos"))]
+    assert_eq!(dialog_script(Kind::Window), crate::browser_page_guard::DIALOG_RESET_SCRIPT);
 }
 
 /// Every place that makes a page webview hands it to `guard`: the standalone window once had none

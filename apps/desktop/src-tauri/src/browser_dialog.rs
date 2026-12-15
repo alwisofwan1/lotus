@@ -18,6 +18,9 @@ use serde_json::json;
 use tauri::{Emitter, Manager, Runtime, Webview};
 use tokio::sync::Notify;
 
+mod window;
+pub use window::ask_in_window;
+
 /// To the browser's window: an open dialog (`phase: "open"`, with the fields of [`Dialog`]) or
 /// its end (`phase: "closed"`, `{ label, id }`).
 pub const DIALOG_EVENT: &str = "browser-preview-dialog";
@@ -157,6 +160,11 @@ pub fn watch<R: Runtime>(webview: &Webview<R>) {
             }
         }
     });
+    watch_with(webview, hook);
+}
+
+/// Hands this browser's page dialogs to `hook`, and takes the dialog plugin's script out of it.
+fn watch_with<R: Runtime>(webview: &Webview<R>, hook: Hook) {
     #[cfg(target_os = "macos")]
     {
         let result = webview.with_webview(move |platform| {
@@ -601,6 +609,9 @@ mod macos {
         }
     }
 }
+
+#[cfg(test)]
+mod window_tests;
 
 #[cfg(test)]
 mod tests {
