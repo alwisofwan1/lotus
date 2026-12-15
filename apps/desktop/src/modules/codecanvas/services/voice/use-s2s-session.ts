@@ -34,10 +34,8 @@ import {
   recordS2sVoiceLatencyDiagnostic,
 } from "./s2s-voice-diagnostics";
 import { createS2sLatencyTracker } from "./s2s-latency-tracker";
-import {
-  createS2sToolCallRuntime,
-  type S2sToolCallRuntime,
-} from "./s2s-tool-call-runtime";
+import { createS2sToolCallRuntime, type S2sToolCallRuntime } from "./s2s-tool-call-runtime";
+import { warnOnReject } from "./s2s-warn-on-reject";
 import {
   toRealtimeTools,
   type ConciergeAction,
@@ -349,7 +347,7 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
     if (!decision.shouldTruncate) return;
     truncateStateRef.current = markTruncateIssued(truncateStateRef.current, decision.itemId);
     const sid = sessionIdRef.current;
-    if (sid) void portRef.current.s2s.truncate(sid, decision.itemId, decision.audioEndMs);
+    if (sid) warnOnReject(portRef.current.s2s.truncate(sid, decision.itemId, decision.audioEndMs), "truncate");
   }, []);
 
   const apply = useCallback((event: S2sEvent) => {
@@ -372,7 +370,7 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
             cancelledResponseIdsRef.current.add(lastReplyResponseIdRef.current);
           }
           playbackRef.current?.setMuted(true);
-          if (sid) void portRef.current.s2s.interrupt(sid);
+          if (sid) warnOnReject(portRef.current.s2s.interrupt(sid), "interrupt");
           // Truncate AFTER cancel, per the realtime docs' ordering for an interrupted response.
           interruptPlaybackAndTruncate();
           setAgentSpeaking(false);
@@ -530,7 +528,7 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
     autoEndRuntimeRef.current?.stopSession();
     const preserveErrorHealth = sessionRef.current.phase === "error";
     const sid = sessionIdRef.current;
-    if (sid) void portRef.current.s2s.close(sid);
+    if (sid) warnOnReject(portRef.current.s2s.close(sid), "close");
     // A new session gets a fresh player, so the played-sample baseline from the old one is meaningless.
     resetSocketState();
     stopCapture();
@@ -757,7 +755,7 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
     const gen = ++startGenRef.current; // the dropped socket's late events are ignored from here on
     const dropped = sessionIdRef.current;
     resetSocketState();
-    if (dropped) void portRef.current.s2s.close(dropped);
+    if (dropped) warnOnReject(portRef.current.s2s.close(dropped), "close");
     playerRef.current?.interrupt();
     playbackRef.current?.setMuted(false);
     setAgentSpeaking(false);
@@ -785,7 +783,7 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
       return;
     }
     if (startGenRef.current !== gen || sessionRef.current.phase !== "reconnecting") {
-      void portRef.current.s2s.close(sid);
+      warnOnReject(portRef.current.s2s.close(sid), "close");
       return;
     }
     sessionIdRef.current = sid;
@@ -832,7 +830,7 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
 
       const sid = await openSocket(startGen);
       if (startGenRef.current !== startGen || sessionRef.current.phase === "closed" || sessionRef.current.phase === "error") {
-        void portRef.current.s2s.close(sid);
+        warnOnReject(portRef.current.s2s.close(sid), "close");
         return;
       }
       sessionIdRef.current = sid;

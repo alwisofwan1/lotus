@@ -222,6 +222,47 @@ fn sessions() -> &'static Mutex<HashMap<String, Session>> {
 /// Open a duplex voice-to-voice session. Validates the provider is a keyed S2S entry, connects the
 /// WS, sends the initial `session.update`, and spawns the driver task. Returns the session id used
 /// by [`cmd_send`] / [`cmd_interrupt`] / [`cmd_close`].
+/// How long the provider has to answer the WebSocket handshake. Past it, Live Voice says so
+/// instead of sitting on "connecting" until the OS gives up on the socket.
+const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+
+type RealtimeSocket = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+async fn connect_within(
+    request: tokio_tungstenite::tungstenite::handshake::client::Request,
+    budget: std::time::Duration,
+) -> Result<RealtimeSocket, AppError> {
+    let connected = tokio::time::timeout(budget, connect_async(request)).await.map_err(|_| {
+        other(format!(
+            "the voice provider did not answer within {}s; check the network, or try again",
+            budget.as_secs_f32()
+        ))
+    })?;
+    let (ws_stream, _resp) = connected.map_err(|e| {
+        if let tokio_tungstenite::tungstenite::Error::Http(resp) = &e {
+            let status = resp.status();
+            let body = resp
+                .body()
+                .as_ref()
+                .map(|b| String::from_utf8_lossy(b).trim().to_string())
+                .filter(|b| !b.is_empty())
+                .unwrap_or_else(|| "(no response body)".to_string());
+            // Add an actionable hint for the two most common auth/entitlement rejections instead of
+            // surfacing only the raw provider body (which is often terse or empty).
+            let hint = match status.as_u16() {
+                401 => " — check the API key in Settings → Voice.",
+                403 => " — the key lacks Realtime access, or the model id is wrong (OpenAI: gpt-realtime-2.1; Grok: grok-voice-latest).",
+                404 => " — unknown model or endpoint; verify the provider's model id and base URL.",
+                _ => "",
+            };
+            other(format!("realtime connect rejected ({status}): {body}{hint}"))
+        } else {
+            other(format!("realtime connect failed: {e}"))
+        }
+    })?;
+    Ok(ws_stream)
+}
+
 pub async fn cmd_start(
     provider_id: &str,
     instructions: Option<String>,
@@ -262,28 +303,7 @@ pub async fn cmd_start(
     // `openai-beta: realtime=v1` opt-in header — GA now rejects that header with
     // "The Realtime Beta API is no longer supported." So we send only Authorization.
 
-    let (ws_stream, _resp) = connect_async(request).await.map_err(|e| {
-        if let tokio_tungstenite::tungstenite::Error::Http(resp) = &e {
-            let status = resp.status();
-            let body = resp
-                .body()
-                .as_ref()
-                .map(|b| String::from_utf8_lossy(b).trim().to_string())
-                .filter(|b| !b.is_empty())
-                .unwrap_or_else(|| "(no response body)".to_string());
-            // Add an actionable hint for the two most common auth/entitlement rejections instead of
-            // surfacing only the raw provider body (which is often terse or empty).
-            let hint = match status.as_u16() {
-                401 => " — check the API key in Settings → Voice.",
-                403 => " — the key lacks Realtime access, or the model id is wrong (OpenAI: gpt-realtime-2.1; Grok: grok-voice-latest).",
-                404 => " — unknown model or endpoint; verify the provider's model id and base URL.",
-                _ => "",
-            };
-            other(format!("realtime connect rejected ({status}): {body}{hint}"))
-        } else {
-            other(format!("realtime connect failed: {e}"))
-        }
-    })?;
+    let ws_stream = connect_within(request, CONNECT_TIMEOUT).await?;
 
     let session_id = uuid::Uuid::new_v4().to_string();
     let (tx, mut rx) = mpsc::unbounded_channel::<ControlMsg>();
@@ -536,3 +556,5 @@ pub fn close_all() {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod connect_tests;
