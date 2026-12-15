@@ -16,6 +16,7 @@ import { cellMember, type Held } from "./cell-shapes.js";
 import { permissionReport } from "./pending-report.js";
 import { closeCutTurn, endedTurn, genTurns, savedTurns } from "./saved-turns.js";
 import type { StructuredSessionsDeps, StructuredSpawnRequest } from "./session-shapes.js";
+import { TurnQueue, type QueuedPrompt } from "./turn-queue.js";
 
 export { codexOnPath, codexPosture } from "./bridges/codex.js";
 
@@ -28,6 +29,7 @@ export type { StructuredSessionsDeps, StructuredSpawnRequest } from "./session-s
 
 export class StructuredSessions {
   private readonly held = new Map<string, Held>();
+  private readonly queues = new Map<string, TurnQueue>();
 
   /** Ends every process (an orphaned `codex app-server` would outlive the host) but keeps each cell saved for `restore`. */
   closeAll(): void {
@@ -175,7 +177,11 @@ export class StructuredSessions {
     const session = bridge.create({ paneId: member.paneId, ...spawn, ...(resume === undefined ? {} : { resume }) });
     const held = this.hold(member, session, spawn, prior);
     if (resume !== undefined) held.resumed = resume;
-    session.conversation.onUpdate((u) => applyCellUpdate(held, u, this.deps, (h) => this.save(h)));
+    session.conversation.onUpdate((u) => {
+      applyCellUpdate(held, u, this.deps, (h) => this.save(h));
+      // After the runner's own bookkeeping: Claude clears its open turn only after announcing the end.
+      if (u.kind === "turn" && u.turn.endedAt !== undefined) queueMicrotask(() => this.queues.get(member.paneId)?.turnEnded());
+    });
     await session.start();
     held.member.sessionId = session.thread ?? member.paneId;
     this.save(held);
@@ -206,15 +212,32 @@ export class StructuredSessions {
       if (!(await this.revive(h))) return "unknown";
       h = this.held.get(paneId);
       if (h === undefined) return "unknown";
+      // The turn that died with the runner will not end on its own.
+      this.queues.get(paneId)?.turnEnded();
     }
     if (h.session.conversation.pendingPermission() !== undefined) return "blocked";
-    // Not awaited: Codex's `prompt()` resolves on accept but ACP's and Claude's resolve when the
-    // turn ends, which hangs this route — forever on an approval, whose answer arrives on `/input`.
-    // `sent` means *handed to the runner*; failures land on the conversation lane as an error turn.
+    // `sent` means handed to the runner, or queued behind the running turn; never awaited, since a
+    // turn stopped on an approval would hang this route. Failures land on the conversation lane.
     const note = agentNameNote(h.toldName, agentName);
     if (note !== undefined && agentName !== undefined) h.toldName = agentName.trim();
-    void h.session.prompt(text, attachments, note).catch(() => undefined);
+    this.queueOf(paneId).offer({ text, attachments, ...(note === undefined ? {} : { note }) });
     return "sent";
+  }
+
+  private queueOf(paneId: string): TurnQueue {
+    let queue = this.queues.get(paneId);
+    if (queue === undefined) {
+      queue = new TurnQueue((prompt) => this.send(paneId, prompt));
+      this.queues.set(paneId, queue);
+    }
+    return queue;
+  }
+
+  /** A refused prompt opens no turn, so it ends its place in the queue itself. */
+  private send(paneId: string, prompt: QueuedPrompt): void {
+    const session = this.held.get(paneId)?.session;
+    if (session === undefined) return;
+    void session.prompt(prompt.text, prompt.attachments, prompt.note).catch(() => this.queues.get(paneId)?.turnEnded());
   }
 
   async stop(paneId: string): Promise<boolean> {
@@ -269,6 +292,7 @@ export class StructuredSessions {
     if (h === undefined) return false;
     h.session.close();
     this.held.delete(paneId);
+    this.queues.delete(paneId);
     this.deps.book?.remove(paneId);
     this.deps.fleetChanged();
     return true;

@@ -37,6 +37,14 @@ class FakeSession {
   close(): void { this.alive = false; }
 }
 
+/** The runner ran a whole turn: the next queued message may go (#415). */
+let turns = 0;
+function turnRan(s: FakeSession): void {
+  const id = `ran-${++turns}`;
+  s.conversation.apply("turn/started", { turn: { id, startedAt: turns } });
+  s.conversation.apply("turn/completed", { turn: { id, status: "completed" } });
+}
+
 function harness(startFails = false) {
   const sessions: FakeSession[] = [];
   const frames: AgentStopEvent[] = [];
@@ -193,8 +201,12 @@ describe("StructuredSessions", () => {
   it("tells the agent its name with the first prompt, and again only when the name changes", async () => {
     const { store, sessions } = harness();
     const m = await store.spawn({ ...spawnReq, initialPrompt: "hi", agentName: "Kai" });
+    const s = sessions[0]!;
+    turnRan(s);
     await store.dispatch(m.paneId, "again", [], "Kai");
+    turnRan(s);
     await store.dispatch(m.paneId, "from the phone");
+    turnRan(s);
     await store.dispatch(m.paneId, "renamed", [], "Juno");
     expect(sessions[0]?.prompts).toEqual(["hi", "again", "from the phone", "renamed"]);
     expect(sessions[0]?.notes).toEqual([
@@ -484,5 +496,77 @@ describe("what /permission says about a question", () => {
     // And the old shape rides along, so a phone built before this still draws buttons.
     expect(answer?.prompt?.options.map((o) => o.key)).toEqual(["1", "2"]);
     expect(answer?.prompt?.ask).toBe("question");
+  });
+});
+
+/** #415, probed live 2026-12-15: a second prompt mid-turn left the first turn open forever and filed its reply under the second message. */
+describe("StructuredSessions, a message sent while a turn runs", () => {
+  it("waits for the running turn to end, then goes as its own turn, in order", async () => {
+    const { store, sessions } = harness();
+    const member = await store.spawn(spawnReq);
+    const s = sessions[0]!;
+    expect(await store.dispatch(member.paneId, "write a story")).toBe("sent");
+    s.conversation.apply("turn/started", { turn: { id: "t1", startedAt: 1 } });
+    expect(await store.dispatch(member.paneId, "say BANANA")).toBe("sent");
+    expect(await store.dispatch(member.paneId, "and stop")).toBe("sent");
+    expect(s.prompts).toEqual(["write a story"]);
+
+    s.conversation.apply("turn/completed", { turn: { id: "t1", status: "completed" } });
+    await Promise.resolve();
+    expect(s.prompts).toEqual(["write a story", "say BANANA"]);
+    s.conversation.apply("turn/started", { turn: { id: "t2", startedAt: 2 } });
+    await store.stop(member.paneId);
+    s.conversation.apply("turn/completed", { turn: { id: "t2", status: "interrupted" } });
+    await Promise.resolve();
+    expect(s.prompts).toEqual(["write a story", "say BANANA", "and stop"]);
+  });
+
+  it("does not stall the queue when the runner refuses a prompt outright", async () => {
+    const { store, sessions } = harness();
+    const member = await store.spawn(spawnReq);
+    const s = sessions[0]!;
+    s.prompt = async (text) => { s.prompts.push(text); throw new Error("runner gone"); };
+    await store.dispatch(member.paneId, "one");
+    await store.dispatch(member.paneId, "two");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(s.prompts).toEqual(["one", "two"]);
+  });
+});
+
+/** Probed live: Claude's `result` clears its open turn after announcing the end, so a prompt sent inside that announcement lost its turn. */
+describe("StructuredSessions, the next queued message on a Claude cell", () => {
+  class ClaudeLike extends FakeSession {
+    readonly claude = new ClaudeConversation("ss-claude");
+    override async prompt(text: string): Promise<void> { this.prompts.push(text); this.claude.openTurn(text); }
+  }
+
+  it("opens its own turn, and the reply lands in it", async () => {
+    let s: ClaudeLike | undefined;
+    const store = new StructuredSessions({
+      publishNotification: () => undefined,
+      fleetChanged: () => undefined,
+      registry: new BridgeRegistry({
+        env: { PATH: fakeBinDir(mkdtempSync(join(tmpdir(), "lotus-ss-")), ["codex"]) },
+        createCodexSession: (o) => {
+          s = new ClaudeLike(o);
+          Object.defineProperty(s, "conversation", { value: s.claude });
+          return s;
+        },
+      }),
+    });
+    const m = await store.spawn(spawnReq);
+    await store.dispatch(m.paneId, "write a story");
+    await store.dispatch(m.paneId, "say BANANA");
+    s!.claude.apply({ type: "result", subtype: "success", is_error: false, stop_reason: "end_turn" });
+    await new Promise((r) => setTimeout(r, 0));
+    s!.claude.apply({ type: "assistant", message: { id: "m2", content: [{ type: "text", text: "BANANA" }] } });
+    s!.claude.apply({ type: "result", subtype: "success", is_error: false, stop_reason: "end_turn" });
+
+    const turns = s!.claude.page().turns;
+    expect(turns.map((t) => t.parts.filter((p) => p.type !== "result").map((p) => p.type))).toEqual([
+      ["user_message"],
+      ["user_message", "assistant_text"],
+    ]);
+    expect(turns.every((t) => t.endedAt !== undefined)).toBe(true);
   });
 });

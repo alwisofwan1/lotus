@@ -120,6 +120,9 @@ describe("routes with a structured session store", () => {
     // It is a cell now: in bootstrap beside the desktop's, and every cell route answers for it.
     const after = await call(router, "GET", "/m/bootstrap?workspaceId=ws-lotus", undefined, t);
     expect((after.json as { cells: Array<{ paneId: string }> }).cells.map((c) => c.paneId)).toEqual(["p-1", paneId]);
+    // The first turn ran to its end; only then does the next message go (#415).
+    sessions[0]!.conversation.apply("turn/started", { turn: { id: "t1", startedAt: 1 } });
+    sessions[0]!.conversation.apply("turn/completed", { turn: { id: "t1", status: "completed" } });
     await call(router, "POST", `/m/cell/${paneId}/dispatch`, { text: "more" }, t);
     expect(sessions[0]?.prompts).toEqual(["hi", "more"]);
     expect(api.dispatchToCell).not.toHaveBeenCalled();
