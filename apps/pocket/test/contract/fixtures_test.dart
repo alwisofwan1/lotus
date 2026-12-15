@@ -882,7 +882,7 @@ void main() {
       'rest-transcript',
       'rest-conversation',
       'rest-conversation-unsupported',
-      'rest-conversation-native',
+      'rest-conversation-native', 'rest-conversation-every-part', // every_part_test.dart
       'rest-result',
       'rest-result-no-cwd',
       'rest-commands',

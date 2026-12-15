@@ -48,6 +48,7 @@ a debugger.
 | `rest-conversation` | the transcript page as turns of typed parts — what a runner-agnostic Chat renders |
 | `rest-conversation-unsupported` | the same route on a desktop without the transcript read |
 | `rest-conversation-native` | the page for a cell this host runs itself over `codex app-server` — provenance `native`, streaming text, tool output, a `result` |
+| `rest-conversation-every-part` | one part of **every** `Part` type, built from the host's typed union. Host, Rust `remote_map`, Pocket and the Canvas node each read it and name every type, or say why not: a new part type turns each of them red until it is handled. Pocket names `gate` as a read-only line; the desktop answers it |
 | `rest-devices-refresh` | `POST /m/devices/refresh` — the 72-hour TTL renewal |
 | `rest-stt` · `rest-stt-unsupported` | dictation, and a host that transcribes on the device instead |
 | `stream-hello-standalone` | the same first frame from a **bare** VPS host — no Codex, no agent hook — with **five** fewer features: `transcript`, `permission`, `stt`, `spawn-tuning`, `conversation` (`adapters/mobile/events.ts` → `DESKTOP_ONLY_FEATURES`). Was seven until 2026-09-05, when `spawn` and `close` became base for both modes: a standalone host now serves `/api/fleet/spawn` and `/api/fleet/close` itself against its own `HostedProject` (`routes/fleet-lifecycle.ts`). Note `spawn` without `spawn-tuning` is a supported shape: the phone draws the summon sheet with no model or effort knobs. |

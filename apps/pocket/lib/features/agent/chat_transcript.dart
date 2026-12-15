@@ -191,9 +191,21 @@ class ChatTranscript {
             text: message,
             label: recoverable ? 'notice' : 'error',
             timestamp: part.ts),
+        // Read-only: the desktop's card answers a gate (#395), so the phone only says so.
+        GatePart(:final title, :final target) => ChatItem(
+            kind: ChatLine.notice,
+            label: 'gate',
+            text: '${_gateWords(part)}: $title — $target',
+            timestamp: part.ts),
         UnknownPart(:final rawType, :final summary) =>
           ChatItem(kind: ChatLine.step, text: summary, label: rawType, timestamp: part.ts),
         _ => null,
+      };
+
+  static String _gateWords(GatePart part) => switch (part.outcome) {
+        null => 'Waiting for approval on the desktop',
+        'approved' => 'Approved on the desktop',
+        _ => 'Rejected on the desktop',
       };
 
   /// The one line a settled question leaves behind: what was chosen, or — when the answer

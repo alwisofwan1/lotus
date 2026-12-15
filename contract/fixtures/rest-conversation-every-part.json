@@ -1,0 +1,211 @@
+{
+  "paneId": "p-1",
+  "runner": "claude",
+  "capabilities": {
+    "turns": "expected",
+    "text": "expected",
+    "streaming": "expected",
+    "reasoning": "expected",
+    "toolCalls": "expected",
+    "toolStatus": "expected",
+    "diff": "expected",
+    "output": "expected",
+    "permission": "expected",
+    "plan": "expected",
+    "subagent": "expected",
+    "usage": "expected",
+    "mode": "expected"
+  },
+  "source": "file",
+  "turns": [
+    {
+      "turnId": "t-1",
+      "startedAt": 1785664800000,
+      "endedAt": 1785664804200,
+      "stopReason": "end_turn",
+      "parts": [
+        {
+          "id": "p-user",
+          "ts": 1785664800000,
+          "seq": 0,
+          "provenance": "native",
+          "type": "user_message",
+          "text": "ship the release notes"
+        },
+        {
+          "id": "p-think",
+          "ts": 1785664800001,
+          "seq": 1,
+          "provenance": "native",
+          "type": "reasoning",
+          "text": "The notes live in CHANGELOG.md.",
+          "redacted": false
+        },
+        {
+          "id": "p-read",
+          "ts": 1785664800002,
+          "seq": 2,
+          "provenance": "native",
+          "type": "tool_call",
+          "toolCallId": "tc-1",
+          "toolName": "Read",
+          "title": "CHANGELOG.md",
+          "kind": "read",
+          "status": "completed",
+          "locations": [
+            {
+              "path": "CHANGELOG.md",
+              "line": 1
+            }
+          ],
+          "output": {
+            "text": "# Changelog",
+            "truncated": false
+          }
+        },
+        {
+          "id": "p-plan",
+          "ts": 1785664800003,
+          "seq": 3,
+          "provenance": "native",
+          "type": "plan_update",
+          "entries": [
+            {
+              "content": "Write the notes",
+              "priority": "high",
+              "status": "in_progress"
+            }
+          ]
+        },
+        {
+          "id": "p-perm",
+          "ts": 1785664800004,
+          "seq": 4,
+          "provenance": "native",
+          "type": "permission",
+          "requestId": "r-1",
+          "toolCallId": "tc-2",
+          "title": "Edit CHANGELOG.md",
+          "options": [
+            {
+              "key": "1",
+              "label": "Yes",
+              "kind": "allow_once"
+            },
+            {
+              "key": "3",
+              "label": "No",
+              "kind": "reject_once"
+            }
+          ],
+          "outcome": {
+            "selected": "1"
+          }
+        },
+        {
+          "id": "p-ask",
+          "ts": 1785664800005,
+          "seq": 5,
+          "provenance": "native",
+          "type": "question",
+          "requestId": "r-2",
+          "questions": [
+            {
+              "question": "Which version?",
+              "header": "Version",
+              "options": [
+                {
+                  "label": "1.2.0",
+                  "key": "1"
+                },
+                {
+                  "label": "2.0.0",
+                  "key": "2"
+                }
+              ]
+            }
+          ],
+          "answered": {
+            "Which version?": [
+              "1.2.0"
+            ]
+          }
+        },
+        {
+          "id": "p-gate",
+          "ts": 1785664800006,
+          "seq": 6,
+          "provenance": "native",
+          "type": "gate",
+          "requestId": "r-3",
+          "title": "Push to a remote",
+          "target": "git push origin main",
+          "reason": "Pushing changes a shared branch."
+        },
+        {
+          "id": "p-mode",
+          "ts": 1785664800007,
+          "seq": 7,
+          "provenance": "native",
+          "type": "mode_change",
+          "modeId": "plan"
+        },
+        {
+          "id": "p-status",
+          "ts": 1785664800008,
+          "seq": 8,
+          "provenance": "native",
+          "type": "status",
+          "state": "requires_action",
+          "detail": "waiting for approval"
+        },
+        {
+          "id": "p-text",
+          "ts": 1785664800009,
+          "seq": 9,
+          "provenance": "native",
+          "type": "assistant_text",
+          "text": "The notes are ready.",
+          "state": "done",
+          "truncated": false
+        },
+        {
+          "id": "p-error",
+          "ts": 1785664800010,
+          "seq": 10,
+          "provenance": "native",
+          "type": "error",
+          "message": "The remote refused the push.",
+          "recoverable": true
+        },
+        {
+          "id": "p-unknown",
+          "ts": 1785664800011,
+          "seq": 11,
+          "provenance": "native",
+          "type": "unknown",
+          "rawType": "compact_boundary",
+          "summary": "The conversation was compacted."
+        },
+        {
+          "id": "p-result",
+          "ts": 1785664800012,
+          "seq": 12,
+          "provenance": "native",
+          "type": "result",
+          "isError": false,
+          "numTurns": 1,
+          "durationMs": 4200,
+          "usage": {
+            "input": 1200,
+            "output": 300,
+            "cachedRead": 800,
+            "cachedWrite": 0
+          },
+          "costUsd": 0.02
+        }
+      ]
+    }
+  ],
+  "hasMore": false
+}

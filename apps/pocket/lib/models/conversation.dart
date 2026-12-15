@@ -94,6 +94,11 @@ sealed class Part {
       'plan_update' => PlanUpdatePart(
           id: id, ts: ts, seq: seq, provenance: provenance,
           entries: PlanEntry.listFrom(json['entries'])),
+      'gate' => GatePart(
+          id: id, ts: ts, seq: seq, provenance: provenance,
+          title: json['title'] as String? ?? '',
+          target: json['target'] as String? ?? '',
+          outcome: json['outcome'] as String?),
       // `permission`, `mode_change`, `result` are kept whole so the UI can still name them.
       _ => UnknownPart(
           id: id, ts: ts, seq: seq, provenance: provenance,
@@ -246,6 +251,22 @@ class ErrorPart extends Part {
   });
   final String message;
   final bool recoverable;
+}
+
+/// LotusBot's gate holding a risky command (#395). Only the desktop answers it; the phone
+/// shows that it waits, and how it ended.
+class GatePart extends Part {
+  const GatePart({
+    required super.id, required super.ts, required super.seq, required super.provenance,
+    required this.title, required this.target, this.outcome,
+  });
+  /// What would happen: `Push to a remote`.
+  final String title;
+  /// The exact command.
+  final String target;
+  /// `approved` or `rejected`; null while it waits.
+  final String? outcome;
+  bool get isOpen => outcome == null;
 }
 
 class UnknownPart extends Part {

@@ -191,3 +191,27 @@ fn a_gate_the_host_holds_reaches_the_runtime_and_never_the_timeline() {
     // Settled on the host: the card's own resolved event already says so.
     assert!(m.update(&gate(json!("approved"))).is_empty());
 }
+
+/// `rest-conversation-every-part` holds one part of every type the host sends (built from its
+/// typed `Part` union). Each is drawn, or left out on purpose; a new type turns this red.
+#[test]
+fn every_part_type_the_host_sends_is_drawn_or_left_out_on_purpose() {
+    const DRAWN: &[&str] =
+        &["user_message", "reasoning", "tool_call", "plan_update", "permission", "question", "gate", "assistant_text", "unknown"];
+    // Kept as state, not drawn: usage, the last error, and this desktop's own mode words.
+    const KEPT_OR_LEFT_OUT: &[&str] = &["result", "error", "mode_change", "status"];
+    let page: Value = serde_json::from_str(include_str!("../../../../../contract/fixtures/rest-conversation-every-part.json")).unwrap();
+    let parts = page["turns"][0]["parts"].as_array().unwrap();
+    for p in parts {
+        let t = p["type"].as_str().unwrap();
+        assert!(DRAWN.contains(&t) || KEPT_OR_LEFT_OUT.contains(&t), "a new part type `{t}`: draw it in RemoteMap::part, or say why not");
+    }
+
+    let out = RemoteMap::default().page(&page);
+    let ids: Vec<&str> = out.iter().filter_map(|e| e["item"]["id"].as_str().or(e["key"].as_str())).collect();
+    for id in ["p-think", "p-read", "p-plan", "p-text", "p-unknown", "p-gate"] {
+        assert!(ids.contains(&id), "{id} was not drawn: {}", types(&out).join(" "));
+    }
+    let asked: Vec<&Value> = out.iter().filter(|e| e["type"] == "interaction/requested").collect();
+    assert_eq!(asked.len(), 2, "the permission and the question: {}", types(&out).join(" "));
+}
