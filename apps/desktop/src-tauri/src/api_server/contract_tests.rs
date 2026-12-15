@@ -90,9 +90,8 @@ async fn every_api_fixture_is_answered_in_its_shape() {
     use axum::http::Request;
     use tower::ServiceExt;
 
-    let state = super::tests_support::test_state();
-    state.mcp_state.replace_fleet("ws-1", vec![super::handlers::fleet::tests::member("p-1")]);
-    let app = super::build_router(state);
+    let scene = Scene::start();
+    let app = super::build_router(scene.state.clone());
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../contract/fixtures/api");
     let mut seen = 0;
     for entry in std::fs::read_dir(&dir).expect("contract/fixtures/api") {
@@ -123,5 +122,67 @@ async fn every_api_fixture_is_answered_in_its_shape() {
         }
         seen += 1;
     }
-    assert!(seen >= 8, "read only {seen} fixtures from {}", dir.display());
+    assert!(seen >= 14, "read only {seen} fixtures from {}", dir.display());
+}
+
+/// The scene both backends share: a live pane `p-1` in `ws-1`, backed by a real PTY that has
+/// printed `Running tests`, and a Lotus window that answers spawn and close the way the real
+/// one does (`windowAnswer` in a fixture).
+struct Scene {
+    state: super::ApiState,
+    session_id: String,
+    answering: tokio::task::JoinHandle<()>,
+}
+
+impl Scene {
+    fn start() -> Self {
+        let state = super::tests_support::test_state();
+        let mut command = portable_pty::CommandBuilder::new("/bin/sh");
+        command.args(["-c", "printf 'Running tests'; sleep 30"]);
+        let session_id = crate::pty::spawn_session("/tmp".into(), "main".into(), 80, 24, None, &state.pty_state, command, None)
+            .expect("a PTY for p-1");
+        let mut pane = super::handlers::fleet::tests::member("p-1");
+        pane.session_id = Some(session_id.clone());
+        state.mcp_state.replace_fleet("ws-1", vec![pane]);
+        state.mcp_state.act_as_window_for_tests();
+        let answering = tokio::spawn(answer_as_the_window(std::sync::Arc::clone(&state.mcp_state)));
+        let started = std::time::Instant::now();
+        while crate::pty::read_output_tail(&session_id, 64, &state.pty_state).is_empty() {
+            assert!(started.elapsed() < std::time::Duration::from_secs(5), "the PTY never printed");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        Self { state, session_id, answering }
+    }
+}
+
+impl Drop for Scene {
+    fn drop(&mut self) {
+        self.answering.abort();
+        let _ = crate::pty::kill_session(self.session_id.clone(), &self.state.pty_state);
+    }
+}
+
+/// Answers each spawn and close the window is sent with that fixture's `windowAnswer`.
+async fn answer_as_the_window(state: std::sync::Arc<crate::mcp_ipc::McpIpcState>) {
+    let mut answered = BTreeSet::new();
+    loop {
+        for (event, payload) in state.emitted_for_tests() {
+            let Some(id) = payload["requestId"].as_str() else { continue };
+            if !answered.insert(id.to_string()) {
+                continue;
+            }
+            let data = window_answer(&event);
+            state.resolve_pending(id, crate::mcp_ipc::PendingResult { ok: true, data, error: None });
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+}
+
+fn window_answer(event: &str) -> Option<serde_json::Value> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../contract/fixtures/api");
+    std::fs::read_dir(dir).ok()?.flatten().find_map(|entry| {
+        let fixture: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(entry.path()).ok()?).ok()?;
+        let answer = fixture.get("windowAnswer")?;
+        (answer["event"] == event).then(|| answer["data"].clone()).filter(|d| !d.is_null())
+    })
 }

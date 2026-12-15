@@ -1,0 +1,27 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/fleet/spawn",
+    "body": {
+      "provider": "claude"
+    }
+  },
+  "status": 200,
+  "response": {
+    "paneId": "p-2",
+    "workspaceId": "ws-1",
+    "cwd": "/tmp/proj",
+    "sessionId": "s-2",
+    "provider": "claude"
+  },
+  "windowAnswer": {
+    "event": "mcp://spawn-cell",
+    "data": {
+      "paneId": "p-2",
+      "workspaceId": "ws-1",
+      "cwd": "/tmp/proj",
+      "sessionId": "s-2",
+      "provider": "claude"
+    }
+  }
+}

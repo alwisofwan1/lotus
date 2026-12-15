@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useMcpSpawnBridge, type SpawnDelegate } from "../useMcpSpawnBridge";
@@ -284,5 +286,33 @@ describe("useMcpSpawnBridge", () => {
 
     expect(delegate).toHaveBeenCalledOnce();
     expect(mocks.bridgeResolveMcpRequest).toHaveBeenCalledTimes(1);
+  });
+  /** The desktop's contract test answers spawn as this window does; the fixture holds that answer. */
+  it("answers a spawn in the shape contract/fixtures/api/fleet-spawn.json gives the backend", async () => {
+    const fixture = JSON.parse(
+      readFileSync(join(__dirname, "../../../../../../../contract/fixtures/api/fleet-spawn.json"), "utf8"),
+    ) as { windowAnswer: { event: string; data: Record<string, unknown> } };
+    expect(fixture.windowAnswer.event).toBe("mcp://spawn-cell");
+    const delegate = vi.fn<SpawnDelegate>(() => "pane-c");
+    const { result } = renderHook(
+      () => {
+        const bus = useCellBus();
+        useMcpSpawnBridge(delegate);
+        return bus;
+      },
+      { wrapper: wrapper() },
+    );
+    await flushMicrotasks();
+    const pending = emitSpawn({ requestId: "spawn-contract", provider: "claude", workspaceId: "ws-1" });
+    act(() => {
+      registerLiveSession("pane-c", "session-c");
+      result.current.emit("terminal:spawned", { paneId: "pane-c", workspaceId: "ws-1", cwd: "/tmp" });
+    });
+    await pending;
+    const calls = mocks.bridgeResolveMcpRequest.mock.calls as unknown as [{ data: Record<string, unknown> }][];
+    const sent = calls[0]![0];
+    for (const [key, value] of Object.entries(fixture.windowAnswer.data)) {
+      expect(typeof sent.data[key], key).toBe(typeof value);
+    }
   });
 });

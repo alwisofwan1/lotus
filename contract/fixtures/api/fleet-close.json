@@ -1,0 +1,18 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/fleet/close",
+    "body": {
+      "paneId": "p-1"
+    }
+  },
+  "status": 200,
+  "response": {
+    "ok": true,
+    "paneId": "p-1"
+  },
+  "windowAnswer": {
+    "event": "mcp://close-cell",
+    "data": null
+  }
+}

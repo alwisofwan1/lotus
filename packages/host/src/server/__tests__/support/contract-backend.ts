@@ -10,6 +10,7 @@ import { SessionNotFoundError } from "../../pty/errors.js";
 import type { PtyManager } from "../../pty/manager.js";
 import type { PtySession } from "../../pty/session.js";
 import type { PtySessionState } from "../../pty/types.js";
+import type { AgentRunner } from "../../agent/types.js";
 
 export const CONTRACT_KEY = "contract-key";
 
@@ -42,12 +43,13 @@ function session(): PtySession {
 
 function manager(): PtyManager {
   const live = session();
+  let spawned = 0;
   const find = (id: string) => {
     if (id !== pane.id) throw new SessionNotFoundError(id);
     return live;
   };
   return {
-    create: vi.fn(),
+    create: vi.fn((req: Partial<PtySessionState>) => ({ ...pane, ...req, id: `pty-${++spawned}` })),
     list: vi.fn(() => [pane]),
     listFleet: vi.fn(() => [pane]),
     getSession: vi.fn(find),
@@ -63,13 +65,21 @@ function manager(): PtyManager {
   } as unknown as PtyManager;
 }
 
+/** A Claude runner that starts nothing: the route's answer is what the contract checks. */
+function runners(): AgentRunnerRegistry {
+  const registry = new AgentRunnerRegistry();
+  const runner: AgentRunner = { providerId: "claude", chat: vi.fn(), spawnPty: vi.fn(async () => undefined) };
+  registry.register(runner);
+  return registry;
+}
+
 export async function startContractBackend(): Promise<{ url: string; server: Server }> {
   const server = createServer();
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   server.on("request", createApp({
     ptyManager: manager(),
-    agentRunners: new AgentRunnerRegistry(),
+    agentRunners: runners(),
     projectRegistry: new ProjectRegistry([{ id: "proj", name: "proj", path: "/tmp/proj" }]),
     notificationBus: new NotificationBus(),
     taskStore: makeTestTaskStore(),

@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/fleet/scrollback",
+    "body": {
+      "paneId": "p-1",
+      "fromByte": 0
+    }
+  },
+  "status": 200,
+  "response": {
+    "paneId": "p-1",
+    "text": "Running tests",
+    "offset": 0,
+    "totalBytes": 13
+  }
+}

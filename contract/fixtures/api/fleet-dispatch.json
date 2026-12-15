@@ -1,0 +1,16 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/fleet/dispatch",
+    "body": {
+      "paneId": "p-1",
+      "command": "echo hi"
+    }
+  },
+  "status": 200,
+  "response": {
+    "paneId": "p-1",
+    "bytesWritten": 8,
+    "tailPreview": "Running tests"
+  }
+}

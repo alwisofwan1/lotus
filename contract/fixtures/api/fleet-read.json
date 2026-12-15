@@ -1,0 +1,15 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/api/fleet/read",
+    "body": {
+      "paneId": "p-1"
+    }
+  },
+  "status": 200,
+  "response": {
+    "paneId": "p-1",
+    "tail": "Running tests",
+    "bytes": 13
+  }
+}

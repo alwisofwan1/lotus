@@ -50,7 +50,7 @@ describe("the /api fixtures", () => {
   afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
   it("reads them all", () => {
-    expect(fixtures.length).toBeGreaterThanOrEqual(8);
+    expect(fixtures.length).toBeGreaterThanOrEqual(14);
   });
 
   it.each(fixtures)("$name", async ({ request, status, response }) => {

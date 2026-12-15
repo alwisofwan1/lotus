@@ -82,7 +82,7 @@ app (Rust, `apps/desktop/src-tauri/src/api_server`) on a Mac, and the standalone
 | File | What it holds | Checked by |
 |---|---|---|
 | `api-routes.json` | every `/api` route, with `desktop` / `standalone` flags; the scrollback cap | Rust `api_server/contract_tests.rs` (its router), host `server/__tests__/api-contract.test.ts` (its router and every path `ApiClient` names) |
-| `fixtures/api/*.json` | a request, its status and the response shape, in one shared scene: a live Claude pane `p-1` in `ws-1` | the same two test files (`api-contract-fixtures.test.ts` on the host) |
+| `fixtures/api/*.json` | a request, its status and the response shape, in one shared scene: a live Claude pane `p-1` in `ws-1` that has printed `Running tests` (a real PTY on the desktop), and a Lotus window that answers spawn and close with the fixture's `windowAnswer` | the same two test files (`api-contract-fixtures.test.ts` on the host); `useMcpSpawnBridge.test.tsx` holds the real window to `windowAnswer` |
 | `size-lease-vectors.json` | the phone's size lease, step by step | `lotus-pty/tests/size_lease_vectors.rs`, `server/pty/__tests__/size-lease-vectors.test.ts` |
 
 A route one backend does not serve answers 404 there; `api-routes.json` is the record of
@@ -93,6 +93,16 @@ both suites go red.
 Not in the fixtures, on purpose: `GET /api/projects` (a list on the host, `{ items }` on the
 desktop; `ProjectListing` takes both) and a transcript read for an unknown pane (an empty 200
 on the desktop, a 404 on the host).
+
+Not in the contract, on purpose:
+
+- **Values.** A fixture holds a value's type, not the value. A cell's `status` reads `live` on
+  the desktop and `running` on the host; nothing on the phone's side reads it (Pocket and the
+  mobile adapter go by `isAlive` and `turn`).
+- **What `workspaceId` names on a spawn.** The desktop takes a window's workspace; the host
+  takes a project id and refuses anything else. The spawn fixture sends neither.
+- **A spawn the window answers with `sessionId: null`** (a pane whose session is not known yet).
+  The fixture covers the usual answer, with a session.
 
 ## Fleet ordering: `fleetEpoch` + `fleetSeq`
 

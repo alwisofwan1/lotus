@@ -4,5 +4,10 @@
     "path": "/api/sessions"
   },
   "status": 200,
-  "response": []
+  "response": [
+    {
+      "id": "s-1",
+      "cwd": "/tmp/proj"
+    }
+  ]
 }
