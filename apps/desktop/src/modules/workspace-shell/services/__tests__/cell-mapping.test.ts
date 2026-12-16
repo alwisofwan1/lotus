@@ -163,13 +163,13 @@ describe("toRailWorkspaces with Frames", () => {
     });
   });
 
-  it("stacks at most three member marks and counts the rest as +N", () => {
+  it("lists every member with its activity and counts them all, for a folded group's chip", () => {
     const cells = ["a", "b", "c", "d", "e", "f"].map(cell);
     const ws = { ...workspace({ mode: "grid", framesMigrated: true, frames: [frame("f", "x", 1, ["a", "b", "c", "d", "e", "f"])] }), cells } as Workspace;
     const [rail] = toRailWorkspaces([ws], new Map([["b", { activity: "working", since: 1 } as PaneActivityState]]));
-    expect(rail.frames?.[0].marks.map((pane) => pane.id)).toEqual(["a", "b", "c"]);
-    expect(rail.frames?.[0].marks[1].activity).toBe("working");
-    expect(rail.frames?.[0].moreCount).toBe(3);
+    expect(rail.frames?.[0].panes.map((pane) => pane.id)).toEqual(["a", "b", "c", "d", "e", "f"]);
+    expect(rail.frames?.[0].panes[1].activity).toBe("working");
+    expect(rail.frames?.[0].paneCount).toBe(6);
   });
 
   it("counts needs-you over every pane, framed or loose, for a collapsed folder", () => {

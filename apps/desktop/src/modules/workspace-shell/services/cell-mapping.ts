@@ -171,8 +171,6 @@ function numberRepeatedTitles(panes: RailPane[]): RailPane[] {
   });
 }
 
-const FRAME_MARKS = 3;
-
 /** "1 pane", "3 panes": a Frame row, its menu and its delete toast all say it this way. */
 export const paneCountLabel = (count: number) => (count === 1 ? "1 pane" : `${count} panes`);
 
@@ -202,8 +200,6 @@ function railFrames(workspace: Workspace, panes: RailPane[]): Pick<RailWorkspace
           paneCount: paneIds.length,
           paneIds,
           status: frameStatus(members),
-          marks: members.slice(0, FRAME_MARKS),
-          moreCount: Math.max(0, members.length - FRAME_MARKS),
           split: isSplit({ name }),
           panes: members,
         };

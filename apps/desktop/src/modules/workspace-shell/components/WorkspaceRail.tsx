@@ -5,9 +5,8 @@ import { ChevronRight, Ellipsis, Pencil, Pin, PinOff, Plus, Search } from "lucid
 import { RailFooter } from "./RailFooter";
 import { useLotusSettings } from "@/modules/lotus-settings/lotus-settings-context";
 import { useSectionReturn } from "@/modules/workspace-shell/hooks/useSectionReturn";
-import { ActivityBadge, useAgeNow } from "@/modules/workspace-shell/components/ActivityBadge";
+import { ActivityBadge } from "@/modules/workspace-shell/components/ActivityBadge";
 import { DitherStatus } from "@/modules/workspace-shell/components/DitherStatus";
-import { formatPaneActivityAge } from "@/modules/workspace-shell/services/pane-activity";
 import { KindIcon } from "@/modules/workspace-shell/components/kind-glyph";
 import { RunnerMark } from "@/modules/workspace-shell/components/PaneCard";
 import { RailPaneMenu, railPaneActions, regroupOptions, type RailPaneAction, type RegroupAction } from "@/modules/workspace-shell/components/RailPaneMenu";
@@ -15,7 +14,9 @@ import { beginPaneDrag, LOOSE_DROP } from "@/modules/workspace-shell/services/pa
 import { RailFrameMenu, type RailFrameAction } from "@/modules/workspace-shell/components/RailFrameMenu";
 import type { FrameColor } from "@/modules/codespace/components/types";
 import { railSections } from "@/modules/workspace-shell/services/rail-order";
-import { paneCountLabel } from "@/modules/workspace-shell/services/cell-mapping";
+import { readRailFolds, toggleRailFold } from "@/modules/workspace-shell/services/rail-folds";
+import { focusFirstRailTarget, handleRailKey } from "@/modules/workspace-shell/services/rail-keys";
+import { FrameCounts, frameLabel, matchingWorkspace, paneSubtitle, RenameField, StatusCount, UnreadLabel, WorkingAge } from "./rail-parts";
 import type { RailFrame, RailPane, RailWorkspace } from "@/modules/workspace-shell/types";
 
 interface WorkspaceRailProps {
@@ -133,10 +134,10 @@ export function WorkspaceRail({
   /** Marks a drop target: a Frame's id, or LOOSE_DROP for the folder's loose rows. */
   const dropTarget = (target: string, workspace: RailWorkspace) =>
     onRegroupPane && workspace.frames ? { "data-pane-drop": target, "data-pane-drop-ws": workspace.id } : {};
-  // shortcut: folded groups live in memory and unfold on restart; persist them if anyone misses it.
-  const [foldedFrames, setFoldedFrames] = useState<ReadonlySet<string>>(() => new Set());
-  const toggleFold = (frameId: string) =>
-    setFoldedFrames((prev) => (prev.has(frameId) ? new Set([...prev].filter((id) => id !== frameId)) : new Set([...prev, frameId])));
+  // Folded groups survive a restart, like a browser's collapsed tab groups (services/rail-folds.ts).
+  const [foldedFrames, setFoldedFrames] = useState<ReadonlySet<string>>(readRailFolds);
+  const toggleFold = (frameId: string) => setFoldedFrames((prev) => toggleRailFold(prev, frameId));
+  const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
   const needle = query.trim().toLowerCase();
@@ -203,7 +204,7 @@ renamingPaneId === pane.id ? (
                           style={{ ["--ws-row-index" as string]: Math.min(index, 8) }}
                           /* One line means the rest of what identifies a pane has to live somewhere:
                              here. Hovering a row tells you the folder and the command. */
-                          title={pane.meta ? `${pane.title} — ${pane.meta}` : pane.title}
+                          title={pane.meta ? `${pane.title} · ${pane.meta}` : pane.title}
                           onClick={() => onSelectPane(pane, workspace)}
                           {...dragHandlers(pane, workspace)}
                           onContextMenu={(event) => {
@@ -232,9 +233,7 @@ renamingPaneId === pane.id ? (
                           <span className="ws-rail-item-body">
                             <span className="ws-rail-item-title">{pane.title}</span>
                             <span className="ws-rail-item-meta">
-                              {pane.runner?.label || pane.meta ? (
-                                <span className="ws-rail-item-who">{pane.runner?.label || pane.meta}</span>
-                              ) : null}
+                              {paneSubtitle(pane) ? <span className="ws-rail-item-who">{paneSubtitle(pane)}</span> : null}
                               {pane.activity === "needs-you" || pane.activity === "working" || pane.activity === "failed" ? (
                                 <ActivityBadge
                                   activity={pane.activity}
@@ -299,6 +298,7 @@ renamingPaneId === pane.id ? (
         <div className="ws-cmd-search">
           <Search size={14} strokeWidth={1.75} aria-hidden />
           <input
+            ref={searchRef}
             type="search"
             value={query}
             placeholder="Search panes"
@@ -309,7 +309,7 @@ renamingPaneId === pane.id ? (
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
                 event.preventDefault();
-                listRef.current?.querySelector<HTMLElement>(".ws-rail-item")?.focus();
+                focusFirstRailTarget(listRef.current);
               } else if (event.key === "Escape" && query) {
                 setQuery("");
               }
@@ -320,7 +320,17 @@ renamingPaneId === pane.id ? (
           </button>
         </div>
 
-        <div className="ws-rail-list" ref={listRef}>
+        <div
+          className="ws-rail-list"
+          ref={listRef}
+          onKeyDown={(event) =>
+            handleRailKey(event, listRef.current, {
+              toggleFrame: toggleFold,
+              toggleWorkspace: onToggleWorkspace,
+              focusSearch: () => searchRef.current?.focus(),
+            })
+          }
+        >
           {needle && !workspaces.some((workspace) => matchingWorkspace(workspace, needle)) ? (
             <p className="ws-cmd-empty">No pane matches “{query.trim()}”</p>
           ) : null}
@@ -369,6 +379,7 @@ renamingPaneId === pane.id ? (
                     <button
                       type="button"
                       className="ws-rail-group-name"
+                      data-folder-id={workspace.id}
                       /* Showing a folder is the row's job; the chevron beside it only expands. That
                          split is what lets two folders stay open at once without one of them
                          hijacking the screen. */
@@ -520,7 +531,12 @@ renamingPaneId === pane.id ? (
                           </div>
                         );
                       }
-                      const folded = foldedFrames.has(frame.id);
+                      // A search shows every match, so a folded group opens while it is on (as folders do).
+                      const folded = !needle && foldedFrames.has(frame.id);
+                      /* Folded, the pane on screen keeps its row under the chip (Chrome's collapsed
+                         group with its active tab): you still see where you are, and the fold stays. */
+                      const peek = folded ? frame.panes.find((pane) => pane.id === activePaneId) : undefined;
+                      const members = peek ? frame.panes.filter((pane) => pane !== peek) : frame.panes;
                       // A named group is a card around its panes (Dia): the region says what belongs together.
                       return (
                         <div
@@ -539,6 +555,8 @@ renamingPaneId === pane.id ? (
                               aria-current={frame.id === activeFrameId ? "true" : undefined}
                               aria-expanded={!folded}
                               aria-label={frameLabel(frame)}
+                              title={frame.name}
+                              data-frame-id={frame.id}
                               data-status={frame.status}
                               onClick={() => toggleFold(frame.id)}
                               onKeyDown={menuKeys}
@@ -551,27 +569,17 @@ renamingPaneId === pane.id ? (
                               <span className="ws-rail-item-title" onDoubleClick={onRenameFrame ? () => setRenamingFrameId(frame.id) : undefined}>
                                 {frame.name}
                               </span>
-                              {/* Folded, the card still says what waits inside: the asks, failures and unread results. */}
+                              {/* Folded, the chip still says what waits inside, and how many panes it holds. */}
                               {folded ? <FrameCounts panes={frame.panes} /> : null}
-                              {/* Folded, the card still says who is inside: marks with their halos (they fade in). */}
-                              {frame.marks.length ? (
-                                <span className="ws-rail-frame-logos" aria-hidden>
-                                  {frame.marks.map((pane) => (
-                                    <span key={pane.id} className="ws-rail-item-mark" data-activity={pane.activity}>
-                                      {pane.runner ? <RunnerMark runner={pane.runner} /> : <KindIcon kind={pane.kind} size={12} className="ws-rail-item-icon" />}
-                                    </span>
-                                  ))}
-                                  {frame.moreCount ? <span className="ws-rail-frame-more">+{frame.moreCount}</span> : null}
-                                </span>
-                              ) : null}
                             </button>
                             {menuButton}
                           </div>
+                          {peek ? <div className="ws-rail-card-peek">{paneRow(peek, workspace, 0)}</div> : null}
                           {/* Kept mounted so the fold can animate, like a folder's rows; inert while folded. */}
                           <div className="ws-rail-card-body" aria-hidden={folded} inert={folded}>
                             <div className="ws-rail-card-body-inner">
-                              {frame.panes.map((pane, index) => paneRow(pane, workspace, index))}
-                              {frame.panes.length === 0 ? <p className="ws-rail-card-empty">Empty — move a pane here</p> : null}
+                              {members.map((pane, index) => paneRow(pane, workspace, index))}
+                              {frame.panes.length === 0 ? <p className="ws-rail-card-empty">Empty. Drag a pane here.</p> : null}
                             </div>
                           </div>
                         </div>
@@ -630,136 +638,5 @@ renamingPaneId === pane.id ? (
         />
       ) : null}
     </nav>
-  );
-}
-
-/** "done · 2m": a finished turn nobody opened, and how long it has waited. */
-function UnreadLabel({ since }: { since?: number }) {
-  const now = useAgeNow(typeof since === "number");
-  const age = now !== null && since !== undefined ? formatPaneActivityAge(now - since) : null;
-  const text = age ? `done · ${age}` : "done";
-  return (
-    <span className="ws-rail-unread" title={`Turn finished${age ? ` ${age} ago` : ""} — not opened yet`}>
-      {text}
-    </span>
-  );
-}
-
-/** "4m" beside the working ring; nothing under a minute. */
-function WorkingAge({ since }: { since?: number }) {
-  const now = useAgeNow(typeof since === "number");
-  const age = now !== null && since !== undefined ? formatPaneActivityAge(now - since) : null;
-  return age ? <span className="ws-rail-item-age">{age}</span> : null;
-}
-
-/** A lit dot and a number in one state's hue: what a collapsed folder or group still has to say. */
-function StatusCount({ tone, count, what }: { tone: "ask" | "warn" | "result"; count: number; what: string }) {
-  const label = `${count} ${what}`;
-  return (
-    <span className="ws-rail-count" data-tone={tone} title={label} aria-label={label}>
-      {count}
-    </span>
-  );
-}
-
-function FrameCounts({ panes }: { panes: RailPane[] }) {
-  const asks = panes.filter((pane) => pane.activity === "needs-you").length;
-  const failed = panes.filter((pane) => pane.activity === "failed").length;
-  const unread = panes.filter((pane) => pane.unread).length;
-  if (!asks && !failed && !unread) return null;
-  return (
-    <span className="ws-rail-frame-counts">
-      {asks ? <StatusCount tone="ask" count={asks} what="waiting for you" /> : null}
-      {failed ? <StatusCount tone="warn" count={failed} what="failed" /> : null}
-      {unread ? <StatusCount tone="result" count={unread} what="finished, not opened" /> : null}
-    </span>
-  );
-}
-
-
-const FRAME_STATUS_LABEL: Record<RailFrame["status"], string | null> = {
-  "needs-you": "Needs you",
-  failed: "Failed",
-  working: "Working",
-  unread: "New result",
-  idle: null,
-};
-
-/** What a screen reader hears: name, status (when there is one) and count. */
-function frameLabel(frame: RailFrame): string {
-  return [frame.name, FRAME_STATUS_LABEL[frame.status], paneCountLabel(frame.paneCount)].filter(Boolean).join(", ");
-}
-
-/** The folder as a search shows it: all of it when its name matches, else only the matching rows. */
-function matchingWorkspace(workspace: RailWorkspace, needle: string): RailWorkspace | null {
-  if (workspace.name.toLowerCase().includes(needle)) return workspace;
-  const matches = (pane: RailPane) => `${pane.title} ${pane.meta} ${pane.runner?.label ?? ""}`.toLowerCase().includes(needle);
-  const panes = workspace.panes.filter(matches);
-  // A Frame matches by its own name or by a member's; the rail then shows it as one row.
-  const frames = workspace.frames?.filter((frame) =>
-    frame.name.toLowerCase().includes(needle) || panes.some((pane) => frame.paneIds.includes(pane.id)),
-  );
-  const loosePanes = workspace.loosePanes?.filter(matches);
-  if (!panes.length && !frames?.length) return null;
-  return { ...workspace, panes, ...(workspace.frames ? { frames, loosePanes } : {}) };
-}
-
-/**
- * Renaming happens in place, on the row itself.
- *
- * A dialog for one short string is a dialog that has to be dismissed; the row already shows the
- * name in the right place and at the right width. Enter and blur commit, Escape restores — the
- * three keys anyone tries. An empty or unchanged name is simply not a rename, which is why the
- * commit is filtered here rather than leaving the engine to guess.
- */
-function RenameField({
-  name,
-  label,
-  onCommit,
-  onCancel,
-}: {
-  name: string;
-  label?: string;
-  onCommit: (name: string) => void;
-  onCancel: () => void;
-}) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [value, setValue] = useState(name);
-  // Selecting the whole name is what makes "type over it" work, which is what a rename usually is.
-  useEffect(() => {
-    inputRef.current?.select();
-  }, []);
-
-  const commit = () => {
-    const next = value.trim();
-    if (!next || next === name) {
-      onCancel();
-      return;
-    }
-    onCommit(next);
-  };
-
-  return (
-    <input
-      ref={inputRef}
-      className="ws-rail-group-input"
-      aria-label={label ?? `Workspace name ${name}`}
-      value={value}
-      autoFocus
-      onChange={(event) => setValue(event.target.value)}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          commit();
-        }
-        if (event.key === "Escape") {
-          event.preventDefault();
-          onCancel();
-        }
-        // The rail's own shortcuts must not fire while someone is typing a folder name.
-        event.stopPropagation();
-      }}
-    />
   );
 }

@@ -84,7 +84,7 @@ describe("Frames", () => {
       id: "lotus",
       name: "lotus",
       panes: [p1, { id: "p2", kind: "terminal", title: "Shell", meta: "" }],
-      frames: [{ id: "f1", name: "Rail Frames", color: "violet", initial: "R", paneCount: 1, paneIds: ["p1"], status: "idle", marks: [p1], moreCount: 0, split: false, panes: [p1] }],
+      frames: [{ id: "f1", name: "Rail Frames", color: "violet", initial: "R", paneCount: 1, paneIds: ["p1"], status: "idle", split: false, panes: [p1] }],
       loosePanes: [{ id: "p2", kind: "terminal", title: "Shell", meta: "" }],
     },
   ];

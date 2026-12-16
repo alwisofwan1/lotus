@@ -77,10 +77,6 @@ export interface RailFrame {
   paneIds: string[];
   /** The one most urgent state among its panes. */
   status: FrameStatus;
-  /** Up to four member panes, for the logo stack. */
-  marks: RailPane[];
-  /** Members beyond the three marks: the "+N". */
-  moreCount: number;
   /** No name: a split, drawn as one line of its panes; gone once one pane is left. */
   split: boolean;
   /** Every member, in order: a named Frame's card lists them, a split's line shows them. */
