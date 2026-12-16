@@ -1,6 +1,6 @@
 import type { Node } from "@xyflow/react";
 import { arrangeNodeSet, isTiledCanvasNode, type ArrangeBox } from "./canvas-arrange";
-import { frameOccupiedBox } from "./canvas-frame-geometry";
+import { FRAME_LABEL_INSET, frameOccupiedBox } from "./canvas-frame-geometry";
 import { boxesOverlap, frameBoxOf, placeFrameInFreeSpace } from "./canvas-frame-space";
 import { focusCanvasLayout } from "./canvas-focus-layout";
 import { frameIdOf, frameMembers, framesInOrder, isFrameNode } from "./canvas-frames";
@@ -29,9 +29,12 @@ export function frameFocusLayout(
   const windows = members.filter(isTiledCanvasNode);
   if (windows.length === 0) return null;
 
-  const grid = arrangeNodeSet(windows, { fit });
+  const grid = arrangeNodeSet(windows, { fit: belowLabel(fit) });
   return { boxes: hugFrame(nodes, frame, grid, []).boxes };
 }
+
+/** The part of a Frame-sized `fit` left for members under the label band. */
+const belowLabel = (fit: { width: number; height: number }) => ({ width: fit.width, height: Math.max(1, fit.height - FRAME_LABEL_INSET) });
 
 /**
  * Anchor `tiles` (target boxes of window members) at the Frame's top-left, add the shape members (which
@@ -53,15 +56,18 @@ function hugFrame(
     gx = Math.min(gx, b.x);
     gy = Math.min(gy, b.y);
   }
+  // Tiles start under the label band; the band itself counts toward the box.
+  const top = frame.position.y + FRAME_LABEL_INSET;
   const boxes = new Map<string, ArrangeBox>();
-  for (const [id, b] of tiles) boxes.set(id, { ...b, x: b.x - gx + frame.position.x, y: b.y - gy + frame.position.y });
-  const shiftedExtras = extras.map((b) => ({ ...b, x: b.x - gx + frame.position.x, y: b.y - gy + frame.position.y }));
+  for (const [id, b] of tiles) boxes.set(id, { ...b, x: b.x - gx + frame.position.x, y: b.y - gy + top });
+  const shiftedExtras = extras.map((b) => ({ ...b, x: b.x - gx + frame.position.x, y: b.y - gy + top }));
+  const labelBand: ArrangeBox = { x: frame.position.x, y: frame.position.y, width: 0, height: FRAME_LABEL_INSET };
   for (const s of frameMembers(nodes, frameId).filter((m) => !isTiledCanvasNode(m))) {
     const { w, h } = frameBoxOf(s);
     boxes.set(s.id, { x: s.position.x, y: s.position.y, width: w, height: h });
   }
 
-  const union = unionOf([...boxes.values(), ...shiftedExtras]);
+  const union = unionOf([...boxes.values(), ...shiftedExtras, labelBand]);
   const others = framesInOrder(nodes).filter((f) => f.id !== frameId);
   let dx = 0;
   let dy = 0;
@@ -77,7 +83,7 @@ function hugFrame(
   }
   if (dx !== 0 || dy !== 0) for (const [id, b] of boxes) boxes.set(id, { ...b, x: b.x + dx, y: b.y + dy });
   boxes.set(frameId, { x: union.x + dx, y: union.y + dy, width: union.width, height: union.height });
-  return { boxes, dx: dx + frame.position.x - gx, dy: dy + frame.position.y - gy };
+  return { boxes, dx: dx + frame.position.x - gx, dy: dy + top - gy };
 }
 
 const heroFrame = (nodes: readonly Node[], heroId: string): { frame: Node; windows: Node[] } | null => {
@@ -100,7 +106,7 @@ export function frameNodeFocusLayout(
 ): { boxes: Map<string, ArrangeBox> } | null {
   const scope = heroFrame(nodes, heroId);
   if (!scope) return null;
-  const tiles = focusCanvasLayout(scope.windows, heroId, { fit });
+  const tiles = focusCanvasLayout(scope.windows, heroId, { fit: belowLabel(fit) });
   if (tiles.size === 0) return null;
   return { boxes: hugFrame(nodes, scope.frame, tiles, []).boxes };
 }

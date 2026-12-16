@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, Folder, LayoutGrid, LogOut, Plus } from "lucide-react";
+import Link from "next/link";
+import { Check, ChevronDown, Folder, Home, LayoutGrid, LogOut, Plus, Settings } from "lucide-react";
 import type { CodeCanvasProjectMeta } from "@/lib/tauri/codecanvas";
 import { useDockedOccluder } from "../hooks/useDockedOccluder";
 import { headTrimProjectName } from "../services/project-label";
@@ -27,6 +28,16 @@ interface Props {
   /** Which way the dropdown opens. "down" (default) suits the top bar; "up" suits the docked
    *  command bar at the bottom of the viewport, where a downward menu would fall off-screen. */
   placement?: "down" | "up";
+  /** Canvas settings, a row under the project actions. */
+  onOpenSettings?: () => void;
+  /** Adds a "Lotus Home" row (the canvas has no other way back to Home). */
+  showHome?: boolean;
+  /**
+   * Receives the element where the corner's Memory and Sessions rows portal in (CanvasCornerControls);
+   * it exists only while the menu is open. Those rows are React children of another component, so a
+   * click on them is seen here by a native listener, not React's.
+   */
+  extraRowsSlot?: (el: HTMLElement | null) => void;
 }
 
 /**
@@ -44,6 +55,9 @@ export function CanvasProjectMenu({
   onCloseProject,
   restoring = false,
   placement = "down",
+  onOpenSettings,
+  showHome = false,
+  extraRowsSlot,
 }: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -87,6 +101,17 @@ export function CanvasProjectMenu({
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
+  }, [open]);
+
+  // Any menu row closes the menu, including rows portalled in from another component.
+  useEffect(() => {
+    const menu = dropdownRef.current;
+    if (!open || !menu) return;
+    const close = (event: MouseEvent) => {
+      if ((event.target as Element).closest('[role^="menuitem"]')) setOpen(false);
+    };
+    menu.addEventListener("click", close);
+    return () => menu.removeEventListener("click", close);
   }, [open]);
 
   const run = (action: () => void) => {
@@ -165,6 +190,20 @@ export function CanvasProjectMenu({
               <span>Close project</span>
             </button>
           )}
+          {extraRowsSlot || onOpenSettings || showHome ? <div className="canvas-project-sep" role="separator" /> : null}
+          {extraRowsSlot ? <div ref={extraRowsSlot} role="none" className="canvas-project-slot" /> : null}
+          {onOpenSettings ? (
+            <button type="button" role="menuitem" className="canvas-project-action" onClick={() => run(onOpenSettings)}>
+              <Settings size={13} strokeWidth={1.9} aria-hidden />
+              <span>Canvas settings</span>
+            </button>
+          ) : null}
+          {showHome ? (
+            <Link href="/" role="menuitem" className="canvas-project-action">
+              <Home size={13} strokeWidth={1.9} aria-hidden />
+              <span>Lotus Home</span>
+            </Link>
+          ) : null}
         </div>
       )}
     </div>

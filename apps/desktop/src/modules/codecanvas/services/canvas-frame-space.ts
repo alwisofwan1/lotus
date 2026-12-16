@@ -91,7 +91,7 @@ export function fitBoxAvoidingFrames(members: readonly FrameBox[], others: reado
   const hit = others.find((n) => boxesOverlap(frameOccupiedBox(box), frameOccupiedBox(frameBoxOf(n))));
   if (!hit) return { ok: true, box };
   const title = (hit.data as { title?: unknown } | undefined)?.title;
-  return { ok: false, overlapWith: typeof title === "string" && title ? title : "Frame" };
+  return { ok: false, overlapWith: typeof title === "string" && title ? title : "Space" };
 }
 
 const spansOverlap = (a0: number, a1: number, b0: number, b1: number) => a0 < b1 && a1 > b0;

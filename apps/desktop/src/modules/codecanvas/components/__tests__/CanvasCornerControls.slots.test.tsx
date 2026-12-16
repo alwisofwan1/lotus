@@ -29,19 +29,19 @@ const rows = () => Array.from(document.querySelectorAll('[role^="menuitem"]'), (
 type Confirm = React.ComponentProps<typeof CanvasCornerControls>["sessionConfirm"];
 
 function Harness({ projectId = "p1", sessionConfirm }: { projectId?: string | null; sessionConfirm?: Confirm }) {
-  const [bar, setBar] = useState<HTMLElement | null>(null);
+  const [pop, setPop] = useState<HTMLElement | null>(null);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   return (
     <>
-      <span data-testid="bar" ref={setBar} />
+      <span data-testid="pop" ref={setPop} />
       <div role="menu" ref={setMenu} />
-      <CanvasCornerControls bounds={{ minZoom: 0.04, maxZoom: 1.25 }} nodeCount={3} projectId={projectId} onDispatchSession={vi.fn()} sessionConfirm={sessionConfirm} docked={{ bar, menu }} />
+      <CanvasCornerControls bounds={{ minZoom: 0.04, maxZoom: 1.25 }} nodeCount={3} projectId={projectId} onDispatchSession={vi.fn()} sessionConfirm={sessionConfirm} slots={{ pop, menu }} />
     </>
   );
 }
 
-describe("CanvasCornerControls docked into the command bar", () => {
-  it("keeps zoom in the corner and moves Memory/Sessions into the ⋯ menu, popovers above the bar", () => {
+describe("CanvasCornerControls: Memory and Sessions in the project menu", () => {
+  it("keeps zoom in the corner and puts Memory/Sessions in the project menu, popovers under the Top Bar", () => {
     render(<Harness />);
     const corner = screen.getByTestId("corner");
     expect(corner).toHaveTextContent("50%");
@@ -50,7 +50,7 @@ describe("CanvasCornerControls docked into the command bar", () => {
     expect(rows()).toEqual(["Memory2", "Sessions1"]);
 
     fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Memory/ }));
-    expect(screen.getByTestId("bar")).toHaveTextContent("memory panel");
+    expect(screen.getByTestId("pop")).toHaveTextContent("memory panel");
     expect(screen.getByRole("menuitemcheckbox", { name: /Memory/ })).toHaveAttribute("aria-checked", "true");
   });
 

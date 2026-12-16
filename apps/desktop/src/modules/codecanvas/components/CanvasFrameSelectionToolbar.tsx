@@ -10,7 +10,7 @@ interface Props {
 }
 
 /**
- * "N selected | ▢ Frame ⌘G" above a multi-selection (decision 25, mockup 5a). NodeToolbar anchors
+ * "N selected | ▢ Space ⌘G" above a multi-selection (decision 25, mockup 5a). NodeToolbar anchors
  * to the selection's bounds and follows pan/zoom, so no viewport maths lives here. Rendered as a
  * child of the ReactFlow tree. It is a toolbar, not a menu: it never covers anything the user is
  * working in, so it takes no occlusion lock.
@@ -25,9 +25,9 @@ export function CanvasFrameSelectionToolbar({ nodeIds, onCreateFrame }: Props) {
     <NodeToolbar nodeId={nodeIds} isVisible position={Position.Top} offset={14} className="nodrag nopan">
       <div className="canvas-frame-selbar" role="toolbar" aria-label="Selection" data-testid="frame-selection-toolbar">
         <span className="canvas-frame-selbar-count">{`${nodeIds.length} selected`}</span>
-        <button type="button" className="canvas-frame-selbar-btn" onClick={onCreateFrame} title={`Group the selection into a Frame (${shortcut("⌘G")})`}>
+        <button type="button" className="canvas-frame-selbar-btn" onClick={onCreateFrame} title={`Group the selection into a Space (${shortcut("⌘G")})`}>
           <SquareDashed size={14} aria-hidden="true" />
-          Frame
+          Space
           <kbd>{shortcut("⌘G")}</kbd>
         </button>
       </div>

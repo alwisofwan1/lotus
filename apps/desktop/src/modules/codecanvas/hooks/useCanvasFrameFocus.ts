@@ -87,7 +87,6 @@ export function useCanvasFrameFocus(deps: Deps) {
     const chrome = getCanvasBehaviorSettings();
     const area = measureVisibleCanvasArea(pane.getBoundingClientRect(), {
       showToolRail: chrome.showToolRail,
-      topControls: chrome.topControls,
     });
     holdCanvasArrangeGlide(duration);
     const token = ++focusTokenRef.current;

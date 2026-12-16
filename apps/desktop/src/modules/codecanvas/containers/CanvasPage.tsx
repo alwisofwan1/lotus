@@ -32,7 +32,6 @@ import { boundsWithRunMargin, fitInsideRunMargin, nodeRect, runGroupArrangeMargi
 import { isRunNodeActive } from "../services/run-node-activity";
 import { useSessionDispatch } from "../hooks/useSessionDispatch";
 import { CanvasAddProjectPanel } from "../components/panels/CanvasAddProjectPanel";
-import { resolveTopControlsMode } from "../services/canvas-layout-mode";
 import { applyShapeStylePatch, cycleSelectBehind, textToolEditTarget } from "../services/canvas-shape";
 import { applySelectionElevation } from "../services/canvas-node-elevation";
 import { useShapeHistory } from "../hooks/useShapeHistory";
@@ -53,9 +52,8 @@ import { canvasFrameEditStore } from "../services/canvas-frame-edit-store";
 import { FrameActionsContext } from "../components/nodes/frame-actions-context";
 import { CanvasFrameDeleteDialog } from "../components/CanvasFrameDeleteDialog";
 import { CanvasFrameDrawCapture } from "../components/CanvasFrameDrawCapture";
-import { CanvasFrameToast } from "../components/CanvasFrameToast";
-import { CanvasFrameHint } from "../components/CanvasFrameHint";
-import { CanvasFrameSuggestion } from "../components/CanvasFrameSuggestion";
+import { CanvasSpaceNotice } from "../components/CanvasSpaceNotice";
+import { CanvasSpaceFlash } from "../components/CanvasSpaceFlash";
 import { CanvasFrameSelectionToolbar } from "../components/CanvasFrameSelectionToolbar";
 import type { AgentNodeStatus, CanvasShapeKind, CanvasSkillPreview, CanvasShapeNodeData, CanvasShapeStyle, ShapeNodePatch } from "../types/canvas";
 import { CanvasTopBar } from "../components/CanvasTopBar";
@@ -383,7 +381,6 @@ export function CanvasPage() {
   const {
     canvasAnimations,
     showToolRail,
-    topControls,
     toastPosition,
     completionToastAutoDismiss,
     autoOpenBrowserOnDevServer,
@@ -937,12 +934,6 @@ export function CanvasPage() {
   useEffect(() => {
     syncCollaborationTaskFeedback(collaborationTask.task);
   }, [collaborationTask.task, syncCollaborationTaskFeedback]);
-  // Spawn-first auto-naming uniqueness (ADR-0026 §3.5): the handles already on the canvas.
-  const takenAgentNames = useMemo(
-    () => nodes.filter((n) => n.type === "agent").map((n) => (n.data as { name?: string }).name).filter((x): x is string => !!x),
-    [nodes],
-  );
-
   const { isApplied, listApplied, markApplied, clearApplied, resetTerminal } = useAppliedSkillGuard();
 
   useCanvasBrowserApiBridge({ nodes, edges, spawnBrowserNode, patchNodeData });
@@ -1018,12 +1009,11 @@ export function CanvasPage() {
     // Size cells to the visible area in *screen pixels* (a zoom-1 reference), NOT divided by the
     // current zoom — so the result is zoom-independent and always frames at ~100%, keeping terminal
     // content legible no matter how far the user was zoomed out when they ran arrange.
-    // Chrome state comes from the Layout settings: a hidden tool rail / docked top pill hands
-    // its strip back to the grid instead of leaving a phantom margin.
+    // Chrome state comes from the Layout settings: a hidden tool rail hands its strip back to the
+    // grid instead of leaving a phantom margin.
     const chromeFlags = getCanvasBehaviorSettings();
     const area = measureVisibleCanvasArea(pane.getBoundingClientRect(), {
       showToolRail: chromeFlags.showToolRail,
-      topControls: chromeFlags.topControls,
     });
     // An open Run Node's outline and header sit outside its members (#74): keep room for them.
     const margin = runGroupArrangeMargin(flowInstance.getNodes());
@@ -1744,13 +1734,11 @@ export function CanvasPage() {
     if (notice) setSessionNotice({ kind: "info", text: notice });
   }, [runCanvasCommand]);
   const {
-    frameToast, handleFrameToastUndo, commitFrameDrop,
+    spaceNotice, commitFrameDrop,
     frameSwitcher, goToFrame, goToFrameAt, moveSelectionToFrameAt,
     handleCreateFrameAtCentre, handleFrameToolCreate,
     frameActions, frameDeleteTarget, frameDeleteSummary, frameDeleteTitle, cancelFrameDelete,
     confirmDeleteWithContents, deleteFrameOnly,
-    showFirstFrameHint, dismissFirstFrameHint,
-    frameSuggestion, dismissFrameSuggestion, acceptFrameSuggestion,
     frameSelectionIds,
   } = useCanvasFrameUi({
     nodes, nodesLatestRef, flowInstance, liveAgentStatuses, applyFrameMembership, sendNodesToFrame, createFrame,
@@ -2021,21 +2009,14 @@ export function CanvasPage() {
   // otherwise paint above the modal (native child webviews ignore DOM stacking).
   useCanvasOcclusionLock(settingsOpen, "lotus-settings-modal");
 
-  // Where the project/canvas controls live. The user preference can dock them into the command
-  // bar, but the empty state (no command bar without a project) forces the top pill back so
-  // nothing becomes unreachable.
-  const topControlsMode = resolveTopControlsMode({
-    pref: topControls,
-    emptyState: showEmptyState,
-  });
-  const dockTopControls = topControlsMode === "command-bar";
-  // Command-bar layout: the corner's zoom/memory/sessions draw into the docked bar (one control
-  // island instead of a second panel in the same corner). Elements, not refs: a portal needs to
-  // re-render when its target mounts, and the ⋯ menu's slot mounts only while that menu is open.
-  const [cornerBarSlot, setCornerBarSlot] = useState<HTMLElement | null>(null);
-  const [cornerMenuSlot, setCornerMenuSlot] = useState<HTMLElement | null>(null);
+  // Memory and Sessions draw from the corner's state into the Top Bar: their rows in the project
+  // menu, their popovers under the project pill. Elements, not refs: a portal needs to re-render when
+  // its target mounts, and the menu's slot mounts only while that menu is open.
+  const [topBarPopSlot, setTopBarPopSlot] = useState<HTMLElement | null>(null);
+  const [projectMenuSlot, setProjectMenuSlot] = useState<HTMLElement | null>(null);
+  const topBarSlots = useMemo(() => ({ pop: setTopBarPopSlot, menu: setProjectMenuSlot }), []);
   const canvasProjectTransition = loading && booted ? "fast" : undefined;
-  // Frame chips for the shared control cluster: the command bar and the Top Bar render the same props.
+  // The Space Switcher in the Top Bar.
   const frameSwitcherProps = {
     chips: frameSwitcher.chips,
     overflow: frameSwitcher.overflow,
@@ -2045,9 +2026,8 @@ export function CanvasPage() {
   };
 
   // The NL/voice app-effect channel: switch project, open Settings/Canvases, start/close a project.
-  // Built once here so it reaches CanvasNlCommandBar's `appNav` (always wired) and `docked` (only when
-  // the top controls are docked into the bar) from the same source — see recommendation to decouple
-  // the app-effect channel from the docked *layout* preference.
+  // Built once here and handed to CanvasNlCommandBar's `appNav`, so typed and spoken intents resolve
+  // against the same callbacks the Top Bar uses.
   const canvasAppNav = useMemo(
     () => ({
       projects,
@@ -2119,13 +2099,7 @@ export function CanvasPage() {
   return (
     <LiveVoiceStatusProvider value={liveVoiceStatus.value}>
     <div className="codecanvas-shell" data-canvas-theme={canvasTheme.id} data-canvas-material={canvasTheme.material} data-canvas-mode={canvasTheme.mode} data-canvas-motion={canvasAnimations ? "on" : "off"} data-canvas-viewport-motion={viewportMotion.active ? "active" : undefined} data-canvas-project-transition={canvasProjectTransition} style={shellStyle}>
-      {dockTopControls ? (
-        // Command-bar mode: no top pill, so keep a slim click-through drag strip along the top
-        // edge (the pill carried data-tauri-drag-region). It's pointer-transparent to canvas
-        // gestures below it — only the OS window-drag consumes it.
-        <div className="canvas-drag-strip" data-tauri-drag-region aria-hidden />
-      ) : (
-        <CanvasTopBar projectName={activeProject?.alias || rootDir} onOpenSettings={() => openSettings({ from: "canvas-gear" })}
+      <CanvasTopBar projectName={activeProject?.alias || rootDir} onOpenSettings={() => openSettings({ from: "canvas-gear" })}
           machine={machineStatus}
           onOpenCanvases={() => setCanvasesOpen(true)}
           projects={projects}
@@ -2133,15 +2107,13 @@ export function CanvasPage() {
           onSelectProject={(projectId) => void selectProject(projectId)}
           onNewProject={() => setAddProjectOpen(true)}
           onCloseProject={() => { if (activeProjectId) void closeProject(activeProjectId); }}
-          onAddAgent={(def, options) => runCanvasCommand({ kind: "create-agent", definition: def, at: centeredSpawnPosition(flowInstance), options: { isolate: options?.isolate, teamLabel: activeProject?.alias ?? undefined } })}
-          takenAgentNames={takenAgentNames}
           projectRestoring={showRestoringState}
           frameSwitcher={frameSwitcherProps}
           dock={{ onToggleDock: toggleDock, dockOpen: dock.open, dockWaiting: dock.waiting, dockChord: dockChords.toggle }}
           onToggleFrameOverview={frameOverview.toggle}
           frameOverviewOpen={frameOverview.active}
- />
-      )}
+          slots={topBarSlots}
+      />
       {/* ⌘K used to render a centred modal here. It is now a sheet inside CanvasNlCommandBar —
           one input, one catalog, and the shortcut no longer strips the user's half-typed words away
           from the bar. See useCanvasCommandSheet. */}
@@ -2283,7 +2255,7 @@ export function CanvasPage() {
                 onFocusNode={focusCanvasNode}
                 onDispatchSession={dispatchSession}
                 sessionConfirm={sessionConfirm}
-                docked={dockTopControls ? { bar: cornerBarSlot, menu: cornerMenuSlot } : undefined}
+                slots={{ pop: topBarPopSlot, menu: projectMenuSlot }}
               />
             </ReactFlow>
             </CanvasTaskLinksContext.Provider>
@@ -2291,10 +2263,8 @@ export function CanvasPage() {
             {activeTool === "frame" && flowInstance ? (
               <CanvasFrameDrawCapture flowInstance={flowInstance} onCreate={handleFrameToolCreate} onCancel={handleFrameToolCancel} />
             ) : null}
-            {showFirstFrameHint ? <CanvasFrameHint onDismiss={dismissFirstFrameHint} /> : null}
-            {frameSuggestion ? (
-              <CanvasFrameSuggestion suggestion={frameSuggestion} onAccept={acceptFrameSuggestion} onDismiss={() => dismissFrameSuggestion(frameSuggestion.key)} />
-            ) : null}
+            <CanvasSpaceNotice notice={spaceNotice} />
+            <CanvasSpaceFlash />
             {frameDeleteTarget && frameDeleteSummary ? (
               <CanvasFrameDeleteDialog
                 frameTitle={frameDeleteTitle}
@@ -2353,10 +2323,6 @@ export function CanvasPage() {
               // etc. resolve for typed NL AND voice regardless of where the top controls live.
               appNav={canvasAppNav}
               onDispatchSession={dispatchSession}
-              frameSwitcher={frameSwitcherProps}
-              machine={machineStatus}
-              docked={dockTopControls ? { ...canvasAppNav, fallbackName: activeProject?.alias || rootDir } : undefined}
-              cornerSlots={dockTopControls ? { bar: setCornerBarSlot, menu: setCornerMenuSlot } : undefined}
             />
             <CanvasDock
               dock={dock}
@@ -2413,7 +2379,6 @@ export function CanvasPage() {
               onRecordEvidence={recordManualCollaborationEvidence}
               onMarkBlocked={markManualCollaborationBlocked}
             />
-            {frameToast ? <CanvasFrameToast text={frameToast.text} onUndo={frameToast.notice ? undefined : handleFrameToastUndo} /> : null}
             {intake.notice ? (
               <div className="canvas-intake-notice" role="status" onClick={intake.dismissNotice}>
                 {intake.notice}

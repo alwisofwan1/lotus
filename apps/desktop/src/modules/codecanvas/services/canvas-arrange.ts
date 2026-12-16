@@ -1,5 +1,5 @@
 import type { Node, XYPosition } from "@xyflow/react";
-import { FRAME_PAD, FRAME_TAB_STRIP } from "./canvas-frame-geometry";
+import { FRAME_LABEL_INSET, FRAME_PAD, FRAME_TAB_STRIP } from "./canvas-frame-geometry";
 import { frameIdOf, isFrameNode } from "./canvas-frames";
 
 /** Fallback footprint when ReactFlow has not measured a node yet. */
@@ -269,7 +269,7 @@ function layoutFrameBlock(frame: Node, members: Node[]): FrameBlock {
   const shapes = members.filter((m) => !isTiledCanvasNode(m));
   const local = new Map<string, ArrangeBox>();
   const insetX = FRAME_PAD;
-  const insetY = FRAME_PAD;
+  const insetY = FRAME_PAD + FRAME_LABEL_INSET; // members sit under the label band
 
   let width = nodeWidth(frame);
   let height = nodeHeight(frame);

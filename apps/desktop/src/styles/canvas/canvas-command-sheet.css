@@ -13,8 +13,7 @@
 
 /* The rows need more width than the resting bar has. The bar already animates `width`, so opening
    the sheet reads as the bar expanding into it rather than a panel appearing over it. */
-.canvas-nl-bar:has(.canvas-sheet) { width: min(620px, 68%); }
-.canvas-nl-bar[data-docked]:has(.canvas-sheet) { width: min(700px, 74%); }
+.canvas-nl-bar:has(.canvas-sheet) { width: min(700px, 74%); }
 
 .canvas-sheet {
   display: flex;

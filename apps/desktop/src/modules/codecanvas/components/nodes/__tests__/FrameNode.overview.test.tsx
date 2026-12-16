@@ -15,30 +15,30 @@ function renderFrameNode(width = 1200) {
 
 afterEach(() => act(() => canvasFrameOverviewStore.close()));
 
-describe("FrameNode tab count", () => {
-  it("shows the title tab with the member count outside the Overview, and no card", () => {
+describe("FrameNode inside label", () => {
+  it("shows the inside label with the member count outside the Overview, and no card", () => {
     const { container } = renderFrameNode();
-    expect(container.querySelector(".canvas-frame-tab-count")).not.toBeNull();
+    expect(container.querySelector(".canvas-frame-label-meta")?.textContent).toBe("0 nodes");
     expect(container.querySelector(".canvas-frame-overview-card")).toBeNull();
     expect(container.querySelector(".canvas-frame-node")?.getAttribute("data-overview")).toBeNull();
   });
 });
 
 describe("FrameNode Overview header card (decisions 42, 44)", () => {
-  it("replaces the tab with ONE clean card: colour dot, name, and the live label", () => {
+  it("replaces the label with ONE calm card: colour dot, name, and 'N nodes'", () => {
     const { container } = renderFrameNode();
     act(() => canvasFrameOverviewStore.open({ F: { text: "01 · 5 nodes", needsYou: false } }, null));
-    expect(container.querySelector(".canvas-frame-tab")).toBeNull();
+    expect(container.querySelector(".canvas-frame-label")).toBeNull();
     const card = container.querySelector(".canvas-frame-overview-card")!;
     expect(card.querySelector(".canvas-frame-overview-card-dot")).not.toBeNull();
     expect(card.querySelector(".canvas-frame-overview-card-title")?.textContent).toBe("Frame 1");
-    expect(card.querySelector(".canvas-frame-overview-card-label")?.textContent).toBe("01 · 5 nodes");
+    expect(card.querySelector(".canvas-frame-overview-card-label")?.textContent).toBe("0 nodes");
   });
 
-  it("says needs you in the label and flags the Frame", () => {
+  it("says needs you in the card and flags the Space", () => {
     const { container } = renderFrameNode();
     act(() => canvasFrameOverviewStore.open({ F: { text: "02 · needs you", needsYou: true } }, null));
-    expect(container.querySelector(".canvas-frame-overview-card-label")?.textContent).toBe("02 · needs you");
+    expect(container.querySelector(".canvas-frame-overview-card-label")?.textContent).toBe("0 nodes · needs you");
     expect(container.querySelector(".canvas-frame-node")?.getAttribute("data-needs-you")).toBe("true");
   });
 
@@ -59,10 +59,10 @@ describe("FrameNode Overview header card (decisions 42, 44)", () => {
     expect(container.querySelector(".canvas-frame-node")?.getAttribute("data-drop-target")).toBeNull();
   });
 
-  it("shows a calm Empty Frame state when the Frame has no members", () => {
+  it("shows a calm Empty Space state when the Space has no members", () => {
     const { container } = renderFrameNode();
     act(() => canvasFrameOverviewStore.open({}, null));
-    expect(container.querySelector("[data-testid=frame-overview-empty]")?.textContent).toBe("Empty Frame");
+    expect(container.querySelector("[data-testid=frame-overview-empty]")?.textContent).toBe("Empty Space");
     expect(container.querySelector(".canvas-frame-node")?.getAttribute("data-empty")).toBe("true");
   });
 });

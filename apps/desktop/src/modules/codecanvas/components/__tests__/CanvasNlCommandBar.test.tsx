@@ -1407,151 +1407,10 @@ describe("CanvasNlCommandBar", () => {
     expect(runCommand).toHaveBeenCalledWith({ kind: "close-all-nodes" });
   });
 
-  describe("docked top controls (command-bar mode)", () => {
-    const docked = {
-      projects: [],
-      activeProjectId: null,
-      fallbackName: "/repo",
-      onSelectProject: vi.fn(),
-      onOpenCanvases: vi.fn(),
-      onOpenSettings: vi.fn(),
-      onNewProject: vi.fn(),
-      onCloseProject: vi.fn(),
-    };
-
-    it("renders no top controls without the docked prop (top-bar mode is default)", () => {
-      const { container } = render(<CanvasNlCommandBar runCommand={vi.fn()} nodes={[]} cwd="/repo" />);
-      expect(container.querySelector("[data-docked]")).toBeNull();
-      expect(screen.queryByRole("button", { name: "Canvas settings" })).toBeNull();
-    });
-
-    it("folds Frame overview and Settings into the More menu when docked", () => {
-      render(<CanvasNlCommandBar runCommand={vi.fn()} nodes={[]} cwd="/repo" docked={docked} />);
-      expect(screen.getByLabelText("Natural-language command")).toBeInTheDocument(); // input still there
-      expect(screen.queryByRole("menuitem", { name: "Canvas settings" })).toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: "More" }));
-      expect(screen.getByRole("menuitem", { name: "Canvas settings" })).toBeInTheDocument();
-      expect(screen.getByRole("menuitemcheckbox", { name: "Frame overview" })).toBeInTheDocument();
-    });
-
-    it("keeps the Dock as its own button with the waiting count, not folded behind More", () => {
-      render(
-        <CanvasNlCommandBar
-          runCommand={vi.fn()}
-          nodes={[]}
-          cwd="/repo"
-          docked={{ ...docked, onToggleDock: vi.fn(), dockWaiting: [{ app: "automation", label: "Automation", count: 3 }] }}
-        />,
-      );
-      expect(screen.getByRole("button", { name: "Show the Dock, 3 waiting" })).toHaveTextContent("3");
-      expect(screen.getByRole("button", { name: "More" })).toBeInTheDocument();
-    });
-
-    /// Board 22: before it, a remote board in command-bar mode showed no machine status at all.
-    it("shows the remote project's machine beside the project name when docked", () => {
-      const machine = {
-        label: "devbox-vps",
-        host: "devbox-vps",
-        tunnel: { state: "failed" as const, ports: [], detail: "remote port forwarding failed" },
-        hooks: null,
-        onRetry: vi.fn(),
-        onRecheck: () => Promise.resolve(),
-        onDisconnect: vi.fn(),
-      };
-      render(<CanvasNlCommandBar runCommand={vi.fn()} nodes={[]} cwd="/repo" docked={docked} machine={machine} />);
-      const chip = screen.getByRole("button", { name: "devbox-vps · tak melapor" });
-      fireEvent.click(chip);
-      fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
-      expect(machine.onRetry).toHaveBeenCalledOnce();
-    });
-
-    it("offers Lotus Home in the More menu when docked, like the Top Bar's mark", () => {
-      render(<CanvasNlCommandBar runCommand={vi.fn()} nodes={[]} cwd="/repo" docked={docked} />);
-      fireEvent.click(screen.getByRole("button", { name: "More" }));
-      expect(screen.getByRole("menuitem", { name: "Lotus Home" })).toHaveAttribute("href", "/");
-    });
-
-    it("has no Lotus mark when not docked (the Top Bar owns it then)", () => {
-      render(<CanvasNlCommandBar runCommand={vi.fn()} nodes={[]} cwd="/repo" />);
-      expect(screen.queryByRole("button", { name: "More" })).toBeNull();
-    });
-
-    it("marks the bar as docked so CSS can widen the pill", () => {
-      const { container } = render(<CanvasNlCommandBar runCommand={vi.fn()} nodes={[]} cwd="/repo" docked={docked} />);
-      expect(container.querySelector("[data-docked]")).not.toBeNull();
-    });
-
-    it("wires the More menu's Settings and Frame overview to their callbacks (overview, not Canvases)", () => {
-      const onOpenSettings = vi.fn();
-      const onOpenCanvases = vi.fn();
-      const onToggleFrameOverview = vi.fn();
-      render(
-        <CanvasNlCommandBar runCommand={vi.fn()} nodes={[]} cwd="/repo" docked={{ ...docked, onOpenSettings, onOpenCanvases, onToggleFrameOverview }} />,
-      );
-      fireEvent.click(screen.getByRole("button", { name: "More" }));
-      fireEvent.click(screen.getByRole("menuitem", { name: "Canvas settings" }));
-      fireEvent.click(screen.getByRole("button", { name: "More" }));
-      fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Frame overview" }));
-      expect(onOpenSettings).toHaveBeenCalledTimes(1);
-      expect(onToggleFrameOverview).toHaveBeenCalledTimes(1);
-      expect(onOpenCanvases).not.toHaveBeenCalled();
-    });
-
-    // End-to-end: a typed NL command flows through the resolver + effect executor to the docked
-    // navigation callbacks — the app-effect channel (switch project / open page / close project).
-    const withProjects = {
-      ...docked,
-      projects: [
-        { id: "cp_alpha", rootDir: "/work/alpha", alias: null, position: 0, updatedAt: 0, lastOpenedAt: 2 },
-        { id: "cp_beta", rootDir: "/work/beta", alias: null, position: 1, updatedAt: 0, lastOpenedAt: 1 },
-      ],
-      activeProjectId: "cp_alpha",
-    };
-
-    it("switches project from a typed NL command (fast path → onSelectProject)", async () => {
-      const onSelectProject = vi.fn();
-      render(<CanvasNlCommandBar runCommand={vi.fn()} nodes={[]} cwd="/repo" callModel={vi.fn()} docked={{ ...withProjects, onSelectProject }} />);
-      type("switch to project beta");
-      run();
-      await waitFor(() => expect(onSelectProject).toHaveBeenCalledWith("cp_beta"));
-    });
-
-    it("goes back to the previous project (most-recently-opened other than active)", async () => {
-      const onSelectProject = vi.fn();
-      // active = cp_alpha; the other project (cp_beta) is the most-recent → the "previous" target.
-      render(<CanvasNlCommandBar runCommand={vi.fn()} nodes={[]} cwd="/repo" callModel={vi.fn()} docked={{ ...withProjects, onSelectProject }} />);
-      type("go back to the previous project");
-      run();
-      await waitFor(() => expect(onSelectProject).toHaveBeenCalledWith("cp_beta"));
-    });
-
-    it("opens settings from a typed NL command", async () => {
-      const onOpenSettings = vi.fn();
-      render(<CanvasNlCommandBar runCommand={vi.fn()} nodes={[]} cwd="/repo" callModel={vi.fn()} docked={{ ...withProjects, onOpenSettings }} />);
-      type("open settings");
-      run();
-      await waitFor(() => expect(onOpenSettings).toHaveBeenCalledTimes(1));
-    });
-
-    it("closes a named project after confirmation (destructive), via the projectId-aware callback", async () => {
-      const onCloseProject = vi.fn();
-      render(<CanvasNlCommandBar runCommand={vi.fn()} nodes={[]} cwd="/repo" callModel={vi.fn()} docked={{ ...withProjects, onCloseProject }} />);
-      type("close project beta");
-      run();
-      // Closing a whole project is destructive — it asks first, and does not fire until confirmed.
-      const confirm = await screen.findByRole("button", { name: "Confirm" });
-      expect(onCloseProject).not.toHaveBeenCalled();
-      fireEvent.click(confirm);
-      await waitFor(() => expect(onCloseProject).toHaveBeenCalledWith("cp_beta"));
-    });
-  });
-
-  // Decoupling the app-effect channel from the docked UI: the host always has projects + navigation
-  // callbacks available, regardless of whether the top controls are docked into this bar. `appNav`
-  // carries that channel independently of `docked`, so switch_project/open_page/new_project/
-  // close_project resolve in the default top-bar layout too — and so voice sees the same tool set
+  // The app-effect channel: the host always hands the bar its projects + navigation callbacks, so
+  // switch_project/open_page/new_project/close_project resolve from typed NL — and voice sees the same tool set
   // (buildS2sCanvasRealtimeTools gates switch_project on `projects`, fed by this same channel).
-  describe("appNav (app-effect channel independent of docked layout)", () => {
+  describe("appNav (the app-effect channel)", () => {
     const appNav = {
       projects: [
         { id: "cp_alpha", rootDir: "/work/alpha", alias: null, position: 0, updatedAt: 0, lastOpenedAt: 2 },
@@ -1565,15 +1424,13 @@ describe("CanvasNlCommandBar", () => {
       onCloseProject: vi.fn(),
     };
 
-    it("renders no docked chrome with appNav alone — the channel is not a UI layout switch", () => {
-      const { container } = render(
-        <CanvasNlCommandBar runCommand={vi.fn()} nodes={[]} cwd="/repo" callModel={vi.fn()} appNav={appNav} />,
-      );
-      expect(container.querySelector("[data-docked]")).toBeNull();
+    it("draws no navigation of its own: the Top Bar owns it", () => {
+      render(<CanvasNlCommandBar runCommand={vi.fn()} nodes={[]} cwd="/repo" callModel={vi.fn()} appNav={appNav} />);
+      expect(screen.queryByRole("button", { name: "Switch project" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Canvas settings" })).toBeNull();
     });
 
-    it("switches project from a typed NL command via appNav, with no docked prop at all", async () => {
+    it("switches project from a typed NL command via appNav", async () => {
       const onSelectProject = vi.fn();
       render(
         <CanvasNlCommandBar
@@ -1589,7 +1446,7 @@ describe("CanvasNlCommandBar", () => {
       await waitFor(() => expect(onSelectProject).toHaveBeenCalledWith("cp_beta"));
     });
 
-    it("goes back to the previous project via appNav without docked", async () => {
+    it("goes back to the previous project via appNav", async () => {
       const onSelectProject = vi.fn();
       render(
         <CanvasNlCommandBar
@@ -1605,7 +1462,7 @@ describe("CanvasNlCommandBar", () => {
       await waitFor(() => expect(onSelectProject).toHaveBeenCalledWith("cp_beta"));
     });
 
-    it("opens settings from a typed NL command via appNav without docked", async () => {
+    it("opens settings from a typed NL command via appNav", async () => {
       const onOpenSettings = vi.fn();
       render(
         <CanvasNlCommandBar
@@ -1621,7 +1478,7 @@ describe("CanvasNlCommandBar", () => {
       await waitFor(() => expect(onOpenSettings).toHaveBeenCalledTimes(1));
     });
 
-    it("closes a named project after confirmation via appNav without docked", async () => {
+    it("closes a named project after confirmation via appNav", async () => {
       const onCloseProject = vi.fn();
       render(
         <CanvasNlCommandBar
@@ -1640,26 +1497,7 @@ describe("CanvasNlCommandBar", () => {
       await waitFor(() => expect(onCloseProject).toHaveBeenCalledWith("cp_beta"));
     });
 
-    it("prefers docked over appNav when both are provided", async () => {
-      const dockedSelect = vi.fn();
-      const appNavSelect = vi.fn();
-      render(
-        <CanvasNlCommandBar
-          runCommand={vi.fn()}
-          nodes={[]}
-          cwd="/repo"
-          callModel={vi.fn()}
-          docked={{ ...appNav, onSelectProject: dockedSelect }}
-          appNav={{ ...appNav, onSelectProject: appNavSelect }}
-        />,
-      );
-      type("switch to project beta");
-      run();
-      await waitFor(() => expect(dockedSelect).toHaveBeenCalledWith("cp_beta"));
-      expect(appNavSelect).not.toHaveBeenCalled();
-    });
-
-    it("without appNav or docked, an app-level NL command reports it is not available here", async () => {
+    it("without appNav, an app-level NL command reports it is not available here", async () => {
       const runCommand = vi.fn();
       render(<CanvasNlCommandBar runCommand={runCommand} nodes={[]} cwd="/repo" callModel={vi.fn()} />);
       type("open settings");
@@ -1843,7 +1681,7 @@ describe("CanvasNlCommandBar — the merged ⌘K sheet", () => {
     const list = screen.getByRole("listbox", { name: "Canvas commands" });
     expect(list).toBeInTheDocument();
     // Hangs off the bar itself, not a fixed overlay — that is what makes it track the bar's
-    // width, position and docked layout with no anchor maths.
+    // width and position with no anchor maths.
     expect(list.closest(".canvas-nl-bar")).not.toBeNull();
     // ⌘K focuses the input it belongs to. There is no second input any more.
     expect(document.activeElement).toBe(bar());

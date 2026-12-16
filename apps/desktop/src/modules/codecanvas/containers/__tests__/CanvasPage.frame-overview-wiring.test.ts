@@ -11,7 +11,7 @@ describe("Frame Overview wiring (LOT2-125)", () => {
   const frameNode = read("components/nodes/FrameNode.tsx");
 
   it("the grid button toggles the overview instead of opening the Canvases modal", () => {
-    expect(bar).toMatch(/aria-label=\{nav\.frameOverviewOpen[^}]*\}[\s\S]*?onClick=\{nav\.onToggleFrameOverview\}/);
+    expect(bar).toMatch(/overview=\{[\s\S]*?open: !!nav\.frameOverviewOpen,\s*onToggle: nav\.onToggleFrameOverview/);
     expect(bar).not.toMatch(/aria-label="Browse canvases"/);
   });
 

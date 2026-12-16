@@ -12,14 +12,14 @@ describe("chrome-aware visible-area wiring", () => {
   it("handleArrange measures the visible area with the current chrome state", () => {
     const source = read("src/modules/codecanvas/containers/CanvasPage.tsx");
     expect(source).toMatch(
-      /measureVisibleCanvasArea\(pane\.getBoundingClientRect\(\),\s*\{\s*showToolRail:[\s\S]*?topControls:[\s\S]*?\}\)/,
+      /measureVisibleCanvasArea\(pane\.getBoundingClientRect\(\),\s*\{\s*showToolRail:[\s\S]*?\}\)/,
     );
   });
 
   it("focus mode measures the visible area with the current chrome state", () => {
     const source = read("src/modules/codecanvas/hooks/useCanvasFocusMode.ts");
     expect(source).toMatch(
-      /const paneRect = pane\.getBoundingClientRect\(\);\s*return measureVisibleCanvasArea\(paneRect,\s*\{\s*showToolRail:[\s\S]*?topControls:[\s\S]*?dockInset:[\s\S]*?\}\)/,
+      /const paneRect = pane\.getBoundingClientRect\(\);\s*return measureVisibleCanvasArea\(paneRect,\s*\{\s*showToolRail:[\s\S]*?dockInset:[\s\S]*?\}\)/,
     );
     expect(source).toMatch(/getCanvasBehaviorSettings\(\)/);
   });

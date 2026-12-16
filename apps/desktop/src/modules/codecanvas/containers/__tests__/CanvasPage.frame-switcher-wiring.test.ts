@@ -11,9 +11,9 @@ describe("CanvasPage Frame Switcher wiring (LOT2-124)", () => {
     expect(ui).toMatch(/buildFrameSwitcher\(nodes, liveAgentStatuses\)/);
   });
 
-  it("hands the same chips to the command bar and the Top Bar", () => {
+  it("hands the chips to the Top Bar only: the command bar carries no navigation", () => {
     expect(source).toMatch(/const frameSwitcherProps = \{[^}]*chips: frameSwitcher\.chips/);
-    expect(source.match(/frameSwitcher=\{frameSwitcherProps\}/g)).toHaveLength(2);
+    expect(source.match(/frameSwitcher=\{frameSwitcherProps\}/g)).toHaveLength(1);
   });
 
   // Decision 35 (LOT2-134): focusing a Frame fills the screen. Every fly path ends in ONE function.

@@ -1,12 +1,13 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import type { Node } from "@xyflow/react";
-import { CodeXml, Factory, ListChecks, PanelRightClose, Rows3, Workflow, X } from "lucide-react";
 import { AutomationPanel, type AutomationProject, type WaitingElsewhere } from "@/modules/automation";
 import { createTauriFactoryRunActions, FactorySurface, type FactoryAgentsSource, type FactoryNewRunSource, type FactoryRunActions, type FactoryTab } from "@/modules/factory";
 import { createTauriAutomationClient } from "@/modules/automation/services/automation-api";
 import type { SelectionSendResult } from "@/modules/codespace/services/selection-send";
 import type { CanvasDock as CanvasDockState } from "../hooks/useCanvasDock";
+import { CanvasDockHeader, dockTabId } from "../components/CanvasDockHeader";
+import { CanvasDockInbox } from "../components/CanvasDockInbox";
 import { CanvasFleetPanel } from "../components/CanvasFleetPanel";
 import { CanvasNeedsYouLane } from "../components/CanvasNeedsYouLane";
 import { CodeDockApp } from "../components/CodeDockApp";
@@ -70,13 +71,15 @@ interface Props {
 }
 
 /**
- * The Canvas Dock: one panel on the right, its App Rail on the outer edge (the mirror of the Tool
- * Rail), Close on top of the rail. Screen-fixed, not in flow coordinates: it must not pan or zoom.
+ * The Canvas Dock: a floating sheet on the right, its apps as tabs along the top (Inbox, Agents,
+ * Tasks, Code; Automation and Factory behind ⋯). Screen-fixed, not in flow coordinates: it must
+ * not pan or zoom.
  *
- * Fleet is a Dock app: the same rows and needs-you lane the focus rail draws, as a list. A press
+ * Agents (`fleet`) is the same rows and needs-you lane the focus rail draws, as a list. A press
  * flies to the node and leaves the board's layout alone — the hero layout is focus mode's (⌘.).
  */
-export function CanvasDock({ dock, projects, onCreateWithAgent, factoryActions, factoryBrainstorm, fleet, taskSpawner = null, boardFolder = null, canvasTasks, onShowFileOnBoard, onOpenFileFromAgent, onSendToAgent, toggleChord, widenChord }: Props) {
+export function CanvasDock(props: Props) {
+  const { dock } = props;
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
 
@@ -93,6 +96,14 @@ export function CanvasDock({ dock, projects, onCreateWithAgent, factoryActions, 
   }, [dock.open]);
 
   if (!dock.open) return null;
+  return <DockSheet {...props} panelRef={panelRef} />;
+}
+
+/** The open sheet. Its own component so the Inbox queue (and its clock) runs only while open. */
+function DockSheet({ dock, projects, onCreateWithAgent, factoryActions, factoryBrainstorm, fleet, taskSpawner = null, boardFolder = null, canvasTasks, onShowFileOnBoard, onOpenFileFromAgent, onSendToAgent, toggleChord, widenChord, panelRef }: Props & { panelRef: RefObject<HTMLElement | null> }) {
+  const baseId = useId();
+  // One queue for the Inbox and its count: agents waiting, plus every Dock app's asks (S5).
+  const inbox = useNeedsYouQueue(useAgentStatusSnapshots(fleet.registry), undefined, undefined, dock.asks);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // A surface inside that uses Escape for itself (a drawer, the composer) stops it first.
@@ -103,10 +114,6 @@ export function CanvasDock({ dock, projects, onCreateWithAgent, factoryActions, 
     dock.close();
   };
 
-  const automationWaiting = dock.waiting.find((item) => item.app === "automation")?.count ?? 0;
-  const factoryWaiting = dock.waiting.find((item) => item.app === "factory")?.count ?? 0;
-  const tasksWaiting = dock.waiting.find((item) => item.app === "tasks")?.count ?? 0;
-
   return (
     <aside
       ref={panelRef}
@@ -115,7 +122,29 @@ export function CanvasDock({ dock, projects, onCreateWithAgent, factoryActions, 
       aria-label="Dock"
       onKeyDown={onKeyDown}
     >
-      <div className="ws-shell canvas-dock-body">
+      <CanvasDockHeader
+        baseId={baseId}
+        app={dock.app}
+        inboxCount={inbox.length}
+        waiting={dock.waiting}
+        wide={dock.wide}
+        onShow={dock.show}
+        onToggleWide={dock.toggleWide}
+        onClose={dock.close}
+        toggleChord={toggleChord}
+        widenChord={widenChord}
+      />
+      <div className="ws-shell canvas-dock-body" id={`${baseId}-panel`} role="tabpanel" aria-labelledby={dockTabId(baseId, dock.app)}>
+        {dock.app === "inbox" ? (
+          <CanvasDockInbox
+            entries={inbox}
+            onFocusAgent={(nodeId) => {
+              // An agent's terminal can sit behind the Dock: step aside first, then fly to it.
+              dock.close();
+              fleet.onFocusNode(nodeId);
+            }}
+          />
+        ) : null}
         {dock.app === "automation" ? (
           <DockAutomationApp dock={dock} fleet={fleet} projects={projects} onCreateWithAgent={onCreateWithAgent} />
         ) : null}
@@ -134,76 +163,6 @@ export function CanvasDock({ dock, projects, onCreateWithAgent, factoryActions, 
           />
         ) : null}
       </div>
-      <nav className="canvas-dock-rail" aria-label="Dock apps">
-        <button type="button" className="canvas-dock-rail-btn" aria-label="Close Dock" title={`Close Dock · Esc · ${toggleChord}`} onClick={dock.close}>
-          <X size={16} strokeWidth={1.75} />
-        </button>
-        <span className="canvas-dock-rail-div" aria-hidden />
-        <button
-          type="button"
-          className="canvas-dock-rail-btn"
-          aria-label={automationWaiting > 0 ? `Automation, ${automationWaiting} waiting` : "Automation"}
-          title={automationWaiting > 0 ? `Automation · ${automationWaiting} waiting` : "Automation"}
-          aria-pressed={dock.app === "automation"}
-          onClick={() => dock.show("automation")}
-        >
-          <Workflow size={16} strokeWidth={1.75} />
-          {automationWaiting > 0 ? <span className="canvas-dock-badge" aria-hidden>{automationWaiting}</span> : null}
-        </button>
-        <button
-          type="button"
-          className="canvas-dock-rail-btn"
-          aria-label={factoryWaiting > 0 ? `Factory, ${factoryWaiting} waiting` : "Factory"}
-          title={factoryWaiting > 0 ? `Factory · ${factoryWaiting} need you` : "Factory"}
-          aria-pressed={dock.app === "factory"}
-          onClick={() => dock.show("factory")}
-        >
-          <Factory size={16} strokeWidth={1.75} />
-          {factoryWaiting > 0 ? <span className="canvas-dock-badge" aria-hidden>{factoryWaiting}</span> : null}
-        </button>
-        <button
-          type="button"
-          className="canvas-dock-rail-btn"
-          aria-label={tasksWaiting > 0 ? `Tasks, ${tasksWaiting} in review` : "Tasks"}
-          title={tasksWaiting > 0 ? `Tasks · ${tasksWaiting} in review` : "Tasks"}
-          aria-pressed={dock.app === "tasks"}
-          onClick={() => dock.show("tasks")}
-        >
-          <ListChecks size={16} strokeWidth={1.75} />
-          {tasksWaiting > 0 ? <span className="canvas-dock-badge" aria-hidden>{tasksWaiting}</span> : null}
-        </button>
-        <button
-          type="button"
-          className="canvas-dock-rail-btn"
-          aria-label="Fleet"
-          title="Fleet"
-          aria-pressed={dock.app === "fleet"}
-          onClick={() => dock.show("fleet")}
-        >
-          <Rows3 size={16} strokeWidth={1.75} />
-        </button>
-        <button
-          type="button"
-          className="canvas-dock-rail-btn"
-          aria-label="Code"
-          title="Code"
-          aria-pressed={dock.app === "code"}
-          onClick={() => dock.show("code")}
-        >
-          <CodeXml size={16} strokeWidth={1.75} />
-        </button>
-        <span className="canvas-dock-rail-spacer" />
-        <button
-          type="button"
-          className="canvas-dock-rail-btn"
-          aria-label={dock.wide ? "Narrow the Dock" : "Widen the Dock"}
-          title={`${dock.wide ? "Narrow" : "Widen"} · ${widenChord}`}
-          aria-pressed={dock.wide}
-          onClick={dock.toggleWide}
-        >
-          <PanelRightClose size={16} strokeWidth={1.75} style={dock.wide ? undefined : { transform: "scaleX(-1)" }} />
-        </button>
-      </nav>
     </aside>
   );
 }

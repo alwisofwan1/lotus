@@ -6,6 +6,7 @@ import { createFactoryRunsStore } from "@/modules/factory";
 import { requestDockFactoryRun } from "../services/dock-factory-request";
 import { openInCode } from "../services/open-in-code";
 import { useCanvasDock } from "./useCanvasDock";
+import { createAgentStatusRegistry } from "../services/agent-status-registry";
 
 const client = { drafts: async () => [], results: async () => [] } as unknown as AutomationClient;
 const subscribe = () => () => {};
@@ -139,5 +140,37 @@ describe("useCanvasDock — the Dock apps' asks for the one Needs-you queue (S5)
     expect(result.current.open).toBe(true);
     expect(result.current.app).toBe("automation");
     expect(result.current.automation.openAsk?.id).toBe("d1");
+  });
+});
+
+describe("useCanvasDock — the Inbox", () => {
+  it("opens on the Inbox when something waits, and keeps the last app when nothing does", async () => {
+    const { result } = renderHook(() => useCanvasDock({ automationClient: client, subscribe, factoryStore }));
+    act(() => result.current.show("tasks"));
+    act(() => result.current.close());
+    act(() => result.current.toggle());
+    expect(result.current.app).toBe("tasks");
+
+    const draft = { id: "d1", runId: "r", automationId: "a", kind: "pr_review", subject: "PR #7", status: "pending", content: null, slack: null, result: null, sentUrl: null, createdAtMs: 5 };
+    const waiting = { drafts: async () => [draft], results: async () => [] } as unknown as AutomationClient;
+    const busy = renderHook(() => useCanvasDock({ automationClient: waiting, subscribe, factoryStore }));
+    await waitFor(() => expect(busy.result.current.waitingTotal).toBe(1));
+    act(() => busy.result.current.show("tasks"));
+    act(() => busy.result.current.close());
+    act(() => busy.result.current.toggle());
+    expect(busy.result.current.open).toBe(true);
+    expect(busy.result.current.app).toBe("inbox");
+  });
+
+  it("counts agents that wait in the badge, so it matches the Inbox", () => {
+    const agentStatus = createAgentStatusRegistry();
+    const { result } = renderHook(() => useCanvasDock({ automationClient: client, subscribe, factoryStore, agentStatus }));
+    expect(result.current.waitingTotal).toBe(0);
+    act(() => agentStatus.publish({ id: "a", name: "Nia", status: "needs-you" }));
+    act(() => agentStatus.publish({ id: "b", name: "Rowan", status: "running" }));
+    expect(result.current.waiting).toEqual([{ app: "fleet", label: "Agents", count: 1 }]);
+    expect(result.current.waitingTotal).toBe(1);
+    act(() => result.current.toggle());
+    expect(result.current.app).toBe("inbox");
   });
 });

@@ -5,6 +5,12 @@ export const FRAME_PAD = 0;
  * the box (decision 35), so every overlap rule treats a Frame as its box plus this strip.
  */
 export const FRAME_TAB_STRIP = 32;
+/**
+ * Band at the top INSIDE a Frame's box that holds its label (dot, name, "N nodes", "needs you") and the "+"
+ * button (canvas-frames-dock redesign: the label moved inside). Members are tiled below it: label top 14px +
+ * 20px line + 10px air.
+ */
+export const FRAME_LABEL_INSET = 44;
 
 export interface FrameBox {
   x: number;
@@ -43,7 +49,10 @@ export function frameOccupiedBox(box: FrameBox): FrameBox {
   return { x: box.x, y: box.y - FRAME_TAB_STRIP, w: box.w, h: box.h + FRAME_TAB_STRIP };
 }
 
-/** The Frame box that fits `boxes` (plus `pad`, zero by default). Empty input yields a zero box. */
+/**
+ * The Frame box that fits `boxes` (plus `pad`, zero by default). Empty input yields a zero box. No label band:
+ * members keep their place here, and the Frame Grid snap that follows every create tiles them under it.
+ */
 export function frameBoxAround(boxes: readonly FrameBox[], pad: number = FRAME_PAD): FrameBox {
   if (boxes.length === 0) return { x: 0, y: 0, w: 0, h: 0 };
   const minX = Math.min(...boxes.map((b) => b.x));

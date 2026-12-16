@@ -1,12 +1,7 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ComponentProps } from "react";
-import { CanvasFrameSwitcher } from "./CanvasFrameSwitcher";
-import { frameSwitcherSlotCount } from "../services/canvas-frame-switcher";
 import { Sparkles, Loader2, Settings, Copy, TerminalSquare, X } from "lucide-react";
 import type { CanvasAppNav } from "./CanvasControlCluster";
-import { CanvasDockedNav } from "./CanvasDockedNav";
-import { CanvasMachineStatus, type CanvasMachineStatusProps } from "./CanvasMachineStatus";
 import { CANVAS_SHEET_LISTBOX_ID, CanvasCommandSheet, sheetRowId } from "./CanvasCommandSheet";
 import { useCanvasCommandSheet } from "../hooks/useCanvasCommandSheet";
 import type { CanvasSessionRecord } from "../services/session-record";
@@ -51,7 +46,6 @@ import { projectDisplayName, buildRecentProjects } from "../services/recent-proj
 import type { CanvasCommandDeliveryEvent } from "../services/canvas-command-delivery";
 import type { Edge, Node } from "@xyflow/react";
 import { useDockedOccluder } from "../hooks/useDockedOccluder";
-import { useCanvasBehaviorSettings } from "../hooks/useCanvasBehaviorSettings";
 import { buildNlHintPhrases } from "../services/nl-hint-phrases";
 import { useNlHintRotator } from "../services/voice/use-nl-hint-rotator";
 
@@ -61,10 +55,6 @@ export const describeMicError = describeMicErrorImpl;
 const TRACE_DISMISS_MS = 4_500;
 /** Max NL input height before it scrolls internally — keeps a long dictation from growing the bar off-screen. */
 const NL_INPUT_MAX_HEIGHT_PX = 160;
-/** One switcher button's footprint in rem: its --cc-control (1.625rem) box plus the 0.125rem gap. */
-const FRAME_SLOT_REM = 1.75;
-/** The docked Lotus mark's footprint in rem: its divider (1px + 0.75rem margin) plus its --cc-control box. */
-const BRAND_SLOT_REM = 2.5;
 
 /** Above this measured input height the bar is multiline — controls bottom-pin instead of centering. */
 const NL_INPUT_SINGLE_LINE_PX = 30;
@@ -95,22 +85,10 @@ interface Props {
   /** Emits a transient visual delivery cue after an NL dispatch reaches an agent. */
   onCommandDelivery?: (event: CanvasCommandDeliveryEvent) => void;
   /** The app-effect channel: open projects + navigation callbacks that switch_project / open_page /
-   *  new_project / close_project resolve against. Independent of layout — the host has this
-   *  available whether or not the top controls are docked into this bar, so those NL/voice intents
-   *  work in the default top-bar layout too (voice's tool advertisement gates switch_project on
-   *  `projects` being non-empty, fed by this same channel). */
+   *  new_project / close_project resolve against (voice's tool advertisement gates switch_project
+   *  on `projects` being non-empty, fed by this same channel). The bar draws no navigation of its
+   *  own: the Top Bar is the one place the project, Spaces and Dock controls live. */
   appNav?: CanvasAppNav;
-  /** When present, the top-bar controls dock into this command bar (CNVS "In command bar" layout):
-   *  the project switcher, Canvases and Settings render to the right of the input, and the pill widens.
-   *  Absent = today's default (controls live in their own top pill). Also serves as the app-effect
-   *  channel, taking precedence over `appNav` when both are given. */
-  docked?: CanvasAppNav & { fallbackName?: string | null };
-  /** Frame Switcher chips (LOT2-124). Rendered in the docked cluster, left of the Canvases button. */
-  frameSwitcher?: ComponentProps<typeof CanvasFrameSwitcher>;
-  /** The remote project's machine, beside the project name in the docked cluster (board 22). */
-  machine?: CanvasMachineStatusProps | null;
-  /** Docked only: where the zoom/memory/sessions controls portal into the bar (CanvasDockedNav). */
-  cornerSlots?: ComponentProps<typeof CanvasDockedNav>["cornerSlots"];
 }
 
 /**
@@ -119,12 +97,10 @@ interface Props {
  * canonical command center / agent messaging. Safe actions apply immediately with a visible
  * trace; destructive ones (close) ask for confirmation first.
  */
-export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, speak, stopSpeaking, onCommandDelivery, docked, appNav, onDispatchSession, frameSwitcher, machine, cornerSlots }: Props) {
+export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, speak, stopSpeaking, onCommandDelivery, appNav, onDispatchSession }: Props) {
   const voiceAccuracy = useVoiceAccuracySettings();
-  // The app-effect channel, decoupled from the docked *layout*: `docked` still wins when present (it's
-  // the richer shape with fallbackName), but a non-docked host can supply the same navigation via
-  // `appNav` so switch_project/open_page/new_project/close_project resolve regardless of layout.
-  const nav = docked ?? appNav;
+  // The app-effect channel: switch_project/open_page/new_project/close_project resolve against it.
+  const nav = appNav;
   const [text, setText] = useState("");
   // Voice runs in Auto by default. The remappable Command/Dictate hotkeys are explicit one-capture
   // overrides owned entirely by the turn controller; no hidden mode survives into later submissions.
@@ -187,7 +163,6 @@ export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, s
   const hintSlotRef = useRef<HTMLSpanElement>(null);
   // How the bar looks at rest — "slab" (a solid bar) or "veil" (a bottom strip that gathers into the
   // pill when engaged). Purely presentational: everything from hover onward is identical.
-  const { commandBarRest } = useCanvasBehaviorSettings();
   // Browser nodes clip their native WebView around this bar so it never covers the command surface.
   useDockedOccluder(barRef);
   // Bridge for the "/" "type-to-focus" hotkey (plans/nl-type-to-focus): the dispatcher lives
@@ -616,11 +591,6 @@ export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, s
       ref={barRef}
       className="canvas-nl-bar nodrag nopan nowheel"
       data-canvas-delivery-source="nl-command"
-      data-docked={docked ? "true" : undefined}
-      data-rest={commandBarRest}
-      style={docked
-        ? ({ "--canvas-nl-frames-extra": `${(BRAND_SLOT_REM + (frameSwitcher ? frameSwitcherSlotCount(frameSwitcher.chips.length, frameSwitcher.overflow.length) * FRAME_SLOT_REM : 0)).toFixed(2)}rem` } as React.CSSProperties)
-        : undefined}
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
@@ -736,14 +706,9 @@ export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, s
           </button>
         </div>
       )}
-      {/* The "veil" resting design's floor: a gradient anchored to the window edge that carries the
-          text while the bar itself has no chrome. Always rendered; CSS shows it only for that design
-          (a floating feathered scrim reads as a smudge — anchoring it to the edge is what makes it
-          read as deliberate). Pointer-transparent. */}
-      <div className="canvas-nl-veil" aria-hidden="true" />
       {/* The ⌘K sheet. A child of the bar rather than a fixed overlay: .canvas-nl-bar is already a
           flex column whose children stack above the input row (the confirm and alert rows use the
-          same slot), so the sheet tracks the bar's width, position and docked layout for free —
+          same slot), so the sheet tracks the bar's width and position for free —
           and it can never drift away from the input it belongs to. */}
       {sheet.open && (
         <CanvasCommandSheet
@@ -934,17 +899,6 @@ export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, s
               />
             </span>
           </>
-        )}
-        {docked && (
-          <div className="canvas-nl-docked">
-            <span className="canvas-nl-docked-sep" aria-hidden />
-            <CanvasDockedNav
-              nav={{ ...docked, fallbackName: docked.fallbackName ?? cwd }}
-              frameSwitcher={frameSwitcher}
-              projectAdornment={machine ? <CanvasMachineStatus {...machine} placement="up" /> : null}
-              cornerSlots={cornerSlots}
-            />
-          </div>
         )}
       </div>
       {liveSession.summary && !live.active ? (

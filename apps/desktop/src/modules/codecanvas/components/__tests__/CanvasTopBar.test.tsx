@@ -9,15 +9,16 @@ function proj(id: string, rootDir: string, alias: string | null = null): CodeCan
 }
 
 describe("CanvasTopBar settings control", () => {
-  it("opens settings via a button rather than a route link", () => {
+  it("opens settings from the project menu, as a button rather than a route link", () => {
     const onOpenSettings = vi.fn();
     render(<CanvasTopBar projectName="/Users/me/proj" onOpenSettings={onOpenSettings} />);
 
-    const gear = screen.getByRole("button", { name: "Canvas settings" });
-    fireEvent.click(gear);
-
+    expect(screen.queryByRole("button", { name: "Canvas settings" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Switch project" }));
+    const row = screen.getByRole("menuitem", { name: "Canvas settings" });
+    expect(row.closest("a")).toBeNull();
+    fireEvent.click(row);
     expect(onOpenSettings).toHaveBeenCalledOnce();
-    expect(gear.closest("a")).toBeNull();
   });
 
   it("opens the canvases browser from the project menu (the grid button is the Frame overview now)", () => {

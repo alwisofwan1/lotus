@@ -54,7 +54,8 @@ describe("Canvas Dock grounds", () => {
     expect(dock).toMatch(/\.canvas-dock \.tk-modal-backdrop \{ background: var\(--dock-scrim\); \}/);
     expect(dock).toMatch(/\.canvas-dock \.tk-modal \{[^}]*background: var\(--dock-raised\)/);
     expect(dock).toMatch(/\.canvas-dock \.tk-nav \{ background: var\(--dock-sunk\); \}/);
-    expect(dock).toMatch(/\.canvas-dock-rail \{[^}]*background: var\(--dock-sunk\)/);
+    // The ⋯ menu is a popup too: raised, never the tinted chrome glass.
+    expect(dock).toMatch(/\.canvas-dock-menu \{[^}]*background: var\(--dock-raised\)/);
   });
 
   it("puts Factory's New run sheet on a raised card over a scrim", () => {

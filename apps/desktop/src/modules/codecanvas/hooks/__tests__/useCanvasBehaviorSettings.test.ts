@@ -25,8 +25,6 @@ describe("useCanvasBehaviorSettings store", () => {
       tidyMode: "open",
       canvasAnimations: true,
       showToolRail: true,
-      topControls: "top-bar",
-      commandBarRest: "slab",
       terminalShiftEnterNewline: true,
       toastPosition: "bottom-right",
       completionToastAutoDismiss: true,
@@ -68,40 +66,13 @@ describe("useCanvasBehaviorSettings store", () => {
     expect(getCanvasBehaviorSettings()).toEqual(DEFAULT_CANVAS_BEHAVIOR);
   });
 
-  it("persists and hydrates the string topControls setting", () => {
-    setCanvasBehaviorSetting("topControls", "command-bar");
-    expect(getCanvasBehaviorSettings().topControls).toBe("command-bar");
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).topControls).toBe("command-bar");
+  it("drops the retired layout keys (topControls, commandBarRest) a stored blob may still carry", () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ topControls: "command-bar", commandBarRest: "veil", showToolRail: false }));
     resetCanvasBehaviorStoreForTests();
-    expect(getCanvasBehaviorSettings().topControls).toBe("command-bar"); // survives reload
-  });
-
-  it("rejects an invalid persisted topControls and falls back to the default", () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ topControls: "sidebar" }));
-    resetCanvasBehaviorStoreForTests();
-    expect(getCanvasBehaviorSettings().topControls).toBe("top-bar");
-  });
-
-  it("persists and hydrates the string commandBarRest setting", () => {
-    setCanvasBehaviorSetting("commandBarRest", "veil");
-    expect(getCanvasBehaviorSettings().commandBarRest).toBe("veil");
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).commandBarRest).toBe("veil");
-    resetCanvasBehaviorStoreForTests();
-    expect(getCanvasBehaviorSettings().commandBarRest).toBe("veil"); // survives reload
-  });
-
-  it("rejects an invalid persisted commandBarRest and falls back to the default", () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ commandBarRest: "glass" }));
-    resetCanvasBehaviorStoreForTests();
-    expect(getCanvasBehaviorSettings().commandBarRest).toBe("slab");
-  });
-
-  it("loads a settings blob that predates commandBarRest with the field defaulted (forward-compat merge)", () => {
-    // Simulates a value persisted by an older build of this store, before commandBarRest existed.
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ topControls: "command-bar" }));
-    resetCanvasBehaviorStoreForTests();
-    expect(getCanvasBehaviorSettings().commandBarRest).toBe("slab");
-    expect(getCanvasBehaviorSettings().topControls).toBe("command-bar");
+    const settings = getCanvasBehaviorSettings() as unknown as Record<string, unknown>;
+    expect(settings.topControls).toBeUndefined();
+    expect(settings.commandBarRest).toBeUndefined();
+    expect(settings.showToolRail).toBe(false);
   });
 
   it("persists the boolean showToolRail flag", () => {

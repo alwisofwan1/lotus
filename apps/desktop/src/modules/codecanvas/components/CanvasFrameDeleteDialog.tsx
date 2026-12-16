@@ -9,7 +9,7 @@ interface Props {
   frameTitle: string;
   summary: FrameDeletionSummary;
   onCancel: () => void;
-  /** Keep the nodes, delete only the Frame (undoable). */
+  /** Keep the nodes, delete only the Space (undoable). */
   onDeleteFrameOnly: () => void;
   /** Delete the Frame and every node in it. Not undoable. */
   onDeleteAll: () => void;
@@ -46,7 +46,7 @@ export function CanvasFrameDeleteDialog({ frameTitle, summary, onCancel, onDelet
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onCancel]);
 
-  const title = frameTitle || "Frame";
+  const title = frameTitle || "Space";
   return createPortal(
     <div className="canvas-frame-dialog-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
       <div className="canvas-frame-dialog" role="dialog" aria-modal="true" aria-labelledby="canvas-frame-dialog-title" data-testid="frame-delete-dialog">
@@ -65,13 +65,13 @@ export function CanvasFrameDeleteDialog({ frameTitle, summary, onCancel, onDelet
         ) : null}
         <div className="canvas-frame-dialog-actions">
           <button type="button" className="canvas-frame-dialog-btn canvas-frame-dialog-btn--quiet" onClick={onDeleteFrameOnly}>
-            Delete Frame only
+            Delete Space only
           </button>
           <button ref={cancelRef} type="button" className="canvas-frame-dialog-btn" onClick={onCancel}>
             Cancel
           </button>
           <button type="button" className="canvas-frame-dialog-btn canvas-frame-dialog-btn--danger" onClick={onDeleteAll}>
-            {`Delete Frame + ${plural(summary.nodeCount, "node")}`}
+            {`Delete Space + ${plural(summary.nodeCount, "node")}`}
           </button>
         </div>
       </div>

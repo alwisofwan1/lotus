@@ -6,7 +6,7 @@ import { frameNode } from "./canvas-node-factory";
 import { DEFAULT_FRAME_SIZE } from "./canvas-node-placement";
 import { MAX_FRAMES, frameIdOf, frameTitleOf, framesInOrder, nextFrameTitle } from "./canvas-frames";
 import { placeFrameInFreeSpace } from "./canvas-frame-space";
-import { nextFrameColorId } from "./canvas-frame-palette";
+import { frameColorCss, nextFrameColorId } from "./canvas-frame-palette";
 import type { AgentNodeStatus } from "../types/canvas";
 import type { CanvasStatusState } from "../types/canvas-theme";
 
@@ -40,6 +40,8 @@ export interface FrameChip {
   status: AgentNodeStatus;
   tone: CanvasStatusState;
   needsYou: boolean;
+  /** The Space's own colour as CSS (theme token + fallback): the chip's dot, so chip and box match. */
+  color: string;
 }
 
 export function buildFrameSwitcher(
@@ -59,7 +61,8 @@ export function buildFrameSwitcher(
   const all = framesInOrder(nodes)
     .map((n, i): FrameChip => {
       const status = worstFrameStatus(byFrame.get(n.id) ?? []);
-      const name = frameTitleOf(n) || "Frame";
+      const name = frameTitleOf(n) || "Space";
+      const colorId = (n.data as { colorId?: unknown } | undefined)?.colorId;
       return {
         frameId: n.id,
         index: i + 1,
@@ -68,15 +71,10 @@ export function buildFrameSwitcher(
         status,
         tone: TONE[status],
         needsYou: status === "needs-you",
+        color: frameColorCss(typeof colorId === "string" ? colorId : undefined),
       };
     });
   return { chips: all.slice(0, MAX_FRAME_CHIPS), overflow: all.slice(MAX_FRAME_CHIPS) };
-}
-
-/** Buttons the switcher puts in the bar: every chip, the "+N" overflow chip, and "+" while there is room. */
-export function frameSwitcherSlotCount(chipCount: number, overflowCount: number): number {
-  const total = chipCount + overflowCount;
-  return chipCount + (overflowCount > 0 ? 1 : 0) + (total < MAX_FRAMES ? 1 : 0);
 }
 
 /**

@@ -22,6 +22,8 @@ import {
   type FactoryRunsStore,
 } from "@/modules/factory";
 import { useCanvasHotkeyOverrides } from "./useCanvasHotkeySettings";
+import { useAgentStatusSnapshots } from "./useAgentStatusSnapshots";
+import type { AgentStatusRegistry } from "../services/agent-status-registry";
 import { onDockFactoryRunRequest } from "../services/dock-factory-request";
 import { subscribeOpenInCode, type OpenInCodeRequest } from "../services/open-in-code";
 import type { NeedsYouAsk } from "../services/needs-you-queue";
@@ -30,17 +32,18 @@ import { useOptionalSharedTrackerBoard } from "@/modules/workspace-shell/hooks/T
 import { detectCanvasHotkeyPlatform, effectiveBindings, formatChord, UNBOUND_CHORD } from "../services/canvas-hotkeys";
 
 /**
- * The Canvas Dock's state (`plans/canvas-dock/`, revised 2026-10-16): one button, one panel on the
- * right, the apps on its own rail.
+ * The Canvas Dock's state (`plans/canvas-dock/`, revised 2026-10-16; tabbed sheet 2026-12-16): one
+ * button, one floating sheet on the right, its apps as tabs along the top.
  *
- * Automation, Factory, Tasks and Fleet live in the Dock. Tasks reads the window's one tracker
+ * Inbox (everything that waits for the user), Agents (`fleet`), Tasks and Code are the tabs;
+ * Automation and Factory open from the sheet's ⋯ menu. Tasks reads the window's one tracker
  * board (`TrackerBoardProvider`, S4). Connectors joins when it has a slice: a rail item for an app
  * that cannot open yet would be a button that does nothing.
  *
  * The automation client is created here, not inside the panel, so the button's badge counts what
  * waits while the Dock is closed — the same reason the workspace shell reads it outside its panel.
  */
-export type CanvasDockApp = "automation" | "factory" | "tasks" | "fleet" | "code";
+export type CanvasDockApp = "inbox" | "automation" | "factory" | "tasks" | "fleet" | "code";
 
 /** A file another part of the canvas asked Code to open; `seq` makes a repeat of the same file new. */
 export interface CodeOpenRequest extends OpenInCodeRequest {
@@ -83,7 +86,7 @@ export interface CanvasDock {
   tasks: { focus: { id: string; seq: number } | null };
   /** Opens the Dock's Tasks on one task (a linked Task node's "open ↗"). */
   showTask: (taskId: string) => void;
-  /** Each app with something waiting for the user, in rail order. Empty when nothing waits. */
+  /** Each app with something waiting for the user, in menu order. Empty when nothing waits. */
   waiting: CanvasDockWaiting[];
   /** Sum of `waiting`: the one badge on the Dock button. */
   waitingTotal: number;
@@ -113,7 +116,7 @@ function writeWide(wide: boolean): void {
 }
 
 export function useCanvasDock(
-  options: { automationClient?: AutomationClient; subscribe?: Subscribe; factoryStore?: FactoryRunsStore } = {},
+  options: { automationClient?: AutomationClient; subscribe?: Subscribe; factoryStore?: FactoryRunsStore; agentStatus?: AgentStatusRegistry } = {},
 ): CanvasDock {
   const [open, setOpen] = useState(false);
   const [app, setApp] = useState<CanvasDockApp>("automation");
@@ -191,14 +194,18 @@ export function useCanvasDock(
     [],
   );
 
+  // Opening the Dock while something waits lands on the Inbox; otherwise it keeps the last app.
+  const waitingTotalRef = useRef(0);
+  const openRef = useRef(open);
   const toggle = useCallback(() => {
     setNewRunRequest(0);
+    if (!openRef.current && waitingTotalRef.current > 0) setApp("inbox");
     setOpen((was) => !was);
   }, []);
   const show = useCallback((next?: CanvasDockApp) => {
     setNewRunRequest(0);
     if (next) setApp(next);
-    // The rail's Factory opens the list, not the run a node opened earlier; Tasks likewise.
+    // The menu's Factory opens the list, not the run a node opened earlier; Tasks likewise.
     if (next === "factory") setFactoryFocus(null);
     if (next === "tasks") setTaskFocus(null);
     if (next === "code" && !showingCodeRef.current) setCodeWide(true);
@@ -224,14 +231,17 @@ export function useCanvasDock(
     () => (trackerTasks && trackerProjects ? tasksInReview(trackerTasks, trackerProjects).length : 0),
     [trackerTasks, trackerProjects],
   );
+  // Agents that wait count too, so the badge on the Dock button is the Inbox's own count (decision 12).
+  const agentsWaiting = useAgentStatusSnapshots(options.agentStatus).filter((agent) => agent.status === "needs-you").length;
   const waiting = useMemo<CanvasDockWaiting[]>(
     () =>
       [
+        { app: "fleet" as const, label: "Agents", count: agentsWaiting },
         { app: "automation" as const, label: "Automation", count: automationWaiting },
         { app: "factory" as const, label: "Factory", count: factoryWaiting },
         { app: "tasks" as const, label: "Tasks", count: tasksWaiting },
       ].filter((item) => item.count > 0),
-    [automationWaiting, factoryWaiting, tasksWaiting],
+    [agentsWaiting, automationWaiting, factoryWaiting, tasksWaiting],
   );
   const showFactoryRun = useCallback((repo: string, issue: FactoryRef) => {
     setNewRunRequest(0);
@@ -246,6 +256,10 @@ export function useCanvasDock(
     setOpen(true);
   }, []);
   const waitingTotal = waiting.reduce((sum, item) => sum + item.count, 0);
+  useEffect(() => {
+    openRef.current = open;
+    waitingTotalRef.current = waitingTotal;
+  }, [open, waitingTotal]);
   const askForDock = askSeq > seqAtMount.current ? openAsk : null;
   const automation = useMemo(() => ({ client, subscribe, openAsk: askForDock }), [client, subscribe, askForDock]);
 

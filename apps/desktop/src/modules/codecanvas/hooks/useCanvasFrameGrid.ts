@@ -42,7 +42,6 @@ export function measureFrameSlot(): { width: number; height: number } | null {
   const chrome = getCanvasBehaviorSettings();
   const area = measureVisibleCanvasArea(pane.getBoundingClientRect(), {
     showToolRail: chrome.showToolRail,
-    topControls: chrome.topControls,
   });
   return { width: area.width, height: area.height };
 }

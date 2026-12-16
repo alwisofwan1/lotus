@@ -117,17 +117,14 @@
   color: var(--canvas-text-muted);
   -webkit-backdrop-filter: blur(14px) saturate(1.1);
   backdrop-filter: blur(14px) saturate(1.1);
-  /* Hidden at rest (plans/canvas-dock/ S1b): the corner, a zoom change, focus or an open popover
-     shows it (useCornerControlsWake + the rule below). pointer-events follow, so an invisible bar
+  /* Hidden at rest (plans/canvas-dock/ S1b): the corner, a zoom change or focus shows it (useCornerControlsWake + the rule below). pointer-events follow, so an invisible bar
      never catches a click meant for the canvas under it. Out 180ms, in 120ms. */
   opacity: 0;
   pointer-events: none;
   transition: opacity 180ms var(--canvas-ease-out);
 }
 .canvas-corner-bar[data-awake],
-.canvas-corner-bar:focus-within,
-.canvas-corner-bar.is-memory-open,
-.canvas-corner-bar.is-sessions-open {
+.canvas-corner-bar:focus-within {
   opacity: 1;
   pointer-events: auto;
   transition-duration: 120ms;
@@ -143,75 +140,6 @@
   backdrop-filter: none;
 }
 
-.canvas-corner-divider {
-  width: 1px;
-  align-self: stretch;
-  margin: 0.28rem 0.18rem;
-  background: color-mix(in oklab, var(--canvas-text) 13%, transparent);
-}
-
-.canvas-corner-memory {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  height: 1.7rem;
-  padding: 0 0.45rem;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--canvas-text-muted);
-  cursor: pointer;
-  transition: color 140ms var(--canvas-ease-out), background 140ms var(--canvas-ease-out);
-}
-.canvas-corner-memory:hover {
-  color: var(--canvas-text);
-  background: color-mix(in oklab, var(--canvas-text) 9%, transparent);
-}
-.canvas-corner-memory:focus-visible {
-  outline: 2px solid color-mix(in oklab, var(--canvas-accent) 42%, var(--canvas-text) 24%);
-  outline-offset: 2px;
-}
-.canvas-corner-memory svg { flex: 0 0 auto; }
-.canvas-corner-memory.is-open {
-  color: var(--canvas-text);
-  background: color-mix(in oklab, var(--canvas-accent) 16%, transparent);
-}
-.canvas-corner-memory.is-open svg {
-  color: color-mix(in oklab, var(--canvas-accent) 80%, var(--canvas-text) 20%);
-}
-
-.canvas-corner-memory-label {
-  font-size: var(--ds-t-meta);
-  font-weight: 640;
-  letter-spacing: -0.005em;
-  white-space: nowrap;
-  max-width: 0;
-  overflow: hidden;
-  opacity: 0;
-  transition: max-width 180ms var(--canvas-ease-out), opacity 180ms var(--canvas-ease-out);
-}
-.canvas-corner-bar:hover .canvas-corner-memory-label,
-.canvas-corner-memory:focus-visible .canvas-corner-memory-label,
-.canvas-corner-memory.is-open .canvas-corner-memory-label {
-  max-width: 4.5rem;
-  opacity: 1;
-}
-
-.canvas-corner-memory-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.05rem;
-  height: 1.05rem;
-  padding: 0 0.28rem;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--canvas-accent) 24%, transparent);
-  color: color-mix(in oklab, var(--canvas-accent) 82%, var(--canvas-text) 18%);
-  font-size: var(--ds-t-micro);
-  font-weight: 760;
-  font-variant-numeric: tabular-nums;
-}
-
 /* Positioning wrapper only. The enter animation lives on .canvas-memory-shell (panels-memory.css);
    animating both compounds the transform. */
 .canvas-corner-memory-pop {
@@ -220,8 +148,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .canvas-corner-bar,
-  .canvas-corner-memory-label { transition: none; }
+  .canvas-corner-bar { transition: none; }
 }
 
 /* The ⌘K palette CSS lived here. The centred modal is gone — ⌘K is now a sheet inside the NL
@@ -274,7 +201,40 @@
   color: var(--cc-chrome-ink, #fff);
   box-shadow: inset 0 0 0 1px var(--cc-chrome-border-hi, color-mix(in srgb, var(--canvas-text, #fff) 12%, transparent));
 }
-.canvas-tool-rail-div { width: 16px; height: 1px; background: var(--cc-chrome-border, rgba(255, 255, 255, 0.10)); margin: 3px 0; }
+/* Group slot (Shape, Pen): the button shows the group's last-used tool; a corner triangle marks
+   that a flyout with the rest of the group opens on a second click. */
+.canvas-tool-rail-slot { position: relative; }
+.canvas-tool-rail-btn--group { position: relative; }
+.canvas-tool-rail-more {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-bottom: 4px solid currentColor;
+  opacity: 0.6;
+  pointer-events: none;
+}
+.canvas-tool-rail-flyout {
+  position: absolute;
+  top: -4px;
+  left: calc(100% + 10px);
+  display: flex;
+  gap: 1px;
+  padding: 4px;
+  background: var(--cc-chrome-bg, var(--canvas-surface-r, rgba(24, 30, 50, 0.88)));
+  backdrop-filter: var(--cc-chrome-blur, blur(16px));
+  -webkit-backdrop-filter: var(--cc-chrome-blur, blur(16px));
+  border: 1px solid var(--cc-chrome-border, rgba(255, 255, 255, 0.09));
+  border-radius: var(--cc-chrome-radius, 13px);
+  box-shadow: var(--cc-chrome-shadow, 0 14px 34px -10px rgb(0 0 0 / 0.3));
+}
+.canvas-tool-rail-flyout .canvas-tool-rail-btn[aria-checked="true"] {
+  background: var(--cc-chrome-fill-on, color-mix(in srgb, var(--canvas-text, #fff) 13%, transparent));
+  color: var(--cc-chrome-ink, #fff);
+  box-shadow: inset 0 0 0 1px var(--cc-chrome-border-hi, color-mix(in srgb, var(--canvas-text, #fff) 12%, transparent));
+}
 
 /* ── Shape draw-gesture overlay (press-drag to create) ── */
 .canvas-draw-capture {
@@ -611,76 +571,4 @@
   .react-flow__node.canvas-shape-enter .canvas-shape-svg path { animation: none; }
 }
 
-/* ── Sessions segment ────────────────────────────────────────────────────────────────────────────
-   Deliberately a clone of .canvas-corner-memory rather than a new visual language: sessions are the
-   third segment of the SAME instrument, and a segment that styles itself differently from its
-   neighbour reads as a second widget that happened to land in the same pill.
-   See plans/codecanvas-session-widget/issues/02-segmen-sesi-di-corner-bar.md */
-.canvas-corner-sessions {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  height: 1.7rem;
-  padding: 0 0.45rem;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--canvas-text-muted);
-  cursor: pointer;
-  transition: color 140ms var(--canvas-ease-out), background 140ms var(--canvas-ease-out);
-}
-.canvas-corner-sessions:hover {
-  color: var(--canvas-text);
-  background: color-mix(in oklab, var(--canvas-text) 9%, transparent);
-}
-.canvas-corner-sessions:focus-visible {
-  outline: 2px solid color-mix(in oklab, var(--canvas-accent) 42%, var(--canvas-text) 24%);
-  outline-offset: 2px;
-}
-.canvas-corner-sessions svg { flex: 0 0 auto; }
-.canvas-corner-sessions.is-open {
-  color: var(--canvas-text);
-  background: color-mix(in oklab, var(--canvas-accent) 16%, transparent);
-}
-.canvas-corner-sessions.is-open svg {
-  color: color-mix(in oklab, var(--canvas-accent) 80%, var(--canvas-text) 20%);
-}
-
-.canvas-corner-sessions-label {
-  font-size: var(--ds-t-meta);
-  font-weight: 640;
-  letter-spacing: -0.005em;
-  white-space: nowrap;
-  max-width: 0;
-  overflow: hidden;
-  opacity: 0;
-  transition: max-width 180ms var(--canvas-ease-out), opacity 180ms var(--canvas-ease-out);
-}
-.canvas-corner-bar:hover .canvas-corner-sessions-label,
-.canvas-corner-sessions:focus-visible .canvas-corner-sessions-label,
-.canvas-corner-sessions.is-open .canvas-corner-sessions-label {
-  max-width: 4.5rem;
-  opacity: 1;
-}
-
-.canvas-corner-sessions-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.05rem;
-  height: 1.05rem;
-  padding: 0 0.28rem;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--canvas-accent) 24%, transparent);
-  color: color-mix(in oklab, var(--canvas-accent) 82%, var(--canvas-text) 18%);
-  font-size: var(--ds-t-micro);
-  font-weight: 760;
-  font-variant-numeric: tabular-nums;
-}
-
-.canvas-corner-bar.is-sessions-open { opacity: 1; }
-
-@media (prefers-reduced-motion: reduce) {
-  .canvas-corner-sessions-label { transition: none; }
-}
 

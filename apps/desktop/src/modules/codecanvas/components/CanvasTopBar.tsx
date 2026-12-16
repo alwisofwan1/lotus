@@ -1,12 +1,8 @@
 "use client";
 import type { ComponentProps } from "react";
-import Link from "next/link";
-import { BrandMark } from "@/components/icons/BrandMark";
 import { isDevBuild } from "@/lib/build-env";
 import { CanvasControlCluster, type CanvasAppNav } from "./CanvasControlCluster";
-import type { CanvasFrameSwitcher } from "./CanvasFrameSwitcher";
 import type { CodeCanvasProjectMeta } from "@/lib/tauri/codecanvas";
-import type { AgentDefinition } from "../types/canvas";
 import { CanvasMachineStatus, type CanvasMachineStatusProps } from "./CanvasMachineStatus";
 
 interface Props {
@@ -22,22 +18,20 @@ interface Props {
   onSelectProject?: (projectId: string) => void;
   onNewProject?: () => void;
   onCloseProject?: () => void;
-  /** Frame chips, shown in the same cluster as the command bar (LOT2-137). */
-  frameSwitcher?: ComponentProps<typeof CanvasFrameSwitcher>;
-  /** The Dock button, as in the bottom command bar. */
+  /** The Space Switcher, in the centre of the bar. */
+  frameSwitcher?: ComponentProps<typeof CanvasControlCluster>["frameSwitcher"];
+  /** The Dock button, on the right. */
   dock?: Pick<CanvasAppNav, "onToggleDock" | "dockOpen" | "dockWaiting" | "dockChord">;
   onToggleFrameOverview?: () => void;
   frameOverviewOpen?: boolean;
-  /** @deprecated Agent launch moved to the ⌘K command palette (runner-first, ADR-0027). Accepted but unused. */
-  onAddAgent?: (def: AgentDefinition, options?: { isolate?: boolean }) => void;
-  /** @deprecated unused — see onAddAgent. */
-  takenAgentNames?: string[];
+  /** Where Memory / Sessions draw (CanvasCornerControls portals into these). */
+  slots?: ComponentProps<typeof CanvasControlCluster>["slots"];
 }
 
 /**
- * Top Bar mode: the same control cluster as the bottom command bar (one component, one control
- * size), plus what only the top edge carries — the DEV badge, the machine chip and the Lotus mark.
- * Non-interactive parts keep `data-tauri-drag-region` so the window stays draggable.
+ * The Top Bar: the one place the canvas's navigation lives — project on the left, Spaces in the
+ * centre, Dock on the right — each in its own small glass pill. The strip between them stays
+ * click-through and keeps `data-tauri-drag-region`, so the window stays draggable.
  */
 export function CanvasTopBar({
   projectName,
@@ -54,14 +48,15 @@ export function CanvasTopBar({
   dock,
   onToggleFrameOverview,
   frameOverviewOpen,
+  slots,
 }: Props) {
   return (
     <div className="canvas-topbar" role="banner">
-      <nav className="canvas-topnav" data-tauri-drag-region aria-label="Canvas">
+      <nav className="canvas-topbar-row" data-tauri-drag-region aria-label="Canvas">
         <CanvasControlCluster
-          placement="down"
           projectRestoring={projectRestoring}
           frameSwitcher={frameSwitcher}
+          slots={slots}
           nav={{
             projects,
             activeProjectId,
@@ -82,9 +77,6 @@ export function CanvasTopBar({
             </>
           }
         />
-        <Link href="/" className="canvas-topbar-lotus-btn" aria-label="Home" title="Lotus Home">
-          <BrandMark className="h-[16px] w-[16px]" />
-        </Link>
       </nav>
     </div>
   );

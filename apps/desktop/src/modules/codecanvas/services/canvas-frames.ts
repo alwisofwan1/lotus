@@ -1,5 +1,5 @@
 import type { Node, NodeChange, NodeDimensionChange, NodePositionChange } from "@xyflow/react";
-import { FRAME_PAD, frameBoxAround, frameOccupiedBox } from "./canvas-frame-geometry";
+import { FRAME_LABEL_INSET, FRAME_PAD, frameBoxAround, frameOccupiedBox } from "./canvas-frame-geometry";
 import { boxesOverlap, clampFrameMove, clampFrameResize, fitBoxAvoidingFrames, frameBoxOf, placeFrameInFreeSpace } from "./canvas-frame-space";
 import { frameNode } from "./canvas-node-factory";
 import { autoFrameName } from "./canvas-frame-naming";
@@ -59,10 +59,11 @@ export function nextFrameTitle(nodes: readonly Node[]): string {
   let max = 0;
   for (const n of nodes) {
     if (!isFrame(n)) continue;
-    const match = /^Frame (\d+)$/.exec(frameTitleOf(n));
+    // "Frame N" titles from before Frames were called Spaces still count, so numbering never repeats.
+    const match = /^(?:Space|Frame) (\d+)$/.exec(frameTitleOf(n));
     if (match) max = Math.max(max, Number(match[1]));
   }
-  return `Frame ${max + 1}`;
+  return `Space ${max + 1}`;
 }
 
 /** True when the selection holds at least one node a Frame can wrap. */
@@ -90,7 +91,7 @@ export interface FrameSeed {
 /** Decision 33: the most Frames one canvas gets. Every create path asks `frameCreateBlock` first. */
 export const MAX_FRAMES = 4;
 /** The small notice (Frame toast) shown when a create is refused for the limit. */
-export const FRAME_LIMIT_NOTICE = `Maksimal ${MAX_FRAMES} Frame`;
+export const FRAME_LIMIT_NOTICE = `Maksimal ${MAX_FRAMES} Space`;
 
 /** True while the canvas has room for another Frame. */
 export const canAddFrame = (nodes: readonly Node[]): boolean => framesInOrder(nodes).length < MAX_FRAMES;
@@ -100,10 +101,10 @@ export function frameCreateBlock(nodes: readonly Node[]): string | null {
   return canAddFrame(nodes) ? null : FRAME_LIMIT_NOTICE;
 }
 
-/** "Frame bertumpuk dengan <name>" when `box` overlaps an existing Frame (decision 34), else null. */
+/** "Space bertumpuk dengan <name>" when `box` overlaps an existing Frame (decision 34), else null. */
 export function frameOverlapNotice(nodes: readonly Node[], box: { x: number; y: number; w: number; h: number }): string | null {
   const hit = framesInOrder(nodes).find((f) => boxesOverlap(frameOccupiedBox(box), frameOccupiedBox(frameBoxOf(f))));
-  return hit ? `Frame bertumpuk dengan ${frameTitleOf(hit) || "Frame"}` : null;
+  return hit ? `Space bertumpuk dengan ${frameTitleOf(hit) || "Space"}` : null;
 }
 
 export type FrameCreateResult =
@@ -140,7 +141,7 @@ export function tryCreateFrameFromSelection(nodes: Node[], selectedIds: Iterable
     shift = { dx: spot.x - wanted.x, dy: spot.y - wanted.y };
     fit = { ok: true, box: { ...wanted, x: spot.x, y: spot.y } };
   }
-  if (!fit.ok) return { ok: false, reason: "overlap", message: `Frame bertumpuk dengan ${fit.overlapWith}` };
+  if (!fit.ok) return { ok: false, reason: "overlap", message: `Space bertumpuk dengan ${fit.overlapWith}` };
   const box = fit.box;
   const frame = frameNode({
     id: newFrameId,
@@ -344,7 +345,7 @@ export function applyMembershipChanges(nodes: Node[], changes: readonly Membersh
 export function membershipToastText(nodes: readonly Node[], change: MembershipChange): string {
   const titleOf = (id: string) => {
     const f = nodes.find((n) => n.id === id);
-    return (f && frameTitleOf(f)) || "Frame";
+    return (f && frameTitleOf(f)) || "Space";
   };
   return change.to ? `Masuk ke ${titleOf(change.to)}` : `Keluar dari ${titleOf(change.from ?? "")}`;
 }
@@ -466,7 +467,7 @@ function slotInFrame(nodes: readonly Node[], frame: Node, node: Node): { positio
   const { w: nw, h: nh } = dimOf(node);
   const { w: fw, h: fh } = dimOf(frame);
   const originX = frame.position.x + FRAME_PAD;
-  const originY = frame.position.y + FRAME_PAD;
+  const originY = frame.position.y + FRAME_PAD + FRAME_LABEL_INSET; // under the label band
   const innerRight = frame.position.x + fw - FRAME_PAD;
   const members = frameMembers(nodes, frame.id).filter((m) => m.id !== node.id).map(boxOf);
   const hits = (x: number, y: number) =>

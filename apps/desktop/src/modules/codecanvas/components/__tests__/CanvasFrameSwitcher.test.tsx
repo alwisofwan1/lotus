@@ -7,64 +7,65 @@ const chip = (n: number, extra: Partial<FrameChip> = {}): FrameChip => ({
   frameId: `f${n}`,
   index: n,
   label: String(n),
-  name: `Frame ${n}`,
+  name: `Space ${n}`,
   status: "idle",
   tone: "idle",
   needsYou: false,
+  color: "#A8BB72",
   ...extra,
 });
 
-describe("CanvasFrameSwitcher compact (docked command bar)", () => {
-  it("shows one trigger for the active Frame, and the menu lists every Frame plus New Frame", () => {
+describe("CanvasFrameSwitcher — Space pills", () => {
+  it("draws one pill per Space with its name and colour, the active one current", () => {
     const onGoToFrame = vi.fn();
+    render(<CanvasFrameSwitcher chips={[chip(1), chip(2)]} overflow={[]} activeFrameId="f2" onGoToFrame={onGoToFrame} onCreateFrame={vi.fn()} />);
+    const pills = screen.getAllByRole("button", { name: /^Space \d/ });
+    expect(pills.map((p) => p.textContent)).toEqual(["Space 1", "Space 2"]);
+    expect(pills[1]).toHaveAttribute("aria-current", "true");
+    expect(pills[0].style.getPropertyValue("--space-color")).toBe("#A8BB72");
+    fireEvent.click(pills[0]);
+    expect(onGoToFrame).toHaveBeenCalledWith("f1");
+  });
+
+  it("marks a Space that needs you with a ping and says so in words", () => {
+    render(<CanvasFrameSwitcher chips={[chip(1, { needsYou: true, tone: "blocked", status: "needs-you" })]} overflow={[]} onGoToFrame={vi.fn()} onCreateFrame={vi.fn()} />);
+    const pill = screen.getByRole("button", { name: /needs you/ });
+    expect(pill).toHaveAttribute("data-needs-you", "true");
+    expect(pill.querySelector(".canvas-frame-chip-ping")).not.toBeNull();
+  });
+
+  it("folds Spaces past the limit into +N with a menu", () => {
+    const onGoToFrame = vi.fn();
+    render(<CanvasFrameSwitcher chips={[1, 2, 3, 4].map((n) => chip(n))} overflow={[chip(5)]} onGoToFrame={onGoToFrame} onCreateFrame={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "+1" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Space 5/ }));
+    expect(onGoToFrame).toHaveBeenCalledWith("f5");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("offers New Space while there is room, and none at the limit", () => {
     const onCreateFrame = vi.fn();
-    render(
-      <CanvasFrameSwitcher
-        compact
-        chips={[chip(1), chip(2)]}
-        overflow={[chip(3)]}
-        activeFrameId="f2"
-        onGoToFrame={onGoToFrame}
-        onCreateFrame={onCreateFrame}
-      />,
-    );
-    const trigger = screen.getByRole("button", { name: "Frames, Frame 2 active" });
-    expect(screen.queryByRole("menu")).toBeNull();
-
-    fireEvent.click(trigger);
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "1Frame 1",
-      "2Frame 2",
-      "3Frame 3",
-      "New Frame",
-    ]);
-    fireEvent.click(screen.getByRole("menuitem", { name: /Frame 3/ }));
-    expect(onGoToFrame).toHaveBeenCalledWith("f3");
-    expect(screen.queryByRole("menu")).toBeNull();
-
-    fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole("menuitem", { name: "New Frame" }));
+    const { rerender } = render(<CanvasFrameSwitcher chips={[chip(1)]} overflow={[]} onGoToFrame={vi.fn()} onCreateFrame={onCreateFrame} />);
+    fireEvent.click(screen.getByRole("button", { name: "New Space" }));
     expect(onCreateFrame).toHaveBeenCalledOnce();
+    rerender(<CanvasFrameSwitcher chips={[1, 2, 3, 4].map((n) => chip(n))} overflow={[]} onGoToFrame={vi.fn()} onCreateFrame={onCreateFrame} />);
+    expect(screen.queryByRole("button", { name: "New Space" })).toBeNull();
   });
 
-  it("says on the trigger when any Frame needs you, folded or not", () => {
-    render(
-      <CanvasFrameSwitcher
-        compact
-        chips={[chip(1)]}
-        overflow={[chip(2, { needsYou: true, tone: "blocked" })]}
-        activeFrameId="f1"
-        onGoToFrame={vi.fn()}
-        onCreateFrame={vi.fn()}
-      />,
-    );
-    const trigger = screen.getByRole("button", { name: "Frames, Frame 1 active · needs you" });
-    expect(trigger).toHaveAttribute("data-needs-you", "true");
+  it("ends with the Overview toggle, pressed while it is open", () => {
+    const onToggle = vi.fn();
+    const { rerender } = render(<CanvasFrameSwitcher chips={[chip(1)]} overflow={[]} onGoToFrame={vi.fn()} onCreateFrame={vi.fn()} overview={{ open: false, onToggle }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Overview of all Spaces" }));
+    expect(onToggle).toHaveBeenCalledOnce();
+    rerender(<CanvasFrameSwitcher chips={[chip(1)]} overflow={[]} onGoToFrame={vi.fn()} onCreateFrame={vi.fn()} overview={{ open: true, onToggle }} />);
+    expect(screen.getByRole("button", { name: "Leave overview" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("is just the New Frame button while there are no Frames", () => {
-    render(<CanvasFrameSwitcher compact chips={[]} overflow={[]} onGoToFrame={vi.fn()} onCreateFrame={vi.fn()} />);
-    expect(screen.getByRole("button", { name: "New Frame" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Frames/ })).toBeNull();
+  it("moves between pills with the arrow keys", () => {
+    render(<CanvasFrameSwitcher chips={[chip(1), chip(2)]} overflow={[]} onGoToFrame={vi.fn()} onCreateFrame={vi.fn()} />);
+    const [first, second] = screen.getAllByRole("button", { name: /^Space \d/ });
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    expect(second).toHaveFocus();
   });
 });

@@ -59,8 +59,8 @@ describe("createFrameFromSelection", () => {
   it("names Frames in sequence", () => {
     const first = createFrameFromSelection([node("a", "note"), node("b", "note", { x: 3000, y: 0 })], ["a"], "fr1");
     const second = createFrameFromSelection(first, ["b"], "fr2");
-    expect((first.find((n) => n.id === "fr1")!.data as { title: string }).title).toBe("Frame 1");
-    expect((second.find((n) => n.id === "fr2")!.data as { title: string }).title).toBe("Frame 2");
+    expect((first.find((n) => n.id === "fr1")!.data as { title: string }).title).toBe("Space 1");
+    expect((second.find((n) => n.id === "fr2")!.data as { title: string }).title).toBe("Space 2");
   });
 
   it("moves a node out of its old Frame: one Frame per node", () => {

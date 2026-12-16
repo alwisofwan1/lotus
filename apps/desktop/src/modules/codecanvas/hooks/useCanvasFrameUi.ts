@@ -6,9 +6,11 @@ import { getTerminalActivity } from "@/modules/codespace/services/terminal-activ
 import type { FrameActions } from "../components/nodes/frame-actions-context";
 import { canvasFrameDropStore } from "../services/canvas-frame-drop-store";
 import { canvasFrameNoticeStore } from "../services/canvas-frame-notice-store";
-import { markFirstFrameHintSeen, readFirstFrameHintSeen, shouldShowFirstFrameHint } from "../services/canvas-frame-hint";
 import { pickFrameSuggestion, readDismissedSuggestions, writeDismissedSuggestions } from "../services/canvas-frame-suggestion";
 import { buildFrameSwitcher } from "../services/canvas-frame-switcher";
+import { frameColorCss } from "../services/canvas-frame-palette";
+import { canvasSpaceFlashStore } from "../services/canvas-space-flash-store";
+import { pickSpaceNotice } from "../services/canvas-space-notice";
 import {
   canAddFrame,
   canCreateFrame,
@@ -67,10 +69,10 @@ interface FrameUiDeps {
 }
 
 /**
- * The Frame UI around the canvas (ADR-0050): the membership toast with its Undo, switcher / ⌥N
- * navigation, the NL and voice Frame commands, the title-tab actions, the delete-with-contents
- * dialog, the first-Frame hint and the Frame Suggestion. Lifted out of CanvasPage, which only
- * wires the result into the tree.
+ * The Space UI around the canvas (ADR-0050; Frames are called Spaces in the UI): the Notice Lane
+ * (membership toast with its Undo, refusals, the Space Suggestion), switcher / ⌥N navigation with
+ * the name flash, the NL and voice Frame commands, the Space actions and the delete-with-contents
+ * dialog. Lifted out of CanvasPage, which only wires the result into the tree.
  */
 export function useCanvasFrameUi(deps: FrameUiDeps) {
   const {
@@ -116,8 +118,11 @@ export function useCanvasFrameUi(deps: FrameUiDeps) {
   // ── Switcher, navigation, send-selection ──
   const frameSwitcher = useMemo(() => buildFrameSwitcher(nodes, liveAgentStatuses), [nodes, liveAgentStatuses]);
   const goToFrame = useCallback((frameId: string) => {
-    if (!nodesLatestRef.current.some((n) => n.id === frameId && isFrameNode(n))) return;
+    const frame = nodesLatestRef.current.find((n) => n.id === frameId && isFrameNode(n));
+    if (!frame) return;
     focusFrame(frameId);
+    const colorId = (frame.data as { colorId?: unknown }).colorId;
+    canvasSpaceFlashStore.show(frameTitleOf(frame) || "Space", frameColorCss(typeof colorId === "string" ? colorId : undefined));
   }, [focusFrame, nodesLatestRef]);
   // Numbered like the switcher chips and the Overview labels: array order, one shared function.
   const frameIdAt = (index: number): string | undefined => framesInOrder(nodesLatestRef.current)[index - 1]?.id;
@@ -149,22 +154,22 @@ export function useCanvasFrameUi(deps: FrameUiDeps) {
       }
       if (command.kind === "move-to-frame") {
         if (!moveIntoFrameWithToast(command.nodeIds, command.frameId)) {
-          return { error: command.frameId ? "Already in that Frame." : "Not in a Frame." };
+          return { error: command.frameId ? "Already in that Space." : "Not in a Space." };
         }
         return {};
       }
       const members = current.filter((n) => command.nodeIds.includes(n.id));
-      if (!canCreateFrame(members)) return { error: "Nothing there can go in a Frame." };
+      if (!canCreateFrame(members)) return { error: "Nothing there can go in a Space." };
       // Ask first, so a refusal is reported for what it is (Frame limit, overlap), not as "nothing there".
       const dry = tryCreateFrameFromSelection(current, members.map((n) => n.id), "dry-run", { title: command.title });
       if (!dry.ok) return { error: dry.message };
       const frameId = createFrame(members.map((n) => n.id), { title: command.title });
-      if (!frameId) return { error: "Nothing there can go in a Frame." };
+      if (!frameId) return { error: "Nothing there can go in a Space." };
       const changes: MembershipChange[] = members
         .filter((n) => !isFrameNode(n))
         .map((n) => ({ nodeId: n.id, from: frameIdOf(n), to: frameId }));
       offerMembershipToast(changes, {
-        text: command.title ? `Frame ${command.title} dibuat` : "Frame dibuat",
+        text: command.title ? `Space ${command.title} dibuat` : "Space dibuat",
         undo: () => {
           dissolveFrame([frameId]);
           applyFrameMembership(changes.filter((c) => c.from), "reverse");
@@ -241,26 +246,13 @@ export function useCanvasFrameUi(deps: FrameUiDeps) {
     setFrameDeleteTarget(null);
   }, [frameDeleteTarget, dissolveFrame]);
 
-  // ── First-Frame hint and Frame Suggestion ──
-  const [firstFrameHintSeen, setFirstFrameHintSeen] = useState(true); // true until storage is read: no flash
-  // Storage is only readable after mount (static export / SSR render with the default).
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { setFirstFrameHintSeen(readFirstFrameHintSeen()); }, []);
-  const dismissFirstFrameHint = useCallback(() => {
-    markFirstFrameHintSeen();
-    setFirstFrameHintSeen(true);
-  }, []);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (!firstFrameHintSeen && nodes.some(isFrameNode)) dismissFirstFrameHint();
-  }, [firstFrameHintSeen, nodes, dismissFirstFrameHint]);
-  const showFirstFrameHint = shouldShowFirstFrameHint(nodes, firstFrameHintSeen);
+  // ── Space Suggestion (the first-Frame hint is gone: decision 6, two ways to make a Space) ──
   const [dismissedSuggestions, setDismissedSuggestions] = useState<ReadonlySet<string> | null>(null); // null until storage is read
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { setDismissedSuggestions(readDismissedSuggestions()); }, []);
   const frameSuggestion = useMemo(
-    () => (showFirstFrameHint || !dismissedSuggestions || !canAddFrame(nodes) ? null : pickFrameSuggestion(nodes, dismissedSuggestions)),
-    [nodes, showFirstFrameHint, dismissedSuggestions],
+    () => (!dismissedSuggestions || !canAddFrame(nodes) ? null : pickFrameSuggestion(nodes, dismissedSuggestions)),
+    [nodes, dismissedSuggestions],
   );
   const dismissFrameSuggestion = useCallback((key: string) => {
     setDismissedSuggestions((prev) => {
@@ -282,14 +274,20 @@ export function useCanvasFrameUi(deps: FrameUiDeps) {
     [nodes],
   );
 
+  const spaceNotice = pickSpaceNotice({
+    toast: frameToast,
+    onUndo: handleFrameToastUndo,
+    suggestion: frameSuggestion,
+    onAcceptSuggestion: acceptFrameSuggestion,
+    onDismissSuggestion: dismissFrameSuggestion,
+  });
+
   return {
-    frameToast, handleFrameToastUndo, commitFrameDrop,
+    spaceNotice, commitFrameDrop,
     frameSwitcher, goToFrame, goToFrameAt, moveSelectionToFrameAt,
     handleCreateFrameAtCentre, handleFrameToolCreate,
     frameActions, frameDeleteTarget, frameDeleteSummary, frameDeleteTitle, cancelFrameDelete: () => setFrameDeleteTarget(null),
     confirmDeleteWithContents, deleteFrameOnly,
-    showFirstFrameHint, dismissFirstFrameHint,
-    frameSuggestion, dismissFrameSuggestion, acceptFrameSuggestion,
     frameSelectionIds,
   };
 }

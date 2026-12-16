@@ -24,8 +24,8 @@ describe("CanvasFrameDeleteDialog", () => {
     const onDeleteFrameOnly = vi.fn();
     const onDeleteAll = vi.fn();
     render(<CanvasFrameDeleteDialog frameTitle="F" summary={summary} onCancel={vi.fn()} onDeleteFrameOnly={onDeleteFrameOnly} onDeleteAll={onDeleteAll} />);
-    fireEvent.click(screen.getByRole("button", { name: "Delete Frame only" }));
-    fireEvent.click(screen.getByRole("button", { name: "Delete Frame + 3 nodes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete Space only" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete Space + 3 nodes" }));
     expect(onDeleteFrameOnly).toHaveBeenCalledTimes(1);
     expect(onDeleteAll).toHaveBeenCalledTimes(1);
   });

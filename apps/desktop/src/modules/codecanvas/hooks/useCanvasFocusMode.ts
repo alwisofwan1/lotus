@@ -102,7 +102,6 @@ export function useCanvasFocusMode({
     const paneRect = pane.getBoundingClientRect();
     return measureVisibleCanvasArea(paneRect, {
       showToolRail: chromeFlags.showToolRail,
-      topControls: chromeFlags.topControls,
       // The hero is sized to what the open Dock leaves, not stretched underneath it.
       dockInset: readDock ? canvasDockInset(readDock(), paneRect.width) : 0,
     });

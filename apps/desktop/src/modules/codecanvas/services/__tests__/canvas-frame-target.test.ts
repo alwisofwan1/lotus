@@ -73,11 +73,11 @@ describe("placeNewWindowNode", () => {
       && n.position.y < m1.position.y + 200 && n.position.y + 200 > m1.position.y;
     expect(overlaps).toBe(false);
   });
-  it("creates 'Frame 1' fit around a lone node when no Frame exists, with no extra padding", () => {
+  it("creates 'Space 1' fit around a lone node when no Frame exists, with no extra padding", () => {
     const r = placeNewWindowNode([], term("n", 100, 50), { activeFrameId: null });
     const frames = framesInOrder(r.nodes);
     expect(frames).toHaveLength(1);
-    expect((frames[0].data as { title: string }).title).toBe("Frame 1");
+    expect((frames[0].data as { title: string }).title).toBe("Space 1");
     expect(frames[0].position).toEqual({ x: 100, y: 50 });
     expect(r.frameId).toBe(frames[0].id);
     expect(frameMembers(r.nodes, frames[0].id).map((m) => m.id)).toEqual(["n"]);
@@ -109,12 +109,12 @@ describe("placeNewWindowNode", () => {
 });
 
 describe("wrapLooseWindowsInFrame (decision 37, on open)", () => {
-  it("wraps loose window nodes into 'Frame 1', fit with padding 0, ignoring shapes", () => {
+  it("wraps loose window nodes into 'Space 1', fit with padding 0, ignoring shapes", () => {
     const nodes = [term("a", 100, 100), term("b", 600, 400), shape("s")];
     const out = wrapLooseWindowsInFrame(nodes);
     const frames = framesInOrder(out);
     expect(frames).toHaveLength(1);
-    expect((frames[0].data as { title: string }).title).toBe("Frame 1");
+    expect((frames[0].data as { title: string }).title).toBe("Space 1");
     expect(frames[0].position).toEqual({ x: 100, y: 100 });
     expect(frames[0].width).toBe(800);
     expect(frames[0].height).toBe(500);

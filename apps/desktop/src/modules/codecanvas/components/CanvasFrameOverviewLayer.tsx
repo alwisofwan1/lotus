@@ -116,7 +116,7 @@ export const CanvasFrameOverviewLayer = memo(function CanvasFrameOverviewLayer({
             style={{ left: ghost.x, top: ghost.y, "--frame-color": frameColorCss((ghostFrame.data as { colorId?: string }).colorId) } as React.CSSProperties}
           >
             <i aria-hidden="true" />
-            {frameTitleOf(ghostFrame) || "Frame"}
+            {frameTitleOf(ghostFrame) || "Space"}
           </div>
         ) : null}
       </div>

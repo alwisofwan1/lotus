@@ -1,25 +1,9 @@
 "use client";
-import {
-  useCanvasBehaviorSettings,
-  type CommandBarRestPref,
-  type TidyMode,
-  type TopControlsPref,
-} from "@/modules/codecanvas/hooks/useCanvasBehaviorSettings";
+import { useCanvasBehaviorSettings, type TidyMode } from "@/modules/codecanvas/hooks/useCanvasBehaviorSettings";
 import type { ToastPosition } from "@/modules/codecanvas/services/agent-completion-toast";
 import { SettingToggleRow } from "@/modules/lotus-settings/components/SettingToggleRow";
-import { SettingSegmentedRow } from "@/modules/lotus-settings/components/SettingSegmentedRow";
 import { SettingSelectRow } from "@/modules/lotus-settings/components/SettingSelectRow";
 import { SettingsSection as Section } from "@/modules/lotus-settings/components/SettingsSection";
-
-const TOP_CONTROLS_OPTIONS: { value: TopControlsPref; label: string }[] = [
-  { value: "top-bar", label: "Top bar" },
-  { value: "command-bar", label: "In command bar" },
-];
-
-const COMMAND_BAR_REST_OPTIONS: { value: CommandBarRestPref; label: string }[] = [
-  { value: "slab", label: "Solid bar (default)" },
-  { value: "veil", label: "Bottom strip" },
-];
 
 const TOAST_POSITION_OPTIONS: { value: ToastPosition; label: string }[] = [
   { value: "bottom-right", label: "Bottom right (default)" },
@@ -48,8 +32,6 @@ export function CanvasBehaviorTab() {
     tidyMode,
     canvasAnimations,
     showToolRail,
-    topControls,
-    commandBarRest,
     toastPosition,
     completionToastAutoDismiss,
     autoOpenBrowserOnDevServer,
@@ -64,20 +46,6 @@ export function CanvasBehaviorTab() {
           description="Drawing tools on the left edge. Off also disables the drawing shortcuts; V and H still work."
           checked={showToolRail}
           onChange={(v) => setBehavior("showToolRail", v)}
-        />
-        <SettingSegmentedRow
-          title="Top controls"
-          description="Project switcher, Canvases and Settings: a top pill, or docked in the command bar."
-          options={TOP_CONTROLS_OPTIONS}
-          value={topControls}
-          onChange={(v) => setBehavior("topControls", v)}
-        />
-        <SettingSegmentedRow
-          title="Command bar"
-          description="Solid bar is always visible; Bottom strip gathers into the bar when you focus it."
-          options={COMMAND_BAR_REST_OPTIONS}
-          value={commandBarRest}
-          onChange={(v) => setBehavior("commandBarRest", v)}
         />
       </Section>
 

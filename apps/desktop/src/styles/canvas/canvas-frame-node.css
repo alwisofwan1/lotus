@@ -1,29 +1,46 @@
-/* Frame node (ADR-0050, LOT2-123). Mockups: plans/codecanvas-frames/mockup/ (0-components, 1-resting,
-   2-hover-selected, 4-rename-menu, 8a-delete-confirm, 8b-first-frame-hint).
+/* Frame node, called "Space" in the UI (ADR-0050, LOT2-123; canvas-frames-dock redesign).
    Colour comes from the --canvas-frame-* theme tokens through --frame-color; every neutral is a
    --canvas-* token. The node wrapper is pointer-transparent (canvas-node-factory), so only the
-   border strips, the title tab and the resize handles opt back in with pointer-events: auto. */
+   border strips, the inside label, the "+" button and the resize handles opt back in with pointer-events: auto. */
 .canvas-frame-node {
-  --frame-line: color-mix(in oklab, var(--frame-color) 24%, transparent);
+  --frame-ring: color-mix(in oklab, var(--frame-color) 18%, transparent);
   position: relative;
   width: 100%;
   height: 100%;
   box-sizing: border-box;
-  border: 1px solid var(--frame-line);
-  border-radius: 14px;
-  background: color-mix(in oklab, var(--frame-color) 3%, transparent);
-  transition: border-color 120ms var(--canvas-ease-out, ease-out), background 120ms var(--canvas-ease-out, ease-out), box-shadow 120ms var(--canvas-ease-out, ease-out);
+  border: 0;
+  border-radius: 22px;
+  /* Soft tint of the Space's colour from the top-left, and a faint inset ring. */
+  background: radial-gradient(120% 80% at 0% 0%, color-mix(in oklab, var(--frame-color) 10%, transparent), color-mix(in oklab, var(--frame-color) 3%, transparent) 60%);
+  box-shadow: inset 0 0 0 1px var(--frame-ring);
+  transition: background 120ms var(--canvas-ease-out, ease-out), box-shadow 200ms var(--canvas-ease-out, ease-out);
 }
-/* Strong border only on hover, selected, or while it is the drop target. */
-.canvas-frame-node:hover,
+.canvas-frame-node:hover { --frame-ring: color-mix(in oklab, var(--frame-color) 40%, transparent); }
+/* Selected: a clear ring plus a soft outer halo. */
 .canvas-frame-node[data-selected="true"] {
-  border-color: color-mix(in oklab, var(--frame-color) 75%, transparent);
-  background: color-mix(in oklab, var(--frame-color) 5%, transparent);
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in oklab, var(--frame-color) 80%, transparent),
+    0 0 0 6px color-mix(in oklab, var(--frame-color) 10%, transparent);
 }
 .canvas-frame-node[data-drop-target="true"] {
-  border: 2px solid var(--frame-color);
   background: color-mix(in oklab, var(--frame-color) 9%, transparent);
-  box-shadow: 0 0 0 4px color-mix(in oklab, var(--frame-color) 20%, transparent);
+  box-shadow:
+    inset 0 0 0 2px var(--frame-color),
+    0 0 0 4px color-mix(in oklab, var(--frame-color) 20%, transparent);
+}
+/* A member waits for the user: a slow breathing glow in the blocked status colour. */
+.canvas-frame-node[data-needs-you="true"]:not([data-overview]) { animation: canvas-frame-breathe 2.6s ease-in-out infinite; }
+@keyframes canvas-frame-breathe {
+  0%, 100% {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--canvas-status-blocked) 45%, transparent),
+      0 0 0 0 color-mix(in oklab, var(--canvas-status-blocked) 0%, transparent);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklab, var(--canvas-status-blocked) 75%, transparent),
+      0 0 40px 2px color-mix(in oklab, var(--canvas-status-blocked) 16%, transparent);
+  }
 }
 
 /* Move grips: the four border strips. */
@@ -33,100 +50,148 @@
 .canvas-frame-edge--left { left: -5px; top: 0; bottom: 0; width: 10px; }
 .canvas-frame-edge--right { right: -5px; top: 0; bottom: 0; width: 10px; }
 
-/* Title tab, top-left, 28px tall, OUTSIDE the box (decision 35): 4px above the border, in the
-   FRAME_TAB_STRIP (32px) that canvas-frame-geometry reserves above every Frame. */
-.canvas-frame-tab {
+/* Label INSIDE the box, top-left: dot, name, "N nodes", "needs you". Members tile below it
+   (FRAME_LABEL_INSET in canvas-frame-geometry). It is also a move grip and a keyboard stop. */
+.canvas-frame-label {
   position: absolute;
-  top: -33px; /* 28px tab + 4px gap + 1px border */
-  left: 14px;
-  height: 28px;
-  display: inline-flex;
+  top: 14px;
+  left: 16px;
+  max-width: calc(100% - 72px);
+  display: flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0 0.35rem 0 0.6rem;
-  border: 1px solid var(--frame-line);
-  border-radius: 9px;
-  background: var(--cc-chrome-bg, var(--canvas-bg, #0b0b10));
+  gap: 8px;
   color: var(--canvas-text);
-  font: 500 0.78rem/1 var(--canvas-font-ui, inherit);
+  font: 600 13px/20px var(--canvas-font-ui, inherit);
+  letter-spacing: -0.01em;
   white-space: nowrap;
+  user-select: none;
   pointer-events: auto;
   cursor: grab;
-  transform-origin: top left;
+  border-radius: 7px;
 }
-.canvas-frame-node:hover .canvas-frame-tab,
-.canvas-frame-node[data-selected="true"] .canvas-frame-tab {
-  border-color: color-mix(in oklab, var(--frame-color) 75%, transparent);
-}
-.canvas-frame-tab-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 3px;
+.canvas-frame-label:focus-visible { outline: 2px solid var(--canvas-text); outline-offset: 3px; }
+.canvas-frame-label-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
   background: var(--frame-color);
-  flex: 0 0 auto;
+  box-shadow: 0 0 10px var(--frame-color);
 }
-.canvas-frame-tab-title { max-width: 18rem; overflow: hidden; text-overflow: ellipsis; }
-.canvas-frame-tab-count {
-  font: 500 0.7rem/1 var(--canvas-font-mono, ui-monospace, monospace);
+.canvas-frame-label-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.canvas-frame-label-meta {
+  flex: none;
+  font-size: 12px;
+  font-weight: 450;
   color: color-mix(in oklab, var(--canvas-text) 55%, transparent);
+  font-variant-numeric: tabular-nums;
 }
-.canvas-frame-tab-overview { opacity: 0.6; }
-/* Story 40: the title tab is a keyboard stop (Enter / F2 renames). */
-.canvas-frame-tab:focus-visible { outline: 2px solid var(--canvas-text); outline-offset: 2px; }
-/* Overview: an agent inside is waiting for the user (mockup 7, "02 · needs you"). */
-.canvas-frame-node[data-needs-you="true"] {
-  border-color: color-mix(in oklab, var(--canvas-status-blocked) 80%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--canvas-status-blocked) 18%, transparent);
+.canvas-frame-label-need {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--canvas-status-blocked) 14%, transparent);
+  color: var(--canvas-status-blocked-ink);
+  font: 600 11px/1.3 var(--canvas-font-ui, inherit);
 }
-.canvas-frame-node[data-needs-you="true"] .canvas-frame-tab { border-color: color-mix(in oklab, var(--canvas-status-blocked) 80%, transparent); }
-.canvas-frame-node[data-needs-you="true"] .canvas-frame-tab-overview { opacity: 1; color: var(--canvas-status-blocked-ink); }
-.canvas-frame-tab-enter { color: var(--frame-color); }
-.canvas-frame-tab-input {
+.canvas-frame-label-input {
   min-width: 6rem;
   max-width: 24rem;
-  padding: 0;
+  padding: 0 4px;
   border: 0;
+  border-radius: 6px;
   outline: none;
   background: transparent;
+  box-shadow: 0 0 0 1.5px var(--canvas-text);
   color: inherit;
   font: inherit;
   cursor: text;
 }
-.canvas-frame-tab:has(.canvas-frame-tab-input) {
-  border-color: var(--canvas-text);
-  box-shadow: 0 0 0 2px color-mix(in oklab, var(--canvas-text) 22%, transparent);
-}
-/* Tab buttons show on hover, selection or keyboard focus; 24px hit targets. */
-.canvas-frame-tab-actions { display: inline-flex; align-items: center; gap: 0.1rem; opacity: 0; transition: opacity 120ms; }
-.canvas-frame-node:hover .canvas-frame-tab-actions,
-.canvas-frame-node[data-selected="true"] .canvas-frame-tab-actions,
-.canvas-frame-tab-actions:focus-within { opacity: 1; }
-.canvas-frame-tab-btn {
+/* "+" at the inside top-right: shows on hover, selection or keyboard focus; 28px hit target. */
+.canvas-frame-add {
+  position: absolute;
+  top: 10px;
+  right: 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   border: 0;
-  border-radius: 7px;
-  background: none;
-  color: color-mix(in oklab, var(--canvas-text) 70%, transparent);
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--canvas-text) 6%, transparent);
+  color: color-mix(in oklab, var(--canvas-text) 62%, transparent);
+  opacity: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: opacity 200ms, background 120ms, color 120ms;
+}
+.canvas-frame-node:hover .canvas-frame-add,
+.canvas-frame-node[data-selected="true"] .canvas-frame-add,
+.canvas-frame-add:focus-visible { opacity: 1; }
+.canvas-frame-add:hover { background: color-mix(in oklab, var(--canvas-text) 12%, transparent); color: var(--canvas-text); }
+.canvas-frame-add:focus-visible { outline: 2px solid var(--canvas-text); outline-offset: 2px; }
+
+/* Selection pill (portal to body): Add, colours, Fit, more. Screen px at any zoom. */
+.canvas-frame-pill {
+  position: fixed;
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--cc-chrome-border, color-mix(in oklab, var(--canvas-text) 14%, transparent));
+  border-radius: 12px;
+  background: var(--cc-chrome-bg, var(--canvas-bg, #14141b));
+  color: var(--canvas-text);
+  font: 500 12px/1 var(--canvas-font-ui, inherit);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+}
+.canvas-frame-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: color-mix(in oklab, var(--canvas-text) 82%, transparent);
+  font: inherit;
   cursor: pointer;
 }
-.canvas-frame-tab-btn:hover { background: color-mix(in oklab, var(--canvas-text) 12%, transparent); color: var(--canvas-text); }
-.canvas-frame-tab-btn:focus-visible { outline: 2px solid var(--canvas-text); outline-offset: -2px; }
+.canvas-frame-pill-btn--icon { width: 28px; padding: 0; justify-content: center; }
+.canvas-frame-pill-btn:hover,
+.canvas-frame-pill-btn[aria-expanded="true"] { background: color-mix(in oklab, var(--canvas-text) 9%, transparent); color: var(--canvas-text); }
+.canvas-frame-pill-sep { width: 1px; height: 16px; margin: 0 2px; background: color-mix(in oklab, var(--canvas-text) 14%, transparent); }
+.canvas-frame-pill-swatches { display: inline-flex; align-items: center; gap: 5px; padding: 0 3px; }
+.canvas-frame-pill-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--node-floor-solid);
+  cursor: pointer;
+}
+.canvas-frame-pill-swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--cc-chrome-bg, var(--canvas-bg, #14141b)), 0 0 0 3.5px var(--canvas-text); }
+.canvas-frame-pill-btn:focus-visible,
+.canvas-frame-pill-swatch:focus-visible { outline: 2px solid var(--canvas-text); outline-offset: 2px; }
 
 /* Decision 32: zoomed in, a Frame has no chrome at all (the canvas looks like it did before Frames).
    CanvasFrameChromeMarker sets data-frame-chrome from the zoom; a Frame that is the drop target, in the
    Overview, being renamed or showing a menu opts back in through data-chrome-force. Hidden grips are
    removed (display: none), not just faded, so nothing invisible can catch a pointer. */
 .react-flow:has(.canvas-frame-chrome-marker[data-frame-chrome="off"]) .canvas-frame-node:not([data-chrome-force="true"]) {
-  border-color: transparent;
   background: transparent;
   box-shadow: none;
+  animation: none;
   pointer-events: none;
 }
-.react-flow:has(.canvas-frame-chrome-marker[data-frame-chrome="off"]) .canvas-frame-node:not([data-chrome-force="true"]) :is(.canvas-frame-edge, .canvas-frame-tab, .react-flow__resize-control) {
+.react-flow:has(.canvas-frame-chrome-marker[data-frame-chrome="off"]) .canvas-frame-node:not([data-chrome-force="true"]) :is(.canvas-frame-edge, .canvas-frame-label, .canvas-frame-add, .react-flow__resize-control) {
   display: none;
 }
 .canvas-frame-chrome-marker { width: 0; height: 0; overflow: hidden; pointer-events: none; opacity: 0; }
@@ -178,23 +243,6 @@
 .canvas-frame-tab-menu-key { font: 500 0.7rem/1 var(--canvas-font-mono, ui-monospace, monospace); color: color-mix(in oklab, var(--canvas-text) 55%, transparent); }
 .canvas-frame-tab-menu-item--danger { color: var(--canvas-status-error-ink); }
 .canvas-frame-tab-menu-sep { height: 1px; margin: 0.3rem 0.4rem; background: color-mix(in oklab, var(--canvas-text) 12%, transparent); }
-.canvas-frame-tab-menu-colour { padding: 0.45rem 0.55rem 0.5rem; }
-.canvas-frame-tab-menu-colour-head { display: flex; justify-content: space-between; margin-bottom: 0.45rem; color: color-mix(in oklab, var(--canvas-text) 62%, transparent); }
-.canvas-frame-tab-menu-colour-head strong { color: var(--canvas-text); font-weight: 600; }
-.canvas-frame-tab-menu-swatches { display: flex; gap: 0.4rem; }
-.canvas-frame-swatch {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 2px solid transparent;
-  border-radius: 8px;
-  color: var(--node-floor-solid);
-  cursor: pointer;
-}
-.canvas-frame-swatch[aria-checked="true"] { border-color: var(--canvas-text); }
-.canvas-frame-swatch:focus-visible { outline: 2px solid var(--canvas-text); outline-offset: 2px; }
 
 /* Delete-with-contents confirm (8a). */
 .canvas-frame-dialog-scrim {
@@ -255,7 +303,7 @@
 .canvas-frame-dialog-btn--danger { background: var(--canvas-status-error); color: var(--node-floor-solid); }
 .canvas-frame-dialog-btn--danger:hover { background: color-mix(in oklab, var(--canvas-status-error) 88%, var(--canvas-text)); }
 
-/* Selection toolbar (5a) and first-Frame hint (8b). */
+/* Selection toolbar (5a). */
 .canvas-frame-selbar {
   display: inline-flex;
   align-items: center;
@@ -285,89 +333,97 @@
 .canvas-frame-selbar-btn kbd { font: 500 0.68rem/1 var(--canvas-font-mono, ui-monospace, monospace); opacity: 0.6; }
 .canvas-frame-selbar-btn:focus-visible { outline: 2px solid var(--canvas-text); outline-offset: 2px; }
 
-.canvas-frame-hint {
+/* Notice Lane (decision 9): ONE line above the prompt for the membership toast + Undo, a refused
+   create, and the Space Suggestion — one at a time (pickSpaceNotice), so they can never stack. */
+.canvas-space-notice {
   position: absolute;
-  z-index: 8;
+  z-index: 34;
   left: 50%;
-  bottom: 5.2rem;
-  width: min(27rem, calc(100vw - 2rem));
-  transform: translateX(-50%);
-  padding: 1.1rem 1.3rem 1rem;
-  border: 1px solid var(--cc-chrome-border-hi, color-mix(in oklab, var(--canvas-text) 14%, transparent));
-  border-radius: 16px;
-  background: var(--cc-chrome-bg, var(--canvas-bg, #14141b));
-  color: var(--canvas-text);
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
-}
-.canvas-frame-hint h3 { margin: 0 0 0.8rem; font-size: 1rem; font-weight: 600; }
-.canvas-frame-hint ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.55rem; font-size: 0.88rem; }
-.canvas-frame-hint li { display: flex; align-items: center; gap: 0.7rem; }
-.canvas-frame-hint kbd {
-  min-width: 2.1rem;
-  padding: 0.3rem 0.45rem;
-  border: 1px solid color-mix(in oklab, var(--canvas-text) 22%, transparent);
-  border-radius: 7px;
-  text-align: center;
-  font: 500 0.78rem/1 var(--canvas-font-mono, ui-monospace, monospace);
-}
-.canvas-frame-hint-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 0.9rem; font-size: 0.8rem; color: color-mix(in oklab, var(--canvas-text) 60%, transparent); }
-.canvas-frame-hint-ok {
-  min-height: 32px;
-  padding: 0 0.9rem;
-  border: 0;
-  border-radius: 9px;
-  background: var(--canvas-text);
-  color: var(--node-floor-solid);
-  font: 600 0.84rem/1 var(--canvas-font-ui, inherit);
-  cursor: pointer;
-}
-.canvas-frame-hint-ok:focus-visible { outline: 2px solid var(--canvas-text); outline-offset: 2px; }
-
-/* Frame Suggestion chip (decision 26): bottom-centre, one at a time, never over the first-Frame hint. */
-.canvas-frame-suggestion {
-  position: absolute;
-  z-index: 8;
-  left: 50%;
-  bottom: 5.2rem;
+  bottom: 5.25rem;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  max-width: calc(100vw - 2rem);
-  padding: 0.45rem 0.5rem 0.45rem 0.85rem;
+  max-width: min(36rem, calc(100vw - 2rem));
+  padding: 0.4rem 0.4rem 0.4rem 0.9rem;
   border: 1px solid var(--cc-chrome-border-hi, color-mix(in oklab, var(--canvas-text) 14%, transparent));
-  border-radius: 999px;
+  border-radius: 14px;
   background: var(--cc-chrome-bg, var(--canvas-bg, #14141b));
   color: var(--canvas-text);
-  font-size: 0.84rem;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  font-size: 0.8125rem;
+  box-shadow: 0 14px 36px -12px rgba(0, 0, 0, 0.6);
+  animation: canvas-space-notice-in 320ms var(--canvas-ease-out, ease-out);
 }
-.canvas-frame-suggestion-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.canvas-frame-suggestion-ok {
+@keyframes canvas-space-notice-in {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+.canvas-space-notice-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-space-notice[data-kind="status"] { padding-right: 0.9rem; }
+.canvas-space-notice[data-kind="status"]:has(.canvas-space-notice-act) { padding-right: 0.4rem; }
+.canvas-space-notice-act {
+  flex: 0 0 auto;
   min-height: 28px;
-  padding: 0 0.8rem;
+  padding: 0 0.75rem;
   border: 0;
-  border-radius: 999px;
+  border-radius: 9px;
   background: var(--canvas-text);
   color: var(--node-floor-solid);
-  font: 600 0.8rem/1 var(--canvas-font-ui, inherit);
+  font: 600 0.78rem/1 var(--canvas-font-ui, inherit);
   cursor: pointer;
   white-space: nowrap;
 }
-.canvas-frame-suggestion-x {
+.canvas-space-notice-x {
   display: grid;
   place-items: center;
   width: 28px;
   height: 28px;
   border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: color-mix(in oklab, var(--canvas-text) 60%, transparent);
+  border-radius: 8px;
+  background: none;
+  color: color-mix(in oklab, var(--canvas-text) 55%, transparent);
   cursor: pointer;
 }
-.canvas-frame-suggestion-x:hover { color: var(--canvas-text); }
-.canvas-frame-suggestion-ok:focus-visible,
-.canvas-frame-suggestion-x:focus-visible { outline: 2px solid var(--canvas-text); outline-offset: 2px; }
+.canvas-space-notice-x:hover { color: var(--canvas-text); }
+.canvas-space-notice-act:focus-visible,
+.canvas-space-notice-x:focus-visible { outline: 2px solid var(--canvas-text); outline-offset: 2px; }
+
+/* Space flash (decision 8): the Space's name, large and centred while the camera flies there. */
+.canvas-space-flash {
+  position: absolute;
+  z-index: 35;
+  left: 50%;
+  top: 42%;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  font: 650 2.75rem/1.1 var(--canvas-font-body, system-ui, sans-serif);
+  letter-spacing: -0.03em;
+  color: var(--canvas-text);
+  text-shadow: 0 4px 30px rgb(0 0 0 / 0.75);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  animation: canvas-space-flash 1.1s var(--canvas-ease-out, ease-out);
+}
+.canvas-space-flash-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--space-color, var(--canvas-text));
+  box-shadow: 0 0 24px var(--space-color, transparent);
+}
+@keyframes canvas-space-flash {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.94); }
+  25% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  70% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.02); }
+}
+.codecanvas-shell[data-canvas-mode="light"] .canvas-space-flash { text-shadow: 0 2px 24px rgb(255 255 255 / 0.8); }
+@media (prefers-reduced-motion: reduce) {
+  .canvas-space-notice { animation: none; }
+  .canvas-space-flash { display: none; }
+}
 
 /* Frame tool draw preview, tinted like a Frame rather than the shape preview. */
 .canvas-draw-preview[data-shape="frame"] {
@@ -450,33 +506,43 @@
   transform-origin: bottom left;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   box-sizing: border-box;
-  height: 28px;
-  padding: 0 11px;
-  border: 1px solid color-mix(in oklab, var(--frame-color) 45%, transparent);
-  border-radius: 9px;
+  height: 34px;
+  padding: 0 14px 0 12px;
+  border: 1px solid color-mix(in oklab, var(--frame-color) 28%, transparent);
+  border-radius: 11px;
   background: var(--cc-chrome-bg, var(--canvas-bg, #14141b));
   color: var(--canvas-text);
-  font: 600 12.5px/1 var(--canvas-font-ui, inherit);
+  font: 650 15px/1 var(--canvas-font-ui, inherit);
+  letter-spacing: -0.015em;
   white-space: nowrap;
   pointer-events: none;
 }
 .canvas-frame-overview-card-dot {
   flex: none;
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   background: var(--frame-color);
+  box-shadow: 0 0 12px var(--frame-color);
 }
 .canvas-frame-overview-card-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .canvas-frame-overview-card-label {
   flex: none;
-  font-weight: 500;
+  font-size: 12.5px;
+  font-weight: 450;
+  letter-spacing: 0;
   color: color-mix(in oklab, var(--canvas-text) 60%, transparent);
   font-variant-numeric: tabular-nums;
 }
-.canvas-frame-overview-card-enter { flex: none; font-weight: 500; color: var(--frame-color); }
+.canvas-frame-overview-card-enter { flex: none; font-size: 12.5px; font-weight: 500; letter-spacing: 0; color: var(--frame-color); }
+.canvas-frame-node[data-overview="on"][data-needs-you="true"] {
+  box-shadow: 0 0 0 calc(3px / var(--ov-zoom, 1)) color-mix(in oklab, var(--canvas-status-blocked) 45%, transparent);
+}
+/* Member content is quietly dimmed so the Spaces read first. :where() keeps this below the layer's own
+   per-node dimming of the Spaces that are not lit. */
+:where(.react-flow:has(.canvas-frame-overview-layer) .react-flow__node:not(.react-flow__node-frame)) > * { opacity: 0.82; }
 .canvas-frame-node[data-needs-you="true"] .canvas-frame-overview-card { border-color: color-mix(in oklab, var(--canvas-status-blocked) 80%, transparent); }
 .canvas-frame-node[data-needs-you="true"] .canvas-frame-overview-card-label { color: var(--canvas-status-blocked-ink); }
 .canvas-frame-overview-card { transition: border-color 260ms var(--canvas-ease-out, ease-out); }
@@ -519,4 +585,8 @@
   .react-flow:has(.canvas-frame-overview-layer) .react-flow__node > *,
   .canvas-frame-node { transition: none; }
   .canvas-frame-node[data-overview]::after { transition: none; animation: none; }
+  .canvas-frame-node[data-needs-you="true"]:not([data-overview]) {
+    animation: none;
+    box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--canvas-status-blocked) 70%, transparent);
+  }
 }

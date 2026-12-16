@@ -25,18 +25,18 @@ const frames = (n: number): Node[] => Array.from({ length: n }, (_, i) => frame(
 describe("Frame limit (decision 33)", () => {
   it("is 4", () => {
     expect(MAX_FRAMES).toBe(4);
-    expect(FRAME_LIMIT_NOTICE).toBe("Maksimal 4 Frame");
+    expect(FRAME_LIMIT_NOTICE).toBe("Maksimal 4 Space");
   });
   it("allows creating while under the limit and blocks at it", () => {
     expect(canAddFrame(frames(3))).toBe(true);
     expect(frameCreateBlock(frames(3))).toBeNull();
     expect(canAddFrame(frames(4))).toBe(false);
-    expect(frameCreateBlock(frames(4))).toBe("Maksimal 4 Frame");
+    expect(frameCreateBlock(frames(4))).toBe("Maksimal 4 Space");
   });
   it("refuses create-from-selection at the limit and leaves the board alone", () => {
     const nodes = [...frames(4), agent("a", 0, 0), agent("b", 150, 0)];
     const r = tryCreateFrameFromSelection(nodes, ["a", "b"], "new");
-    expect(r).toMatchObject({ ok: false, reason: "limit", message: "Maksimal 4 Frame" });
+    expect(r).toMatchObject({ ok: false, reason: "limit", message: "Maksimal 4 Space" });
     expect(createFrameFromSelection(nodes, ["a", "b"], "new")).toHaveLength(nodes.length);
   });
   it("refuses the Frame tool's box at the limit", () => {
@@ -73,19 +73,19 @@ describe("no overlap on create-from-selection (decision 34)", () => {
   it("refuses with the other Frame's name when the members sit inside it", () => {
     const nodes = [frame("o", "Auth", 0, 0, 600, 600), agent("a", 100, 100), agent("b", 250, 100)];
     expect(tryCreateFrameFromSelection(nodes, ["a", "b"], "new")).toMatchObject({
-      ok: false, reason: "overlap", message: "Frame bertumpuk dengan Auth",
+      ok: false, reason: "overlap", message: "Space bertumpuk dengan Auth",
     });
   });
   it("frameOverlapNotice counts the title-tab strip above a drawn box", () => {
     const nodes = [frame("a", "Auth", 0, 0, 400, 300)];
     // 10px below Auth: clear of its box, but the new box's tab strip would sit on Auth
-    expect(frameOverlapNotice(nodes, { x: 0, y: 310, w: 300, h: 300 })).toBe("Frame bertumpuk dengan Auth");
+    expect(frameOverlapNotice(nodes, { x: 0, y: 310, w: 300, h: 300 })).toBe("Space bertumpuk dengan Auth");
     expect(frameOverlapNotice(nodes, { x: 0, y: 340, w: 300, h: 300 })).toBeNull();
   });
 
   it("frameOverlapNotice names the Frame a drawn box lands on", () => {
     const nodes = [frame("o", "Auth", 0, 0, 300, 200)];
-    expect(frameOverlapNotice(nodes, { x: 100, y: 100, w: 300, h: 300 })).toBe("Frame bertumpuk dengan Auth");
+    expect(frameOverlapNotice(nodes, { x: 100, y: 100, w: 300, h: 300 })).toBe("Space bertumpuk dengan Auth");
     expect(frameOverlapNotice(nodes, { x: 300, y: 0, w: 100, h: 100 })).toBeNull();
   });
 });

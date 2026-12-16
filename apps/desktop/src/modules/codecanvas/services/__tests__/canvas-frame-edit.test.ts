@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { Node } from "@xyflow/react";
 import { FRAME_COLORS, frameColorOf, nextFrameColorId } from "../canvas-frame-palette";
 import { autoFrameName } from "../canvas-frame-naming";
-import { shouldShowFirstFrameHint } from "../canvas-frame-hint";
 import { frameBoxFromDrag, FRAME_PAD } from "../canvas-frame-geometry";
 import {
   createFrameFromSelection,
@@ -87,7 +86,7 @@ describe("creating Frames", () => {
 
   it("an empty Frame gets a colour too", () => {
     const out = appendEmptyFrameAt([frame("a", { title: "Frame 1", colorId: "iris" })], "b", { x: 0, y: 0 });
-    expect(out[1].data).toMatchObject({ title: "Frame 2", colorId: "moss" });
+    expect(out[1].data).toMatchObject({ title: "Space 2", colorId: "moss" });
   });
 
   it("draws a Frame in a dragged box", () => {
@@ -95,7 +94,7 @@ describe("creating Frames", () => {
     expect(out[0].position).toEqual({ x: 10, y: 20 });
     expect(out[0].width).toBe(560);
     expect(out[0].height).toBe(180);
-    expect(out[0].data).toMatchObject({ title: "Frame 1", colorId: "iris" });
+    expect(out[0].data).toMatchObject({ title: "Space 1", colorId: "iris" });
   });
 });
 
@@ -166,25 +165,6 @@ describe("delete with contents", () => {
   it("is a no-op for an unknown Frame", () => {
     expect(deleteFrameWithContents(nodes, "zzz")).toHaveLength(nodes.length);
     expect(frameIdOf(nodes[2])).toBe("f");
-  });
-});
-
-describe("first-Frame hint", () => {
-  const loose = (n: number) => Array.from({ length: n }, (_, i) => node(`n${i}`, "note"));
-  it("shows with 3 loose nodes, no Frame, not yet seen", () => {
-    expect(shouldShowFirstFrameHint(loose(3), false)).toBe(true);
-  });
-  it("needs three nodes", () => {
-    expect(shouldShowFirstFrameHint(loose(2), false)).toBe(false);
-  });
-  it("never shows once any Frame exists", () => {
-    expect(shouldShowFirstFrameHint([...loose(3), frame("f")], false)).toBe(false);
-  });
-  it("never shows again after it was seen", () => {
-    expect(shouldShowFirstFrameHint(loose(5), true)).toBe(false);
-  });
-  it("shapes and session-only skill nodes do not count", () => {
-    expect(shouldShowFirstFrameHint([node("s1", "shape"), node("s2", "shape"), node("k", "skill"), ...loose(2)], false)).toBe(false);
   });
 });
 

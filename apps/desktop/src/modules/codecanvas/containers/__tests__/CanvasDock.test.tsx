@@ -97,16 +97,23 @@ describe("CanvasDock", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("hosts Automation beside its rail, the rail on the outer edge", () => {
+  it("is a tabbed sheet: tabs on top, no side rail, Automation as a fifth tab while it shows", () => {
     const { container } = render(<CanvasDock {...base} dock={dockState()} />);
     const aside = screen.getByRole("complementary", { name: "Dock" });
     expect(aside).toHaveClass("nodrag", "nopan", "nowheel");
+    expect(container.querySelector(".canvas-dock-rail")).toBeNull();
+    expect(aside.firstElementChild).toHaveClass("canvas-dock-head");
     expect(screen.getByTestId("automation-panel")).toBeInTheDocument();
-    // Mirrored: the body first, the rail last (on the right), Close on top of the rail.
-    expect(aside.lastElementChild).toHaveClass("canvas-dock-rail");
-    const railButtons = container.querySelectorAll(".canvas-dock-rail-btn");
-    expect(railButtons[0]).toHaveAccessibleName("Close Dock");
-    expect(screen.getByRole("button", { name: "Automation" })).toHaveAttribute("aria-pressed", "true");
+    const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent);
+    expect(tabs).toEqual(["Inbox", "Agents", "Tasks", "Code", "Automation"]);
+    expect(screen.getByRole("tab", { name: "Automation" })).toHaveAttribute("aria-selected", "true");
+    // The body is the selected tab's panel.
+    expect(screen.getByRole("tabpanel")).toHaveAccessibleName("Automation");
+  });
+
+  it("shows four tabs when an always-there app is showing", () => {
+    render(<CanvasDock {...base} dock={dockState({ app: "fleet" })} />);
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Inbox", "Agents", "Tasks", "Code"]);
   });
 
   it("closes on Escape from inside, and on its Close button", () => {
@@ -121,12 +128,12 @@ describe("CanvasDock", () => {
     it("has a rail item that shows Code, on the board's folder and the file it was asked to open", () => {
       const dock = dockState();
       const { rerender } = render(<CanvasDock {...base} boardFolder="/repo" dock={dock} />);
-      fireEvent.click(screen.getByRole("button", { name: "Code" }));
+      fireEvent.click(screen.getByRole("tab", { name: "Code" }));
       expect(dock.show).toHaveBeenCalledWith("code");
       rerender(
         <CanvasDock {...base} boardFolder="/repo" dock={dockState({ app: "code", code: { request: { path: "/repo/a.ts", seq: 1 } } })} />,
       );
-      expect(screen.getByRole("button", { name: "Code" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("tab", { name: "Code" })).toHaveAttribute("aria-selected", "true");
       expect(screen.getByTestId("code-app")).toHaveAttribute("data-root", "/repo");
       expect(screen.getByTestId("code-app")).toHaveAttribute("data-open", "/repo/a.ts");
     });
@@ -145,16 +152,21 @@ describe("CanvasDock", () => {
     });
   });
 
-  it("badges the Automation rail item with what waits", () => {
-    render(<CanvasDock {...base} dock={dockState({ waiting: [{ app: "automation", label: "Automation", count: 4 }], waitingTotal: 4 })} />);
-    expect(screen.getByRole("button", { name: "Automation, 4 waiting" })).toHaveTextContent("4");
+  it("says in the ⋯ menu what waits in Automation", () => {
+    render(<CanvasDock {...base} dock={dockState({ app: "fleet", waiting: [{ app: "automation", label: "Automation", count: 4 }], waitingTotal: 4 })} />);
+    fireEvent.click(screen.getByRole("button", { name: "More Dock apps" }));
+    expect(screen.getByRole("menuitem", { name: /^Automation/ })).toHaveTextContent("4 waiting");
   });
 
-  it("hosts Factory from its rail item, badged with the runs that need you", () => {
-    const dock = dockState({ waiting: [{ app: "factory", label: "Factory", count: 2 }], waitingTotal: 2 });
+  it("hosts Factory from the ⋯ menu, which says how many runs need you", () => {
+    const dock = dockState({ app: "fleet", waiting: [{ app: "factory", label: "Factory", count: 2 }], waitingTotal: 2 });
     const { rerender } = render(<CanvasDock {...base} dock={dock} />);
-    fireEvent.click(screen.getByRole("button", { name: "Factory, 2 waiting" }));
+    fireEvent.click(screen.getByRole("button", { name: "More Dock apps" }));
+    const item = screen.getByRole("menuitem", { name: /^Factory/ });
+    expect(item).toHaveTextContent("2 waiting");
+    fireEvent.click(item);
     expect(dock.show).toHaveBeenCalledWith("factory");
+    expect(screen.queryByRole("menu")).toBeNull();
     rerender(<CanvasDock {...base} dock={dockState({ app: "factory", factory: { ...dock.factory, focusKey: "o/r#6" } })} />);
     expect(screen.getByTestId("factory-surface")).toHaveTextContent("o/r#6");
   });
@@ -171,11 +183,11 @@ describe("CanvasDock", () => {
     expect(screen.queryByTestId("automation-panel")).toBeNull();
   });
 
-  it("Fleet's rail item switches the Dock to Fleet, without leaving the Dock", () => {
+  it("the Agents tab switches the Dock to Fleet, without leaving the Dock", () => {
     const dock = dockState();
     render(<CanvasDock {...base} dock={dock} />);
-    const item = screen.getByRole("button", { name: "Fleet" });
-    expect(item).toHaveAttribute("aria-pressed", "false");
+    const item = screen.getByRole("tab", { name: "Agents" });
+    expect(item).toHaveAttribute("aria-selected", "false");
     fireEvent.click(item);
     expect(dock.show).toHaveBeenCalledWith("fleet");
     expect(dock.close).not.toHaveBeenCalled();
@@ -186,7 +198,7 @@ describe("CanvasDock", () => {
     const nodes = [{ id: "t1", type: "terminal", position: { x: 0, y: 0 }, data: { label: "build-server", cwd: "/r" } }] as Node[];
     const { container } = render(<CanvasDock {...base} fleet={{ ...fleet, nodes, onFocusNode }} dock={dockState({ app: "fleet" })} />);
     expect(screen.queryByTestId("automation-panel")).toBeNull();
-    expect(screen.getByRole("button", { name: "Fleet" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("tab", { name: "Agents" })).toHaveAttribute("aria-selected", "true");
     expect(container.querySelector(".canvas-dock-fleet")).toHaveTextContent("build-server");
     const row = container.querySelector<HTMLElement>(".canvas-dock-fleet .canvas-fleet-focus");
     expect(row).not.toBeNull();
@@ -194,7 +206,7 @@ describe("CanvasDock", () => {
     expect(onFocusNode).toHaveBeenCalledWith("t1", expect.anything());
   });
 
-  it("widens with the rail's last button and marks the wide state", () => {
+  it("widens with the header's Widen button and marks the wide state", () => {
     const dock = dockState({ wide: true });
     render(<CanvasDock {...base} dock={dock} />);
     expect(screen.getByRole("complementary", { name: "Dock" })).toHaveAttribute("data-wide", "true");
@@ -207,7 +219,7 @@ describe("CanvasDock", () => {
     document.body.appendChild(outside);
     outside.focus();
     const { rerender } = render(<CanvasDock {...base} dock={dockState()} />);
-    screen.getByRole("button", { name: "Automation" }).focus();
+    screen.getByRole("tab", { name: "Automation" }).focus();
     rerender(<CanvasDock {...base} dock={dockState({ open: false })} />);
     expect(document.activeElement).toBe(outside);
     outside.remove();
@@ -232,6 +244,28 @@ describe("CanvasDock", () => {
       expect(onFocusNode).toHaveBeenCalledWith("n1");
     });
 
+    it("lists every waiting item in the Inbox, counted on its tab; an agent card steps aside and flies to it", () => {
+      const registry = createAgentStatusRegistry();
+      registry.publish({ id: "n1", name: "Rex", status: "needs-you" });
+      const close = vi.fn();
+      const onFocusNode = vi.fn();
+      render(<CanvasDock {...base} fleet={{ ...fleet, registry, onFocusNode }} dock={dockState({ app: "inbox", asks: [factoryAsk, automationAsk], close })} />);
+      expect(screen.getByRole("tab", { name: "Inbox, 3 waiting" })).toHaveTextContent("3");
+      expect(screen.getAllByRole("button", { name: /^Open / })).toHaveLength(3);
+      fireEvent.click(screen.getByRole("button", { name: /^Open PR #7, Automation/ }));
+      expect(automationAsk.onOpen).toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: /^Open Rex, Agent/ }));
+      expect(close).toHaveBeenCalled();
+      expect(onFocusNode).toHaveBeenCalledWith("n1");
+    });
+
+    it("says so, calmly, when nothing waits, and shows no count", () => {
+      render(<CanvasDock {...base} fleet={{ ...fleet, registry: createAgentStatusRegistry() }} dock={dockState({ app: "inbox" })} />);
+      expect(screen.getByText("Nothing needs you")).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "Inbox" })).toHaveTextContent(/^Inbox$/);
+    });
+
     it("puts the Dock apps' asks in Fleet's lane, each opening where it is answered", () => {
       render(<CanvasDock {...base} fleet={{ ...fleet, registry: createAgentStatusRegistry() }} dock={dockState({ app: "fleet", asks: [automationAsk] })} />);
       const lane = screen.getByTestId("needs-you-lane");
@@ -245,7 +279,7 @@ describe("CanvasDock", () => {
     it("hosts the shared board's Tasks, polled while it shows, with Delegate saying it is not ready", () => {
       const showFactoryRun = vi.fn();
       const { unmount } = render(<CanvasDock {...base} dock={dockState({ app: "tasks", showFactoryRun, tasks: { focus: { id: "t1", seq: 1 } }, waiting: [{ app: "tasks", label: "Tasks", count: 2 }] })} />);
-      expect(screen.getByRole("button", { name: "Tasks, 2 in review" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("tab", { name: "Tasks" })).toHaveAttribute("aria-selected", "true");
       const surface = screen.getByTestId("tasks-surface");
       expect(surface).toHaveAttribute("data-open", "t1");
       expect(surface).toHaveAttribute("data-spawner", "null");

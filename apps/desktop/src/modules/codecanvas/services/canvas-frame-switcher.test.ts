@@ -5,7 +5,6 @@ import {
   appendEmptyFrameAt,
   frameBounds,
   frameChipTooltip,
-  frameSwitcherSlotCount,
   worstFrameStatus,
 } from "./canvas-frame-switcher";
 
@@ -69,12 +68,16 @@ describe("frameChipTooltip", () => {
   });
 });
 
-describe("frameSwitcherSlotCount", () => {
-  it("counts chips, the +N chip and the + button while there is room", () => {
-    expect(frameSwitcherSlotCount(0, 0)).toBe(1);
-    expect(frameSwitcherSlotCount(2, 0)).toBe(3);
-    expect(frameSwitcherSlotCount(4, 0)).toBe(4);
-    expect(frameSwitcherSlotCount(4, 2)).toBe(5);
+describe("chip colour", () => {
+  it("carries the Space's own colour, falling back to the first palette colour", () => {
+    const nodes = [frame("f1", "A", { data: { title: "A", colorId: "moss" } }), frame("f2", "B")];
+    const { chips } = buildFrameSwitcher(nodes, []);
+    expect(chips[0].color).toBe("var(--canvas-frame-moss, #A8BB72)");
+    expect(chips[1].color).toBe("var(--canvas-frame-iris, #9F95EC)");
+  });
+  it("names an untitled Space 'Space'", () => {
+    const [chip] = buildFrameSwitcher([frame("f1", "")], []).chips;
+    expect(chip.name).toBe("Space");
   });
 });
 
@@ -105,7 +108,7 @@ describe("appendEmptyFrameAt", () => {
     const created = next[1];
     expect(created.id).toBe("new");
     expect(created.type).toBe("frame");
-    expect((created.data as { title: string }).title).toBe("Frame 4");
+    expect((created.data as { title: string }).title).toBe("Space 4");
     expect(created.position.x + (created.width ?? 0) / 2).toBe(1000);
     expect(created.position.y + (created.height ?? 0) / 2).toBe(500);
   });

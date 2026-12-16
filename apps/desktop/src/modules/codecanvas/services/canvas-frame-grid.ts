@@ -1,6 +1,6 @@
 import type { Node } from "@xyflow/react";
 import { arrangeNodeSet, isTiledCanvasNode, type ArrangeBox } from "./canvas-arrange";
-import { FRAME_TAB_STRIP } from "./canvas-frame-geometry";
+import { FRAME_LABEL_INSET, FRAME_TAB_STRIP } from "./canvas-frame-geometry";
 import { frameBoxOf } from "./canvas-frame-space";
 import { frameIdOf, frameMembers, framesInOrder } from "./canvas-frames";
 import type { LayoutBounds } from "./viewport/canvas-visible-frame";
@@ -64,7 +64,8 @@ export function frameGridLayout(nodes: readonly Node[], slot: { width: number; h
   // makes its column/row wider, so slots never overlap.
   const locals = frames.map((frame) => {
     const members = frameMembers(nodes, frame.id);
-    const tiles = arrangeNodeSet(members.filter(isTiledCanvasNode), { fit: slot });
+    // Members tile under the label band, so the Frame (band + tiles) still fills the slot.
+    const tiles = arrangeNodeSet(members.filter(isTiledCanvasNode), { fit: { width: slot.width, height: Math.max(1, slot.height - FRAME_LABEL_INSET) } });
     let gx = Infinity;
     let gy = Infinity;
     for (const b of tiles.values()) {
@@ -75,7 +76,7 @@ export function frameGridLayout(nodes: readonly Node[], slot: { width: number; h
     let right = tiles.size > 0 ? 0 : slot.width;
     let bottom = tiles.size > 0 ? 0 : slot.height;
     for (const [id, b] of tiles) {
-      const placed = { ...b, x: b.x - gx, y: b.y - gy };
+      const placed = { ...b, x: b.x - gx, y: b.y - gy + FRAME_LABEL_INSET };
       local.set(id, placed);
       right = Math.max(right, placed.x + placed.width);
       bottom = Math.max(bottom, placed.y + placed.height);

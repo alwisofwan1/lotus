@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Panel } from "@xyflow/react";
+import { Brain, MessagesSquare } from "lucide-react";
 import { codecanvasMemoryArchiveExpired } from "@/lib/tauri/codecanvas";
 import { isTauri } from "@/lib/tauri/runtime";
 import { useCanvasZoomActions } from "./CanvasZoomControl";
@@ -37,19 +38,18 @@ interface Props {
    */
   sessionConfirm?: { session: CanvasSessionRecord; settle: (go: boolean) => void } | null;
   /**
-   * Command-bar layout: zoom stays in the corner; the Memory / Sessions popovers portal into `bar`
-   * and their rows into the ⋯ menu's `menu` (null while that menu is closed). Absent = the full
-   * corner, as in the Top Bar layout.
+   * Where Memory and Sessions draw: their rows go into the project menu's `menu` slot (null while
+   * that menu is closed) and their popovers into the Top Bar's `pop` slot. The corner itself keeps
+   * only zoom. Elements, not refs: a portal must re-render when its target mounts.
    */
-  docked?: { bar: HTMLElement | null; menu: HTMLElement | null };
+  slots: { pop: HTMLElement | null; menu: HTMLElement | null };
 }
 
 /**
- * The unified bottom-right control instrument: one glass bar carrying zoom + project memory, with
- * the memory panel as a popover above it. Consolidates the old zoom pill and memory chip into a
- * single Panel so the corner reads as one system. Memory is hidden until a project is open.
+ * Zoom in the bottom-right corner, plus the project's Memory and Sessions, which live in the
+ * project menu (Top Bar) and open as popovers under it. One owner for their state, wherever they draw.
  */
-export function CanvasCornerControls({ bounds, nodeCount, projectId, agentNames, onFocusNode, onDispatchSession, sessionConfirm, docked }: Props) {
+export function CanvasCornerControls({ bounds, nodeCount, projectId, agentNames, onFocusNode, onDispatchSession, sessionConfirm, slots }: Props) {
   const { zoom, handleFitAll, handleZoomIn, handleZoomOut } = useCanvasZoomActions(bounds, nodeCount);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
@@ -174,52 +174,36 @@ export function CanvasCornerControls({ bounds, nodeCount, projectId, agentNames,
     </>
   );
 
-  // Command-bar layout: zoom stays in the corner (a bar that slides open under the pointer gets in
-  // the way of the Frame and ⋯ buttons), Memory and Sessions move into the bar's ⋯ menu, and their
-  // popovers open above the bar.
-  // occlusion-exempt: the portals land inside the command bar and its ⋯ menu (which holds the lock), not over the canvas.
-  const dockedExtras = docked ? (
+  // occlusion-exempt: the rows land inside the project menu (which holds the lock) and the popovers
+  // under the Top Bar, never over a node's native WebView by themselves.
+  const hosted = (
     <>
-      {docked.bar && (open || sessionsPopoverOpen)
-        ? createPortal(<div className="canvas-docked-corner-pop">{popovers}</div>, docked.bar)
-        : null}
-      {docked.menu && hasProject
+      {slots.pop && (open || sessionsPopoverOpen) ? createPortal(<div className="canvas-topbar-pop">{popovers}</div>, slots.pop) : null}
+      {slots.menu && hasProject
         ? createPortal(
             <>
-              <button type="button" role="menuitemcheckbox" aria-checked={open} className="canvas-frame-menu-item" onClick={toggleMemory}>
-                <span className="canvas-frame-menu-name">Memory</span>
-                {memory.items.length > 0 ? <span className="canvas-docked-nav-kbd">{memory.items.length}</span> : null}
+              <button type="button" role="menuitemcheckbox" aria-checked={open} className="canvas-project-action" onClick={toggleMemory}>
+                <Brain size={13} strokeWidth={1.9} aria-hidden />
+                <span>Memory</span>
+                {memory.items.length > 0 ? <span className="canvas-project-action-meta">{memory.items.length}</span> : null}
               </button>
-              <button type="button" role="menuitemcheckbox" aria-checked={sessionsPopoverOpen} className="canvas-frame-menu-item" {...{ [SESSION_LIST_TOGGLE_ATTR]: "" }} onClick={toggleSessions}>
-                <span className="canvas-frame-menu-name">Sessions</span>
-                {needsYouByNode.size > 0 ? <span className="canvas-docked-nav-needs-you" role="img" aria-label="An agent needs you" /> : null}
-                {sessions.sessions.length > 0 ? <span className="canvas-docked-nav-kbd">{sessions.sessions.length}</span> : null}
+              <button type="button" role="menuitemcheckbox" aria-checked={sessionsPopoverOpen} className="canvas-project-action" {...{ [SESSION_LIST_TOGGLE_ATTR]: "" }} onClick={toggleSessions}>
+                <MessagesSquare size={13} strokeWidth={1.9} aria-hidden />
+                <span>Sessions</span>
+                {needsYouByNode.size > 0 ? <span className="canvas-project-action-needs" role="img" aria-label="An agent needs you" /> : null}
+                {sessions.sessions.length > 0 ? <span className="canvas-project-action-meta">{sessions.sessions.length}</span> : null}
               </button>
             </>,
-            docked.menu,
+            slots.menu,
           )
         : null}
     </>
-  ) : null;
+  );
 
   return (
     <Panel position="bottom-right" className="canvas-corner-panel">
-      {docked ? dockedExtras : popovers}
-      <CanvasCornerControlBar
-        zoom={zoom}
-        bounds={bounds}
-        onFitAll={handleFitAll}
-        onZoomIn={handleZoomIn}
-        onZoomOut={handleZoomOut}
-        showMemory={hasProject && !docked}
-        memoryOpen={open}
-        memoryCount={memory.items.length}
-        onToggleMemory={toggleMemory}
-        showSessions={hasProject && !docked}
-        sessionsOpen={sessionsPopoverOpen}
-        sessionCount={sessions.sessions.length}
-        onToggleSessions={toggleSessions}
-      />
+      {hosted}
+      <CanvasCornerControlBar zoom={zoom} bounds={bounds} onFitAll={handleFitAll} onZoomIn={handleZoomIn} onZoomOut={handleZoomOut} />
     </Panel>
   );
 }

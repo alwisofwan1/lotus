@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Node } from "@xyflow/react";
 import { arrangeNodeSet } from "../canvas-arrange";
-import { frameOccupiedBox } from "../canvas-frame-geometry";
+import { FRAME_LABEL_INSET, frameOccupiedBox } from "../canvas-frame-geometry";
 import {
   FRAME_GRID_GAP_X,
   FRAME_GRID_GAP_Y,
@@ -81,10 +81,10 @@ describe("frameGridLayout", () => {
     for (const [id, b] of l.boxes) expect(again.boxes.get(id)).toEqual(b);
   });
 
-  it("tiles members with the SAME rule as focus, so focusing never reshapes", () => {
+  it("tiles members with the SAME rule as focus, under the label band, so focusing never reshapes", () => {
     const members = [win("m1", "a"), win("m2", "a"), win("m3", "a")];
     const l = frameGridLayout([frame("a", 100, 100), ...members], SLOT)!;
-    const expected = arrangeNodeSet(members, { fit: SLOT });
+    const expected = arrangeNodeSet(members, { fit: { width: SLOT.width, height: SLOT.height - FRAME_LABEL_INSET } });
     let gx = Infinity;
     let gy = Infinity;
     for (const b of expected.values()) {
@@ -92,7 +92,7 @@ describe("frameGridLayout", () => {
       gy = Math.min(gy, b.y);
     }
     for (const [id, b] of expected) {
-      expect(boxOf(l, id)).toEqual({ x: b.x - gx + 100, y: b.y - gy + 100, width: b.width, height: b.height });
+      expect(boxOf(l, id)).toEqual({ x: b.x - gx + 100, y: b.y - gy + 100 + FRAME_LABEL_INSET, width: b.width, height: b.height });
     }
     expect(boxOf(l, "a")).toMatchObject({ x: 100, y: 100 });
   });

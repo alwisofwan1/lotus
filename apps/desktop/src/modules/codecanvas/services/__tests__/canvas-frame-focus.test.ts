@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Node } from "@xyflow/react";
 import { frameFocusLayout } from "../canvas-frame-focus";
-import { FRAME_TAB_STRIP, frameOccupiedBox } from "../canvas-frame-geometry";
+import { FRAME_LABEL_INSET, FRAME_TAB_STRIP, frameOccupiedBox } from "../canvas-frame-geometry";
 import { boxesOverlap } from "../canvas-frame-space";
 import { frameBoundsInVisibleArea } from "../viewport/canvas-visible-frame";
 
@@ -22,24 +22,24 @@ describe("frameFocusLayout (decision 35)", () => {
     node("loose", { type: "terminal", width: 500, height: 400, position: { x: 3000, y: 0 } }),
   ];
 
-  it("resizes two side-by-side members so their bounds match the area aspect", () => {
+  it("resizes two side-by-side members so their bounds match the area left under the label band", () => {
     const layout = frameFocusLayout(nodes, "F", AREA)!;
     const a = layout.boxes.get("a")!;
     const b = layout.boxes.get("b")!;
     const w = Math.max(a.x + a.width, b.x + b.width) - Math.min(a.x, b.x);
     const h = Math.max(a.y + a.height, b.y + b.height) - Math.min(a.y, b.y);
-    const ratio = w / h / (AREA.width / AREA.height);
+    const ratio = w / h / (AREA.width / (AREA.height - FRAME_LABEL_INSET));
     expect(ratio).toBeGreaterThan(0.95);
     expect(ratio).toBeLessThan(1.05);
   });
 
-  it("the Frame box equals the member bounds and keeps its top-left", () => {
+  it("the Frame box is the label band plus the member bounds and keeps its top-left", () => {
     const layout = frameFocusLayout(nodes, "F", AREA)!;
     const f = layout.boxes.get("F")!;
     expect({ x: f.x, y: f.y }).toEqual({ x: 100, y: 200 });
     const members = ["a", "b"].map((id) => layout.boxes.get(id)!);
     expect(f.x).toBe(Math.min(...members.map((m) => m.x)));
-    expect(f.y).toBe(Math.min(...members.map((m) => m.y)));
+    expect(f.y + FRAME_LABEL_INSET).toBe(Math.min(...members.map((m) => m.y)));
     expect(f.x + f.width).toBe(Math.max(...members.map((m) => m.x + m.width)));
     expect(f.y + f.height).toBe(Math.max(...members.map((m) => m.y + m.height)));
   });
@@ -68,7 +68,7 @@ describe("frameFocusLayout (decision 35)", () => {
     expect(layout.boxes.has("G")).toBe(false);
     expect(layout.boxes.has("g1")).toBe(false);
     const a = layout.boxes.get("a")!;
-    expect({ x: a.x, y: a.y }).toEqual({ x: f.x, y: f.y });
+    expect({ x: a.x, y: a.y }).toEqual({ x: f.x, y: f.y + FRAME_LABEL_INSET });
   });
 
   it("keeps the Frame where it is when the new box clears the neighbour and its tab strip", () => {

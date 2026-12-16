@@ -15,22 +15,12 @@ export const CANVAS_CHROME_INSETS = { left: 80, right: 28, top: 60, bottom: 92 }
 export const CANVAS_BARE_EDGE_INSET = CANVAS_CHROME_INSETS.right;
 
 /**
- * Top safe-area when the top pill is docked into the command bar. The pill is gone, but macOS
- * ALWAYS draws the traffic-light window controls at the top-left (trafficLightPosition {x:18,y:19},
- * ~14px buttons → zone bottom ≈ 33px). A bare side-edge inset (28px) would frame the top row of
- * cells level with the buttons; this reserves a clean ~17px gap below them so content never
- * crowds the OS chrome. Distinct from the top-bar inset (60px), which also clears the floating pill.
- */
-export const CANVAS_TITLEBAR_SAFE_TOP = 50;
-
-/**
  * Which overlay chrome is actually on screen — mirrors the Layout settings
- * (`showToolRail`, `topControls` in useCanvasBehaviorSettings). Omitted fields
+ * (`showToolRail` in useCanvasBehaviorSettings). Omitted fields
  * assume the chrome is visible, preserving today's behaviour.
  */
 export interface CanvasChromeState {
   showToolRail?: boolean;
-  topControls?: "top-bar" | "command-bar";
   /** Screen px the open Canvas Dock covers from the pane's right edge; 0 or omitted when closed. */
   dockInset?: number;
 }
@@ -71,7 +61,7 @@ export interface LayoutBounds {
 
 /**
  * Visible-area rectangle (screen px) for a given canvas pane size. Pass the current chrome
- * state so a hidden tool rail / docked top pill hands its strip back to the layout instead
+ * state so a hidden tool rail hands its strip back to the layout instead
  * of leaving a phantom margin.
  */
 export function measureVisibleCanvasArea(
@@ -79,7 +69,7 @@ export function measureVisibleCanvasArea(
   chrome?: CanvasChromeState,
 ): VisibleCanvasArea {
   const left = chrome?.showToolRail === false ? CANVAS_BARE_EDGE_INSET : CANVAS_CHROME_INSETS.left;
-  const top = chrome?.topControls === "command-bar" ? CANVAS_TITLEBAR_SAFE_TOP : CANVAS_CHROME_INSETS.top;
+  const top = CANVAS_CHROME_INSETS.top;
   // An open Dock is the right edge: the same breathing room as a bare edge, measured from its side.
   const right = chrome?.dockInset ? chrome.dockInset + CANVAS_BARE_EDGE_INSET : CANVAS_CHROME_INSETS.right;
   return {

@@ -4,7 +4,6 @@ import {
   frameBoundsInVisibleArea,
   CANVAS_CHROME_INSETS,
   CANVAS_BARE_EDGE_INSET,
-  CANVAS_TITLEBAR_SAFE_TOP,
   CANVAS_DOCK_EDGE,
   CANVAS_DOCK_WIDTH,
   canvasDockInset,
@@ -33,32 +32,8 @@ describe("measureVisibleCanvasArea", () => {
     expect(area.top).toBe(CANVAS_CHROME_INSETS.top);
   });
 
-  it("keeps a titlebar safe-area (not a bare edge) when the top controls dock into the command bar", () => {
-    const area = measureVisibleCanvasArea({ width: 1440, height: 900 }, { topControls: "command-bar" });
-    // The pill is gone, but the macOS traffic lights are not — reserve room below them.
-    expect(area.top).toBe(CANVAS_TITLEBAR_SAFE_TOP);
-    expect(area.top).toBeGreaterThan(CANVAS_BARE_EDGE_INSET);
-    expect(area.height).toBe(900 - CANVAS_TITLEBAR_SAFE_TOP - CANVAS_CHROME_INSETS.bottom);
-    // Left edge untouched — the rail is still there.
-    expect(area.left).toBe(CANVAS_CHROME_INSETS.left);
-  });
-
-  it("reclaims the left edge but keeps the titlebar safe-area when rail is hidden and controls docked", () => {
-    const area = measureVisibleCanvasArea(
-      { width: 1440, height: 900 },
-      { showToolRail: false, topControls: "command-bar" },
-    );
-    expect(area.left).toBe(CANVAS_BARE_EDGE_INSET);
-    expect(area.top).toBe(CANVAS_TITLEBAR_SAFE_TOP);
-    expect(area.width).toBe(1440 - CANVAS_BARE_EDGE_INSET - CANVAS_CHROME_INSETS.right);
-    expect(area.height).toBe(900 - CANVAS_TITLEBAR_SAFE_TOP - CANVAS_CHROME_INSETS.bottom);
-  });
-
-  it("keeps today's insets for explicit defaults (rail shown, top-bar)", () => {
-    const area = measureVisibleCanvasArea(
-      { width: 1440, height: 900 },
-      { showToolRail: true, topControls: "top-bar" },
-    );
+  it("keeps today's insets for an explicitly shown rail", () => {
+    const area = measureVisibleCanvasArea({ width: 1440, height: 900 }, { showToolRail: true });
     expect(area.left).toBe(CANVAS_CHROME_INSETS.left);
     expect(area.top).toBe(CANVAS_CHROME_INSETS.top);
   });

@@ -94,7 +94,6 @@ export function useCanvasFocusCommands({ flowInstance, focusNode, readDock }: Us
           const paneRect = pane.getBoundingClientRect();
           const area = measureVisibleCanvasArea(paneRect, {
             showToolRail: chrome.showToolRail,
-            topControls: chrome.topControls,
             dockInset: readDock ? canvasDockInset(readDock(), paneRect.width) : 0,
           });
           const companions = alsoShowIds

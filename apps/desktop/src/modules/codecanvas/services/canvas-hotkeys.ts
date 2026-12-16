@@ -81,13 +81,13 @@ const slotCommands = ([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n) => ({
 // current selection into it.
 const frameGoCommands = ([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n) => ({
   id: `frame-go-${n}` as CanvasHotkeyCommandId,
-  title: `Go to Frame ${n}`,
+  title: `Go to Space ${n}`,
   group: "navigation" as const,
   defaultChord: `alt+${n}`,
 }));
 const frameMoveCommands = ([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n) => ({
   id: `frame-move-${n}` as CanvasHotkeyCommandId,
-  title: `Move selection into Frame ${n}`,
+  title: `Move selection into Space ${n}`,
   group: "navigation" as const,
   defaultChord: `alt+shift+${n}`,
 }));

@@ -23,40 +23,23 @@
   --canvas-gold-line: oklch(86% 0.06 82 / 0.58);
 }
 
-/* Top bar — a transparent strip that hosts a centered, floating glass nav pill.
-   It is an ABSOLUTE overlay so the canvas runs full-bleed beneath it: with the
-   strip click-through (pointer-events: none), wheel-zoom and drag-pan in this
-   top region pass straight through to the ReactFlow canvas. Only the pill is
-   interactive. The macOS traffic lights sit over the strip's top-left (the pill
-   is centered, so they never collide). */
+/* Top bar — a transparent, click-through strip holding three small glass pills (CanvasControlCluster):
+   project on the left, Spaces in the centre, Dock on the right. It is an ABSOLUTE overlay so the
+   canvas runs full-bleed beneath it; only the pills take the pointer, so wheel-zoom and drag-pan in
+   the strip pass straight through to ReactFlow. The left padding clears the macOS traffic lights
+   (trafficLightPosition {x:18,y:19}, ~14px buttons). Mockup: mockups/canvas-frames-dock-redesign.html. */
 .canvas-topbar {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
   z-index: 30;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 0.5rem 1rem;
-  pointer-events: none; /* the strip is click-through; only the pill is live */
+  padding: 0.5rem 1rem 0.5rem 5.25rem;
+  pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
 }
-
-/* Command-bar layout: the top pill is gone, so this slim strip preserves the OS window-drag
-   region along the top edge. Interactive only for the drag itself — canvas wheel/pan gestures
-   pass through untouched (same click-through policy as .canvas-topbar). */
-.canvas-drag-strip {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 12px;
-  z-index: 30;
-  user-select: none;
-  -webkit-user-select: none;
-}
+.canvas-topbar-row { position: relative; display: block; }
 
 /* The floating pill */
 .canvas-topnav {
@@ -67,8 +50,6 @@
   /* Height comes from the controls + inset, so it reads as a sibling of the command bar row. */
   box-sizing: border-box;
   min-width: 0;
-  /* keep clear of the traffic lights (left) and the window edge (right) */
-  max-width: min(calc(100% - 10rem), 60rem);
   position: relative;
   padding: var(--cc-inset);
   border-radius: var(--cc-chrome-radius, 13px);
@@ -99,21 +80,6 @@
     background: var(--cc-chrome-bg, rgba(11, 10, 17, 0.92));
   }
 }
-/* Frames as one segmented control: a quiet track, the active Frame a raised pill. */
-.canvas-topnav .canvas-frame-switcher {
-  padding: 2px;
-  border-radius: calc(var(--cc-chrome-radius-sm, 9px) + 2px);
-  background: var(--cc-chrome-fill, color-mix(in oklab, var(--canvas-text) 6%, transparent));
-}
-.canvas-topnav .canvas-frame-chip[aria-current="true"] {
-  background: var(--cc-chrome-fill-on, color-mix(in oklab, var(--canvas-text) 13%, transparent));
-  box-shadow: var(--cc-glass-edge), 0 1px 2px rgb(0 0 0 / 0.3);
-}
-.canvas-topnav .canvas-frame-switcher + .canvas-cc-btn { margin-left: 0.25rem; }
-/* The Lotus mark is a glyph like every other control: monochrome, full colour on hover. */
-.canvas-topbar-lotus-btn img { filter: grayscale(1) brightness(1.5); opacity: 0.72; transition: filter 150ms ease, opacity 150ms ease; }
-.canvas-topbar-lotus-btn:hover img { filter: none; opacity: 1; }
-
 /* ── Project switcher (replaces the static app label) ──
    Trigger = chevron + active project name; dropdown lists every project plus
    browse / new / close actions. Skinned from the shared --cc-chrome-* tokens. */
@@ -243,38 +209,50 @@
 .canvas-project-action--primary { color: color-mix(in oklab, var(--canvas-accent) 88%, var(--cc-chrome-ink)); }
 .canvas-project-action--primary > svg { color: var(--canvas-accent); }
 .canvas-project-action--primary:hover { background: var(--cc-chrome-accent-soft); color: var(--canvas-accent); }
-/* The shared control cluster (CanvasControlCluster): [project] | [Frames + Overview] | [Fleet + Settings].
-   Used by the bottom command bar and the Top Bar, so tile size, icon size, gaps and dividers are
-   defined once. */
+/* The Top Bar's zones (CanvasControlCluster). The centre pill is centred on the WINDOW, not between
+   its neighbours, so the Spaces never shift when the project name changes length. */
 .canvas-cc {
-  display: inline-flex;
+  position: relative;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   min-width: 0;
 }
-.canvas-cc-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.125rem;
-  min-width: 0;
+.canvas-cc-zone { display: inline-flex; align-items: center; gap: 0.125rem; min-width: 0; }
+.canvas-cc-start { flex: 0 1 auto; max-width: 30%; }
+.canvas-cc-center {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+  max-width: min(46rem, calc(100% - 22rem));
 }
-.canvas-cc-group:first-child { flex: 1 1 auto; }
-.canvas-cc-group:not(:first-child) { flex: 0 0 auto; }
-.canvas-cc-div {
-  flex: 0 0 auto;
-  width: 1px;
-  height: 1.125rem;
-  margin: 0 0.375rem;
-  background: var(--cc-chrome-border-hi, color-mix(in oklab, var(--canvas-text) 15%, transparent));
-}
+.canvas-cc-end { flex: 0 0 auto; margin-left: auto; }
 .canvas-cc .canvas-cc-btn { width: var(--cc-control); height: var(--cc-control); }
 .canvas-topnav .canvas-project-trigger { max-width: 14rem; }
-/* Narrow windows: drop the quiet extras first, then the chips (Overview still reaches every Frame). */
+/* Memory / Sessions popovers open under the project pill (portalled in by CanvasCornerControls). */
+.canvas-topbar-pop-anchor { position: absolute; left: 0; top: 100%; width: 0; height: 0; }
+.canvas-topbar-pop { position: absolute; left: 0; top: 0.625rem; z-index: 40; }
+.canvas-project-slot { display: contents; }
+.canvas-project-action-meta { margin-left: auto; font-size: 0.7rem; color: var(--cc-chrome-ink-quiet, var(--text-muted)); font-variant-numeric: tabular-nums; }
+.canvas-project-action-needs {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--canvas-status-blocked);
+}
+.canvas-project-action-needs + .canvas-project-action-meta { margin-left: 0.4rem; }
+a.canvas-project-action { text-decoration: none; }
+/* Narrow windows: drop the quiet extras first, then the Spaces (the Overview still reaches every Space). */
 @media (max-width: 760px) {
   .canvas-topnav .canvas-machine,
   .canvas-topnav .canvas-topbar-dev { display: none; }
 }
 @media (max-width: 560px) {
-  .canvas-topnav .canvas-frame-switcher { display: none; }
+  .canvas-cc-center { display: none; }
 }
 .canvas-workflow-edit-chip {
   display: inline-flex;
@@ -408,23 +386,6 @@ button.canvas-topbar-machine:focus-visible { outline: 2px solid var(--canvas-foc
 .canvas-machine-actions { display: flex; flex-direction: column; gap: 1px; }
 .canvas-machine-actions .canvas-project-action[data-primary] { color: var(--canvas-accent); }
 .canvas-machine-actions .canvas-project-action:disabled { opacity: 0.6; cursor: default; }
-
-.canvas-topbar-lotus-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: var(--cc-control);
-  height: var(--cc-control);
-  border: none;
-  background: transparent;
-  border-radius: var(--cc-chrome-radius-sm, 9px);
-  cursor: pointer;
-  padding: 0;
-  transition: opacity 150ms ease, transform 150ms ease;
-}
-.canvas-topbar-lotus-btn:hover  { opacity: 0.8; transform: scale(1.08); }
-.canvas-topbar-lotus-btn:active { transform: scale(0.93); }
 
 /* Main row */
 /* position: relative anchors the absolute Canvas Sidebar Reveal Control to the edge. */

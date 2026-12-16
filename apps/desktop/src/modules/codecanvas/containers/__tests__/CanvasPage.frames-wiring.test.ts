@@ -19,8 +19,8 @@ describe("CanvasPage Frames wiring (LOT2-122)", () => {
   it("offers Undo in the toast through the shared history", () => {
     expect(source).toMatch(/useShapeHistory\(\{[^}]*\}\)/);
     expect(ui).toMatch(/handleFrameToastUndo[\s\S]*?undoHistory\(\)/);
-    expect(source).toContain("<CanvasFrameToast");
-    expect(readFileSync(resolve(process.cwd(), "src/modules/codecanvas/components/CanvasFrameToast.tsx"), "utf8")).toContain('data-testid="frame-membership-toast"');
+    expect(ui).toMatch(/pickSpaceNotice\(\{[\s\S]*?onUndo: handleFrameToastUndo/);
+    expect(source).toContain("<CanvasSpaceNotice notice={spaceNotice} />");
   });
 
   it("keeps the viewport centre only for placing a new EMPTY Frame (new nodes join the active Frame, LOT2-135)", () => {

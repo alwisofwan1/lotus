@@ -1,6 +1,6 @@
 "use client";
 import type { ComponentProps, ReactNode } from "react";
-import { LayoutGrid, PanelRight, Settings } from "lucide-react";
+import { PanelRight } from "lucide-react";
 import { describeDockWaiting, type CanvasDockWaiting } from "../hooks/useCanvasDock";
 import type { CodeCanvasProjectMeta } from "@/lib/tauri/codecanvas";
 import { CanvasFrameSwitcher } from "./CanvasFrameSwitcher";
@@ -30,9 +30,8 @@ export interface CanvasAppNav {
   /** Place an issue's Factory Run on the canvas, from ⌘K (#146). */
   onAddFactoryRun?: (run: { repo: string; issue: number | string; title: string }) => void;
   /**
-   * The one Dock button (`plans/canvas-dock/`, revised 2026-10-16). It replaced the Fleet button:
-   * Fleet, Automation and every later app sit on the Dock's own rail, so adding a feature never
-   * adds a button here.
+   * The one Dock button (`plans/canvas-dock/`). Every Dock app is a tab inside the Dock, so adding a
+   * feature never adds a button here.
    */
   onToggleDock?: () => void;
   /** Open the Dock on Automation (⌘K "Open Automations"). */
@@ -51,34 +50,34 @@ export interface CanvasAppNav {
   dockWaiting?: readonly CanvasDockWaiting[];
   /** The Dock chord as bound, e.g. "⌘B", for the tooltip. */
   dockChord?: string;
-  /** Grid button: enter or leave the Frame Overview (LOT2-125). Canvases lives in the project menu. */
+  /** Enter or leave the Space Overview (LOT2-125); its button sits at the end of the Space Switcher. */
   onToggleFrameOverview?: () => void;
-  /** Whether the Frame Overview is open, so the grid button reads as pressed. */
+  /** Whether the Overview is open, so its button reads as pressed. */
   frameOverviewOpen?: boolean;
 }
 
 interface Props {
   nav: CanvasAppNav & { fallbackName?: string | null };
-  frameSwitcher?: ComponentProps<typeof CanvasFrameSwitcher>;
-  /** Which way the project dropdown opens: "up" from the bottom command bar, "down" from the Top Bar. */
-  placement: "up" | "down";
-  /** Mode-specific extras that live beside the project name (DEV badge, machine chip). */
+  frameSwitcher?: Omit<ComponentProps<typeof CanvasFrameSwitcher>, "overview">;
+  /** Beside the project name: the DEV dot and the remote machine chip. */
   projectAdornment?: ReactNode;
   /** Shown instead of the project label while projects are still being restored. */
   projectRestoring?: boolean;
+  /** Where Memory / Sessions draw: their rows in the project menu, their popovers under the project pill. */
+  slots?: { pop: (el: HTMLElement | null) => void; menu: (el: HTMLElement | null) => void };
 }
 
 /**
- * The Top Bar's control cluster: [project] | [Frame chips · Overview · Dock · Settings].
- * One divider — "where" against "what" — instead of one per group.
+ * The Top Bar's three zones (mockups/canvas-frames-dock-redesign.html): where you are on the left
+ * (project menu, which also holds Memory, Sessions, Settings and Home), the Spaces in the centre with
+ * the Overview at their end, and the Dock on the right. Nothing else is drawn on the top edge.
  *
- * Every tile is `--cc-control` square with a 16px icon, so the two bars cannot drift apart again;
- * all sizing lives in `styles/canvas/canvas-control-cluster.css`.
+ * Every tile is `--cc-control` square with a 16px icon; sizing lives in `styles/canvas/layout.css`.
  */
-export function CanvasControlCluster({ nav, frameSwitcher, placement, projectAdornment, projectRestoring }: Props) {
+export function CanvasControlCluster({ nav, frameSwitcher, projectAdornment, projectRestoring, slots }: Props) {
   return (
-    <div className="canvas-cc" data-placement={placement}>
-      <div className="canvas-cc-group">
+    <div className="canvas-cc">
+      <div className="canvas-cc-zone canvas-cc-start canvas-topnav">
         <CanvasProjectMenu
           projects={nav.projects}
           activeProjectId={nav.activeProjectId}
@@ -88,41 +87,32 @@ export function CanvasControlCluster({ nav, frameSwitcher, placement, projectAdo
           onOpenCanvases={nav.onOpenCanvases}
           onNewProject={nav.onNewProject}
           onCloseProject={nav.onCloseProject}
-          placement={placement}
+          onOpenSettings={nav.onOpenSettings}
+          extraRowsSlot={slots?.menu}
+          showHome
         />
         {projectAdornment}
+        {slots ? <span ref={slots.pop} className="canvas-topbar-pop-anchor" /> : null}
       </div>
-      <span className="canvas-cc-div" aria-hidden />
-      <div className="canvas-cc-group">
-        {frameSwitcher ? <CanvasFrameSwitcher {...frameSwitcher} /> : null}
-        <button
-          type="button"
-          className="canvas-nl-icon canvas-cc-btn"
-          aria-label={nav.frameOverviewOpen ? "Leave Frame overview" : "Frame overview"}
-          title={nav.frameOverviewOpen ? "Frame overview · on" : "Frame overview"}
-          aria-pressed={!!nav.frameOverviewOpen}
-          data-active={nav.frameOverviewOpen ? "true" : undefined}
-          onClick={nav.onToggleFrameOverview}
-        >
-          <LayoutGrid size={15} strokeWidth={1.75} />
-        </button>
-        {nav.onToggleDock ? <DockButton nav={nav} /> : null}
-        <button
-          type="button"
-          className="canvas-nl-icon canvas-cc-btn"
-          aria-label="Canvas settings"
-          title="Canvas Settings"
-          onClick={nav.onOpenSettings}
-        >
-          <Settings size={15} strokeWidth={1.75} />
-        </button>
-      </div>
+      {frameSwitcher ? (
+        <div className="canvas-cc-zone canvas-cc-center canvas-topnav">
+          <CanvasFrameSwitcher
+            {...frameSwitcher}
+            overview={nav.onToggleFrameOverview ? { open: !!nav.frameOverviewOpen, onToggle: nav.onToggleFrameOverview } : undefined}
+          />
+        </div>
+      ) : null}
+      {nav.onToggleDock ? (
+        <div className="canvas-cc-zone canvas-cc-end canvas-topnav">
+          <DockButton nav={nav} />
+        </div>
+      ) : null}
     </div>
   );
 }
 
 /**
- * Quiet at rest: the same tile as every other control, a violet count only when something waits.
+ * Quiet at rest: the same tile as every other control, a count only when something waits.
  * The tooltip names what waits, so the sum never hides which app it came from.
  */
 function DockButton({ nav }: { nav: CanvasAppNav }) {

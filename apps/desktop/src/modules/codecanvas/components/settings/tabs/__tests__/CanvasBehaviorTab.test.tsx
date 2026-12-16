@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, beforeEach } from "vitest";
 import { CanvasBehaviorTab } from "../CanvasBehaviorTab";
 import { SETTINGS_SECTIONS } from "@/modules/lotus-settings/settings-sections";
@@ -66,36 +66,10 @@ describe("CanvasBehaviorTab", () => {
     expect(getCanvasBehaviorSettings().showToolRail).toBe(false);
   });
 
-  it("shows Top controls as a segmented control defaulting to Top bar", () => {
+  it("has no Top controls or Command bar layout choice: the Top Bar is the one layout", () => {
     render(<CanvasBehaviorTab />);
-    const group = screen.getByRole("group", { name: "Top controls" });
-    const topBar = within(group).getByRole("button", { name: "Top bar" });
-    const inBar = within(group).getByRole("button", { name: "In command bar" });
-    expect(topBar).toHaveAttribute("aria-pressed", "true");
-    expect(inBar).toHaveAttribute("aria-pressed", "false");
-  });
-
-  it("choosing In command bar updates the shared store", () => {
-    render(<CanvasBehaviorTab />);
-    const group = screen.getByRole("group", { name: "Top controls" });
-    fireEvent.click(within(group).getByRole("button", { name: "In command bar" }));
-    expect(getCanvasBehaviorSettings().topControls).toBe("command-bar");
-  });
-
-  it("shows Command bar as a segmented control defaulting to Solid bar", () => {
-    render(<CanvasBehaviorTab />);
-    const group = screen.getByRole("group", { name: "Command bar" });
-    const solid = within(group).getByRole("button", { name: "Solid bar (default)" });
-    const strip = within(group).getByRole("button", { name: "Bottom strip" });
-    expect(solid).toHaveAttribute("aria-pressed", "true");
-    expect(strip).toHaveAttribute("aria-pressed", "false");
-  });
-
-  it("choosing Bottom strip updates the shared store", () => {
-    render(<CanvasBehaviorTab />);
-    const group = screen.getByRole("group", { name: "Command bar" });
-    fireEvent.click(within(group).getByRole("button", { name: "Bottom strip" }));
-    expect(getCanvasBehaviorSettings().commandBarRest).toBe("veil");
+    expect(screen.queryByRole("group", { name: "Top controls" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Command bar" })).toBeNull();
   });
 
   it("lets the user keep completion notifications until manually dismissed", () => {

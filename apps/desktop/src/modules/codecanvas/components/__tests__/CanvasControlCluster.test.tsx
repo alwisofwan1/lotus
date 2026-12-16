@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import { CanvasControlCluster } from "../CanvasControlCluster";
 import { CanvasTopBar } from "../CanvasTopBar";
 
-const chip = (n: number) => ({ frameId: `f${n}`, index: n, label: `0${n}`, name: `Frame ${n}`, status: "idle" as const, tone: "idle" as const, needsYou: false });
+const chip = (n: number) => ({
+  frameId: `f${n}`, index: n, label: String(n), name: `Space ${n}`, status: "idle" as const, tone: "idle" as const, needsYou: false, color: "#9F95EC",
+});
 const frameSwitcher = { chips: [chip(1), chip(2)], overflow: [], onGoToFrame: vi.fn(), onCreateFrame: vi.fn(), activeFrameId: "f1" };
 const nav = {
   projects: [],
@@ -18,35 +20,43 @@ const nav = {
   onToggleFrameOverview: vi.fn(),
 };
 
-describe("CanvasControlCluster", () => {
-  it("renders the project, then one group of Frame chips, Overview, Dock and Settings", () => {
-    const { container } = render(<CanvasControlCluster nav={nav} frameSwitcher={frameSwitcher} placement="up" />);
-    const groups = container.querySelectorAll(".canvas-cc-group");
-    expect(groups).toHaveLength(2);
-    expect(within(groups[0] as HTMLElement).getByRole("button", { name: "Switch project" })).toBeInTheDocument();
-    expect(within(groups[1] as HTMLElement).getByTestId("frame-switcher")).toBeInTheDocument();
-    expect(within(groups[1] as HTMLElement).getByRole("button", { name: "Frame overview" })).toBeInTheDocument();
-    expect(within(groups[1] as HTMLElement).getByRole("button", { name: "Show the Dock" })).toBeInTheDocument();
-    expect(within(groups[1] as HTMLElement).getByRole("button", { name: "Canvas settings" })).toBeInTheDocument();
-    expect(container.querySelectorAll(".canvas-cc-div")).toHaveLength(1);
+describe("CanvasControlCluster — the Top Bar's three zones", () => {
+  it("puts the project left, the Spaces and Overview in the centre, the Dock right", () => {
+    const { container } = render(<CanvasControlCluster nav={nav} frameSwitcher={frameSwitcher} />);
+    const start = container.querySelector(".canvas-cc-start") as HTMLElement;
+    const center = container.querySelector(".canvas-cc-center") as HTMLElement;
+    const end = container.querySelector(".canvas-cc-end") as HTMLElement;
+    expect(within(start).getByRole("button", { name: "Switch project" })).toBeInTheDocument();
+    expect(within(center).getByTestId("frame-switcher")).toBeInTheDocument();
+    expect(within(center).getByRole("button", { name: "Overview of all Spaces" })).toBeInTheDocument();
+    expect(within(end).getByRole("button", { name: "Show the Dock" })).toBeInTheDocument();
   });
 
-  it("wires the Dock and Settings and reflects pressed state", () => {
-    const onToggleDock = vi.fn();
+  it("draws no Settings, Home or Overview tile of its own: they live in the project menu and the switcher", () => {
+    render(<CanvasControlCluster nav={nav} frameSwitcher={frameSwitcher} />);
+    expect(screen.queryByRole("button", { name: "Canvas settings" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /home/i })).toBeNull();
+    expect(screen.getAllByRole("button", { name: /overview/i })).toHaveLength(1);
+  });
+
+  it("offers Canvas settings and Lotus Home in the project menu", () => {
     const onOpenSettings = vi.fn();
-    render(<CanvasControlCluster nav={{ ...nav, onToggleDock, onOpenSettings, dockOpen: true, dockChord: "⌘B" }} placement="down" />);
+    render(<CanvasControlCluster nav={{ ...nav, onOpenSettings }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Switch project" }));
+    expect(screen.getByRole("menuitem", { name: "Lotus Home" })).toHaveAttribute("href", "/");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Canvas settings" }));
+    expect(onOpenSettings).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("wires the Dock and reflects its pressed state", () => {
+    const onToggleDock = vi.fn();
+    render(<CanvasControlCluster nav={{ ...nav, onToggleDock, dockOpen: true, dockChord: "⌘B" }} />);
     const dock = screen.getByRole("button", { name: "Hide the Dock" });
     expect(dock).toHaveAttribute("aria-pressed", "true");
     expect(dock).toHaveAttribute("title", "Dock · on · ⌘B");
     fireEvent.click(dock);
-    fireEvent.click(screen.getByRole("button", { name: "Canvas settings" }));
     expect(onToggleDock).toHaveBeenCalledOnce();
-    expect(onOpenSettings).toHaveBeenCalledOnce();
-  });
-
-  it("has no Fleet button: Fleet lives on the Dock's rail now", () => {
-    render(<CanvasControlCluster nav={nav} placement="up" />);
-    expect(screen.queryByRole("button", { name: /fleet/i })).toBeNull();
   });
 
   it("badges the Dock with the sum of what waits, and names each app in the tooltip", () => {
@@ -54,25 +64,25 @@ describe("CanvasControlCluster", () => {
       { app: "automation" as const, label: "Automation", count: 2 },
       { app: "automation" as const, label: "Tasks", count: 1 },
     ];
-    render(<CanvasControlCluster nav={{ ...nav, dockWaiting, dockChord: "⌘B" }} placement="up" />);
+    render(<CanvasControlCluster nav={{ ...nav, dockWaiting, dockChord: "⌘B" }} />);
     const dock = screen.getByRole("button", { name: "Show the Dock, 3 waiting" });
     expect(dock).toHaveTextContent("3");
     expect(dock).toHaveAttribute("title", "Dock · Automation 2 · Tasks 1 · ⌘B");
   });
 
   it("shows no badge when nothing waits", () => {
-    const { container } = render(<CanvasControlCluster nav={nav} placement="up" />);
+    const { container } = render(<CanvasControlCluster nav={nav} />);
     expect(container.querySelector(".canvas-dock-badge")).toBeNull();
   });
 
-  it("renders the project adornment inside the project group", () => {
-    const { container } = render(<CanvasControlCluster nav={nav} placement="down" projectAdornment={<span data-testid="adorn" />} />);
-    expect(container.querySelector(".canvas-cc-group")).toContainElement(screen.getByTestId("adorn"));
+  it("renders the project adornment in the project zone", () => {
+    const { container } = render(<CanvasControlCluster nav={nav} projectAdornment={<span data-testid="adorn" />} />);
+    expect(container.querySelector(".canvas-cc-start")).toContainElement(screen.getByTestId("adorn"));
   });
 });
 
-describe("CanvasTopBar shares the cluster", () => {
-  it("shows Frame chips, Overview, the Dock and Settings in top-bar mode", () => {
+describe("CanvasTopBar", () => {
+  it("shows the Spaces, Overview and the Dock", () => {
     render(
       <CanvasTopBar
         projectName="/repo"
@@ -83,9 +93,7 @@ describe("CanvasTopBar shares the cluster", () => {
       />,
     );
     expect(screen.getByTestId("frame-switcher")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Frame overview" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Overview of all Spaces" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show the Dock" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Canvas settings" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Home" })).toBeInTheDocument();
   });
 });

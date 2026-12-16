@@ -92,7 +92,6 @@ export function useCanvasFrameOverview({ flowInstance, nodes, statuses, zoomBoun
       const chrome = getCanvasBehaviorSettings();
       const area = measureVisibleCanvasArea(pane.getBoundingClientRect(), {
         showToolRail: chrome.showToolRail,
-        topControls: chrome.topControls,
       });
       return fitBoundsInArea(bounds, area, { minZoom: zoomBounds.minZoom, maxZoom: 1, margin: OVERVIEW_MARGIN });
     },

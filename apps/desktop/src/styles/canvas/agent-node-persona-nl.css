@@ -169,27 +169,14 @@
      the mono Frame numbers (composer redesign B, mockups/canvas-composer-clean.html). A theme can
      still bring its own face through --ct-canvas-nl-font. */
   --canvas-nl-font: var(--ct-canvas-nl-font, var(--canvas-font-body, system-ui, sans-serif));
-  /* Room the Frame Switcher chips and the Lotus mark take in the docked cluster (set inline by
-     CanvasNlCommandBar, 0 when not docked). The bar widens by exactly that much so the text well keeps
-     the width it had before Frames; chips never take it from the input (LOT2-132, decision 33). */
-  --canvas-nl-frames-extra: 0px;
-  width: min(400px, 48%);
+  /* Width lives in canvas-nl-bar.css (the resting pill and its focus growth). */
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 0.3rem;
 }
-/* Docked mode (CNVS "In command bar"): the top-bar controls live in this pill, so it
-   needs room for the project switcher + Canvases + Settings beside the input. Kept compact so the
-   bar reads as a tight cluster, not a wide strip with dead space. */
-.canvas-nl-bar[data-docked] {
-  width: min(calc(600px + var(--canvas-nl-frames-extra)), calc(64% + var(--canvas-nl-frames-extra)));
-}
 .canvas-nl-bar:has(.canvas-nl-live-voice) {
   width: min(620px, calc(100vw - 48px));
-}
-.canvas-nl-bar[data-docked]:has(.canvas-nl-live-voice) {
-  width: min(700px, calc(100vw - 48px));
 }
 /* The project dropdown pops UP out of the input row. This used to move the row's own glass onto
    a ::before layer, because a row that itself carries backdrop-filter becomes a "backdrop root" —
@@ -197,22 +184,15 @@
    sharp. That hack is gone (slice 9): the row below is now a SOLID material with no
    backdrop-filter at all, so it never establishes a backdrop root in the first place and the
    dropdown's own backdrop-filter frosts the canvas behind it with no help needed here. */
-/* The docked top-controls cluster, pinned to the right of the input row. */
-.canvas-nl-docked {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-}
 .canvas-nl-input-row {
   position: relative;
   width: 100%;
   /* Column 1 is a shared "text well": the ghost hint (.canvas-nl-hint), the <textarea>, and the
      live-voice surface all stack into the SAME cell so the hint can sit directly behind the real
      input with no wrapper element (see .canvas-nl-hint in canvas-nl-bar.css). Every other child —
-     .canvas-nl-keys, the mic button, the docked cluster — is left unplaced, so grid-auto-flow lays
+     .canvas-nl-keys, the mic button — is left unplaced, so grid-auto-flow lays
      each one into its own new implicit column: exactly as many as actually render, so an absent
-     docked cluster never reserves a phantom gap the way a hard-coded N-column template would. */
+     control never reserves a phantom gap the way a hard-coded N-column template would. */
   display: grid;
   /* The text well never drops below ~16rem (capped on small windows), so the controls beside it can
      not squeeze it into a wrapping sliver. */

@@ -42,8 +42,7 @@ describe("CanvasPage Frame create/edit wiring (LOT2-123)", () => {
     expect(source).toMatch(/<CanvasFrameDeleteDialog/);
   });
 
-  it("the first-Frame hint is gated by the pure rule and persisted once", () => {
-    expect(ui).toMatch(/shouldShowFirstFrameHint\(nodes, firstFrameHintSeen\)/);
-    expect(ui).toMatch(/markFirstFrameHintSeen\(\)/);
+  it("has no first-Frame hint: ⌘G and the switcher's + are the two ways to make a Space", () => {
+    expect(ui).not.toMatch(/FirstFrameHint/);
   });
 });

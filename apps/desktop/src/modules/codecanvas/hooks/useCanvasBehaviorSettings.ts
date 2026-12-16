@@ -21,24 +21,6 @@ import {
 
 const STORAGE_KEY = "canvas-behavior-settings-v1";
 /**
- * Where the project/canvas controls (project switcher, Canvases, Settings) live.
- * "top-bar" is today's floating pill above the canvas; "command-bar" docks them into
- * the bottom NL command bar (CNVS-style), freeing the top edge for a full-bleed canvas.
- */
-export type TopControlsPref = "top-bar" | "command-bar";
-const VALID_TOP_CONTROLS: readonly TopControlsPref[] = ["top-bar", "command-bar"];
-
-/**
- * How the bottom NL command bar looks at rest (before you engage it). "slab" is today's geometry —
- * a solid bar, everything visible all the time. "veil" is a bottom status strip on an edge-anchored
- * gradient that gathers into the same pill once you focus it or start talking. Both converge to an
- * identical solid pill on engagement; only the resting state differs. Internal names — the UI shows
- * "Solid bar" / "Bottom strip".
- */
-export type CommandBarRestPref = "slab" | "veil";
-const VALID_COMMAND_BAR_REST: readonly CommandBarRestPref[] = ["slab", "veil"];
-
-/**
  * When the canvas re-tiles itself on a single node open/close. Replaces the old trio
  * tidyOnOpen / tidyOnClose / autoArrangeNotes (see {@link migrateTidyMode}).
  * "notes" tidies only when a note is added/removed; the others tidy notes too.
@@ -82,14 +64,6 @@ export interface CanvasBehaviorSettings {
    * drag. See resolveToolShortcut in services/canvas-tool.ts for the full reasoning.
    */
   showToolRail: boolean;
-  /** Where the project/canvas controls live: their own top pill, or docked in the bottom command bar. */
-  topControls: TopControlsPref;
-  /**
-   * How the bottom NL command bar looks before you engage it. "slab" (default) is a solid bar, always
-   * fully visible. "veil" trims it to a bottom status strip on a gradient that gathers into the same
-   * solid pill the moment you focus it or start talking — quieter at rest, identical once engaged.
-   */
-  commandBarRest: CommandBarRestPref;
   /**
    * Shift+Enter in a canvas Terminal node sends Meta+Enter (ESC CR) instead of a plain Enter —
    * newline-insert in zsh and Claude Code, a no-op in bash. Off = Shift+Enter submits like Enter
@@ -125,8 +99,6 @@ export const DEFAULT_CANVAS_BEHAVIOR: CanvasBehaviorSettings = {
   tidyMode: "open",
   canvasAnimations: true,
   showToolRail: true,
-  topControls: "top-bar",
-  commandBarRest: "slab",
   terminalShiftEnterNewline: true,
   toastPosition: DEFAULT_TOAST_POSITION,
   completionToastAutoDismiss: true,
@@ -156,16 +128,6 @@ function load(): CanvasBehaviorSettings {
           typeof value === "string" && (VALID_TIDY_MODES as readonly string[]).includes(value)
             ? (value as TidyMode)
             : migrateTidyMode(parsed as Record<string, unknown>);
-      } else if (key === "topControls") {
-        const value = parsed.topControls;
-        if (typeof value === "string" && (VALID_TOP_CONTROLS as readonly string[]).includes(value)) {
-          next.topControls = value as TopControlsPref;
-        }
-      } else if (key === "commandBarRest") {
-        const value = parsed.commandBarRest;
-        if (typeof value === "string" && (VALID_COMMAND_BAR_REST as readonly string[]).includes(value)) {
-          next.commandBarRest = value as CommandBarRestPref;
-        }
       } else if (key === "toastPosition") {
         // Coerce any legacy/tampered value back to a supported position.
         next.toastPosition = normalizeToastPosition(parsed.toastPosition);
