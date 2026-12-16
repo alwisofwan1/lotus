@@ -164,6 +164,8 @@
      settling past its mark and back is what makes the switch read as one object moving instead
      of two backgrounds swapping. Anything that merely changes colour uses --ws-ease. */
   --ws-ease-spring: cubic-bezier(0.34, 1.32, 0.52, 1);
+  /* Ease-out-quart: a fold or a chevron arrives fast and settles, with no overshoot. */
+  --ws-ease-out: cubic-bezier(0.25, 1, 0.5, 1);
 
   display: flex;
   flex-direction: column;
@@ -715,7 +717,7 @@ body.ws-split-dragging webview { pointer-events: none; }
   height: 20px;
   border-radius: 6px;
   color: var(--text-muted);
-  transition: transform var(--ws-dur-fold) var(--ws-ease-spring), color var(--ws-dur) var(--ws-ease),
+  transition: transform var(--ws-dur-fold) var(--ws-ease-out), color var(--ws-dur) var(--ws-ease),
     background-color var(--ws-dur) var(--ws-ease);
 }
 
@@ -899,7 +901,7 @@ body.ws-split-dragging webview { pointer-events: none; }
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
-  transition: grid-template-rows var(--ws-dur-fold) var(--ws-ease),
+  transition: grid-template-rows var(--ws-dur-fold) var(--ws-ease-out),
     opacity var(--ws-dur) var(--ws-ease);
 }
 
@@ -1075,13 +1077,6 @@ body.ws-split-dragging webview { pointer-events: none; }
   opacity: 0;
   pointer-events: none;
 }
-/* A pane row says working at its right end instead (.ws-rail-item-status); the halo stays where
-   there is no room for that: a folded group's logo stack. */
-.ws-rail-frame-logos .ws-rail-item-mark[data-activity="working"]::after {
-  animation:
-    ws-rail-halo-in 240ms var(--ws-ease) 400ms forwards,
-    ws-rail-halo-spin 1.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
-}
 .ws-rail-item[data-done] .ws-rail-unread { animation: ws-rail-halo-new 360ms var(--ws-ease) 180ms both; }
 .ws-rail-item[data-activity="working"] .ws-rail-item-title { color: var(--fg); }
 @keyframes ws-rail-halo-in { to { opacity: 1; } }
@@ -1089,7 +1084,6 @@ body.ws-split-dragging webview { pointer-events: none; }
 @keyframes ws-rail-halo-new { from { opacity: 0; transform: translateY(2px); } }
 /* Reduced motion keeps the halo (the state) and drops the turn and the release (the movement). */
 @media (prefers-reduced-motion: reduce) {
-  .ws-rail-frame-logos .ws-rail-item-mark[data-activity="working"]::after { animation: none; opacity: 1; }
   .ws-rail-item[data-done] .ws-rail-unread,
   .ws-rail-dither[data-state="settle"] { animation: none; }
 }
@@ -1103,17 +1097,17 @@ body.ws-split-dragging webview { pointer-events: none; }
 /* A Frame row (plans/code-frames/SPEC.md): a tile in the Frame's colour with its initial. The six
    Frame colours reuse the status hues: a Frame's colour is identity, chosen to tell Frames apart. */
 /* The swatches in the Frame menu read the same six. */
-/* Solid pastel (2026-11-21): one hue angle per colour, every colour at the same lightness and
-   chroma, so none shouts louder than another. The card is an opaque fill of its hue: a light
-   pastel in Light, a dusty one in Dark (a light fill there would need dark text in every row).
-   Being solid, `--ws-card-bg` also rings the folded logo stack. */
+/* One hue angle per colour, every colour at the same lightness and chroma, so none shouts louder
+   than another. The card is a faint wash of its hue over the rail (2026-12-16), not an opaque
+   block: the rail is already a card, and a solid second card inside it read as a box in a box.
+   Rows hover and select a step deeper in the same hue. */
 :is(.ws-rail-frame, .ws-frame-swatch, .ws-pane-menu-dot) {
   --ws-frame-h: 295;
   --ws-frame-hue: oklch(0.8 0.07 var(--ws-frame-h));
-  --ws-card-bg: oklch(0.265 0.02 var(--ws-frame-h));
-  --ws-card-line: oklch(0.315 0.026 var(--ws-frame-h));
-  --ws-card-hover: oklch(0.295 0.024 var(--ws-frame-h));
-  --ws-card-active: oklch(0.325 0.03 var(--ws-frame-h));
+  --ws-card-bg: color-mix(in oklab, var(--ws-frame-hue) 6%, transparent);
+  --ws-card-line: color-mix(in oklab, var(--ws-frame-hue) 30%, transparent);
+  --ws-card-hover: color-mix(in oklab, var(--ws-frame-hue) 9%, transparent);
+  --ws-card-active: color-mix(in oklab, var(--ws-frame-hue) 15%, transparent);
 }
 :is(.ws-rail-frame, .ws-frame-swatch, .ws-pane-menu-dot)[data-color="teal"] { --ws-frame-h: 190; }
 :is(.ws-rail-frame, .ws-frame-swatch, .ws-pane-menu-dot)[data-color="amber"] { --ws-frame-h: 80; }
@@ -1122,10 +1116,10 @@ body.ws-split-dragging webview { pointer-events: none; }
 :is(.ws-rail-frame, .ws-frame-swatch, .ws-pane-menu-dot)[data-color="lime"] { --ws-frame-h: 140; }
 [data-theme-type="light"] :is(.ws-rail-frame, .ws-frame-swatch, .ws-pane-menu-dot) {
   --ws-frame-hue: oklch(0.72 0.105 var(--ws-frame-h));
-  --ws-card-bg: oklch(0.96 0.018 var(--ws-frame-h));
-  --ws-card-line: oklch(0.91 0.026 var(--ws-frame-h));
-  --ws-card-hover: oklch(0.94 0.024 var(--ws-frame-h));
-  --ws-card-active: oklch(0.92 0.03 var(--ws-frame-h));
+  --ws-card-bg: color-mix(in oklab, var(--ws-frame-hue) 9%, transparent);
+  --ws-card-line: color-mix(in oklab, var(--ws-frame-hue) 40%, transparent);
+  --ws-card-hover: color-mix(in oklab, var(--ws-frame-hue) 12%, transparent);
+  --ws-card-active: color-mix(in oklab, var(--ws-frame-hue) 20%, transparent);
 }
 /* A named group (mockups/code-rail-frames-v2.html): a card in its colour around its panes, as in Dia.
    The shared region says what belongs together, so the rows need no extra marker. */
@@ -1135,14 +1129,12 @@ body.ws-split-dragging webview { pointer-events: none; }
   padding: 4px;
   border-radius: 12px;
   background: var(--ws-card-bg);
-  /* A hairline in its own hue, and in Dark a faint top light, so the card sits on the rail like glass. */
-  box-shadow: inset 0 0 0 1px var(--ws-card-line), inset 0 1px 0 color-mix(in oklab, white 3%, transparent);
-  transition: box-shadow var(--ws-dur) var(--ws-ease);
+  /* No ring at rest: the wash alone says what belongs together. The group on screen gets a hairline. */
+  box-shadow: inset 0 0 0 1px transparent;
 }
-[data-theme-type="light"] .ws-rail-card { box-shadow: inset 0 0 0 1px var(--ws-card-line), 0 1px 2px color-mix(in oklab, black 4%, transparent); }
-.ws-rail-card[data-active="true"] { --ws-card-line: color-mix(in oklab, var(--ws-frame-hue) 32%, var(--ws-card-bg)); }
+.ws-rail-card[data-active="true"] { box-shadow: inset 0 0 0 1px var(--ws-card-line); }
 /* Drag a pane: the target card rings in its own hue, the dragged row fades (WorkspaceRail dropProps). */
-.ws-rail-card[data-drop="true"] { --ws-card-line: var(--ws-frame-hue); }
+.ws-rail-card[data-drop="true"] { box-shadow: inset 0 0 0 1px var(--ws-frame-hue); }
 .ws-rail-panes-inner[data-drop="true"] { outline: 1px dashed var(--ws-line-strong); outline-offset: -2px; border-radius: 8px; }
 [data-dragging="true"] { opacity: 0.45; }
 /* A pane under a dragged header: dropping swaps the two. */
@@ -1163,10 +1155,13 @@ html[data-pane-dragging="true"], html[data-pane-dragging="true"] * { cursor: gra
 /* Rows inside a card hover and select in the card's own hue, not a grey laid over it. */
 .ws-rail-card .ws-rail-item:is(:hover, :focus-visible) { background: var(--ws-card-hover); }
 .ws-rail-card .ws-rail-item[data-active="true"] { background: var(--ws-card-active); }
-.ws-rail-card-head { align-items: center; padding-right: 34px; font-weight: 600; }
+/* 6px + the card's 4px puts the colour square in the loose rows' 16px icon column, and the name on
+   their title line, so a group and the rows around it share one left edge. The right 34px keeps
+   the ••• off the counts. */
+.ws-rail-card-head { align-items: center; padding-left: 6px; padding-right: 34px; font-weight: 600; }
 /* The dot and the chevron share one slot: hover or focus on the head swaps them. */
-.ws-rail-card-toggle { display: grid; flex: 0 0 auto; place-items: center; width: 14px; height: 14px; }
-.ws-rail-card-toggle > * { grid-area: 1 / 1; transition: opacity var(--ws-dur) var(--ws-ease), rotate var(--ws-dur-fold) var(--ws-ease-spring); }
+.ws-rail-card-toggle { display: grid; flex: 0 0 auto; place-items: center; width: 16px; height: 16px; }
+.ws-rail-card-toggle > * { grid-area: 1 / 1; transition: opacity var(--ws-dur) var(--ws-ease), rotate var(--ws-dur-fold) var(--ws-ease-out); }
 .ws-rail-frame-dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 3px; background: var(--ws-frame-hue); }
 .ws-rail-card-chevron { color: var(--ws-frame-hue); opacity: 0; rotate: 90deg; }
 .ws-rail-card-head[aria-expanded="false"] .ws-rail-card-chevron { rotate: 0deg; }
@@ -1176,30 +1171,18 @@ html[data-pane-dragging="true"], html[data-pane-dragging="true"] * { cursor: gra
 .ws-rail-card-body {
   display: grid;
   grid-template-rows: 1fr;
-  transition: grid-template-rows var(--ws-dur-fold) var(--ws-ease), opacity var(--ws-dur) var(--ws-ease);
+  transition: grid-template-rows var(--ws-dur-fold) var(--ws-ease-out), opacity var(--ws-dur) var(--ws-ease);
 }
 .ws-rail-card[data-folded="true"] > .ws-rail-card-body { grid-template-rows: 0fr; opacity: 0; }
 .ws-rail-card-body-inner { min-height: 0; overflow: hidden; }
 /* The member rows indent their content, not their fill, so the highlight keeps the even inset. */
-.ws-rail-card-body .ws-rail-item { padding-left: 18px; }
+.ws-rail-card :is(.ws-rail-card-body, .ws-rail-card-peek) .ws-rail-item { padding-left: 18px; }
 .ws-rail-card[data-folded="true"] .ws-rail-card-body .ws-rail-item { opacity: 0; transform: translateY(-3px); transition-delay: 0ms; }
-/* Open, the rows say who is inside; folded, the logos fade in to say it instead. */
-.ws-rail-card:not([data-folded]) .ws-rail-frame-logos { opacity: 0; }
-/* Folded, a group is one quiet row (Dia): no card, only its name in its hue, the chevron in grey. */
+/* Folded, a group is one chip-like row (a browser's collapsed tab group): the same square and name,
+   no wash, and its counts on the right. Only the pane on screen may stay under it (.ws-rail-card-peek). */
 .ws-rail-card { transition: box-shadow var(--ws-dur) var(--ws-ease), background-color var(--ws-dur) var(--ws-ease); }
-.ws-rail-card[data-folded="true"],
-[data-theme-type="light"] .ws-rail-card[data-folded="true"] { background: transparent; box-shadow: none; }
-.ws-rail-card[data-folded="true"] .ws-rail-card-head .ws-rail-item-title { color: var(--ws-frame-hue); }
-[data-theme-type="light"] .ws-rail-card[data-folded="true"] .ws-rail-card-head .ws-rail-item-title { color: color-mix(in oklab, var(--ws-frame-hue) 72%, black); }
-.ws-rail-card[data-folded="true"] .ws-rail-frame-dot { opacity: 0; }
-/* Folded, the logos sit flush right like the row's own edge; hover swaps them for the ••• button. */
-.ws-rail-card[data-folded="true"] .ws-rail-card-head { padding-right: 8px; }
-.ws-rail-card[data-folded="true"] .ws-rail-card-chevron { opacity: 1; color: var(--ds-text-quiet); }
+.ws-rail-card[data-folded="true"] { background: transparent; }
 .ws-rail-card[data-folded="true"] .ws-rail-card-head:is(:hover, :focus-visible) { background: var(--ws-hover); }
-.ws-rail-card[data-folded="true"] .ws-rail-frame-logos .ws-rail-item-mark {
-  background: color-mix(in oklab, var(--fg) 7%, var(--ds-rail));
-  box-shadow: 0 0 0 2px var(--ds-rail);
-}
 @media (prefers-reduced-motion: reduce) {
   .ws-rail-card-body, .ws-rail-card-toggle > * { transition: none; }
 }
@@ -1469,29 +1452,6 @@ html[data-pane-dragging="true"], html[data-pane-dragging="true"] * { cursor: gra
 
 .ws-rail-empty-action:hover { color: var(--fg); background: var(--ws-hover); }
 .ws-frame-empty-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-/* Who is inside: up to three marks, stacked, then +N. Hover hands the place to ••• . */
-.ws-rail-frame-logos {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  margin-left: auto;
-  transition: opacity var(--ws-dur) var(--ws-ease);
-}
-/* A stack, like avatars: round chips that overlap, each cut out of the card by a ring of its colour. */
-.ws-rail-frame-logos .ws-rail-item-mark {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  /* In the card's own hue, one step deeper than the card: a grey chip read as foreign on a pastel. */
-  background: var(--ws-card-active, color-mix(in oklab, var(--fg) 7%, var(--ds-rail)));
-  box-shadow: 0 0 0 2px var(--ws-card-bg, var(--ds-rail));
-}
-.ws-rail-frame-logos .ws-rail-item-mark + .ws-rail-item-mark { margin-left: -6px; }
-.ws-rail-frame-logos .ws-rail-item-mark .ws-pane-runner-mark { width: 12px; height: 12px; }
-.ws-rail-frame-logos .ws-rail-item-mark::after { width: 24px; height: 24px; margin: -12px 0 0 -12px; }
-.ws-rail-frame-logos .ws-rail-frame-more { margin-left: 5px; font-variant-numeric: tabular-nums; }
-.ws-rail-frame-more { color: var(--ds-text-quiet); font-size: var(--ds-t-micro); }
-.ws-rail-row:is(:hover, :focus-within, [data-menu-open]) .ws-rail-frame-logos { opacity: 0; }
 /* The Frame menu's palette (mockups/code-rail-frames.html): the current colour wears a ring. */
 .ws-frame-swatches { display: flex; gap: 6px; padding: 6px 8px 8px; }
 .ws-frame-swatch {
@@ -1561,9 +1521,8 @@ html[data-pane-dragging="true"], html[data-pane-dragging="true"] * { cursor: gra
   background: currentColor;
   box-shadow: 0 0 0 3px color-mix(in oklab, currentColor 20%, transparent);
 }
-/* A folded group's counts sit before its logo stack, which then no longer needs the auto margin. */
-.ws-rail-frame-counts { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 8px; margin-left: auto; font-size: var(--ds-t-micro); }
-.ws-rail-frame-counts + .ws-rail-frame-logos { margin-left: 8px; }
+/* A folded group's right end: asks, failures, results, the working ring, then its pane count. */
+.ws-rail-frame-counts { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 8px; margin-left: auto; font-size: var(--ds-t-micro); font-weight: 400; }
 /* The status slot (mockups/rail-dither-done.html, X): the age and a dither ring while working,
    then the "done" dot in the same place, so the eye that waited there finds the result there. */
 .ws-rail-item-status {

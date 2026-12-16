@@ -1,6 +1,6 @@
 import React from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceRail } from "../WorkspaceRail";
 import type { RailWorkspace } from "@/modules/workspace-shell/types";
 import { LotusSettingsProvider } from "@/modules/lotus-settings/lotus-settings-context";
@@ -47,6 +47,9 @@ function folderOf(name: string): HTMLElement {
   if (!row) throw new Error(`no folder row for ${name}`);
   return row as HTMLElement;
 }
+
+// Group folds persist in localStorage: start every test with nothing folded.
+beforeEach(() => localStorage.clear());
 
 describe("WorkspaceRail", () => {
   it("opens Lotus Settings on Code › CodeSpace from its gear", () => {
@@ -427,9 +430,9 @@ describe("WorkspaceRail — groups and splits", () => {
   const C = { id: "c", kind: "terminal" as const, title: "Shell", meta: "" };
   const DOCS = {
     id: "docs", name: "docs", color: "teal" as const, initial: "D", paneCount: 2, paneIds: ["a", "b"], status: "working" as const,
-    marks: [A, B], moreCount: 0, split: false, panes: [A, B],
+    split: false, panes: [A, B],
   };
-  const EMPTY = { id: "empty", name: "empty", color: "rose" as const, initial: "E", paneCount: 0, paneIds: [], status: "idle" as const, marks: [], moreCount: 0, split: false, panes: [] };
+  const EMPTY = { id: "empty", name: "empty", color: "rose" as const, initial: "E", paneCount: 0, paneIds: [], status: "idle" as const, split: false, panes: [] };
   const FRAMED: RailWorkspace[] = [{ id: "lotus", name: "lotus", panes: [A, B, C], frames: [DOCS, EMPTY], loosePanes: [C] }];
   const SPLIT: RailWorkspace[] = [{ ...FRAMED[0], frames: [{ ...DOCS, id: "s", name: "", initial: "", split: true }], loosePanes: [C] }];
 
@@ -479,15 +482,14 @@ describe("WorkspaceRail — groups and splits", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
-  it("folds a card: its rows go, and its head shows who is inside, halo and +N", () => {
-    renderRail({ workspaces: [{ ...FRAMED[0], frames: [{ ...DOCS, moreCount: 3 }] }], activePaneId: "c" });
+  it("folds a card to one chip: its rows go, and the chip says working and how many panes", () => {
+    renderRail({ workspaces: FRAMED, activePaneId: "c" });
     fireEvent.click(screen.getByRole("button", { name: /^docs/ }));
     expect(screen.queryByRole("button", { name: /^Codex/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Claude Code/ })).toBeNull();
     const head = screen.getByRole("button", { name: /^docs/ });
-    const marks = head.querySelectorAll(".ws-rail-frame-logos .ws-rail-item-mark");
-    expect(marks).toHaveLength(2);
-    expect(marks[0]).toHaveAttribute("data-activity", "working");
-    expect(head.querySelector(".ws-rail-frame-more")?.textContent).toBe("+3");
+    expect(head.querySelector("[aria-label='1 working']")).toBeTruthy();
+    expect(head.querySelector(".ws-rail-frame-counts")?.textContent).toBe("2");
     fireEvent.click(screen.getByRole("button", { name: /^docs/ }));
     expect(screen.getByRole("button", { name: /^Codex/ })).toBeTruthy();
   });
@@ -545,7 +547,7 @@ describe("WorkspaceRail — groups and splits", () => {
 
   it("says what waits inside a folded group: its unread results", () => {
     const unreadB = { ...B, unread: true };
-    const docs = { ...DOCS, marks: [A, unreadB], panes: [A, unreadB] };
+    const docs = { ...DOCS, panes: [A, unreadB] };
     renderRail({ workspaces: [{ ...FRAMED[0], panes: [A, unreadB, C], frames: [docs, EMPTY] }], activePaneId: "c" });
     expect(screen.queryByLabelText("1 finished, not opened")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^docs/ }));

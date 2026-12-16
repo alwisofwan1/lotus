@@ -110,7 +110,6 @@
   "apps/desktop/src/modules/connectors/components/SlackConnector.tsx": 941,
   "apps/desktop/src/modules/lotus-settings/sections/Subscriptions.tsx": 802,
   "apps/desktop/src/modules/tasks/containers/TasksSurface.tsx": 1704,
-  "apps/desktop/src/modules/workspace-shell/components/WorkspaceRail.tsx": 765,
   "apps/desktop/src/modules/workspace-shell/containers/CodeMode.tsx": 2497,
   "apps/desktop/src/modules/workspace-shell/containers/WorkspaceShellPage.tsx": 901,
   "apps/pocket/lib/features/agent/widgets/prompt_box.dart": 755,
