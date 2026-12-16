@@ -77,7 +77,7 @@ interface Props {
 export function CanvasControlCluster({ nav, frameSwitcher, projectAdornment, projectRestoring, slots }: Props) {
   return (
     <div className="canvas-cc">
-      <div className="canvas-cc-zone canvas-cc-start canvas-topnav">
+      <div className="canvas-cc-zone canvas-cc-start canvas-topnav" data-tauri-drag-region>
         <CanvasProjectMenu
           projects={nav.projects}
           activeProjectId={nav.activeProjectId}
@@ -95,7 +95,7 @@ export function CanvasControlCluster({ nav, frameSwitcher, projectAdornment, pro
         {slots ? <span ref={slots.pop} className="canvas-topbar-pop-anchor" /> : null}
       </div>
       {frameSwitcher ? (
-        <div className="canvas-cc-zone canvas-cc-center canvas-topnav">
+        <div className="canvas-cc-zone canvas-cc-center canvas-topnav" data-tauri-drag-region>
           <CanvasFrameSwitcher
             {...frameSwitcher}
             overview={nav.onToggleFrameOverview ? { open: !!nav.frameOverviewOpen, onToggle: nav.onToggleFrameOverview } : undefined}
@@ -103,7 +103,7 @@ export function CanvasControlCluster({ nav, frameSwitcher, projectAdornment, pro
         </div>
       ) : null}
       {nav.onToggleDock ? (
-        <div className="canvas-cc-zone canvas-cc-end canvas-topnav">
+        <div className="canvas-cc-zone canvas-cc-end canvas-topnav" data-tauri-drag-region>
           <DockButton nav={nav} />
         </div>
       ) : null}

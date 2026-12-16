@@ -30,8 +30,10 @@ interface Props {
 
 /**
  * The Top Bar: the one place the canvas's navigation lives — project on the left, Spaces in the
- * centre, Dock on the right — each in its own small glass pill. The strip between them stays
- * click-through and keeps `data-tauri-drag-region`, so the window stays draggable.
+ * centre, Dock on the right — each in its own small glass pill. The strip itself is the window's
+ * title bar: drag it to move the window, double-click it to zoom. Tauri only honours
+ * `data-tauri-drag-region` on the element the pointer actually hits, so the strip takes the
+ * pointer and everything between it and the pills is pointer-transparent (layout.css).
  */
 export function CanvasTopBar({
   projectName,
@@ -51,8 +53,8 @@ export function CanvasTopBar({
   slots,
 }: Props) {
   return (
-    <div className="canvas-topbar" role="banner">
-      <nav className="canvas-topbar-row" data-tauri-drag-region aria-label="Canvas">
+    <div className="canvas-topbar" role="banner" data-tauri-drag-region>
+      <nav className="canvas-topbar-row" aria-label="Canvas">
         <CanvasControlCluster
           projectRestoring={projectRestoring}
           frameSwitcher={frameSwitcher}

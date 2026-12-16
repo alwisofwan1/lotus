@@ -1,5 +1,7 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 import { CanvasTopBar } from "../CanvasTopBar";
 import type { CodeCanvasProjectMeta } from "@/lib/tauri/codecanvas";
@@ -154,5 +156,33 @@ describe("the machine a remote project lives on", () => {
     const chip = screen.getByRole("button", { name: "devbox-vps" });
     expect(chip.getAttribute("data-tone")).toBe("ok");
     expect(chip.getAttribute("title")).toMatch(/bisa melapor balik/);
+  });
+});
+
+// Tauri's drag script reads `data-tauri-drag-region` off `event.target` only, so a region the
+// pointer can never hit does nothing. The strip was once fully click-through: no drag, no
+// double-click zoom anywhere on the canvas window.
+describe("CanvasTopBar is the window's title bar", () => {
+  const css = readFileSync(resolve(process.cwd(), "src/styles/canvas/layout.css"), "utf8");
+  const block = (selector: string) => {
+    const start = css.indexOf(`${selector} {`);
+    expect(start, selector).toBeGreaterThanOrEqual(0);
+    return css.slice(start, css.indexOf("}", start));
+  };
+
+  it("marks the strip and each pill's own padding as drag regions", () => {
+    const { container } = render(<CanvasTopBar projectName="/repo" onOpenSettings={() => {}} dock={{ onToggleDock: () => {} }} />);
+    expect(container.querySelector(".canvas-topbar")).toHaveAttribute("data-tauri-drag-region");
+    expect(container.querySelector(".canvas-cc-start")).toHaveAttribute("data-tauri-drag-region");
+    expect(container.querySelector(".canvas-cc-end")).toHaveAttribute("data-tauri-drag-region");
+    // The wrappers in between are never the target, so they carry no attribute.
+    expect(container.querySelector(".canvas-topbar-row")).not.toHaveAttribute("data-tauri-drag-region");
+  });
+
+  it("lets the strip take the pointer and hands clicks between the pills down to it", () => {
+    expect(block(".canvas-topbar")).not.toMatch(/pointer-events:\s*none/);
+    expect(block(".canvas-topbar-row")).toMatch(/pointer-events:\s*none/);
+    expect(block(".canvas-cc")).toMatch(/pointer-events:\s*none/);
+    expect(block(".canvas-topnav")).toMatch(/pointer-events:\s*auto/);
   });
 });

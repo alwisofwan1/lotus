@@ -23,11 +23,15 @@
   --canvas-gold-line: oklch(86% 0.06 82 / 0.58);
 }
 
-/* Top bar — a transparent, click-through strip holding three small glass pills (CanvasControlCluster):
-   project on the left, Spaces in the centre, Dock on the right. It is an ABSOLUTE overlay so the
-   canvas runs full-bleed beneath it; only the pills take the pointer, so wheel-zoom and drag-pan in
-   the strip pass straight through to ReactFlow. The left padding clears the macOS traffic lights
-   (trafficLightPosition {x:18,y:19}, ~14px buttons). Mockup: mockups/canvas-frames-dock-redesign.html. */
+/* Top bar — a transparent strip holding three small glass pills (CanvasControlCluster): project on
+   the left, Spaces in the centre, Dock on the right. It is an ABSOLUTE overlay so the canvas runs
+   full-bleed beneath it. The strip is the window's title bar: it takes the pointer so a drag moves
+   the window and a double-click zooms it. Tauri's drag script reads `data-tauri-drag-region` off
+   `event.target` only, so the row and cluster between the strip and the pills are
+   pointer-transparent — a click there lands on the strip itself. When the whole strip was
+   click-through, nothing could ever be that target and the window could not be dragged or zoomed.
+   The left padding clears the macOS traffic lights (trafficLightPosition {x:18,y:19}, ~14px
+   buttons). Mockup: mockups/canvas-frames-dock-redesign.html. */
 .canvas-topbar {
   position: absolute;
   top: 0;
@@ -35,11 +39,10 @@
   right: 0;
   z-index: 30;
   padding: 0.5rem 1rem 0.5rem 5.25rem;
-  pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
 }
-.canvas-topbar-row { position: relative; display: block; }
+.canvas-topbar-row { position: relative; display: block; pointer-events: none; }
 
 /* The floating pill */
 .canvas-topnav {
@@ -213,6 +216,7 @@
    its neighbours, so the Spaces never shift when the project name changes length. */
 .canvas-cc {
   position: relative;
+  pointer-events: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
