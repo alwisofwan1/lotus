@@ -199,10 +199,14 @@ export function useCanvasFrameUi(deps: FrameUiDeps) {
     fit: (frameId) => { activateFrame(frameId); fitFrameNode(frameId); },
     deleteKeepMembers: (frameId) => dissolveFrame([frameId]),
     requestDeleteWithContents: setFrameDeleteTarget,
-    spawn: (frameId, kind) => {
+    spawn: (frameId, kind, options) => {
       activateFrame(frameId);
-      if (kind === "terminal") {
-        runCanvasCommand({ kind: "create-node", nodeType: "terminal", frameId });
+      if (kind === "terminal" || kind === "note" || kind === "context") {
+        runCanvasCommand({ kind: "create-node", nodeType: kind, frameId });
+        return;
+      }
+      if (kind === "browser") {
+        runCanvasCommand({ kind: "create-browser", frameId, url: options?.url });
         return;
       }
       const takenNames = nodesLatestRef.current

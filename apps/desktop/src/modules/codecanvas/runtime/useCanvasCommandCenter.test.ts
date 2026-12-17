@@ -264,7 +264,21 @@ describe("useCanvasCommandCenter", () => {
     result.current({ kind: "create-browser", url: "https://example.com" });
 
     expect(options.addAgentNode).toHaveBeenCalledWith(agentDef, { x: 3, y: 4 }, { isolate: true, teamLabel: "team" });
-    expect(options.spawnStandaloneBrowserNode).toHaveBeenCalledWith("https://example.com");
+    expect(options.spawnStandaloneBrowserNode).toHaveBeenCalledWith("https://example.com", undefined);
+  });
+
+  it("a Space's Add puts a note, context or browser straight into that Space", () => {
+    const options = makeOptions();
+    const { result } = renderHook(() => useCanvasCommandCenter(options));
+
+    result.current({ kind: "create-node", nodeType: "note", frameId: "F", focus: false });
+    result.current({ kind: "create-node", nodeType: "context", frameId: "F", focus: false });
+    result.current({ kind: "create-browser", frameId: "F", focus: false });
+
+    // No flow instance here, so the position is left to each factory; the Space is what is under test.
+    expect(vi.mocked(options.addNoteNode).mock.calls[0][2]).toEqual({ frameId: "F" });
+    expect(vi.mocked(options.addContextNode).mock.calls[0][1]).toBe("F");
+    expect(options.spawnStandaloneBrowserNode).toHaveBeenCalledWith("about:blank", "F");
   });
 
   it("routes skills commands and focuses related nodes", () => {

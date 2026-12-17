@@ -6,6 +6,8 @@ import { createContext, useContext } from "react";
  * map, so the canvas hands these in through context instead of props. The defaults are no-ops so
  * a Frame rendered outside the canvas (a test, a preview) is inert rather than throwing.
  */
+export type SpaceSpawnKind = "terminal" | "agent" | "note" | "browser" | "context";
+
 export interface FrameActions {
   rename: (frameId: string, title: string) => void;
   recolor: (frameId: string, colorId: string) => void;
@@ -14,7 +16,11 @@ export interface FrameActions {
   deleteKeepMembers: (frameId: string) => void;
   /** Open the confirm dialog for "Delete with contents". */
   requestDeleteWithContents: (frameId: string) => void;
-  spawn: (frameId: string, kind: "terminal" | "agent") => void;
+  /**
+   * Add a pane to the Space (its "+" and the Top Bar "Add" in Focus): it joins the Space and the split re-tiles.
+   * `url` opens a browser on that page instead of a blank one.
+   */
+  spawn: (frameId: string, kind: SpaceSpawnKind, options?: { url?: string }) => void;
 }
 
 const noop = () => {};

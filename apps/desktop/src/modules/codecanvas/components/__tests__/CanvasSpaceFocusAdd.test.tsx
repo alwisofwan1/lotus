@@ -32,7 +32,7 @@ function setup() {
 
 const focus = (frameId: string) => act(() => canvasSpaceFocusStore.enter("c1", frameId, { x: 0, y: 0, zoom: 0.4 }));
 const addButton = () => screen.queryByRole("button", { name: "Add to Space" });
-const addMenu = () => screen.queryByRole("menu", { name: "Add to Space" });
+const addMenu = () => screen.queryByRole("dialog", { name: "Add to Space" });
 
 afterEach(() => {
   act(() => canvasSpaceFocusStore.clear());
@@ -52,17 +52,65 @@ describe("Top Bar Add in Space Focus", () => {
     fireEvent.click(button);
     expect(addMenu()).toBeInTheDocument();
     expect(button).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("menuitem", { name: "New terminal" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "New agent" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New terminal" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New agent" })).toBeInTheDocument();
   });
 
   it("a choice spawns into the Space in Focus and closes the menu", () => {
     const actions = setup();
     focus("f2");
     fireEvent.click(addButton()!);
-    fireEvent.click(screen.getByRole("menuitem", { name: "New agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "New agent" }));
     expect(actions.spawn).toHaveBeenCalledWith("f2", "agent");
     expect(addMenu()).toBeNull();
+  });
+
+  it.each([
+    ["New note", "note"],
+    ["New browser", "browser"],
+    ["New context", "context"],
+  ] as const)("the menu also adds a %s pane to the Space in Focus", (name, kind) => {
+    const actions = setup();
+    focus("f2");
+    fireEvent.click(addButton()!);
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(actions.spawn).toHaveBeenCalledWith("f2", kind);
+    expect(addMenu()).toBeNull();
+  });
+
+  it("opens with the search field focused; typing filters the tiles and ↵ adds the first match", () => {
+    const actions = setup();
+    focus("f2");
+    fireEvent.click(addButton()!);
+    const field = screen.getByRole("textbox", { name: "Search, or type a URL" });
+    expect(field).toHaveFocus();
+    fireEvent.change(field, { target: { value: "shell" } });
+    expect(screen.getByRole("button", { name: "New terminal" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New agent" })).toBeNull();
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(actions.spawn).toHaveBeenCalledWith("f2", "terminal");
+    expect(addMenu()).toBeNull();
+  });
+
+  it("an address + ↵ opens a browser on it in the Space in Focus", () => {
+    const actions = setup();
+    focus("f2");
+    fireEvent.click(addButton()!);
+    const field = screen.getByRole("textbox", { name: "Search, or type a URL" });
+    fireEvent.change(field, { target: { value: "localhost:3000" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(actions.spawn).toHaveBeenCalledWith("f2", "browser", { url: "http://localhost:3000" });
+  });
+
+  it("says so when nothing matches, and ↵ then adds nothing", () => {
+    const actions = setup();
+    focus("f2");
+    fireEvent.click(addButton()!);
+    const field = screen.getByRole("textbox", { name: "Search, or type a URL" });
+    fireEvent.change(field, { target: { value: "zzz" } });
+    expect(screen.getByText("Nothing to add by that name.")).toBeInTheDocument();
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(actions.spawn).not.toHaveBeenCalled();
   });
 
   it("follows a Space switch while focused", () => {
@@ -70,7 +118,7 @@ describe("Top Bar Add in Space Focus", () => {
     focus("f2");
     act(() => canvasSpaceFocusStore.follow("f3"));
     fireEvent.click(addButton()!);
-    fireEvent.click(screen.getByRole("menuitem", { name: "New terminal" }));
+    fireEvent.click(screen.getByRole("button", { name: "New terminal" }));
     expect(actions.spawn).toHaveBeenCalledWith("f3", "terminal");
   });
 

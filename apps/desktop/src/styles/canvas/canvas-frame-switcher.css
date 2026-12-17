@@ -161,6 +161,12 @@
   padding-inline: 0.5rem 0.375rem;
   font-size: 0.75rem;
   white-space: nowrap;
+  transition: background-color 0.18s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* Open: the button fills with the chrome accent, so it and the Add panel read as one (mockup space-add-menu-v3). */
+.canvas-cc .canvas-cc-btn.canvas-space-focus-add[data-active="true"] {
+  background: var(--canvas-accent);
+  color: var(--canvas-accent-fg);
 }
 
 /* Space popover (Space Focus 7/7, mockup canvas-smart-split-full.html #spacepop): the focused pill opens

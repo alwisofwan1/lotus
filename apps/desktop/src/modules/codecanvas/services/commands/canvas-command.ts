@@ -24,10 +24,10 @@ export interface SpawnTaskStamp {
 }
 
 export type CanvasCommand =
-  | { kind: "create-node"; nodeType: CanvasCreateNodeKind; at?: XYPosition; content?: string; focus?: boolean; /** Spawn straight into this Frame (terminals). */ frameId?: string }
+  | { kind: "create-node"; nodeType: CanvasCreateNodeKind; at?: XYPosition; content?: string; focus?: boolean; /** Spawn straight into this Frame (terminal, note, context). */ frameId?: string }
   | { kind: "create-note-drop-target"; screen?: XYPosition; content?: string; focus?: boolean }
   | { kind: "create-agent"; definition: AgentDefinition; at?: XYPosition; options?: { isolate?: boolean; teamLabel?: string; frameId?: string; spawnTask?: SpawnTaskStamp; account?: string }; brief?: string; focus?: boolean }
-  | { kind: "create-browser"; url?: string; focus?: boolean }
+  | { kind: "create-browser"; url?: string; focus?: boolean; /** Spawn straight into this Frame. */ frameId?: string }
   /** A Run Node owning `memberIds` (plans/canvas-graph-run). Ids another run owns are skipped. */
   | { kind: "create-run"; memberIds: string[] }
   | { kind: "add-skills"; terminalId: string; cwd: string }

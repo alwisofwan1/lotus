@@ -50,10 +50,10 @@ const AGENT_CENTER_SPAWN_WINDOW_MS = 600;
 
 export interface CanvasCommandCenterOptions {
   addTerminalNode: (at?: XYPosition, frameId?: string) => string;
-  addNoteNode: (at?: XYPosition, content?: string) => string;
+  addNoteNode: (at?: XYPosition, content?: string, options?: { frameId?: string }) => string;
   addPlanNode: (at?: XYPosition) => string;
   addTaskNode: (seed?: { title?: string; description?: string }, at?: XYPosition) => string;
-  addContextNode: (at?: XYPosition) => string;
+  addContextNode: (at?: XYPosition, frameId?: string) => string;
   addCriticNode: (at?: XYPosition) => string;
   addHumanGateNode: (at?: XYPosition) => string;
   addTeamNode: (at?: XYPosition) => string;
@@ -67,7 +67,7 @@ export interface CanvasCommandCenterOptions {
   addSkillsNode: (terminalId: string, cwd: string) => string;
   addSkillNode: (skill: CanvasSkillPreview, parentId: string) => string;
   spawnBrowserNode: (terminalId: string, url: string) => string;
-  spawnStandaloneBrowserNode: (url: string) => string;
+  spawnStandaloneBrowserNode: (url: string, frameId?: string) => string;
   closeBrowserNode: (nodeId: string) => void;
   removeNode: (nodeId: string, delayMs?: number) => void;
   markNodeLeaving: (nodeId: string) => void;
@@ -156,10 +156,10 @@ export function useCanvasCommandCenter({
         const nodeId = (() => {
           switch (command.nodeType) {
             case "terminal": return command.frameId ? addTerminalNode(at, command.frameId) : addTerminalNode(at);
-            case "note": return addNoteNode(at, command.content);
+            case "note": return command.frameId ? addNoteNode(at, command.content, { frameId: command.frameId }) : addNoteNode(at, command.content);
             case "plan": return addPlanNode(at);
             case "task": return addTaskNode(undefined, at);
-            case "context": return addContextNode(at);
+            case "context": return addContextNode(at, command.frameId);
             case "critic": return addCriticNode(at);
             case "human-gate": return addHumanGateNode(at);
             case "team": return addTeamNode(at);
@@ -187,7 +187,7 @@ export function useCanvasCommandCenter({
         return nodeId ? { nodeId } : { error: "None of the selected nodes can join a run: pick agents, teams, critics or gates that are not in another run." };
       }
       case "create-browser": {
-        const nodeId = spawnStandaloneBrowserNode(command.url ?? "about:blank");
+        const nodeId = spawnStandaloneBrowserNode(command.url ?? "about:blank", command.frameId);
         if (shouldAutoFocusOnCreate(command)) focusNode(nodeId);
         return { nodeId };
       }

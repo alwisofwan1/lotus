@@ -220,7 +220,12 @@
   color: var(--canvas-text);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4);
   font: 400 0.82rem/1.25 var(--canvas-font-ui, inherit);
+  transform-origin: top left;
+  animation: canvas-frame-tab-menu-in 0.16s cubic-bezier(0.22, 1, 0.36, 1);
 }
+.canvas-frame-tab-menu[data-side="end"] { transform-origin: top right; }
+@keyframes canvas-frame-tab-menu-in { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .canvas-frame-tab-menu { animation: none; } }
 .canvas-frame-tab-menu-item {
   display: flex;
   align-items: center;
@@ -233,8 +238,11 @@
   background: none;
   color: inherit;
   text-align: left;
+  font: inherit;
+  white-space: nowrap;
   cursor: pointer;
 }
+.canvas-frame-tab-menu-item svg { flex: none; opacity: 0.85; }
 .canvas-frame-tab-menu-item:hover,
 .canvas-frame-tab-menu-item:focus-visible { background: color-mix(in oklab, var(--canvas-text) 10%, transparent); outline: none; }
 .canvas-frame-tab-menu-item:focus-visible { box-shadow: inset 0 0 0 2px var(--canvas-text); }
@@ -243,6 +251,116 @@
 .canvas-frame-tab-menu-key { font: 500 0.7rem/1 var(--canvas-font-mono, ui-monospace, monospace); color: color-mix(in oklab, var(--canvas-text) 55%, transparent); }
 .canvas-frame-tab-menu-item--danger { color: var(--canvas-status-error-ink); }
 .canvas-frame-tab-menu-sep { height: 1px; margin: 0.3rem 0.4rem; background: color-mix(in oklab, var(--canvas-text) 12%, transparent); }
+
+/* Space "Add" panel (SpaceAddPanel, mockup space-add-menu-v3): one sheet of glass over the canvas.
+   It has no colour of its own: the theme's glass, a breath of the theme's signature colour (wires), and
+   the theme ink. Fixed type sizes (--ds-t-*), not canvas rem, so it never grows with the canvas. */
+.canvas-space-add {
+  --space-add-sig: var(--canvas-wire-active);
+  --space-add-fill: color-mix(in oklab, var(--canvas-text) 7%, transparent);
+  --space-add-hair: color-mix(in oklab, var(--canvas-text) 10%, transparent);
+  position: fixed;
+  z-index: 60;
+  width: 300px;
+  max-width: calc(100vw - 16px);
+  border: 1px solid var(--space-add-hair);
+  border-radius: 18px;
+  background: color-mix(in oklab, var(--space-add-sig) 9%, var(--cc-chrome-bg, var(--node-floor-solid, #14141b)));
+  backdrop-filter: blur(44px) saturate(1.8);
+  -webkit-backdrop-filter: blur(44px) saturate(1.8);
+  box-shadow: 0 30px 70px -20px rgb(0 0 0 / 0.55), 0 4px 14px -4px rgb(0 0 0 / 0.28),
+    inset 0 1px 0 color-mix(in oklab, var(--canvas-text) 9%, transparent);
+  color: var(--canvas-text);
+  font-family: var(--canvas-font-ui, inherit);
+  font-size: var(--ds-t-body, 0.8125rem);
+  line-height: 1.4;
+  transform-origin: top left;
+  animation: canvas-frame-tab-menu-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.canvas-space-add[data-side="end"] { transform-origin: top right; }
+@media (prefers-reduced-motion: reduce) { .canvas-space-add { animation: none; } }
+.canvas-space-add-top { padding: 8px 8px 0; }
+.canvas-space-add-field {
+  display: block;
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 11px;
+  outline: none;
+  background: var(--space-add-fill);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--space-add-sig) 55%, transparent),
+    0 0 0 3px color-mix(in oklab, var(--space-add-sig) 12%, transparent);
+  color: var(--canvas-text);
+  caret-color: var(--space-add-sig);
+  font-family: inherit;
+  font-size: var(--ds-t-body, 0.8125rem);
+  font-weight: 400;
+  line-height: 1;
+}
+.canvas-space-add-field::placeholder { color: color-mix(in oklab, var(--canvas-text) 42%, transparent); }
+.canvas-space-add-grid { display: grid; grid-template-columns: repeat(4, 1fr); row-gap: 2px; padding: 10px 6px 8px; }
+.canvas-space-add-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 0 7px;
+  border: 0;
+  border-radius: 12px;
+  outline: none;
+  background: none;
+  color: color-mix(in oklab, var(--canvas-text) 66%, transparent);
+  font-family: inherit;
+  font-size: var(--ds-t-micro, 0.6875rem);
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.16s, background-color 0.16s;
+}
+.canvas-space-add-tile:is(:hover, :focus-visible, [data-hit="true"]) { color: var(--canvas-text); background: var(--space-add-fill); }
+.canvas-space-add-art {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 39px;
+  border-radius: 8px;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s;
+}
+.canvas-space-add-tile:is(:hover, :focus-visible, [data-hit="true"]) .canvas-space-add-art { transform: translateY(-1px); }
+.canvas-space-add-tile:focus-visible { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--space-add-sig) 55%, transparent); }
+.canvas-space-add-art svg { width: 56px; height: 39px; overflow: visible; }
+.canvas-space-add-art .s { fill: none; stroke: var(--canvas-text); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.62; }
+.canvas-space-add-art .s--soft { opacity: 0.34; }
+.canvas-space-add-art .s--faint { opacity: 0.22; }
+.canvas-space-add-art .s--bold { stroke-width: 2.4; }
+.canvas-space-add-art .f { fill: color-mix(in oklab, var(--canvas-text) 5%, transparent); }
+.canvas-space-add-art .a { fill: none; stroke: var(--space-add-sig); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.canvas-space-add-art .af { fill: var(--space-add-sig); }
+.canvas-space-add-art .dot { fill: var(--canvas-text); opacity: 0.35; }
+.canvas-space-add-art .t { font-family: var(--canvas-font-mono, ui-monospace, monospace); font-size: 10px; font-weight: 600; fill: color-mix(in oklab, var(--canvas-text) 50%, transparent); }
+.canvas-space-add-empty { margin: 0; padding: 12px 14px 14px; color: color-mix(in oklab, var(--canvas-text) 50%, transparent); font-size: var(--ds-t-meta, 0.75rem); }
+.canvas-space-add-foot { padding: 6px; border-top: 1px solid var(--space-add-hair); }
+.canvas-space-add-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--canvas-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.canvas-space-add-row:is(:hover, :focus-visible, [data-hit="true"]) { background: var(--space-add-fill); outline: none; }
+.canvas-space-add-row svg { flex: none; opacity: 0.66; }
+.canvas-space-add-row span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.canvas-space-add-row em { font-style: normal; color: color-mix(in oklab, var(--canvas-text) 66%, transparent); }
+.canvas-space-add-row kbd { font-family: var(--canvas-font-mono, ui-monospace, monospace); font-size: var(--ds-t-micro, 0.6875rem); opacity: 0.5; }
 
 /* Delete-with-contents confirm (8a). */
 .canvas-frame-dialog-scrim {

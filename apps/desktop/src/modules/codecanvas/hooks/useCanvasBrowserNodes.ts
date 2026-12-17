@@ -5,7 +5,7 @@ import { browserNode } from "../services/canvas-node-factory";
 import { cascadePosition, childPositionRightOf, DEFAULT_BROWSER_SIZE } from "../services/canvas-node-placement";
 
 interface BrowserNodesInput {
-  appendNode: (node: Node) => void;
+  appendNode: (node: Node, hints?: { explicitFrameId?: string }) => void;
   appendChildNode: (node: Node, edge: Edge) => void;
   nodesRef: { current: Node[] };
   edgesRef: { current: Edge[] };
@@ -72,12 +72,13 @@ export function useCanvasBrowserNodes({
   );
 
   const spawnStandaloneBrowserNode = useCallback(
-    (url: string) => {
+    (url: string, frameId?: string) => {
       browserCounterRef.current += 1;
       const id = crypto.randomUUID();
       const pos = cascadePosition(nodesRef.current.length);
       appendNode(
         browserNode({ id, position: pos, parentTerminalId: null, url, browserNumber: browserCounterRef.current }),
+        { explicitFrameId: frameId },
       );
       return id;
     },

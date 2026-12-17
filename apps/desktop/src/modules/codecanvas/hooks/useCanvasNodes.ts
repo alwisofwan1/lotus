@@ -542,7 +542,7 @@ export function useCanvasNodes(
     [appendChildNode, setNodes],
   );
 
-  const addNoteNode = useCallback((at?: { x: number; y: number }, content = "", options?: { id?: string; takeCaret?: boolean }) => {
+  const addNoteNode = useCallback((at?: { x: number; y: number }, content = "", options?: { id?: string; takeCaret?: boolean; frameId?: string }) => {
     const id = options?.id ?? crypto.randomUUID();
     noteCounterRef.current += 1;
     noteContentRef.current.set(id, content);
@@ -550,7 +550,7 @@ export function useCanvasNodes(
     // an agent writes (takeCaret: false) must never pull the keyboard away from the user.
     if (options?.takeCaret !== false) markNoteSpawned(id);
     const position = isCanvasPoint(at) ? at : cascadePosition(nodesRef.current.length);
-    appendNode(noteNode(id, position, content, undefined, noteCounterRef.current));
+    appendNode(noteNode(id, position, content, undefined, noteCounterRef.current), { explicitFrameId: options?.frameId });
     return id;
   }, [appendNode]);
 
@@ -815,9 +815,9 @@ export function useCanvasNodes(
     return id;
   }, [appendNode, rootDirRef]);
 
-  const addContextNode = useCallback((at?: { x: number; y: number }) => {
+  const addContextNode = useCallback((at?: { x: number; y: number }, frameId?: string) => {
     const id = crypto.randomUUID();
-    appendNode(contextNode({ id, position: isCanvasPoint(at) ? at : cascadePosition(nodesRef.current.length) }));
+    appendNode(contextNode({ id, position: isCanvasPoint(at) ? at : cascadePosition(nodesRef.current.length) }), { explicitFrameId: frameId });
     return id;
   }, [appendNode]);
 

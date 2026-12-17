@@ -39,8 +39,8 @@ function SpaceFocusAddButton({ frameId }: { frameId: string }) {
         type="button"
         className="canvas-nl-icon canvas-cc-btn canvas-space-focus-add"
         aria-label="Add to Space"
-        title="Add a terminal or agent to this Space"
-        aria-haspopup="menu"
+        title="Add a terminal, agent, note, browser or context to this Space"
+        aria-haspopup="dialog"
         aria-expanded={open}
         data-active={open ? "true" : undefined}
         data-testid="space-focus-add"

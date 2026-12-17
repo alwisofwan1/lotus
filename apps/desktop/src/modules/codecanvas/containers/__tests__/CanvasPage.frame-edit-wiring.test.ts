@@ -33,7 +33,8 @@ describe("CanvasPage Frame create/edit wiring (LOT2-123)", () => {
   });
 
   it("the tab '+' spawns into the Frame through the shared command path", () => {
-    expect(ui).toMatch(/kind: "create-node", nodeType: "terminal", frameId/);
+    expect(ui).toMatch(/kind === "terminal" \|\| kind === "note" \|\| kind === "context"\) \{\s*runCanvasCommand\(\{ kind: "create-node", nodeType: kind, frameId \}\)/);
+    expect(ui).toMatch(/runCanvasCommand\(\{ kind: "create-browser", frameId, url: options\?\.url \}\)/);
     expect(ui).toMatch(/options: \{ teamLabel, frameId \}/);
   });
 

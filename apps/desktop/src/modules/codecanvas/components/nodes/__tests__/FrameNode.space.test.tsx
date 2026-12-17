@@ -75,7 +75,7 @@ describe("Space label inside the box", () => {
   it("the inside '+' opens the add menu", () => {
     const { actions } = renderSpace();
     fireEvent.click(screen.getByRole("button", { name: "Add to Auth" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "New agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "New agent" }));
     expect(actions.spawn).toHaveBeenCalledWith("F", "agent");
   });
 });
@@ -122,7 +122,7 @@ describe("Space selection pill", () => {
     const { actions } = renderSpace({ selected: true, zoom: 0.3 });
     fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
     expect(screen.getByTestId("frame-add-menu")).toBeTruthy();
-    fireEvent.click(screen.getByRole("menuitem", { name: "New terminal" }));
+    fireEvent.click(screen.getByRole("button", { name: "New terminal" }));
     expect(actions.spawn).toHaveBeenCalledWith("F", "terminal");
   });
 
