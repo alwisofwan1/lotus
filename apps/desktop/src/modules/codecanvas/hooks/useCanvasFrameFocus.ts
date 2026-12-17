@@ -16,6 +16,8 @@ import { getCanvasBehaviorSettings } from "./useCanvasBehaviorSettings";
 import { useCanvasSpaceFocus } from "./useCanvasSpaceFocus";
 import { useCanvasSpaceSplit } from "./useCanvasSpaceSplit";
 import type { FrameSplit } from "../services/canvas-frame-split";
+import { useCanvasSpaceMaximize } from "./useCanvasSpaceMaximize";
+import { canvasSpaceMaximizeStore } from "../services/canvas-space-maximize-store";
 import { boundsWithRunMargin, fitInsideRunMargin, runGroupArrangeMargin } from "../services/run-group";
 
 type LayoutBounds = { minX: number; minY: number; width: number; height: number };
@@ -30,7 +32,7 @@ interface Deps {
   /** False while the board is mid-swap: its nodes are not this canvas's, so nothing may be inferred from them. */
   boardReady: boolean;
   focusedNodeIdRef: MutableRefObject<string | null>;
-  exitFocus: (opts: { restore: boolean }) => void;
+  exitFocus: (opts: { restore: boolean; camera?: boolean }) => void;
   /** Tile ONLY the Frame's members to fill `fit` (decision 35); null when there is nothing to tile. */
   arrangeFrameMembers: (frameId: string, fit: { width: number; height: number }) => LayoutBounds | null;
   /** Re-tile the members inside the Frame's current box, camera untouched (decision 39); `split` stores one first. */
@@ -119,7 +121,8 @@ export function useCanvasFrameFocus(deps: Deps) {
   const focusFrame = useCallback((frameId: string) => {
     const d = depsRef.current;
     if (!d.flowInstance) return;
-    if (d.focusedNodeIdRef.current) d.exitFocus({ restore: false });
+    // A maximized pane goes back first, or its Space would stay in the maximize layout behind us.
+    if (d.focusedNodeIdRef.current) d.exitFocus(canvasSpaceMaximizeStore.get().maximizedId ? { restore: true, camera: false } : { restore: false });
     if (!d.nodesRef.current.some((n) => n.id === frameId && isFrameNode(n))) return;
     canvasActiveFrameStore.set(d.canvasKey, frameId);
     flyToFrame(frameId);
@@ -135,6 +138,8 @@ export function useCanvasFrameFocus(deps: Deps) {
   });
   // Its split handles (swap, dividers) write through the same in-box re-tile.
   useCanvasSpaceSplit({ depsRef, glideMs });
+  // …and one pane of the focused Space can be maximized (node focus, see canvas-space-maximize.ts).
+  useCanvasSpaceMaximize({ canvasKey, nodes, focusedNodeIdRef: deps.focusedNodeIdRef, exitFocus: deps.exitFocus });
 
   // ── Member add/close -> one debounced re-tile ──
   const flushRef = useRef<() => void>(() => {});
