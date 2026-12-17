@@ -18,6 +18,7 @@ import { useCanvasSpaceSplit } from "./useCanvasSpaceSplit";
 import type { FrameSplit } from "../services/canvas-frame-split";
 import { useCanvasSpaceMaximize } from "./useCanvasSpaceMaximize";
 import { canvasSpaceMaximizeStore } from "../services/canvas-space-maximize-store";
+import { canvasSpaceFocusStore } from "../services/canvas-space-focus-store";
 import { boundsWithRunMargin, fitInsideRunMargin, runGroupArrangeMargin } from "../services/run-group";
 
 type LayoutBounds = { minX: number; minY: number; width: number; height: number };
@@ -154,6 +155,7 @@ export function useCanvasFrameFocus(deps: Deps) {
     const activeFrameId = canvasActiveFrameStore.get(d.canvasKey);
     let wait = 0;
     let focusedFrame: string | null = null;
+    const spaceFocus = canvasSpaceFocusStore.get();
     for (const [frameId, intent] of batch) {
       const plan = planFrameRetile({
         frameId,
@@ -166,6 +168,7 @@ export function useCanvasFrameFocus(deps: Deps) {
         flags,
         activeFrameId,
         overviewOpen: canvasFrameOverviewStore.get().active,
+        spaceFocusFrameId: spaceFocus.canvasKey === d.canvasKey ? spaceFocus.frameId : null,
       });
       if (plan.mode === "wait") {
         pendingRef.current.set(frameId, intent);

@@ -151,3 +151,14 @@
   .canvas-cc-focus-slot { animation: none; }
 }
 .codecanvas-shell[data-canvas-motion="off"] :is(.canvas-frame-chip--board, .canvas-cc-focus-slot) { animation: none; }
+
+/* "Add ▾" in the Focus slot (CanvasSpaceFocusAdd): the Top Bar tile, widened to carry its word. */
+.canvas-cc .canvas-cc-btn.canvas-space-focus-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: auto;
+  padding-inline: 0.5rem 0.375rem;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}

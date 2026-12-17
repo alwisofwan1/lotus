@@ -113,3 +113,21 @@ describe("planFrameRetile with the auto-tidy setting (opening a node arranges ag
     expect(planFrameRetile({ ...base, nodes: [frame("a")], frameId: "a", intent: { kind: "close", isNote: false }, flags: on })).toEqual({ mode: "skip" });
   });
 });
+
+describe("planFrameRetile in Space Focus (a pane added from the Top Bar is seen)", () => {
+  const nodes = [frame("a"), frame("b"), win("m1", "a"), win("m2", "b")];
+  const off = { tidyMode: "off" as const };
+  // Camera off the focus record (a maximize just ended, or tidy is off): decision 39 alone says in-box.
+  const base = { nodes, viewport: { ...vp, x: 900 }, nodeFocused: false, now: 5000, focus: focus(), activeFrameId: "a", flags: off };
+
+  it("an open in the Space in Focus refills the screen with it, even with auto-tidy off", () => {
+    expect(planFrameRetile({ ...base, frameId: "a", intent: { kind: "open", isNote: false } })).toEqual({ mode: "in-box", frameId: "a" });
+    expect(planFrameRetile({ ...base, frameId: "a", intent: { kind: "open", isNote: false }, spaceFocusFrameId: "a" })).toEqual({ mode: "focused", frameId: "a" });
+  });
+  it("another Space still re-tiles in its box, and node focus and a running glide still win", () => {
+    const intent = { kind: "open" as const, isNote: false };
+    expect(planFrameRetile({ ...base, frameId: "b", intent, spaceFocusFrameId: "a" })).toEqual({ mode: "in-box", frameId: "b" });
+    expect(planFrameRetile({ ...base, frameId: "a", intent, spaceFocusFrameId: "a", nodeFocused: true })).toEqual({ mode: "skip" });
+    expect(planFrameRetile({ ...base, frameId: "a", intent, spaceFocusFrameId: "a", now: 700 })).toEqual({ mode: "wait", ms: 300 });
+  });
+});
