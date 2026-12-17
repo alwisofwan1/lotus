@@ -6,10 +6,10 @@ import type { Node, ReactFlowInstance } from "@xyflow/react";
 import { carryMinimized } from "../services/canvas-space-minimize";
 import { canvasSpaceFocusStore } from "../services/canvas-space-focus-store";
 import { canvasSpaceSplitStore } from "../services/canvas-space-split-store";
-import { canvasMotionEnabled, holdCanvasSpaceFlip } from "../services/canvas-motion";
+import { canvasMotionEnabled } from "../services/canvas-motion";
 import { frameIdOf } from "../services/canvas-frames";
 import { springEasing } from "../services/motion/canvas-spring";
-import { captureFlipRects, flipWhenLanded } from "../services/motion/space-flip";
+import { captureFlipRects, flipWhenLanded, holdFlipPanes } from "../services/motion/space-flip";
 
 interface Deps {
   /** For the zoom the FLIP divides by (1 when absent). */
@@ -44,7 +44,7 @@ export function useCanvasSpaceSplit({ depsRef }: { depsRef: MutableRefObject<Dep
     const spring = springEasing();
     const members = d.nodesRef.current.filter((n) => frameIdOf(n) === frameId).map((n) => n.id);
     const first = motion ? captureFlipRects(document, members) : null;
-    if (motion) holdCanvasSpaceFlip(spring.ms);
+    if (motion) holdFlipPanes(document, members, spring.ms);
     // A swap or a resize only knows the visible panes: the minimized ones keep their place.
     const frame = d.nodesRef.current.find((n) => n.id === frameId);
     d.retileFrameMembers(frameId, carryMinimized(frameSplitOf(frame), split));

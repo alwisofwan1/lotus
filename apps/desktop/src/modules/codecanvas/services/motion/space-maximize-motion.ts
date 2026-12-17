@@ -1,10 +1,10 @@
 import type { Node } from "@xyflow/react";
 import { isTiledCanvasNode } from "../canvas-arrange";
 import { frameIdOf, frameMembers } from "../canvas-frames";
-import { canvasMotionEnabled, holdCanvasSpaceFlip } from "../canvas-motion";
+import { canvasMotionEnabled } from "../canvas-motion";
 import { canvasSpaceFocusStore } from "../canvas-space-focus-store";
 import { springEasing } from "./canvas-spring";
-import { captureFlipRects, flipWhenLanded, type FlipRect } from "./space-flip";
+import { captureFlipRects, flipWhenLanded, holdFlipPanes, type FlipRect } from "./space-flip";
 
 /**
  * Maximize / restore / hero swap inside the Space in Focus, on the same FLIP spring as a re-tile
@@ -33,6 +33,6 @@ export function beginSpaceMaximizeMotion(
   const stageEl = (host as ParentNode).querySelector?.(".react-flow");
   const r = stageEl?.getBoundingClientRect();
   const stage: FlipRect | undefined = r && r.width > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : undefined;
-  holdCanvasSpaceFlip(spring.ms);
+  holdFlipPanes(host, ids, spring.ms);
   return () => void flipWhenLanded(host, first, { zoom: zoomOf(), stage, ...spring });
 }

@@ -49,6 +49,35 @@ const rectOf = (el: Element): FlipRect => {
   return { left: r.left, top: r.top, width: r.width, height: r.height };
 };
 
+const held = new Map<HTMLElement, number>();
+
+/**
+ * Hold the panes for a FLIP: each wrapper's position transition is off, so the new layout lands in one frame
+ * and the FLIP plays it on the inner element instead; the pane's backdrop blur is suspended like the arrange
+ * hold. Set inline on the panes that move only: an attribute on the canvas root restyled every node on the
+ * board as the motion started and again when it ended. Call BEFORE committing the new layout.
+ */
+export function holdFlipPanes(host: ParentNode, ids: readonly string[], ms: number): void {
+  for (const id of ids) {
+    const wrapper = wrapperOf(host, id);
+    if (!wrapper) continue;
+    const node = wrapper.querySelector<HTMLElement>(".canvas-node");
+    wrapper.style.setProperty("transition", "none", "important");
+    node?.style.setProperty("backdrop-filter", "none", "important");
+    node?.style.setProperty("-webkit-backdrop-filter", "none", "important");
+    window.clearTimeout(held.get(wrapper));
+    held.set(
+      wrapper,
+      window.setTimeout(() => {
+        held.delete(wrapper);
+        wrapper.style.removeProperty("transition");
+        node?.style.removeProperty("backdrop-filter");
+        node?.style.removeProperty("-webkit-backdrop-filter");
+      }, ms + 160),
+    );
+  }
+}
+
 /** First: where each pane is on screen now. Panes that are not rendered are skipped. */
 export function captureFlipRects(host: ParentNode, ids: readonly string[]): Map<string, FlipRect> {
   const out = new Map<string, FlipRect>();
