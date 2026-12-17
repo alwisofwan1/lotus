@@ -213,12 +213,8 @@
   position: fixed;
   z-index: 60;
   min-width: 14.5rem;
-  padding: 0.35rem;
-  border: 1px solid var(--cc-chrome-border-hi, color-mix(in oklab, var(--canvas-text) 14%, transparent));
-  border-radius: 12px;
-  background: var(--cc-chrome-bg, var(--canvas-bg, #14141b));
+  /* Material, padding and corners: the shared popover material (theme.css, --cc-pop-*). */
   color: var(--canvas-text);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4);
   font: 400 0.82rem/1.25 var(--canvas-font-ui, inherit);
   transform-origin: top left;
   animation: canvas-frame-tab-menu-in 0.16s cubic-bezier(0.22, 1, 0.36, 1);
@@ -263,13 +259,7 @@
   z-index: 60;
   width: 300px;
   max-width: calc(100vw - 16px);
-  border: 1px solid var(--space-add-hair);
-  border-radius: 18px;
-  background: color-mix(in oklab, var(--space-add-sig) 9%, var(--cc-chrome-bg, var(--node-floor-solid, #14141b)));
-  backdrop-filter: blur(44px) saturate(1.8);
-  -webkit-backdrop-filter: blur(44px) saturate(1.8);
-  box-shadow: 0 30px 70px -20px rgb(0 0 0 / 0.55), 0 4px 14px -4px rgb(0 0 0 / 0.28),
-    inset 0 1px 0 color-mix(in oklab, var(--canvas-text) 9%, transparent);
+  /* Material: the shared popover material (theme.css, --cc-pop-*). */
   color: var(--canvas-text);
   font-family: var(--canvas-font-ui, inherit);
   font-size: var(--ds-t-body, 0.8125rem);

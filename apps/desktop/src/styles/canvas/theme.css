@@ -506,6 +506,60 @@
 }
 /* Light themes: the glass lifts the backdrop instead of darkening it, under dark ink. */
 .codecanvas-shell[data-canvas-mode="light"] { --cc-glass-filter: blur(18px) saturate(0.45) brightness(1.08); }
+
+/* ── Popover material (mockups/canvas-popover-material.html) ──
+   Every canvas popover is one macOS-style sheet: a LIGHT veil over a rich blur (not a dark tint), so
+   the wallpaper's colour comes through; a 0.5px dark outer line plus a 0.5px light inner rim; 16px
+   corners; a soft light hover. Light themes swap the veil for warm paper and the hover for a shade.
+   Blur stays at 20px (the route-level 22px+ perf ban). A mid-grey veil, not white, does the macOS
+   "milk": it squeezes the wallpaper's contrast so shapes go soft and full-ink rows stay readable. The Dock's ⋯ menu
+   is left out on purpose: Dock popups stay opaque (canvas-dock.css). */
+.codecanvas-shell {
+  --cc-pop-bg: rgb(92 92 92 / 0.44);
+  --cc-pop-filter: blur(20px) saturate(1.4) brightness(0.86);
+  --cc-pop-border: rgb(0 0 0 / 0.45);
+  --cc-pop-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.22), inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 22px 48px -12px rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.18);
+  --cc-pop-hover: rgb(255 255 255 / 0.14);
+  --cc-pop-sep: rgb(255 255 255 / 0.14);
+  --cc-pop-well: rgb(0 0 0 / 0.18);
+}
+.codecanvas-shell[data-canvas-mode="light"] {
+  --cc-pop-bg: rgb(250 248 244 / 0.58);
+  --cc-pop-filter: blur(20px) saturate(1.8) brightness(1.04);
+  --cc-pop-border: rgb(0 0 0 / 0.16);
+  --cc-pop-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.7), 0 22px 48px -12px rgb(60 40 30 / 0.28),
+    0 2px 8px rgb(60 40 30 / 0.1);
+  --cc-pop-hover: rgb(0 0 0 / 0.07);
+  --cc-pop-sep: rgb(0 0 0 / 0.09);
+  --cc-pop-well: rgb(255 255 255 / 0.6);
+}
+/* (0,2,0): beats each popover's own (0,1,0) rule whatever the import order. --cc-chrome-fill is the
+   hover the rows already use, so re-pointing it here restyles their hover too. */
+.codecanvas-shell :is(.canvas-project-dropdown, .canvas-space-add, .canvas-frame-tab-menu, .canvas-frame-menu,
+  .canvas-space-pop) {
+  --cc-chrome-fill: var(--cc-pop-hover);
+  border: 0.5px solid var(--cc-pop-border);
+  border-radius: 16px;
+  background: var(--cc-pop-bg);
+  -webkit-backdrop-filter: var(--cc-pop-filter);
+  backdrop-filter: var(--cc-pop-filter);
+  box-shadow: var(--cc-pop-shadow);
+}
+.codecanvas-shell :is(.canvas-project-dropdown, .canvas-frame-tab-menu, .canvas-frame-menu) { padding: 7px; }
+.codecanvas-shell .canvas-frame-tab-menu-item:is(:hover, :focus-visible) { background: var(--cc-pop-hover); }
+/* macOS menu rows are full ink; only icons, counts and disabled rows stay quiet. */
+.codecanvas-shell :is(.canvas-project-item, .canvas-project-action:not(:disabled)) { color: var(--cc-chrome-ink); }
+.codecanvas-shell :is(.canvas-project-sep, .canvas-frame-tab-menu-sep) { margin-inline: 9px; background: var(--cc-pop-sep); }
+.codecanvas-shell :is(.canvas-space-add-field, .canvas-space-pop-input) { background: var(--cc-pop-well); }
+@media (prefers-reduced-transparency: reduce) {
+  .codecanvas-shell :is(.canvas-project-dropdown, .canvas-space-add, .canvas-frame-tab-menu, .canvas-frame-menu,
+    .canvas-space-pop) {
+    background: var(--cc-chrome-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
 /* Sidebar becomes a glass panel rather than an opaque dark column. */
 .codecanvas-shell[data-canvas-theme="custom"] .canvas-right-sidebar {
   background: rgba(0, 0, 0, 0.42);

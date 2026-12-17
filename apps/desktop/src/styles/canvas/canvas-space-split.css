@@ -75,12 +75,13 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
-  max-width: 9rem;
-  height: var(--cc-control, 1.625rem);
-  padding: 2px 0.5rem 2px 2px;
+  gap: 0;
+  box-sizing: border-box;
+  width: 46px;
+  height: var(--cc-bar-h, 1.875rem);
+  padding: 0;
   border: 0;
-  border-radius: var(--cc-chrome-radius-sm, 9px);
+  border-radius: 7px;
   overflow: hidden;
   cursor: pointer;
   pointer-events: auto;
@@ -94,13 +95,13 @@
 .canvas-space-thumb[data-pending="true"] { opacity: var(--genie-chip, 0); transition: none; }
 .canvas-space-thumb-picture {
   flex: none;
-  width: 34px;
+  width: 100%;
   height: 100%;
-  border-radius: calc(var(--cc-chrome-radius-sm, 9px) - 2px);
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--canvas-text) 14%, transparent);
+  border-radius: inherit;
 }
+/* Picture only (mockups/canvas-topbar-compact.html): the name is the tooltip and the accessible name. */
 .canvas-space-thumb-name {
-  display: block;
+  display: none;
   min-width: 0;
   font-size: 0.6875rem;
   line-height: 1;
@@ -111,10 +112,6 @@
   text-align: left;
 }
 /* A narrow window keeps the Space pills centred: chips show only their picture (the name is in the tooltip). */
-@media (max-width: 1100px) {
-  .canvas-space-thumb { padding-right: 2px; }
-  .canvas-space-thumb-name { display: none; }
-}
 
 /* The Genie (services/canvas-genie.ts): one canvas inside the React Flow root, so it is drawn under the Top Bar. */
 .canvas-genie-layer { position: fixed; inset: 0; z-index: 3000; pointer-events: none; }

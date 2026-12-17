@@ -63,7 +63,7 @@ describe("Top Bar in Space Focus", () => {
     focus("f1");
     const end = container.querySelector(".canvas-cc-end") as HTMLElement;
     const slot = within(end).getByTestId("space-focus-slot");
-    expect(slot.nextElementSibling).toHaveAttribute("aria-label", expect.stringMatching(/Dock/));
+    expect(within(slot.nextElementSibling as HTMLElement).getByRole("button", { name: /Dock/ })).toBeInTheDocument();
     expect(canvasSpaceFocusSlot.get()).toBe(slot);
     act(() => canvasSpaceFocusStore.clear());
     expect(screen.queryByTestId("space-focus-slot")).toBeNull();

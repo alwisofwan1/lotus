@@ -108,9 +108,13 @@ export function CanvasControlCluster({ nav, frameSwitcher, projectAdornment, pro
         </div>
       ) : null}
       {nav.onToggleDock || focused ? (
-        <div className="canvas-cc-zone canvas-cc-end canvas-topnav" data-tauri-drag-region>
+        <div className="canvas-cc-zone canvas-cc-end" data-tauri-drag-region>
           {focused ? <div ref={attachSpaceFocusSlot} className="canvas-cc-focus-slot" data-testid="space-focus-slot" /> : null}
-          {nav.onToggleDock ? <DockButton nav={nav} /> : null}
+          {nav.onToggleDock ? (
+            <div className="canvas-topnav canvas-cc-dock-group">
+              <DockButton nav={nav} />
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

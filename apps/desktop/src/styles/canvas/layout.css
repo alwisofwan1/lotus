@@ -38,7 +38,14 @@
   left: 0;
   right: 0;
   z-index: 30;
-  padding: 0.5rem 1rem 0.5rem 5.25rem;
+  /* Compact bar (mockups/canvas-topbar-compact.html): every control 24px in a 30px group, one height
+     for all three zones, in a 44px row centred like the workspace shell's .ws-chrome (44px), so the
+     Canvas and Chat/Code bars sit on one line next to the traffic lights. */
+  --cc-control: 1.5rem;
+  --cc-inset: 0.125rem;
+  /* One number for every group, the Add button and the minimized thumbs: they are all exactly this tall. */
+  --cc-bar-h: 1.875rem;
+  padding: 0.4375rem 0.75rem 0.4375rem 5.25rem;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -55,7 +62,7 @@
   min-width: 0;
   position: relative;
   padding: var(--cc-inset);
-  border-radius: var(--cc-chrome-radius, 13px);
+  border-radius: 10px;
   border: 1px solid var(--cc-chrome-border-hi, rgba(255, 255, 255, 0.12));
   background: transparent;
   box-shadow: var(--cc-glass-edge), 0 1px 2px rgb(0 0 0 / 0.22), var(--cc-chrome-shadow, 0 12px 32px -14px rgba(0, 0, 0, 0.5));
@@ -101,12 +108,13 @@
      to sit quietly beside the prompt instead of out-shouting it (findings F2/F3). */
   max-width: 11rem;
   height: var(--cc-control, 1.625rem);
-  padding: 0 0.55rem;
+  padding: 0 0.5rem;
   border: 0;
   background: transparent;
-  border-radius: var(--cc-chrome-radius-sm, 8px);
-  color: var(--cc-chrome-ink-muted, var(--canvas-sidebar-text));
-  font-size: var(--ds-t-meta);
+  border-radius: 7px;
+  color: var(--cc-chrome-ink, var(--canvas-text));
+  font-size: var(--ds-t-body);
+  font-weight: 500;
   font-weight: 500;
   letter-spacing: 0.005em;
   cursor: pointer;
@@ -140,20 +148,15 @@
   left: -0.25rem;
   z-index: 40;
   width: max-content;
-  min-width: 14rem;
+  min-width: 15rem;
   max-width: 20rem;
   max-height: min(60vh, 26rem);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 0.3rem;
-  border: 1px solid var(--cc-chrome-border);
-  border-radius: var(--cc-chrome-radius, 13px);
-  background: var(--cc-chrome-bg);
-  backdrop-filter: var(--cc-chrome-blur);
-  -webkit-backdrop-filter: var(--cc-chrome-blur);
-  box-shadow: var(--cc-chrome-shadow);
+  /* Material, padding and corners: the shared popover material (theme.css, --cc-pop-*). */
+  scrollbar-width: thin;
   animation: canvas-project-pop 130ms var(--canvas-ease-out);
 }
 @keyframes canvas-project-pop {
@@ -179,15 +182,16 @@
 .canvas-project-action {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.625rem;
   width: 100%;
-  padding: 0.36rem 0.5rem;
+  height: 30px;
+  padding: 0 0.5rem;
   border: 0;
   background: transparent;
-  border-radius: var(--cc-chrome-radius-sm, 8px);
+  border-radius: 8px;
   color: var(--cc-chrome-ink-muted);
-  font-size: var(--ds-t-meta);
-  font-weight: 550;
+  font-size: var(--ds-t-body);
+  font-weight: 500;
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
@@ -208,7 +212,7 @@
 .canvas-project-item[data-active] .canvas-project-item-icon { color: var(--canvas-accent); }
 .canvas-project-action > svg { flex-shrink: 0; color: var(--cc-chrome-ink-quiet); }
 .canvas-project-action:hover > svg { color: inherit; }
-.canvas-project-sep { height: 1px; margin: 0.3rem 0.2rem; background: var(--cc-chrome-border); }
+.canvas-project-sep { flex: none; height: 1px; margin: 5px 6px; background: color-mix(in oklab, var(--canvas-text) 9%, transparent); }
 .canvas-project-action--primary { color: color-mix(in oklab, var(--canvas-accent) 88%, var(--cc-chrome-ink)); }
 .canvas-project-action--primary > svg { color: var(--canvas-accent); }
 .canvas-project-action--primary:hover { background: var(--cc-chrome-accent-soft); color: var(--canvas-accent); }
@@ -232,8 +236,9 @@
   transform: translateX(-50%);
   max-width: min(46rem, calc(100% - 22rem));
 }
-.canvas-cc-end { flex: 0 0 auto; margin-left: auto; }
+.canvas-cc-end { flex: 0 0 auto; margin-left: auto; gap: 0.5rem; }
 .canvas-cc .canvas-cc-btn { width: var(--cc-control); height: var(--cc-control); }
+.canvas-topbar .canvas-topnav { height: var(--cc-bar-h); }
 .canvas-topnav .canvas-project-trigger { max-width: 14rem; }
 /* Memory / Sessions popovers open under the project pill (portalled in by CanvasCornerControls). */
 .canvas-topbar-pop-anchor { position: absolute; left: 0; top: 100%; width: 0; height: 0; }

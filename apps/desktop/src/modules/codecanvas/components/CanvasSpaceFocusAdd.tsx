@@ -2,7 +2,7 @@
 // occlusion-exempt: the button sits in the Top Bar, above the canvas; the menu it opens (FrameTabMenu) holds its own lock.
 import { useCallback, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useSpaceFocusFrameId } from "../services/canvas-space-focus-store";
 import { useSpaceFocusSlot } from "../services/canvas-space-focus-slot";
 import { FrameTabMenu } from "./nodes/FrameTabMenu";
@@ -55,9 +55,8 @@ function SpaceFocusAddButton({ frameId }: { frameId: string }) {
           setAnchor(e.currentTarget.getBoundingClientRect());
         }}
       >
-        <Plus size={15} strokeWidth={1.75} aria-hidden="true" />
+        <Plus size={12} strokeWidth={2.5} aria-hidden="true" />
         <span className="canvas-space-focus-add-label">Add</span>
-        <ChevronDown size={12} strokeWidth={1.75} aria-hidden="true" />
       </button>
       {anchor ? <FrameTabMenu kind="add" anchor={anchor} frameId={frameId} memberCount={0} onRename={noop} onClose={close} /> : null}
     </>

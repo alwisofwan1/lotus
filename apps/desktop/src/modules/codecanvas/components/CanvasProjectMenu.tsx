@@ -107,11 +107,19 @@ export function CanvasProjectMenu({
   useEffect(() => {
     const menu = dropdownRef.current;
     if (!open || !menu) return;
+    // Deferred, never in the same click: after this native listener returns, a real click runs a
+    // microtask checkpoint, React flushes the close and unmounts the menu, and the row's own React
+    // onClick (dispatched later, at the root) then finds no row and never runs. That was "every
+    // project row does nothing" — a synthetic test click (no checkpoint) never showed it.
+    let timer: number | undefined;
     const close = (event: MouseEvent) => {
-      if ((event.target as Element).closest('[role^="menuitem"]')) setOpen(false);
+      if ((event.target as Element).closest('[role^="menuitem"]')) timer = window.setTimeout(() => setOpen(false), 0);
     };
     menu.addEventListener("click", close);
-    return () => menu.removeEventListener("click", close);
+    return () => {
+      menu.removeEventListener("click", close);
+      window.clearTimeout(timer);
+    };
   }, [open]);
 
   const run = (action: () => void) => {
@@ -160,7 +168,7 @@ export function CanvasProjectMenu({
                     onClick={() => run(() => onSelectProject(project.id))}
                   >
                     <span className="canvas-project-item-icon">
-                      {isActive ? <Check size={13} strokeWidth={2.25} /> : <Folder size={13} strokeWidth={1.9} />}
+                      {isActive ? <Check size={14} strokeWidth={2.25} /> : <Folder size={14} strokeWidth={1.9} />}
                     </span>
                     <span className="canvas-project-item-name">{displayNameFor(project)}</span>
                   </button>
@@ -169,10 +177,10 @@ export function CanvasProjectMenu({
             </div>
           )}
 
-          <div className="canvas-project-sep" role="separator" />
+          {projects.length > 0 ? <div className="canvas-project-sep" role="separator" /> : null}
 
           <button type="button" role="menuitem" className="canvas-project-action" onClick={() => run(onOpenCanvases)}>
-            <LayoutGrid size={13} strokeWidth={1.9} aria-hidden />
+            <LayoutGrid size={14} strokeWidth={1.9} aria-hidden />
             <span>All projects…</span>
           </button>
           <button
@@ -181,12 +189,12 @@ export function CanvasProjectMenu({
             className="canvas-project-action canvas-project-action--primary"
             onClick={() => run(onNewProject)}
           >
-            <Plus size={13} strokeWidth={2.25} aria-hidden />
+            <Plus size={14} strokeWidth={2.25} aria-hidden />
             <span>New project…</span>
           </button>
           {active && (
             <button type="button" role="menuitem" className="canvas-project-action" onClick={() => run(onCloseProject)}>
-              <LogOut size={13} strokeWidth={1.9} aria-hidden />
+              <LogOut size={14} strokeWidth={1.9} aria-hidden />
               <span>Close project</span>
             </button>
           )}
@@ -194,13 +202,13 @@ export function CanvasProjectMenu({
           {extraRowsSlot ? <div ref={extraRowsSlot} role="none" className="canvas-project-slot" /> : null}
           {onOpenSettings ? (
             <button type="button" role="menuitem" className="canvas-project-action" onClick={() => run(onOpenSettings)}>
-              <Settings size={13} strokeWidth={1.9} aria-hidden />
+              <Settings size={14} strokeWidth={1.9} aria-hidden />
               <span>Canvas settings</span>
             </button>
           ) : null}
           {showHome ? (
             <Link href="/" role="menuitem" className="canvas-project-action">
-              <Home size={13} strokeWidth={1.9} aria-hidden />
+              <Home size={14} strokeWidth={1.9} aria-hidden />
               <span>Lotus Home</span>
             </Link>
           ) : null}

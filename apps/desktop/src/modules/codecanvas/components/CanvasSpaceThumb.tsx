@@ -8,8 +8,8 @@ import { canvasMotionEnabled } from "../services/canvas-motion";
 import type { GenieRect } from "../services/canvas-genie";
 
 /** Thumbnail size in CSS px: fits the Top Bar control height with a 2 px inset (mockups/space-flip-stage.html). */
-const THUMB_W = 34;
-const THUMB_H = 22;
+const THUMB_W = 46;
+const THUMB_H = 30;
 
 export interface SpaceThumbProps {
   node: Node;
