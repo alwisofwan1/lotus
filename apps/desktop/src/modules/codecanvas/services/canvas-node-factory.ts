@@ -1,5 +1,6 @@
 import type { Node } from "@xyflow/react";
 import type { AcceptanceCriterion, AgentDefinition, CanvasBrowserOrientation, CanvasBrowserScaleMode, CanvasBrowserState, CanvasBrowserViewportMode, CanvasNodeRecord, CanvasPlanStep, CanvasShapeKind, CanvasShapeStyle, CanvasSkillPreview, CanvasTaskPriority, CanvasTaskStatus, TaskClass, TaskWhen } from "../types/canvas";
+import type { FrameSplit } from "./canvas-frame-split-data";
 import { canvasRuntimePaneId, canvasRuntimeScope } from "./canvas-runtime-scope";
 import { agentRecordToNode } from "./canvas-agent-node";
 import { CRITIC_DEFAULT_MODEL } from "./critic-prompt";
@@ -165,6 +166,7 @@ export function frameNode(opts: {
   colorId?: string;
   diagramId?: string;
   taskKey?: string;
+  split?: FrameSplit;
   size?: CanvasNodeSize;
 }): Node {
   const base = sized(
@@ -177,6 +179,7 @@ export function frameNode(opts: {
         ...(opts.colorId ? { colorId: opts.colorId } : {}),
         ...(opts.diagramId ? { diagramId: opts.diagramId } : {}),
         ...(opts.taskKey ? { taskKey: opts.taskKey } : {}),
+        ...(opts.split ? { split: opts.split } : {}),
       },
     },
     opts.size ?? DEFAULT_FRAME_SIZE,
@@ -540,7 +543,7 @@ function recordToNodeBase(record: CanvasNodeRecord, rootDir: string, activeProje
     });
   }
   if (record.type === "frame") {
-    return frameNode({ id: record.id, position, title: record.title, colorId: record.colorId, diagramId: record.diagramId, taskKey: record.taskKey, size: record.size });
+    return frameNode({ id: record.id, position, title: record.title, colorId: record.colorId, diagramId: record.diagramId, taskKey: record.taskKey, split: record.split, size: record.size });
   }
   if (record.type === "agent") {
     return agentRecordToNode(record, rootDir, position);

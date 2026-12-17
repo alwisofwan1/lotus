@@ -33,7 +33,7 @@ const NON_TILED_TYPES = new Set(["shape", "frame"]);
 const SMALL_NODE_TYPES = new Set(["note", "task", "plan", "run", "context", "critic", "human-gate", "team"]);
 
 /** A solo small node keeps a card-like height instead of inflating to the hero cell. */
-const SOLO_SMALL_HEIGHT_RATIO = 0.55;
+export const SOLO_SMALL_HEIGHT_RATIO = 0.55;
 
 /** A short final row stretches into the slack, but never into fullscreen-wide cells (headless fallback only). */
 const LAST_ROW_STRETCH_CAP = 1.5;
@@ -86,6 +86,13 @@ export interface ArrangeOptions {
    * largest node, clamped.
    */
   fit?: { width: number; height: number };
+  /** Tile in the given order instead of reading order (a Space's split order, canvas-frame-split.ts). */
+  keepOrder?: boolean;
+  /**
+   * Relative row heights and per-row slot widths (a Space's split, fit mode only). A part whose shape no
+   * longer matches the grid (a row or slot count changed) is ignored and falls back to equal sizes.
+   */
+  weights?: { rows?: readonly number[]; cols?: readonly (readonly number[])[] };
 }
 
 /**
@@ -116,8 +123,31 @@ function chooseColumns(n: number, aspect: number): number {
   return best;
 }
 
-function isSmallNode(node: Node): boolean {
+/** A small card (note, task…): pairs with a small neighbour in one slot, or keeps a card-like height alone. */
+export function isSmallNode(node: Node): boolean {
   return SMALL_NODE_TYPES.has(node.type ?? "");
+}
+
+/** Slots in tiling order: a hero alone, a consecutive small pair sharing one, or a solo small. */
+export function splitIntoSlots(ordered: readonly Node[]): Node[][] {
+  const slots: Node[][] = [];
+  for (let i = 0; i < ordered.length; i++) {
+    if (isSmallNode(ordered[i]) && i + 1 < ordered.length && isSmallNode(ordered[i + 1])) {
+      slots.push([ordered[i], ordered[i + 1]]);
+      i++;
+    } else {
+      slots.push([ordered[i]]);
+    }
+  }
+  return slots;
+}
+
+/** `total` split by `weights` when they match `count`; null means equal parts. */
+function weightedParts(total: number, count: number, weights: readonly number[] | undefined): number[] | null {
+  if (!weights || weights.length !== count || count < 2) return null;
+  const sum = weights.reduce((a, b) => a + b, 0);
+  if (!(sum > 0) || weights.some((w) => !(w > 0))) return null;
+  return weights.map((w) => (total * w) / sum);
 }
 
 /**
@@ -152,20 +182,11 @@ function gridBoxes(tiles: Node[], opts: ArrangeOptions): Map<string, ArrangeBox>
   const originY = Math.min(...tiles.map((node) => node.position.y));
 
   // Reading order keeps the visually top-left node top-left in the grid (stable, intentional).
-  const ordered = [...tiles].sort((a, b) =>
+  const ordered = opts.keepOrder ? [...tiles] : [...tiles].sort((a, b) =>
     a.position.y - b.position.y || a.position.x - b.position.x,
   );
 
-  // Slots: a hero alone, a consecutive small pair sharing, or a solo small.
-  const slots: Node[][] = [];
-  for (let i = 0; i < ordered.length; i++) {
-    if (isSmallNode(ordered[i]) && i + 1 < ordered.length && isSmallNode(ordered[i + 1])) {
-      slots.push([ordered[i], ordered[i + 1]]);
-      i++;
-    } else {
-      slots.push([ordered[i]]);
-    }
-  }
+  const slots = splitIntoSlots(ordered);
   const slotCount = slots.length;
 
   const aspect = opts.fit ? opts.fit.width / opts.fit.height : DEFAULT_ASPECT;
@@ -187,6 +208,10 @@ function gridBoxes(tiles: Node[], opts: ArrangeOptions): Map<string, ArrangeBox>
     ? Math.max(CELL_MIN_H, (opts.fit.height - (rows - 1) * GRID_GAP) / rows)
     : clamp(Math.max(...sizing.map(nodeHeight)), CELL_MIN_H, CELL_MAX_H);
   const gridW = opts.fit ? opts.fit.width : cellW * cols + (cols - 1) * GRID_GAP;
+  // A Space's split (fit mode): rows share the grid's height by weight, slots share their row's width.
+  const rowHeights = (opts.fit && weightedParts(cellH * rows, rows, opts.weights?.rows)) || null;
+  const rowTop = (row: number) =>
+    originY + (rowHeights ? rowHeights.slice(0, row).reduce((a, b) => a + b, 0) : row * cellH) + row * GRID_GAP;
 
   const result = new Map<string, ArrangeBox>();
   slots.forEach((slot, i) => {
@@ -209,16 +234,22 @@ function gridBoxes(tiles: Node[], opts: ArrangeOptions): Map<string, ArrangeBox>
       slotW = Math.min(cellW * LAST_ROW_STRETCH_CAP, (gridW - (countInRow - 1) * GRID_GAP) / countInRow);
       rowOffsetX = (gridW - (slotW * countInRow + (countInRow - 1) * GRID_GAP)) / 2;
     }
-    const x = originX + rowOffsetX + col * (slotW + GRID_GAP);
-    const y = originY + row * (cellH + GRID_GAP);
+    let x = originX + rowOffsetX + col * (slotW + GRID_GAP);
+    const y = rowTop(row);
+    const slotH = rowHeights ? rowHeights[row] : cellH;
+    const widths = opts.fit ? weightedParts(slotW * countInRow, countInRow, opts.weights?.cols?.[row]) : null;
+    if (widths) {
+      x = originX + rowOffsetX + widths.slice(0, col).reduce((a, b) => a + b, 0) + col * GRID_GAP;
+      slotW = widths[col];
+    }
     if (slot.length === 2) {
-      const half = (cellH - GRID_GAP) / 2;
+      const half = (slotH - GRID_GAP) / 2;
       result.set(slot[0].id, { x, y, width: slotW, height: half });
       result.set(slot[1].id, { x, y: y + half + GRID_GAP, width: slotW, height: half });
     } else if (isSmallNode(slot[0])) {
-      result.set(slot[0].id, { x, y, width: slotW, height: Math.round(cellH * SOLO_SMALL_HEIGHT_RATIO) });
+      result.set(slot[0].id, { x, y, width: slotW, height: Math.round(slotH * SOLO_SMALL_HEIGHT_RATIO) });
     } else {
-      result.set(slot[0].id, { x, y, width: slotW, height: cellH });
+      result.set(slot[0].id, { x, y, width: slotW, height: slotH });
     }
   });
   return result;

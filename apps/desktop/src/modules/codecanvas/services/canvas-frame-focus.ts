@@ -4,6 +4,9 @@ import { FRAME_LABEL_INSET, frameOccupiedBox } from "./canvas-frame-geometry";
 import { boxesOverlap, frameBoxOf, placeFrameInFreeSpace } from "./canvas-frame-space";
 import { focusCanvasLayout } from "./canvas-focus-layout";
 import { frameIdOf, frameMembers, framesInOrder, isFrameNode } from "./canvas-frames";
+import { frameSplitOf, splitOrder } from "./canvas-frame-split";
+
+export { withFrameSplit, type FrameSplit } from "./canvas-frame-split";
 
 /**
  * Focus a Frame (decision 35). Pure: the target boxes for the Frame and its members, never for any
@@ -14,6 +17,9 @@ import { frameIdOf, frameMembers, framesInOrder, isFrameNode } from "./canvas-fr
  * top-left. When that grown box (title-tab strip included) would overlap another Frame, the Frame
  * and its members move together to the nearest free space; other Frames never move. Shape members
  * are annotations: they keep their place and widen the box if they stick out.
+ *
+ * A Space's split (canvas-frame-split.ts) feeds this same tiling: its order replaces reading order and
+ * its weights size the rows and slots. Without one the members tile in reading order, equal sizes.
  *
  * Null when there is nothing to tile (unknown Frame, no window members): the caller just flies the
  * camera to the Frame.
@@ -29,7 +35,9 @@ export function frameFocusLayout(
   const windows = members.filter(isTiledCanvasNode);
   if (windows.length === 0) return null;
 
-  const grid = arrangeNodeSet(windows, { fit: belowLabel(fit) });
+  const split = frameSplitOf(frame);
+  const ordered = splitOrder(windows, split);
+  const grid = arrangeNodeSet(ordered, { fit: belowLabel(fit), keepOrder: true, ...(split ? { weights: split } : {}) });
   return { boxes: hugFrame(nodes, frame, grid, []).boxes };
 }
 

@@ -1,0 +1,67 @@
+/* Space Focus split handles (CanvasSpaceSplitOverlay): drawn in flow coordinates through ViewportPortal,
+   above the panes. A grip above each pane swaps places; a divider in each gap resizes the neighbours.
+   Quiet until hovered: the split itself is the content. Tinted with the focused Space's colour. */
+.canvas-space-split { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2000; }
+
+.canvas-space-split-divider {
+  position: absolute;
+  z-index: 2001;
+  pointer-events: auto;
+  touch-action: none;
+}
+.canvas-space-split-divider[data-axis="col"] { cursor: col-resize; }
+.canvas-space-split-divider[data-axis="row"] { cursor: row-resize; }
+/* The visible line: a hairline centred in the gap, shown on hover and while dragging. */
+.canvas-space-split-divider::after {
+  content: "";
+  position: absolute;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--space-focus-tint, var(--canvas-text)) 70%, var(--canvas-text));
+  opacity: 0;
+  transition: opacity 140ms var(--canvas-ease-out, ease-out);
+}
+.canvas-space-split-divider[data-axis="col"]::after { left: calc(50% - 1px); top: 12%; width: 2px; height: 76%; }
+.canvas-space-split-divider[data-axis="row"]::after { top: calc(50% - 1px); left: 12%; height: 2px; width: 76%; }
+.canvas-space-split-divider:hover::after { opacity: 0.45; }
+.canvas-space-split-divider[data-active="true"]::after { opacity: 0.9; }
+
+.canvas-space-split-grip {
+  position: absolute;
+  z-index: 2002;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+  background: color-mix(in oklab, var(--canvas-text) 18%, transparent);
+  opacity: 0.55;
+  transition: opacity 140ms var(--canvas-ease-out, ease-out), background 140ms var(--canvas-ease-out, ease-out);
+}
+.canvas-space-split-grip:hover,
+.canvas-space-split-grip:focus-visible { opacity: 1; background: color-mix(in oklab, var(--space-focus-tint, var(--canvas-text)) 55%, transparent); }
+.canvas-space-split-grip[data-active="true"] { cursor: grabbing; opacity: 1; }
+.canvas-space-split[data-dragging="swap"],
+.canvas-space-split[data-dragging="swap"] .canvas-space-split-grip { cursor: grabbing; }
+
+/* Swap preview: the dragged pane's outline follows the pointer; the pane it would land on is ringed. */
+.canvas-space-split-ghost,
+.canvas-space-split-target {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 12px;
+}
+.canvas-space-split-ghost {
+  z-index: 2003;
+  background: color-mix(in oklab, var(--space-focus-tint, var(--canvas-text)) 12%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--space-focus-tint, var(--canvas-text)) 60%, transparent);
+}
+.canvas-space-split-target {
+  z-index: 2001;
+  box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--space-focus-tint, var(--canvas-text)) 85%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas-space-split-divider::after,
+  .canvas-space-split-grip { transition: none; }
+}

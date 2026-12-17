@@ -14,6 +14,8 @@ import { runCanvasViewportMotion } from "../services/viewport/canvas-viewport-mo
 import { frameBoundsInVisibleArea, measureVisibleCanvasArea } from "../services/viewport/canvas-visible-frame";
 import { getCanvasBehaviorSettings } from "./useCanvasBehaviorSettings";
 import { useCanvasSpaceFocus } from "./useCanvasSpaceFocus";
+import { useCanvasSpaceSplit } from "./useCanvasSpaceSplit";
+import type { FrameSplit } from "../services/canvas-frame-split";
 import { boundsWithRunMargin, fitInsideRunMargin, runGroupArrangeMargin } from "../services/run-group";
 
 type LayoutBounds = { minX: number; minY: number; width: number; height: number };
@@ -31,8 +33,8 @@ interface Deps {
   exitFocus: (opts: { restore: boolean }) => void;
   /** Tile ONLY the Frame's members to fill `fit` (decision 35); null when there is nothing to tile. */
   arrangeFrameMembers: (frameId: string, fit: { width: number; height: number }) => LayoutBounds | null;
-  /** Re-tile the members inside the Frame's current box, camera untouched (decision 39). */
-  retileFrameMembers: (frameId: string) => LayoutBounds | null;
+  /** Re-tile the members inside the Frame's current box, camera untouched (decision 39); `split` stores one first. */
+  retileFrameMembers: (frameId: string, split?: FrameSplit) => LayoutBounds | null;
 }
 
 const intentRank = (i: RetileIntent | null) => (i?.kind === "open" ? 2 : i ? 1 : 0);
@@ -131,6 +133,8 @@ export function useCanvasFrameFocus(deps: Deps) {
     focusedNodeIdRef: deps.focusedNodeIdRef,
     focusFrame,
   });
+  // Its split handles (swap, dividers) write through the same in-box re-tile.
+  useCanvasSpaceSplit({ depsRef, glideMs });
 
   // ── Member add/close -> one debounced re-tile ──
   const flushRef = useRef<() => void>(() => {});
