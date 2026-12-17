@@ -13,7 +13,7 @@ import type { CanvasSnapshot, CanvasNoteNodeRecord, CanvasTerminalNodeRecord, Ca
 import { buildCanvasWireEdge } from "../services/canvas-wire-style";
 import { restoredEdgeKind } from "../services/canvas-edge-semantics";
 import { reorderNodes, reorderNodesMany, type ArrangeDirection } from "../services/canvas-node-order";
-import { frameFocusLayout, frameNodeFocusLayout } from "../services/canvas-frame-focus";
+import { frameFocusLayout, frameNodeFocusLayout, withFrameSplit, type FrameSplit } from "../services/canvas-frame-focus";
 import { layoutSnapshotOf } from "../services/canvas-canonical-layout";
 import { restoreMemberGeometry, restoreShapeEdges, restoreShapes, type ShapeSnapshot } from "../services/canvas-shape-history";
 import { markLayoutBoard, markRestoreBoard } from "../services/canvas-board-marks";
@@ -617,16 +617,16 @@ export function useCanvasNodes(
   );
 
   // A member was added or closed in a Frame that is not focused (decision 39): tile its members inside the
-  // Frame's current box. Grows when the cells cannot shrink further and steps aside from other Frames, both
-  // through the same rule as focusing. The camera is the caller's business and stays where it is.
+  // Frame's current box, same rule as focusing; the camera stays. With `split` (a Space Focus swap or divider
+  // drag) the split is stored on the Frame in the same update and the write is one undo step, like a Grid swap.
   const retileFrameMembers = useCallback(
-    (frameId: string) => {
+    (frameId: string, split?: FrameSplit) => {
       const frame = nodesRef.current.find((n) => n.id === frameId && n.type === "frame");
       if (!frame) return null;
       const box = frameBoxOf(frame);
       if (!(box.w > 0 && box.h > 0)) return null;
-      const layout = frameFocusLayout(nodesRef.current, frameId, { width: box.w, height: box.h });
-      return layout ? applyLayoutBoxes(layout.boxes) : null;
+      const layout = frameFocusLayout(split ? withFrameSplit(nodesRef.current, frameId, split) : nodesRef.current, frameId, { width: box.w, height: box.h });
+      return layout ? applyLayoutBoxes(layout.boxes, split && ((nds) => withFrameSplit(nds, frameId, split)), !split) : null;
     },
     [applyLayoutBoxes],
   );

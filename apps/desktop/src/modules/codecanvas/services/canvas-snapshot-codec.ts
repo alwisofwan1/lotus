@@ -11,6 +11,7 @@ import type {
   TaskWhen,
 } from "../types/canvas";
 import { normalizeTerminalLabel } from "./terminal/terminal-node-identity";
+import { normalizeFrameSplit } from "./canvas-frame-split-data";
 import {
   DEFAULT_BROWSER_SIZE,
   DEFAULT_CONTEXT_SIZE,
@@ -161,6 +162,7 @@ function normalizeNodeFields(raw: Record<string, unknown>, repairs: CanvasSnapsh
     ...(typeof raw.colorId === "string" && raw.colorId ? { colorId: raw.colorId } : {}),
     ...(typeof raw.diagramId === "string" && raw.diagramId ? { diagramId: raw.diagramId } : {}),
     ...(typeof raw.taskKey === "string" && raw.taskKey ? { taskKey: raw.taskKey } : {}),
+    ...(normalizeFrameSplit(raw.split) ? { split: normalizeFrameSplit(raw.split) } : {}),
   };
   if (type === "host-cell") {
     // A headless cell is nothing without its pane id — that is the only handle on a conversation

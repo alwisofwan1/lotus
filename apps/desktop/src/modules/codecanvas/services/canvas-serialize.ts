@@ -2,6 +2,7 @@ import { normalizeReasoningLevel } from "@/lib/agent-runtime/reasoning-effort";
 import type { Node, Edge } from "@xyflow/react";
 import { normalizeTerminalLabel } from "./terminal/terminal-node-identity";
 import { normalizeBudgetCap } from "./run-node";
+import { normalizeFrameSplit } from "./canvas-frame-split-data";
 import type { AgentDefinition, CanvasSnapshot, CanvasNodeRecord, CanvasPlanStep, CanvasShapeKind, CanvasShapeStyle, CanvasTaskPriority, CanvasTaskStatus, TaskClass, TaskWhen, AcceptanceCriterion } from "../types/canvas";
 
 interface ToCanvasSnapshotParams {
@@ -281,7 +282,8 @@ export function toCanvasSnapshot({ id, rootDir, nodes, edges, noteContent, termi
         };
       }
       if (n.type === "frame") {
-        const d = n.data as { title?: unknown; colorId?: unknown; diagramId?: unknown; taskKey?: unknown };
+        const d = n.data as { title?: unknown; colorId?: unknown; diagramId?: unknown; taskKey?: unknown; split?: unknown };
+        const split = normalizeFrameSplit(d.split);
         return {
           type: "frame" as const,
           id: n.id, position, size,
@@ -289,6 +291,7 @@ export function toCanvasSnapshot({ id, rootDir, nodes, edges, noteContent, termi
           ...(typeof d.colorId === "string" && d.colorId ? { colorId: d.colorId } : {}),
           ...(typeof d.diagramId === "string" && d.diagramId ? { diagramId: d.diagramId } : {}),
           ...(typeof d.taskKey === "string" && d.taskKey ? { taskKey: d.taskKey } : {}),
+          ...(split ? { split } : {}),
         };
       }
       if (n.type === "shape") {

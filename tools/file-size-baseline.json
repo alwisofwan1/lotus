@@ -93,7 +93,7 @@
   "apps/desktop/src/modules/codecanvas/services/voice/__tests__/use-s2s-session.test.ts": 1527,
   "apps/desktop/src/modules/codecanvas/services/voice/use-canvas-turn-voice-controller.ts": 780,
   "apps/desktop/src/modules/codecanvas/services/voice/use-s2s-session.ts": 909,
-  "apps/desktop/src/modules/codecanvas/types/canvas.ts": 943,
+  "apps/desktop/src/modules/codecanvas/types/canvas.ts": 932,
   "apps/desktop/src/modules/codespace/components/ConfigureLayoutView.tsx": 905,
   "apps/desktop/src/modules/codespace/components/workbench/FileTree.tsx": 1293,
   "apps/desktop/src/modules/codespace/components/workbench/WorkbenchEditor.tsx": 766,

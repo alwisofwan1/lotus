@@ -3,6 +3,7 @@ import { Panel, useStore } from "@xyflow/react";
 import { FRAME_CHROME_ZOOM } from "../services/canvas-frame-space";
 import { frameColorOf } from "../services/canvas-frame-palette";
 import { useSpaceFocusFrameId } from "../services/canvas-space-focus-store";
+import { CanvasSpaceSplitOverlay } from "./CanvasSpaceSplitOverlay";
 
 /**
  * Hidden marker that lets CSS hide every Frame's chrome (border, tint, title tab, grips) while the
@@ -16,6 +17,7 @@ export function CanvasFrameChromeMarker() {
     <>
       <Panel position="top-left" className="canvas-frame-chrome-marker" data-frame-chrome={zoomedIn ? "off" : "on"} aria-hidden />
       <CanvasSpaceFocusMarker />
+      <CanvasSpaceSplitOverlay />
     </>
   );
 }
