@@ -10,7 +10,7 @@ const SPLIT = { order: ["b", "a"] };
 function mount(focusedNodeId: string | null = null, nodes: Node[] = []) {
   const retileFrameMembers = vi.fn();
   const depsRef = { current: { nodesRef: { current: nodes }, focusedNodeIdRef: { current: focusedNodeId }, retileFrameMembers } };
-  const view = renderHook(() => useCanvasSpaceSplit({ depsRef, glideMs: () => 0 }));
+  const view = renderHook(() => useCanvasSpaceSplit({ depsRef}));
   return { retileFrameMembers, view };
 }
 

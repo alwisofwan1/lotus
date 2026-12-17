@@ -8,8 +8,10 @@ import { canvasFrameOverviewStore } from "../services/canvas-frame-overview-stor
 import { isFrameNode } from "../services/canvas-frames";
 import { CANVAS_MOTION, canvasEaseOutQuint, canvasMotionEnabled } from "../services/canvas-motion";
 import { canvasSpaceFocusStore } from "../services/canvas-space-focus-store";
+import { rememberSpaceFocus, rememberedSpaceFocus } from "../services/canvas-space-focus-memory";
 import { escapeWasHandled } from "../services/canvas-escape-layer";
 import { runCanvasViewportMotion } from "../services/viewport/canvas-viewport-motion";
+import { viewportsMatch } from "../services/viewport/canvas-viewport-match";
 import { useCanvasSpaceFocusHotkey } from "./useCanvasSpaceFocusHotkey";
 
 interface Deps {
@@ -60,6 +62,7 @@ export function useCanvasSpaceFocus(deps: Deps): void {
         const keep = current.frameId !== null && current.canvasKey === d.canvasKey;
         canvasFrameOverviewStore.close();
         canvasSpaceFocusStore.enter(d.canvasKey, frameId, keep ? current.returnViewport : flow.getViewport());
+        rememberSpaceFocus(d.canvasKey, frameId);
         d.focusFrame(frameId);
       }),
     [],
@@ -72,7 +75,9 @@ export function useCanvasSpaceFocus(deps: Deps): void {
         const s = canvasSpaceFocusStore.get();
         if (!s.frameId || s.canvasKey !== depsRef.current.canvasKey) return;
         const active = canvasActiveFrameStore.get(depsRef.current.canvasKey);
-        if (active) canvasSpaceFocusStore.follow(active);
+        if (!active) return;
+        canvasSpaceFocusStore.follow(active);
+        rememberSpaceFocus(depsRef.current.canvasKey, active);
       }),
     [],
   );
@@ -81,7 +86,9 @@ export function useCanvasSpaceFocus(deps: Deps): void {
   useEffect(
     () =>
       canvasFrameOverviewStore.subscribe(() => {
-        if (canvasFrameOverviewStore.get().active) canvasSpaceFocusStore.clear();
+        if (!canvasFrameOverviewStore.get().active) return;
+        if (canvasSpaceFocusStore.get().frameId) rememberSpaceFocus(depsRef.current.canvasKey, null);
+        canvasSpaceFocusStore.clear();
       }),
     [],
   );
@@ -98,10 +105,12 @@ export function useCanvasSpaceFocus(deps: Deps): void {
       canvasSpaceFocusStore.onExit(() => {
         const back = canvasSpaceFocusStore.get().returnViewport;
         canvasSpaceFocusStore.clear();
+        rememberSpaceFocus(depsRef.current.canvasKey, null);
         const flow = depsRef.current.flowInstance;
         if (!flow || !back) return;
         const duration = glideMs();
-        void runCanvasViewportMotion({ currentZoom: flow.getViewport().zoom, durationMs: duration }, () =>
+        if (viewportsMatch(flow.getViewport(), back)) return;
+        void runCanvasViewportMotion({ currentZoom: flow.getViewport().zoom, targetZoom: back.zoom, durationMs: duration }, () =>
           flow.setViewport(back, { duration, ease: canvasEaseOutQuint, interpolate: "smooth" }),
         );
       }),
@@ -122,6 +131,18 @@ export function useCanvasSpaceFocus(deps: Deps): void {
   // The focused Space was deleted: nothing left to focus.
   useEffect(() => {
     const s = canvasSpaceFocusStore.get();
-    if (s.frameId && !deps.nodesRef.current.some((n) => n.id === s.frameId)) canvasSpaceFocusStore.clear();
+    if (!s.frameId || deps.nodesRef.current.some((n) => n.id === s.frameId)) return;
+    canvasSpaceFocusStore.clear();
+    rememberSpaceFocus(canvasKey, null);
+  });
+
+  // Opening the canvas: back into the Space it was left in Focus, once its nodes have loaded.
+  const reopenedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (reopenedFor.current === canvasKey || !deps.flowInstance) return;
+    const saved = rememberedSpaceFocus(canvasKey);
+    if (saved && !deps.nodesRef.current.some((n) => n.id === saved && isFrameNode(n))) return; // not loaded yet
+    reopenedFor.current = canvasKey;
+    if (saved && !canvasSpaceFocusStore.isActive()) canvasSpaceFocusStore.request(saved);
   });
 }

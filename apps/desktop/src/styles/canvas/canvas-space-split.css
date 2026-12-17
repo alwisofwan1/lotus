@@ -66,15 +66,19 @@
   .canvas-space-split-grip { transition: none; }
 }
 
-/* Space Focus minimize (CanvasSpaceMinimizeLayer): minimized panes sit as small previews in the Top Bar
-   Focus slot. The preview is a static copy of the pane scaled to the thumbnail; an older one shows its name. */
-/* `order: -1`: thumbnails come first in the slot, before Add (#423), whichever portal mounted first. */
+/* Space Focus minimize (CanvasSpaceMinimizeLayer, CanvasSpaceThumb): a minimized pane sits in the Top Bar Focus
+   slot as a chip with a small picture of the pane and its name (mockups/space-flip-stage.html). The picture is a
+   34x22 canvas copied once from the Genie bitmap, not a live copy of the pane. */
+/* `order: -1`: chips come first in the slot, before Add (#423), whichever portal mounted first. */
 .canvas-space-thumbs { display: inline-flex; align-items: center; gap: 0.375rem; order: -1; }
 .canvas-space-thumb {
   position: relative;
-  width: 74px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 9rem;
   height: var(--cc-control, 1.625rem);
-  padding: 0;
+  padding: 2px 0.5rem 2px 2px;
   border: 0;
   border-radius: var(--cc-chrome-radius-sm, 9px);
   overflow: hidden;
@@ -86,20 +90,39 @@
 }
 .canvas-space-thumb:hover,
 .canvas-space-thumb:focus-visible { transform: translateY(-1px); background: var(--cc-chrome-fill-on, color-mix(in oklab, var(--canvas-text) 13%, transparent)); }
-.canvas-space-thumb[data-pending="true"] { opacity: 0; }
-.canvas-space-thumb-preview { position: absolute; inset: 0; pointer-events: none; }
+/* While a Genie flies into or out of the chip, the run drives its opacity frame by frame (--genie-chip). */
+.canvas-space-thumb[data-pending="true"] { opacity: var(--genie-chip, 0); transition: none; }
+.canvas-space-thumb-picture {
+  flex: none;
+  width: 34px;
+  height: 100%;
+  border-radius: calc(var(--cc-chrome-radius-sm, 9px) - 2px);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--canvas-text) 14%, transparent);
+}
 .canvas-space-thumb-name {
   display: block;
-  padding: 0 0.4rem;
+  min-width: 0;
   font-size: 0.6875rem;
-  line-height: var(--cc-control, 1.625rem);
+  line-height: 1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--canvas-text);
   text-align: left;
 }
+/* A narrow window keeps the Space pills centred: chips show only their picture (the name is in the tooltip). */
+@media (max-width: 1100px) {
+  .canvas-space-thumb { padding-right: 2px; }
+  .canvas-space-thumb-name { display: none; }
+}
 
-/* The Genie: strips of a pane copy, moved and clipped per frame (services/canvas-genie.ts). */
+/* The Genie (services/canvas-genie.ts): one canvas inside the React Flow root, so it is drawn under the Top Bar. */
 .canvas-genie-layer { position: fixed; inset: 0; z-index: 3000; pointer-events: none; }
-.canvas-genie-strip { position: fixed; left: 0; top: 0; overflow: hidden; transform-origin: 0 0; will-change: transform; contain: layout paint; }
+.canvas-genie-canvas { position: absolute; left: 0; top: 0; }
+.canvas-genie-still { position: fixed; }
+
+/* A minimized (or restoring) pane stays mounted and is hidden in place; CanvasSpaceMinimizeLayer sets it. */
+.react-flow__node[data-space-hidden] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}

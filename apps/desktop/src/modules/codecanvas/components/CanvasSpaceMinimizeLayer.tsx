@@ -8,12 +8,15 @@ import { useSpaceFocusSlot } from "../services/canvas-space-focus-slot";
 import { canvasSpaceSplitStore, useSpaceSplitPaused } from "../services/canvas-space-split-store";
 import { canvasSpaceMinimizeStore } from "../services/canvas-space-minimize-store";
 import { minimizeSplit, minimizedIn, paneLabel, restoreSplit, visibleIn } from "../services/canvas-space-minimize";
-import { cloneForGenie, runGenie, runGenieFade, type GenieRect } from "../services/canvas-genie";
+import { runGenie, runGenieFade, type GenieRect } from "../services/canvas-genie";
+import { genieChipAlpha } from "../services/motion/genie-warp";
+import { drawPaneBitmap, paneColors, panePicture } from "../services/motion/pane-bitmap";
+import { CanvasSpaceThumb } from "./CanvasSpaceThumb";
 
 /**
- * Space Focus minimize: a pane's header button (CanvasNodeFocusAction) sends it to a thumbnail in the Top Bar
- * Focus slot with a Genie; clicking the thumbnail brings it back. Mounted with the other Focus layers
- * (CanvasFrameChromeMarker), alive only while a Space is in Focus.
+ * Space Focus minimize: a pane's header button (CanvasNodeFocusAction) sends it to a chip in the Top Bar Focus
+ * slot with a Genie; clicking the chip brings it back. Mounted with the other Focus layers
+ * (CanvasFrameChromeMarker), alive only while a Space is in Focus. Approved motion: mockups/space-flip-stage.html.
  *
  * The state is the Space's split (`minimized`, canvas-space-minimize.ts): a minimize or restore is ONE split
  * write through canvasSpaceSplitStore, which stores it on the Frame and re-tiles the rest (one undo step).
@@ -21,19 +24,16 @@ import { cloneForGenie, runGenie, runGenieFade, type GenieRect } from "../servic
  * layer writes), so its agent, PTY and terminal renderer slot keep running. A Browser Node parks its native
  * WebView while hidden (it reads the same store).
  *
- * occlusion-exempt: the portal holds small thumbnails inside the Top Bar, not a layer over the canvas. The
- * Genie strips cross the canvas for 650 ms only; another pane's native WebView may draw over them then.
+ * The hand-off: a chip shows its picture with `--genie-chip` opacity while a Genie is flying, so the pane picture
+ * fades into the chip (minimize) and the chip lets go first (restore), instead of either one popping.
+ *
+ * occlusion-exempt: the portal holds small chips inside the Top Bar, not a layer over the canvas. The Genie
+ * crosses the canvas for ~520 ms only; another pane's native WebView may draw over it then.
  */
 export function CanvasSpaceMinimizeLayer() {
   const frameId = useSpaceFocusFrameId();
   return frameId ? <MinimizeLayer frameId={frameId} /> : null;
 }
-
-/** The thumbnail's width; the preview inside is the pane scaled to it. */
-const THUMB_W = 74;
-
-/** Static previews taken at minimize time, per pane. A pane minimized in an earlier session shows its name. */
-const previews = new Map<string, HTMLElement>();
 
 const escapeId = (id: string) => id.replace(/["\\]/g, "\\$&");
 const rectOf = (el: Element): GenieRect => {
@@ -41,6 +41,14 @@ const rectOf = (el: Element): GenieRect => {
   return { left: r.left, top: r.top, width: r.width, height: r.height };
 };
 const twoFrames = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+/** The frame the re-tile lands in (its FLIP reports it); with motion off, two frames for React to commit. */
+const landedOrFrames = (motion: boolean) => (motion ? canvasSpaceSplitStore.landed() : twoFrames());
+const toggle = (set: ReadonlySet<string>, id: string, on: boolean) => {
+  const next = new Set(set);
+  if (on) next.add(id);
+  else next.delete(id);
+  return next;
+};
 
 function MinimizeLayer({ frameId }: { frameId: string }) {
   const nodes = useStore((s) => s.nodes);
@@ -50,12 +58,15 @@ function MinimizeLayer({ frameId }: { frameId: string }) {
   const slot = useSpaceFocusSlot();
   const minimized = useMemo(() => minimizedIn(nodes, frameId), [nodes, frameId]);
   const visible = useMemo(() => visibleIn(nodes, frameId), [nodes, frameId]);
-  // Restoring panes stay hidden until their Genie lands; minimizing thumbnails stay invisible until it arrives.
+  // Restoring panes stay hidden until their Genie lands; their chips stay in the bar until they have let go.
   const [veiled, setVeiled] = useState<ReadonlySet<string>>(new Set());
+  // Chips a Genie is flying into or out of: their opacity follows the run.
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const busy = useRef(new Set<string>());
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
+  const pictures = useRef(new Map<string, HTMLCanvasElement>());
+  const chipRects = useRef(new Map<string, GenieRect>());
 
   const hidden = useMemo(() => new Set([...minimized, ...veiled]), [minimized, veiled]);
   useLayoutEffect(() => {
@@ -81,12 +92,37 @@ function MinimizeLayer({ frameId }: { frameId: string }) {
     },
     [getInternalNode, flowToScreenPosition, getZoom],
   );
-  const toggle = (set: ReadonlySet<string>, id: string, on: boolean) => {
-    const next = new Set(set);
-    if (on) next.add(id);
-    else next.delete(id);
-    return next;
-  };
+  /** A picture of the pane at `rect` (its on-screen size), from what it shows now. */
+  const drawPicture = useCallback(
+    (id: string, rect: GenieRect): HTMLCanvasElement => {
+      const node = nodesRef.current.find((n) => n.id === id);
+      const label = node ? paneLabel(node) : "";
+      const el = paneEl(id);
+      const scale = el && el.offsetWidth > 0 ? rect.width / el.offsetWidth : 1;
+      const colors = el ? paneColors(el) : { surface: "#16151d", text: "#f7f2ea", tint: "#a3e635" };
+      return drawPaneBitmap(el ? panePicture(el, label) : { label, lines: [] }, colors, { width: rect.width, height: rect.height, scale });
+    },
+    [paneEl],
+  );
+  /** The chip's picture: the one taken at minimize, else one drawn now (a pane minimized before this mount). */
+  const pictureOf = useCallback(
+    (id: string) => {
+      const cached = pictures.current.get(id);
+      if (cached) return cached;
+      const r = settledRect(id);
+      if (!r || r.width <= 0) return null;
+      const pic = drawPicture(id, r);
+      pictures.current.set(id, pic);
+      return pic;
+    },
+    [settledRect, drawPicture],
+  );
+  const onChipSettled = useCallback((id: string, rect: GenieRect) => chipRects.current.set(id, rect), []);
+  const chipEl = useCallback((id: string) => host?.ownerDocument.querySelector<HTMLElement>(`[data-space-thumb="${escapeId(id)}"]`) ?? null, [host]);
+  const followChip = useCallback(
+    (id: string) => (p: number) => chipEl(id)?.style.setProperty("--genie-chip", genieChipAlpha(p).toFixed(3)),
+    [chipEl],
+  );
 
   const minimize = useCallback(
     async (id: string) => {
@@ -95,113 +131,102 @@ function MinimizeLayer({ frameId }: { frameId: string }) {
       if (!split || busy.current.has(id)) return;
       busy.current.add(id);
       try {
+        // Read before the write: once applied, the pane is hidden and the rest re-tile.
         const S = source ? rectOf(source) : null;
-        if (source && S && S.width > 0) {
-          const preview = cloneForGenie(source, S);
-          preview.style.transform = `scale(${THUMB_W / S.width})`;
-          preview.style.transformOrigin = "0 0";
-          previews.set(id, preview);
-        }
+        const picture = S ? drawPicture(id, S) : null;
+        if (picture) pictures.current.set(id, picture);
         const motion = canvasMotionEnabled();
         if (motion) setPending((p) => toggle(p, id, true));
-        // The clone is taken before the write: once applied, the pane is hidden and the rest re-tile.
-        const fade = !motion && host && source && S ? runGenieFade({ host, source, S, to: 0 }) : null;
+        const fade = !motion && host && S && picture ? runGenieFade({ host, S, bitmap: picture, to: 0 }) : null;
         if (!canvasSpaceSplitStore.apply(frameId, split)) return;
         if (fade) return void (await fade);
-        await twoFrames();
-        const thumb = host?.ownerDocument.querySelector(`[data-space-thumb="${escapeId(id)}"]`);
-        if (motion && host && source && S && thumb) await runGenie({ host, source, S, T: rectOf(thumb), from: 0, to: 1 });
+        // Same frame as the re-tile's FLIP, so the pane leaves while the others make room.
+        await landedOrFrames(motion);
+        if (!chipRects.current.has(id)) await twoFrames(); // the chip mounts a commit later than the panes
+        const T = chipRects.current.get(id);
+        if (motion && host && S && T && picture) await runGenie({ host, S, T, bitmap: picture, direction: "into", onProgress: followChip(id) });
       } finally {
         busy.current.delete(id);
+        chipEl(id)?.style.removeProperty("--genie-chip");
         setPending((p) => toggle(p, id, false));
       }
     },
-    [frameId, host, paneEl],
+    [frameId, host, paneEl, drawPicture, chipEl, followChip],
   );
 
   const restore = useCallback(
-    async (id: string, thumb: HTMLElement | null) => {
+    async (id: string, chip: HTMLElement | null) => {
       const split = restoreSplit(nodesRef.current, frameId, id);
       if (!split || busy.current.has(id)) return;
       busy.current.add(id);
       setVeiled((v) => toggle(v, id, true));
+      const motion = canvasMotionEnabled();
+      if (motion) setPending((p) => toggle(p, id, true));
       try {
-        const T = thumb ? rectOf(thumb) : null;
+        const T = chip ? rectOf(chip) : null;
         if (!canvasSpaceSplitStore.apply(frameId, split)) return;
-        await twoFrames();
-        const source = paneEl(id);
+        await landedOrFrames(motion);
         const S = settledRect(id);
-        if (!host || !source || !S || S.width <= 0) return;
-        if (!canvasMotionEnabled()) await runGenieFade({ host, source, S, to: 1 });
-        else if (T) await runGenie({ host, source, S, T, from: 1, to: 0 });
+        if (!host || !S || S.width <= 0) return;
+        const picture = drawPicture(id, S);
+        if (!motion) await runGenieFade({ host, S, bitmap: picture, to: 1 });
+        else if (T) await runGenie({ host, S, T, bitmap: picture, direction: "out", onProgress: followChip(id) });
       } finally {
-        previews.delete(id);
         busy.current.delete(id);
+        pictures.current.delete(id);
+        chipRects.current.delete(id);
         setVeiled((v) => toggle(v, id, false));
+        setPending((p) => toggle(p, id, false));
       }
     },
-    [frameId, host, paneEl, settledRect],
+    [frameId, host, settledRect, drawPicture, followChip],
+  );
+
+  // Hidden in place by an attribute on each pane's wrapper (canvas-space-split.css), not by a <style> rule:
+  // rewriting a stylesheet restyles the whole document, and it did so in the very frame a minimize starts
+  // and a restore ends. Re-applied after every render, since React Flow can remount a wrapper.
+  useLayoutEffect(() => {
+    const root: ParentNode = host ?? document;
+    for (const el of root.querySelectorAll<HTMLElement>(".react-flow__node[data-space-hidden]")) {
+      if (!hidden.has(el.dataset.id ?? "")) el.removeAttribute("data-space-hidden");
+    }
+    for (const id of hidden) {
+      const el = root.querySelector(`.react-flow__node[data-id="${escapeId(id)}"]`);
+      if (el && !el.hasAttribute("data-space-hidden")) el.setAttribute("data-space-hidden", "true");
+    }
+  });
+  useEffect(
+    () => () => {
+      for (const el of (host ?? document).querySelectorAll(".react-flow__node[data-space-hidden]")) el.removeAttribute("data-space-hidden");
+    },
+    [host],
   );
 
   useEffect(() => canvasSpaceMinimizeStore.onRequest((id) => void minimize(id)), [minimize]);
 
-  const hideRule = [...hidden]
-    .map((id) => `.react-flow__node[data-id="${escapeId(id)}"]`)
-    .join(",\n");
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const thumbs = minimized.map((id) => byId.get(id)).filter((n): n is Node => Boolean(n));
+  // A restoring chip stays in the bar while it lets go of its pane (its split already lists it as visible).
+  const chipIds = [...minimized, ...[...veiled].filter((id) => !minimized.includes(id))];
+  const thumbs = chipIds.map((id) => byId.get(id)).filter((n): n is Node => Boolean(n));
   return (
     <>
-      {hideRule ? (
-        <style data-space-minimize-rule>{`${hideRule} { opacity: 0 !important; pointer-events: none !important; }`}</style>
-      ) : null}
       {slot && thumbs.length > 0
         ? createPortal(
             <div className="canvas-space-thumbs" role="group" aria-label="Minimized panes">
               {thumbs.map((n) => (
-                <SpaceThumb key={n.id} node={n} pending={pending.has(n.id)} leaving={veiled.has(n.id)} onRestore={restore} />
+                <CanvasSpaceThumb
+                  key={n.id}
+                  node={n}
+                  pending={pending.has(n.id) || veiled.has(n.id)}
+                  pictureOf={pictureOf}
+                  onSettled={onChipSettled}
+                  onRestore={restore}
+                />
               ))}
             </div>,
             slot,
           )
         : null}
     </>
-  );
-}
-
-function SpaceThumb({
-  node,
-  pending,
-  leaving,
-  onRestore,
-}: {
-  node: Node;
-  pending: boolean;
-  leaving: boolean;
-  onRestore: (id: string, el: HTMLElement | null) => void;
-}) {
-  const label = paneLabel(node);
-  const attachPreview = useCallback(
-    (el: HTMLDivElement | null) => {
-      const preview = previews.get(node.id);
-      if (el && preview && preview.parentElement !== el) el.replaceChildren(preview);
-    },
-    [node.id],
-  );
-  return (
-    <button
-      type="button"
-      className="canvas-space-thumb"
-      data-space-thumb={node.id}
-      data-kind={node.type}
-      data-pending={pending || leaving ? "true" : undefined}
-      aria-label={`Restore ${label}`}
-      title={label}
-      onClick={(e) => onRestore(node.id, e.currentTarget)}
-    >
-      <div className="canvas-space-thumb-preview" ref={attachPreview} aria-hidden>
-        {previews.has(node.id) ? null : <span className="canvas-space-thumb-name">{label}</span>}
-      </div>
-    </button>
   );
 }

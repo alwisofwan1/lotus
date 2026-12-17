@@ -24,8 +24,20 @@ export interface CanvasViewportMotionSnapshot {
 
 export interface CanvasViewportMotionRunOptions {
   currentZoom?: number;
+  /**
+   * Where the glide ends. When given, the frozen LOD tier is the more detailed of the two ends, so a glide
+   * into a close view shows real content all the way instead of glyph cards that pop at the end.
+   */
+  targetZoom?: number;
   durationMs: number;
   settleMs?: number;
+}
+
+const LOD_DETAIL: Record<CanvasLodTier, number> = { overview: 0, glyph: 1, full: 2 };
+
+/** The more detailed of two LOD tiers. */
+export function moreDetailedLodTier(a: CanvasLodTier, b: CanvasLodTier): CanvasLodTier {
+  return LOD_DETAIL[a] >= LOD_DETAIL[b] ? a : b;
 }
 
 const IDLE_VIEWPORT_MOTION: CanvasViewportMotionSnapshot = { active: false, frozenLodTier: null, version: 0 };
@@ -61,7 +73,7 @@ export function resolveCanvasLodTierDuringViewportMotion(
   return canvasLodTierWithHysteresis(zoom, previous);
 }
 
-export function beginCanvasViewportMotion({ currentZoom, durationMs, settleMs = 90 }: CanvasViewportMotionRunOptions): () => void {
+export function beginCanvasViewportMotion({ currentZoom, targetZoom, durationMs, settleMs = 90 }: CanvasViewportMotionRunOptions): () => void {
   const duration = Number.isFinite(durationMs) ? Math.max(0, durationMs) : 0;
   const token = ++activeMotionToken;
   if (duration <= 0) {
@@ -72,9 +84,12 @@ export function beginCanvasViewportMotion({ currentZoom, durationMs, settleMs = 
     return () => {};
   }
 
-  const frozenLodTier = Number.isFinite(currentZoom)
+  const startTier = Number.isFinite(currentZoom)
     ? canvasLodTierWithHysteresis(currentZoom as number, stableLodTier)
     : stableLodTier;
+  const frozenLodTier = Number.isFinite(targetZoom)
+    ? moreDetailedLodTier(startTier, canvasLodTierWithHysteresis(targetZoom as number, startTier))
+    : startTier;
   viewportMotionSnapshot = { active: true, frozenLodTier, version: viewportMotionSnapshot.version + 1 };
   emitViewportMotionChange();
 

@@ -12,6 +12,7 @@ import { frameIdOf, framesInOrder, isFrameNode } from "../services/canvas-frames
 import { CANVAS_MOTION, TIDY_DEBOUNCE_MS, canvasEaseOutQuint, canvasMotionEnabled, holdCanvasArrangeGlide } from "../services/canvas-motion";
 import { runCanvasViewportMotion } from "../services/viewport/canvas-viewport-motion";
 import { frameBoundsInVisibleArea, measureVisibleCanvasArea } from "../services/viewport/canvas-visible-frame";
+import { viewportsMatch } from "../services/viewport/canvas-viewport-match";
 import { getCanvasBehaviorSettings } from "./useCanvasBehaviorSettings";
 import { useCanvasSpaceFocus } from "./useCanvasSpaceFocus";
 import { useCanvasSpaceSplit } from "./useCanvasSpaceSplit";
@@ -113,8 +114,10 @@ export function useCanvasFrameFocus(deps: Deps) {
     }
     const target = frameBoundsInVisibleArea(bounds, area);
     focusRef.current = { frameId, viewport: target, settledAt: performance.now() + duration };
+    // Already there (a re-tile that did not move anything, a re-entry): no glide, no motion state.
+    if (viewportsMatch(flow.getViewport(), target)) return;
     void runCanvasViewportMotion(
-      { currentZoom: flow.getViewport().zoom, durationMs: duration },
+      { currentZoom: flow.getViewport().zoom, targetZoom: target.zoom, durationMs: duration },
       () => flow.setViewport(target, { duration, ease: canvasEaseOutQuint, interpolate: "smooth" }),
     );
   }, []);
@@ -139,7 +142,7 @@ export function useCanvasFrameFocus(deps: Deps) {
     focusFrame,
   });
   // Its split handles (swap, dividers) write through the same in-box re-tile.
-  useCanvasSpaceSplit({ depsRef, glideMs });
+  useCanvasSpaceSplit({ depsRef });
   // Minimized panes (also part of the split) come back on the board when their Space leaves Focus.
   useCanvasSpaceMinimizeExit({ depsRef, glideMs });
   // …and one pane of the focused Space can be maximized (node focus, see canvas-space-maximize.ts).

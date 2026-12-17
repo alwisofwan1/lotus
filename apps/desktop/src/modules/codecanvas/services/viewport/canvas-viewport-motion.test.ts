@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   beginCanvasViewportMotion,
   getCanvasViewportMotionSnapshot,
+  moreDetailedLodTier,
   resetCanvasViewportMotionForTests,
   resolveCanvasLodTierDuringViewportMotion,
   setCanvasViewportStableLodTier,
@@ -58,5 +59,22 @@ describe("canvas viewport motion", () => {
 
     finish();
     expect(getCanvasViewportMotionSnapshot().active).toBe(false);
+  });
+  it("picks the more detailed of two tiers", () => {
+    expect(moreDetailedLodTier("glyph", "full")).toBe("full");
+    expect(moreDetailedLodTier("full", "overview")).toBe("full");
+    expect(moreDetailedLodTier("overview", "glyph")).toBe("glyph");
+  });
+
+  it("freezes the destination detail when a glide zooms in", () => {
+    setCanvasViewportStableLodTier("glyph");
+    beginCanvasViewportMotion({ currentZoom: 0.42, targetZoom: 1, durationMs: 360 });
+    expect(getCanvasViewportMotionSnapshot().frozenLodTier).toBe("full");
+  });
+
+  it("keeps the start detail when a glide zooms out", () => {
+    setCanvasViewportStableLodTier("full");
+    beginCanvasViewportMotion({ currentZoom: 1, targetZoom: 0.3, durationMs: 360 });
+    expect(getCanvasViewportMotionSnapshot().frozenLodTier).toBe("full");
   });
 });

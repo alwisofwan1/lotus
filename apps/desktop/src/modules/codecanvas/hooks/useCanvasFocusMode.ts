@@ -4,6 +4,7 @@ import type { Edge, Node, ReactFlowInstance } from "@xyflow/react";
 import { ARRANGE_ANIM_MS, isTiledCanvasNode, type ArrangeBox } from "../services/canvas-arrange";
 import { CANVAS_MOTION, canvasEaseOutQuint, canvasMotionEnabled, holdCanvasArrangeGlide } from "../services/canvas-motion";
 import { runCanvasViewportMotion } from "../services/viewport/canvas-viewport-motion";
+import { beginSpaceMaximizeMotion } from "../services/motion/space-maximize-motion";
 import {
   frameBoundsInVisibleArea,
   canvasDockInset,
@@ -110,6 +111,20 @@ export function useCanvasFocusMode({
 
   const morphDuration = () => (canvasMotionEnabled() ? Math.max(ARRANGE_ANIM_MS, CANVAS_MOTION.reframeMs) : 0);
 
+  /**
+   * Hold the motion for a layout write around `heroId`, and hand back what to run after it. Inside the
+   * Space in Focus that is the maximize FLIP (beginSpaceMaximizeMotion); elsewhere the arrange glide.
+   */
+  const holdMorph = useCallback(
+    (heroId: string): (() => void) => {
+      const play = beginSpaceMaximizeMotion(nodesRef.current, heroId, () => flowInstance?.getViewport().zoom ?? 1);
+      if (play) return play;
+      holdCanvasArrangeGlide(morphDuration());
+      return () => {};
+    },
+    [flowInstance],
+  );
+
   // Camera reframe on the same curve as the node glide (mirrors handleArrange's coordination).
   const frameCamera = useCallback(
     (bounds: LayoutBounds | null, area: VisibleCanvasArea | null) => {
@@ -138,11 +153,12 @@ export function useCanvasFocusMode({
       // Before the restore branch, because the `restore: false` caller needs this too.
       onLeaveFocus?.();
       if (opts?.restore === false || !snapshot || snapshot.size === 0) return;
-      holdCanvasArrangeGlide(morphDuration());
+      const play = holdMorph(heroId);
       const bounds = restoreLayoutSnapshot(snapshot, heroId);
+      play();
       if (opts?.camera !== false) frameCamera(bounds, measureArea());
     },
-    [frameCamera, measureArea, onLeaveFocus, restoreLayoutSnapshot],
+    [frameCamera, holdMorph, measureArea, onLeaveFocus, restoreLayoutSnapshot],
   );
 
   // Enter focus on a node; re-invoking on the current hero exits (double-click toggles).
@@ -157,8 +173,9 @@ export function useCanvasFocusMode({
       else captureNewNodes();
       const area = measureArea();
       const fit = area ? { width: area.width, height: area.height } : FALLBACK_FIT;
-      holdCanvasArrangeGlide(morphDuration());
+      const play = holdMorph(nodeId);
       const bounds = applyFocusLayout(nodeId, fit);
+      play();
       if (!bounds) {
         // Not a tiled node (shape / unknown id) — nothing moved, don't enter the mode.
         if (firstEntry) snapshotRef.current = null;
@@ -169,7 +186,7 @@ export function useCanvasFocusMode({
       onHeroChange?.(nodeId);
       frameCamera(bounds, area);
     },
-    [applyFocusLayout, captureLayoutSnapshot, captureNewNodes, exitFocus, frameCamera, measureArea, onHeroChange],
+    [applyFocusLayout, captureLayoutSnapshot, captureNewNodes, exitFocus, frameCamera, holdMorph, measureArea, onHeroChange],
   );
 
   /**

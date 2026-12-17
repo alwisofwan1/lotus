@@ -24,13 +24,13 @@ interface Props {
 
 /**
  * Space Switcher (ADR-0050; Frames are called Spaces in the UI): one pill per Space, with its own
- * colour dot and its name, in the centre of the Top Bar. Click flies the camera there. A Space
+ * colour dot and its name, in the centre of the Top Bar. Click opens that Space in Focus (and flies there). A Space
  * whose agent waits on the user carries a small pulsing dot, paired with "needs you" in the
  * tooltip so colour is never the only cue. Spaces past the limit (older canvases) fold into "+N".
  *
  * In Space Focus the focused pill carries a ring in its Space's colour, and the Overview button turns
  * into "Back to board": it leaves Focus the same way Esc does (canvasSpaceFocusStore.exit). A click on the
- * focused pill opens the Space popover (the camera is already there); outside Focus it still flies.
+ * focused pill opens the Space popover (the camera is already there).
  */
 export function CanvasFrameSwitcher({ chips, overflow, onGoToFrame, onCreateFrame, activeFrameId = null, overview, space }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -97,7 +97,9 @@ export function CanvasFrameSwitcher({ chips, overflow, onGoToFrame, onCreateFram
               setPop(openPop ? null : { frameId: chip.frameId, anchor: pill });
               return;
             }
-            onGoToFrame(chip.frameId);
+            // A pill opens its Space in Focus, so its split controls (minimize, maximize) are there at once.
+            // Without a canvas to answer (tests, a host without Focus) it only flies.
+            if (!canvasSpaceFocusStore.request(chip.frameId)) onGoToFrame(chip.frameId);
           }}
         >
           <i className="canvas-frame-chip-dot" aria-hidden="true" />

@@ -71,6 +71,18 @@
   -webkit-backdrop-filter: none !important;
 }
 
+/* ── Space Focus FLIP hold ──
+   A Space Focus re-tile (swap, divider, minimize, restore) is played as a FLIP on each pane's inner element
+   (services/motion/space-flip.ts, holdCanvasSpaceFlip). The wrapper must land on its new position in one frame,
+   so its position transition is off for the hold; the blur is suspended for the same reason as the arrange hold. */
+.codecanvas-shell[data-canvas-space-flip] .react-flow__node {
+  transition: none !important;
+}
+.codecanvas-shell[data-canvas-space-flip] .canvas-node {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
 /* ── Node drag hold ──
    The same bargain arrange and enter make, for the motion the user feels most directly: while a
    pointer drag is in flight (holdCanvasNodeDrag stamps data-canvas-dragging), every node's backdrop

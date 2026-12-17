@@ -55,6 +55,7 @@ function focusIn(html: string, selector: string): HTMLElement {
 
 beforeEach(() => {
   canvasSpaceFocusStore.reset();
+  window.localStorage.clear(); // the canvas remembers the Space it was left in Focus
   canvasActiveFrameStore.reset();
   canvasFrameOverviewStore.close();
   vi.spyOn(navigator, "platform", "get").mockImplementation(() => platform);

@@ -12,6 +12,8 @@ const frame = (id: string, x = 0): Node => ({ id, type: "frame", position: { x, 
 const win = (id: string, frameId: string): Node => ({ id, type: "terminal", position: { x: 0, y: 0 }, width: 300, height: 200, data: { frameId } });
 
 const BOUNDS = { minX: 0, minY: 0, width: 800, height: 600 };
+/** The tile after a member closes or spawns: a different box, so the camera has somewhere to go. */
+const RETILED = { minX: 0, minY: 0, width: 1200, height: 600 };
 
 function setup(initialNodes: Node[] = [frame("a"), frame("b", 2000), win("m1", "a"), win("m2", "a"), win("m3", "b")]) {
   const nodes = { current: initialNodes };
@@ -106,12 +108,22 @@ describe("member add/close re-tile (decision 39)", () => {
   it("REGRESSION: closing a member while the Frame is focused re-fills the screen and keeps the camera on the Frame (no whole-canvas move)", async () => {
     const t = setup();
     await focusAndSettle(t);
+    t.arrangeFrameMembers.mockReturnValue(RETILED);
     act(() => canvasFrameRetileStore.request("a"));
     await act(async () => { await vi.advanceTimersByTimeAsync(TIDY_DEBOUNCE_MS + 50); });
     expect(t.arrangeFrameMembers).toHaveBeenCalledTimes(1);
     expect(t.arrangeFrameMembers).toHaveBeenCalledWith("a", expect.anything());
     expect(t.flow.setViewport).toHaveBeenCalledTimes(1);
     expect(t.retileFrameMembers).not.toHaveBeenCalled();
+  });
+
+  it("a re-tile that leaves the tile where it was does not glide the camera", async () => {
+    const t = setup();
+    await focusAndSettle(t);
+    act(() => canvasFrameRetileStore.request("a"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(TIDY_DEBOUNCE_MS + 50); });
+    expect(t.arrangeFrameMembers).toHaveBeenCalledTimes(1);
+    expect(t.flow.setViewport).not.toHaveBeenCalled();
   });
 
   it("a Frame that is not focused re-tiles inside its box and the camera does not move", async () => {
@@ -147,6 +159,7 @@ describe("member add/close re-tile (decision 39)", () => {
   it("coalesces a batch spawn into ONE re-tile", async () => {
     const t = setup();
     await focusAndSettle(t);
+    t.arrangeFrameMembers.mockReturnValue(RETILED);
     act(() => {
       canvasFrameRetileStore.request("a");
       canvasFrameRetileStore.request("a");

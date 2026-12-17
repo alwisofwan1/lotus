@@ -157,3 +157,20 @@ export function holdCanvasArrangeGlide(durationMs: number): void {
   arrangeGlideTimer = window.setTimeout(() => shell.removeAttribute("data-canvas-arranging"), durationMs + 160);
   void shell.getBoundingClientRect();
 }
+
+let spaceFlipTimer: number | undefined;
+
+/**
+ * Hold for a Space Focus FLIP re-tile (services/motion/space-flip.ts, rule in motion.css keyed on
+ * `data-canvas-space-flip`): the node wrappers' position transition is switched off so the new layout lands in one
+ * frame and the FLIP plays it on the panes' inner elements instead, and the backdrop blur is suspended like the
+ * arrange hold. Call BEFORE committing the new layout. No-op when motion is off.
+ */
+export function holdCanvasSpaceFlip(durationMs: number): void {
+  if (typeof document === "undefined" || !canvasMotionEnabled()) return;
+  const shell = document.querySelector(".codecanvas-shell");
+  if (!shell) return;
+  shell.setAttribute("data-canvas-space-flip", "true");
+  window.clearTimeout(spaceFlipTimer);
+  spaceFlipTimer = window.setTimeout(() => shell.removeAttribute("data-canvas-space-flip"), durationMs + 160);
+}

@@ -38,6 +38,7 @@ const esc = (target: EventTarget = window) => {
 
 beforeEach(() => {
   canvasSpaceFocusStore.reset();
+  window.localStorage.clear(); // the canvas remembers the Space it was left in Focus
   canvasActiveFrameStore.reset();
   canvasFrameOverviewStore.close();
 });
@@ -46,6 +47,22 @@ afterEach(() => {
 });
 
 describe("useCanvasSpaceFocus", () => {
+  it("opening the canvas again opens the Space it was left in Focus; leaving Focus forgets it", () => {
+    const first = setup();
+    act(() => canvasSpaceFocusStore.request("b"));
+    first.hook.unmount(); // closing the canvas is not leaving the Space
+    expect(canvasSpaceFocusStore.isActive()).toBe(false);
+
+    const again = setup();
+    expect(again.focusFrame).toHaveBeenCalledWith("b");
+    expect(canvasSpaceFocusStore.get().frameId).toBe("b");
+
+    esc();
+    again.hook.unmount();
+    const third = setup();
+    expect(third.focusFrame).not.toHaveBeenCalled();
+  });
+
   it("a request enters focus, remembers the board camera and flies with focusFrame", () => {
     const t = setup();
     act(() => canvasSpaceFocusStore.request("a"));

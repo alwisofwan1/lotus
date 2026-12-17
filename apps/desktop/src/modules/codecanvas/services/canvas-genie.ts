@@ -1,186 +1,123 @@
 /**
- * The Genie effect for Space Focus minimize / restore: a pane funnels into its Top Bar thumbnail (and back
- * out), macOS style. The pane is cloned into N horizontal strips; per frame each strip is moved, scaled and
- * clipped to a trapezoid, so the outline reads as one continuous curve. Strips near the target narrow and
- * slide first. Geometry is pure ({@link genieFrame}); {@link runGenie} drives it on the DOM.
+ * The Genie for Space Focus minimize / restore: a pane is drawn into its Top Bar chip (and back out), macOS
+ * style, as approved in mockups/space-flip-stage.html.
  *
- * The clone is the pane's own DOM. A terminal clones as its xterm DOM rows (a static copy, the live one
- * keeps running underneath). A Browser Node's page is a native WKWebView outside the DOM, so its clone is
- * the card chrome with an empty body: a plain placeholder card. That is deliberate (no bitmap snapshot):
- * the only native capture (`capture_canvas_browser_annotation_screenshot`) writes a new PNG file per call
- * and is an async round trip, so the animation would start late and leave a file behind each time.
+ * ONE <canvas> over the canvas pane area paints a picture of the pane (services/motion/pane-bitmap.ts) as warped
+ * rows (services/motion/genie-warp.ts) once per frame. The layer lives inside the React Flow root, whose
+ * stacking context sits under the Top Bar: the pane is drawn INTO the bar and seen through its glass, never on
+ * top of the Space pills.
  *
- * Reduced motion (or the canvas "smooth animations" setting off): no Genie, a short fade of one clone.
+ * Why a canvas and not DOM: the first Genie cut 48 clones of the pane into strips and re-clipped them every frame
+ * (painted 1 frame of 39, froze the main thread for 3-4 s, plans/space-focus/DIAGNOSIS.md). 120 drawImage calls
+ * of one bitmap are a few tenths of a millisecond.
+ *
+ * Reduced motion (or the canvas "smooth animations" setting off): {@link runGenieFade}, a short fade in place.
  */
+import { drawGenieFrame, genieProgress, type GenieRect } from "./motion/genie-warp";
 
-export interface GenieRect {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
+export type { GenieRect } from "./motion/genie-warp";
 
-export interface GenieStripStyle {
-  clipPath: string;
-  transform: string;
-  opacity: number;
-}
-
-export const GENIE_MS = 650;
+export const GENIE_MS = 520;
 export const GENIE_FADE_MS = 160;
-const MAX_STRIPS = 48;
-const MIN_STRIPS = 12;
-/** Total cloned elements the strips may hold: a heavy pane (a full terminal) gets fewer, thicker strips. */
-const CLONE_BUDGET = 24_000;
 
-const clamp = (x: number) => Math.max(0, Math.min(1, x));
-const smooth = (x: number) => {
-  const c = clamp(x);
-  return c * c * (3 - 2 * c);
-};
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-
-/** How many strips for a pane of `elementCount` DOM elements. */
-export function genieStripCount(elementCount: number): number {
-  return Math.max(MIN_STRIPS, Math.min(MAX_STRIPS, Math.floor(CLONE_BUDGET / Math.max(1, elementCount))));
-}
+type Bitmap = HTMLCanvasElement;
 
 /**
- * Strip styles at progress `t` (0 = the pane at `S`, 1 = inside the thumbnail `T`). The target sits above
- * the pane (the Top Bar), so the top edge (u = 0) is nearest and moves first.
+ * The fixed layer the Genie draws in. It sits inside the canvas (keeps the canvas theme and stacking); if an
+ * ancestor makes `position: fixed` relative to itself, the offset is measured and undone.
  */
-export function genieFrame(S: GenieRect, T: GenieRect, t: number, n: number): GenieStripStyle[] {
-  const band = S.height / n;
-  const ys: number[] = [];
-  const ls: number[] = [];
-  const rs: number[] = [];
-  for (let k = 0; k <= n; k++) {
-    const u = k / n;
-    const q = smooth((t - 0.42 * u) / 0.5); // horizontal funnel: the near edge narrows first
-    const v = smooth((t - 0.22 - 0.3 * u) / 0.48); // vertical suck: the near edge slides in first
-    ys.push(lerp(S.top + u * S.height, T.top + u * T.height, v));
-    ls.push(lerp(S.left, T.left, q));
-    rs.push(lerp(S.left + S.width, T.left + T.width, q));
-  }
-  const out: GenieStripStyle[] = [];
-  const bh = band + 0.75; // a hair of overlap, so no seam shows between strips
-  for (let k = 0; k < n; k++) {
-    const h = Math.max(0.01, ys[k + 1] - ys[k]);
-    // The strip covers the union of its top and bottom edge; clip-path trims it to the trapezoid.
-    const l = Math.min(ls[k], ls[k + 1]);
-    const r = Math.max(rs[k], rs[k + 1]);
-    const sx = Math.max(0.01, r - l) / S.width;
-    const lx = (x: number) => `${((x - l) / sx).toFixed(2)}px`;
-    out.push({
-      clipPath: `polygon(${lx(ls[k])} 0, ${lx(rs[k])} 0, ${lx(rs[k + 1])} ${bh}px, ${lx(ls[k + 1])} ${bh}px)`,
-      transform: `translate(${l}px,${ys[k]}px) scale(${sx},${(h + 0.75) / bh})`,
-      opacity: 1 - 0.5 * clamp((t - 0.82) / 0.18),
-    });
-  }
-  return out;
-}
-
-/** A static copy of a pane for the animation: never hit-testable, never found by id, never hidden. */
-export function cloneForGenie(source: HTMLElement, S: GenieRect): HTMLElement {
-  const c = source.cloneNode(true) as HTMLElement;
-  c.removeAttribute("id");
-  c.removeAttribute("data-id");
-  c.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
-  c.classList.add("canvas-genie-clone");
-  Object.assign(c.style, {
-    position: "absolute",
-    left: "0px",
-    top: "0px",
-    margin: "0",
-    transform: "none",
-    transition: "none",
-    opacity: "1",
-    visibility: "visible",
-    pointerEvents: "none",
-    width: `${S.width}px`,
-    height: `${S.height}px`,
-  });
-  return c;
-}
-
-/**
- * The fixed layer the strips live in. It sits inside the canvas (so the clone keeps the canvas theme
- * variables); if an ancestor makes `position: fixed` relative to itself, the offset is measured and undone.
- */
-function genieLayer(host: HTMLElement): { el: HTMLElement; dx: number; dy: number } {
-  const el = document.createElement("div");
+function genieLayer(host: HTMLElement): { el: HTMLElement; shift: (r: GenieRect) => GenieRect } {
+  const el = host.ownerDocument.createElement("div");
   el.className = "canvas-genie-layer";
   el.setAttribute("aria-hidden", "true");
   host.appendChild(el);
   const r = el.getBoundingClientRect();
-  return { el, dx: -r.left, dy: -r.top };
+  return { el, shift: (rect) => ({ ...rect, left: rect.left - r.left, top: rect.top - r.top }) };
 }
 
-const nextFrame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
+/**
+ * A canvas covering the layer, in CSS px units at device resolution. The size is set in CSS explicitly: a canvas
+ * is a replaced element, and `inset: 0` alone leaves it at its pixel size (2× too big on Retina).
+ */
+function layerCanvas(layer: HTMLElement): CanvasRenderingContext2D | null {
+  const doc = layer.ownerDocument;
+  const view = doc.defaultView;
+  const w = view?.innerWidth ?? 0;
+  const h = view?.innerHeight ?? 0;
+  const dpr = view?.devicePixelRatio || 1;
+  const canvas = doc.createElement("canvas");
+  canvas.className = "canvas-genie-canvas";
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  canvas.style.width = `${w}px`;
+  canvas.style.height = `${h}px`;
+  layer.appendChild(canvas);
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingQuality = "high";
+  }
+  return ctx;
+}
 
-/** Run the Genie from progress `from` to `to` over `ms`; resolves once the strips are gone. */
+function nextFrame(view: Window | null): Promise<number> {
+  return new Promise((resolve) => {
+    if (view?.requestAnimationFrame) view.requestAnimationFrame(resolve);
+    else setTimeout(() => resolve(performance.now()), 16);
+  });
+}
+
+/**
+ * Run the Genie: `into` the chip (minimize) or `out` of it (restore). `onProgress(p)` gets the run's progress
+ * every frame (0 = the pane, 1 = the chip) so the chip can take the last stretch over. Resolves when done.
+ */
 export async function runGenie(opts: {
   host: HTMLElement;
-  source: HTMLElement;
   S: GenieRect;
   T: GenieRect;
-  from: 0 | 1;
-  to: 0 | 1;
+  bitmap: Bitmap;
+  direction: "into" | "out";
   ms?: number;
+  onProgress?: (p: number) => void;
 }): Promise<void> {
-  const { host, source, from, to, ms = GENIE_MS } = opts;
-  const layer = genieLayer(host);
-  const shift = (r: GenieRect) => ({ ...r, left: r.left + layer.dx, top: r.top + layer.dy });
-  const S = shift(opts.S);
-  const T = shift(opts.T);
-  const n = genieStripCount(source.getElementsByTagName("*").length + 1);
-  const band = S.height / n;
-  const proto = cloneForGenie(source, S);
-  const strips: HTMLElement[] = [];
-  for (let k = 0; k < n; k++) {
-    const strip = document.createElement("div");
-    strip.className = "canvas-genie-strip";
-    strip.style.width = `${S.width}px`;
-    strip.style.height = `${band + 0.75}px`;
-    const c = k === n - 1 ? proto : (proto.cloneNode(true) as HTMLElement);
-    c.style.top = `${-k * band}px`;
-    strip.appendChild(c);
-    layer.el.appendChild(strip);
-    strips.push(strip);
-  }
-  const paint = (t: number) => {
-    const styles = genieFrame(S, T, t, n);
-    styles.forEach((s, k) => {
-      const el = strips[k].style;
-      el.clipPath = s.clipPath;
-      el.transform = s.transform;
-      el.opacity = String(s.opacity);
-    });
-  };
+  const layer = genieLayer(opts.host);
+  const view = opts.host.ownerDocument.defaultView;
   try {
-    paint(from);
-    const t0 = await nextFrame();
-    for (;;) {
-      const now = await nextFrame();
-      const x = clamp((now - t0) / ms);
-      paint(lerp(from, to, x));
-      if (x >= 1) break;
+    const ctx = layerCanvas(layer.el);
+    const S = layer.shift(opts.S);
+    const T = layer.shift(opts.T);
+    const ms = opts.ms ?? GENIE_MS;
+    // Frame 0 is drawn now, not on the next frame: a caller that starts the Genie as the re-tile lands
+    // (canvasSpaceSplitStore.landed) covers the pane it just hid before that frame is painted.
+    const start = view?.performance.now() ?? 0;
+    for (let now = start; ; now = await nextFrame(view)) {
+      const t = ms > 0 ? Math.max(0, now - start) / ms : 1;
+      const p = genieProgress(t, opts.direction);
+      if (ctx) {
+        ctx.clearRect(0, 0, view?.innerWidth ?? 0, view?.innerHeight ?? 0);
+        drawGenieFrame(ctx, opts.bitmap, S, T, p);
+      }
+      opts.onProgress?.(p);
+      if (t >= 1) break;
     }
   } finally {
     layer.el.remove();
   }
 }
 
-/** Reduced motion: one clone at `S` fades out (`to` 0) or in (`to` 1). */
-export async function runGenieFade(opts: { host: HTMLElement; source: HTMLElement; S: GenieRect; to: 0 | 1; ms?: number }): Promise<void> {
-  const { host, source, to, ms = GENIE_FADE_MS } = opts;
-  const layer = genieLayer(host);
-  const S = { ...opts.S, left: opts.S.left + layer.dx, top: opts.S.top + layer.dy };
-  const c = cloneForGenie(source, S);
-  Object.assign(c.style, { left: `${S.left}px`, top: `${S.top}px` });
-  layer.el.appendChild(c);
+/** Reduced motion: the pane picture fades out (`to` 0) or in (`to` 1) in place. */
+export async function runGenieFade(opts: { host: HTMLElement; S: GenieRect; bitmap: Bitmap; to: 0 | 1; ms?: number }): Promise<void> {
+  const layer = genieLayer(opts.host);
   try {
-    const anim = c.animate?.([{ opacity: 1 - to }, { opacity: to }], { duration: ms, easing: "ease-out", fill: "forwards" });
+    const S = layer.shift(opts.S);
+    const pic = opts.bitmap;
+    pic.classList.add("canvas-genie-still");
+    Object.assign(pic.style, { left: `${S.left}px`, top: `${S.top}px`, width: `${S.width}px`, height: `${S.height}px` });
+    layer.el.appendChild(pic);
+    const anim =
+      typeof pic.animate === "function"
+        ? pic.animate([{ opacity: 1 - opts.to }, { opacity: opts.to }], { duration: opts.ms ?? GENIE_FADE_MS, easing: "ease-out", fill: "both" })
+        : null;
     if (anim) await anim.finished.catch(() => undefined);
   } finally {
     layer.el.remove();

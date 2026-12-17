@@ -55,7 +55,7 @@ function setup() {
     focusedNodeIdRef.current = focus.focusedNodeId;
     useCanvasSpaceFocus({ flowInstance: flow as never, canvasKey: "c1", nodesRef, focusedNodeIdRef, focusFrame });
     useCanvasSpaceMaximize({ canvasKey: "c1", nodes: props.nodes, focusedNodeIdRef, exitFocus: focus.exitFocus });
-    useCanvasSpaceSplit({ depsRef: splitDepsRef, glideMs: () => 0 });
+    useCanvasSpaceSplit({ depsRef: splitDepsRef});
     return focus;
   }, { initialProps: { nodes: initial } });
   const enterSpace = (id = "s1") => act(() => void canvasSpaceFocusStore.request(id));
@@ -70,6 +70,7 @@ const esc = () =>
 
 beforeEach(() => {
   canvasSpaceFocusStore.reset();
+  window.localStorage.clear(); // the canvas remembers the Space it was left in Focus
   canvasSpaceMaximizeStore.reset();
   canvasSpaceSplitStore.reset();
   canvasActiveFrameStore.reset();
