@@ -6,6 +6,7 @@ import { frameChipTooltip, type FrameChip } from "../services/canvas-frame-switc
 import { MAX_FRAMES } from "../services/canvas-frames";
 import { useCanvasOcclusionLock } from "../hooks/useCanvasOcclusionLock";
 import { useShortcutPlatform } from "@/lib/hooks/useShortcutLabel";
+import { canvasSpaceFocusStore, useSpaceFocusFrameId } from "../services/canvas-space-focus-store";
 
 interface Props {
   chips: FrameChip[];
@@ -23,11 +24,15 @@ interface Props {
  * colour dot and its name, in the centre of the Top Bar. Click flies the camera there. A Space
  * whose agent waits on the user carries a small pulsing dot, paired with "needs you" in the
  * tooltip so colour is never the only cue. Spaces past the limit (older canvases) fold into "+N".
+ *
+ * In Space Focus the focused pill carries a ring in its Space's colour, and the Overview button turns
+ * into "Back to board": it leaves Focus the same way Esc does (canvasSpaceFocusStore.exit).
  */
 export function CanvasFrameSwitcher({ chips, overflow, onGoToFrame, onCreateFrame, activeFrameId = null, overview }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const platform = useShortcutPlatform();
+  const focusedId = useSpaceFocusFrameId();
   const tooltip = (chip: FrameChip) => frameChipTooltip(chip, platform);
   // The overflow menu floats over the canvas; park browser WebViews beneath it while it is open.
   useCanvasOcclusionLock(menuOpen, "frame-overflow-menu");
@@ -71,6 +76,7 @@ export function CanvasFrameSwitcher({ chips, overflow, onGoToFrame, onCreateFram
           data-needs-you={chip.needsYou ? "true" : undefined}
           data-tone={chip.tone}
           aria-current={chip.frameId === activeFrameId ? "true" : undefined}
+          data-space-focus={chip.frameId === focusedId ? "true" : undefined}
           title={label(chip)}
           aria-label={label(chip)}
           style={{ "--space-color": chip.color } as React.CSSProperties}
@@ -126,7 +132,21 @@ export function CanvasFrameSwitcher({ chips, overflow, onGoToFrame, onCreateFram
           <Plus size={14} aria-hidden="true" />
         </button>
       )}
-      {overview ? (
+      {focusedId ? (
+        <>
+          <span className="canvas-frame-switcher-sep" aria-hidden="true" />
+          <button
+            type="button"
+            className="canvas-frame-chip canvas-frame-chip--icon canvas-frame-chip--board"
+            data-frame-chip
+            aria-label="Back to board"
+            title="Back to board · Esc"
+            onClick={() => canvasSpaceFocusStore.exit()}
+          >
+            <LayoutGrid size={14} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </>
+      ) : overview ? (
         <>
           <span className="canvas-frame-switcher-sep" aria-hidden="true" />
           <button

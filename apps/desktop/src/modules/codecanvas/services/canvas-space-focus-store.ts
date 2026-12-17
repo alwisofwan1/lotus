@@ -30,6 +30,7 @@ const EMPTY: SpaceFocusState = { canvasKey: null, frameId: null, returnViewport:
 let state: SpaceFocusState = EMPTY;
 const listeners = new Set<() => void>();
 const requestHandlers = new Set<(frameId: string) => void>();
+const exitHandlers = new Set<() => void>();
 
 function commit(next: SpaceFocusState): void {
   state = next;
@@ -61,6 +62,22 @@ export const canvasSpaceFocusStore = {
     requestHandlers.add(handler);
     return () => {
       requestHandlers.delete(handler);
+    };
+  },
+  /**
+   * Ask the canvas to leave Focus the one way it leaves (Esc, the Top Bar "Board" button, a hotkey):
+   * clear the state and glide back to the board camera. False when no canvas is mounted to answer.
+   */
+  exit(): boolean {
+    if (state.frameId === null) return false;
+    for (const handler of exitHandlers) handler();
+    if (exitHandlers.size === 0) commit(EMPTY);
+    return exitHandlers.size > 0;
+  },
+  onExit(handler: () => void): () => void {
+    exitHandlers.add(handler);
+    return () => {
+      exitHandlers.delete(handler);
     };
   },
   subscribe(listener: () => void): () => void {

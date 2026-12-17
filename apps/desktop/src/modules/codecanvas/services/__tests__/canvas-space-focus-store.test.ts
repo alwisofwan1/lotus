@@ -41,3 +41,28 @@ describe("canvasSpaceFocusStore", () => {
     expect(handler).toHaveBeenCalledExactlyOnceWith("a");
   });
 });
+
+describe("canvasSpaceFocusStore.exit", () => {
+  it("hands leaving to the mounted canvas", () => {
+    const handler = vi.fn();
+    const off = canvasSpaceFocusStore.onExit(handler);
+    canvasSpaceFocusStore.enter("c1", "a", null);
+    expect(canvasSpaceFocusStore.exit()).toBe(true);
+    off();
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing while not focused", () => {
+    const handler = vi.fn();
+    const off = canvasSpaceFocusStore.onExit(handler);
+    expect(canvasSpaceFocusStore.exit()).toBe(false);
+    off();
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("with no canvas mounted it still clears the state", () => {
+    canvasSpaceFocusStore.enter("c1", "a", null);
+    expect(canvasSpaceFocusStore.exit()).toBe(false);
+    expect(canvasSpaceFocusStore.isActive()).toBe(false);
+  });
+});

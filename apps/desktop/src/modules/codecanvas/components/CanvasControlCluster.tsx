@@ -7,6 +7,8 @@ import { CanvasFrameSwitcher } from "./CanvasFrameSwitcher";
 import { CanvasProjectMenu } from "./CanvasProjectMenu";
 import type { RemoteHostCell } from "../services/remote-host";
 import type { SheetTrackerTask } from "../services/commands/command-sheet-items";
+import { useSpaceFocusFrameId } from "../services/canvas-space-focus-store";
+import { attachSpaceFocusSlot } from "../services/canvas-space-focus-slot";
 
 /** The app-effect channel: open projects + the navigation callbacks the chrome and NL intents share. */
 export interface CanvasAppNav {
@@ -70,11 +72,14 @@ interface Props {
 /**
  * The Top Bar's three zones (mockups/canvas-frames-dock-redesign.html): where you are on the left
  * (project menu, which also holds Memory, Sessions, Settings and Home), the Spaces in the centre with
- * the Overview at their end, and the Dock on the right. Nothing else is drawn on the top edge.
+ * the Overview at their end, and the Dock on the right. Nothing else is drawn on the top edge, except
+ * the Space Focus slot left of the Dock while a Space is in Focus (canvas-space-focus-slot.ts).
  *
  * Every tile is `--cc-control` square with a 16px icon; sizing lives in `styles/canvas/layout.css`.
  */
 export function CanvasControlCluster({ nav, frameSwitcher, projectAdornment, projectRestoring, slots }: Props) {
+  // Space Focus controls (thumbnails, Add, …) portal into a slot that exists only while focused.
+  const focused = useSpaceFocusFrameId() !== null;
   return (
     <div className="canvas-cc">
       <div className="canvas-cc-zone canvas-cc-start canvas-topnav" data-tauri-drag-region>
@@ -102,9 +107,10 @@ export function CanvasControlCluster({ nav, frameSwitcher, projectAdornment, pro
           />
         </div>
       ) : null}
-      {nav.onToggleDock ? (
+      {nav.onToggleDock || focused ? (
         <div className="canvas-cc-zone canvas-cc-end canvas-topnav" data-tauri-drag-region>
-          <DockButton nav={nav} />
+          {focused ? <div ref={attachSpaceFocusSlot} className="canvas-cc-focus-slot" data-testid="space-focus-slot" /> : null}
+          {nav.onToggleDock ? <DockButton nav={nav} /> : null}
         </div>
       ) : null}
     </div>

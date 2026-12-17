@@ -30,8 +30,9 @@ describe("CanvasPage Frame Switcher wiring (LOT2-124)", () => {
     expect(source).toMatch(/onGoToFrame: goToFrame/);
     expect(ui).toMatch(/const goToFrameAt = \(index: number\) => \{[^]*?goToFrame\(id\)/);
     expect(ui).toMatch(/command\.kind === "fly-to-frame"\) \{\s*goToFrame\(command\.frameId\)/);
-    // Overview fly-in / Enter: flyIn -> focusFrame (the same function the page hands to useCanvasFrameUi)
-    expect(overview).toMatch(/close\(false\);\s*focusFrame\(frameId\);/);
+    // Overview fly-in / Enter: flyIn -> Space Focus, whose request handler flies with focusFrame; with no
+    // canvas to answer it falls back to focusFrame (the same function the page hands to useCanvasFrameUi)
+    expect(overview).toMatch(/close\(false\);[^]*?if \(!canvasSpaceFocusStore\.request\(frameId\)\) focusFrame\(frameId\);/);
     expect(source).toMatch(/useCanvasFrameOverview\(\{[^}]*focusFrame,/);
     expect(source).toMatch(/useCanvasFrameUi\(\{[^}]*frameCommandRef, focusFrame/);
   });

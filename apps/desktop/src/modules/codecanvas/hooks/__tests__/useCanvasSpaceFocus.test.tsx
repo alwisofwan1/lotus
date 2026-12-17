@@ -114,3 +114,15 @@ describe("useCanvasSpaceFocus", () => {
     expect(canvasSpaceFocusStore.isActive()).toBe(false);
   });
 });
+
+describe("useCanvasSpaceFocus exit", () => {
+  it("canvasSpaceFocusStore.exit glides back like Esc", () => {
+    const t = setup();
+    act(() => canvasSpaceFocusStore.request("a"));
+    act(() => {
+      canvasSpaceFocusStore.exit();
+    });
+    expect(canvasSpaceFocusStore.isActive()).toBe(false);
+    expect(t.flow.setViewport).toHaveBeenLastCalledWith(t.board, expect.any(Object));
+  });
+});

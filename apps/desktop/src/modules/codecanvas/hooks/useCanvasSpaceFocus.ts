@@ -89,20 +89,28 @@ export function useCanvasSpaceFocus(deps: Deps): void {
     return () => canvasSpaceFocusStore.clear();
   }, [canvasKey]);
 
-  // Escape: back to the board camera. A focused node (hero + rail) is a deeper layer and goes first.
+  // The one way out (Esc, the Top Bar "Board" button): clear, then glide back to the board camera.
+  useEffect(
+    () =>
+      canvasSpaceFocusStore.onExit(() => {
+        const back = canvasSpaceFocusStore.get().returnViewport;
+        canvasSpaceFocusStore.clear();
+        const flow = depsRef.current.flowInstance;
+        if (!flow || !back) return;
+        const duration = glideMs();
+        void runCanvasViewportMotion({ currentZoom: flow.getViewport().zoom, durationMs: duration }, () =>
+          flow.setViewport(back, { duration, ease: canvasEaseOutQuint, interpolate: "smooth" }),
+        );
+      }),
+    [],
+  );
+
+  // Escape leaves Focus. A focused node (hero + rail) is a deeper layer and goes first.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || !canvasSpaceFocusStore.isActive()) return;
-      const d = depsRef.current;
-      if (d.focusedNodeIdRef.current || escapeBelongsElsewhere(event)) return;
-      const back = canvasSpaceFocusStore.get().returnViewport;
-      canvasSpaceFocusStore.clear();
-      const flow = d.flowInstance;
-      if (!flow || !back) return;
-      const duration = glideMs();
-      void runCanvasViewportMotion({ currentZoom: flow.getViewport().zoom, durationMs: duration }, () =>
-        flow.setViewport(back, { duration, ease: canvasEaseOutQuint, interpolate: "smooth" }),
-      );
+      if (depsRef.current.focusedNodeIdRef.current || escapeBelongsElsewhere(event)) return;
+      canvasSpaceFocusStore.exit();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
