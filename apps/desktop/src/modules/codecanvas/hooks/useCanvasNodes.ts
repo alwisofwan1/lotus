@@ -13,14 +13,14 @@ import type { CanvasSnapshot, CanvasNoteNodeRecord, CanvasTerminalNodeRecord, Ca
 import { buildCanvasWireEdge } from "../services/canvas-wire-style";
 import { restoredEdgeKind } from "../services/canvas-edge-semantics";
 import { reorderNodes, reorderNodesMany, type ArrangeDirection } from "../services/canvas-node-order";
-import { frameFocusLayout, frameNodeFocusLayout, withFrameSplit, type FrameSplit } from "../services/canvas-frame-focus";
+import { frameFocusLayout, withFrameSplit, type FrameSplit } from "../services/canvas-frame-focus";
 import { layoutSnapshotOf } from "../services/canvas-canonical-layout";
 import { restoreMemberGeometry, restoreShapeEdges, restoreShapes, type ShapeSnapshot } from "../services/canvas-shape-history";
 import { markLayoutBoard, markRestoreBoard } from "../services/canvas-board-marks";
 import { snapDragChanges, SNAP_THRESHOLD_PX } from "../services/canvas-snapping";
 import { canvasSnapStore } from "../services/canvas-snap-store";
 import { arrangeCanvasNodes, type ArrangeBox } from "../services/canvas-arrange";
-import { focusCanvasLayout } from "../services/canvas-focus-layout";
+import { focusLayoutForHero } from "../services/canvas-space-maximize";
 import { canonicalCanvasNodes } from "../services/canvas-canonical-layout";
 import {
   CANVAS_MOTION,
@@ -645,15 +645,13 @@ export function useCanvasNodes(
     [applyLayoutBoxes],
   );
 
-  // Focus mode: hero + right-rail thumbnails (canvas-focus-layout.ts).
-  const applyFocusLayout = useCallback(
-    (heroId: string, fit: { width: number; height: number }) =>
-      // A hero inside a Frame focuses within that Frame only (decision 41).
-      applyLayoutBoxes(
-        frameNodeFocusLayout(nodesRef.current, heroId, fit)?.boxes ?? focusCanvasLayout(nodesRef.current, heroId, { fit }),
-      ),
-    [applyLayoutBoxes],
-  );
+  // Focus mode: hero + right rail, inside a Frame within that Frame only (decision 41); a member of the
+  // Space in Focus is maximized instead (canvas-space-maximize.ts), and the camera frames just the Space.
+  const applyFocusLayout = useCallback((heroId: string, fit: { width: number; height: number }) => {
+    const layout = focusLayoutForHero(nodesRef.current, heroId, fit);
+    const bounds = applyLayoutBoxes(layout.boxes);
+    return bounds && (layout.bounds ?? bounds);
+  }, [applyLayoutBoxes]);
 
   // Snapshot every tiled node's position + size so focus-exit can put the board back exactly.
   const captureLayoutSnapshot = useCallback((): Map<string, ArrangeBox> => {

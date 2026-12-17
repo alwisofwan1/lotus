@@ -11,6 +11,7 @@ import {
   type LayoutBounds,
   type VisibleCanvasArea,
 } from "../services/viewport/canvas-visible-frame";
+import { markEscapeHandled } from "../services/canvas-escape-layer";
 import { getCanvasBehaviorSettings } from "./useCanvasBehaviorSettings";
 
 /** Headless/test fallback when the canvas pane can't be measured. */
@@ -124,8 +125,10 @@ export function useCanvasFocusMode({
     [flowInstance],
   );
 
+  // `camera: false` restores the positions but leaves the camera to the caller (a Space switch or the
+  // Overview is already flying it somewhere else).
   const exitFocus = useCallback(
-    (opts?: { restore?: boolean }) => {
+    (opts?: { restore?: boolean; camera?: boolean }) => {
       const heroId = focusedRef.current;
       if (!heroId) return;
       setFocusedNodeId(null);
@@ -136,7 +139,8 @@ export function useCanvasFocusMode({
       onLeaveFocus?.();
       if (opts?.restore === false || !snapshot || snapshot.size === 0) return;
       holdCanvasArrangeGlide(morphDuration());
-      frameCamera(restoreLayoutSnapshot(snapshot, heroId), measureArea());
+      const bounds = restoreLayoutSnapshot(snapshot, heroId);
+      if (opts?.camera !== false) frameCamera(bounds, measureArea());
     },
     [frameCamera, measureArea, onLeaveFocus, restoreLayoutSnapshot],
   );
@@ -252,6 +256,8 @@ export function useCanvasFocusMode({
       if (event.key !== "Escape" || !focusedRef.current) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      // One Esc, one layer: Space Focus (the outer layer) must not also leave on this key.
+      markEscapeHandled(event);
       exitFocus();
     };
     window.addEventListener("keydown", onKey);

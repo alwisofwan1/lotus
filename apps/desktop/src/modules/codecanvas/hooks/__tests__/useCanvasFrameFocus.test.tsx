@@ -4,6 +4,7 @@ import type { Node } from "@xyflow/react";
 import { useCanvasFrameFocus } from "../useCanvasFrameFocus";
 import { canvasActiveFrameStore } from "../../services/canvas-active-frame";
 import { canvasFrameRetileStore } from "../../services/canvas-frame-retile-store";
+import { canvasSpaceMaximizeStore } from "../../services/canvas-space-maximize-store";
 import { TIDY_DEBOUNCE_MS } from "../../services/canvas-motion";
 import { setCanvasBehaviorSetting } from "../useCanvasBehaviorSettings";
 
@@ -75,6 +76,14 @@ describe("focusFrame", () => {
     t.focusedNodeIdRef.current = "m1";
     act(() => t.hook.result.current.focusFrame("a"));
     expect(t.exitFocus).toHaveBeenCalledWith({ restore: false });
+  });
+  it("a maximized pane is restored first, so its Space does not stay maximized; the camera is left to the fly", () => {
+    const t = setup();
+    t.focusedNodeIdRef.current = "m1";
+    canvasSpaceMaximizeStore.set({ spaceFrameId: "a", members: new Set(["m1", "m2"]), maximizedId: "m1" });
+    act(() => t.hook.result.current.focusFrame("b"));
+    expect(t.exitFocus).toHaveBeenCalledWith({ restore: true, camera: false });
+    canvasSpaceMaximizeStore.reset();
   });
   it("an unknown Frame does nothing", () => {
     const t = setup();

@@ -8,6 +8,7 @@ import { canvasFrameOverviewStore } from "../services/canvas-frame-overview-stor
 import { isFrameNode } from "../services/canvas-frames";
 import { CANVAS_MOTION, canvasEaseOutQuint, canvasMotionEnabled } from "../services/canvas-motion";
 import { canvasSpaceFocusStore } from "../services/canvas-space-focus-store";
+import { escapeWasHandled } from "../services/canvas-escape-layer";
 import { runCanvasViewportMotion } from "../services/viewport/canvas-viewport-motion";
 
 interface Deps {
@@ -109,7 +110,7 @@ export function useCanvasSpaceFocus(deps: Deps): void {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || !canvasSpaceFocusStore.isActive()) return;
-      if (depsRef.current.focusedNodeIdRef.current || escapeBelongsElsewhere(event)) return;
+      if (depsRef.current.focusedNodeIdRef.current || escapeWasHandled(event) || escapeBelongsElsewhere(event)) return;
       canvasSpaceFocusStore.exit();
     };
     window.addEventListener("keydown", onKey);
