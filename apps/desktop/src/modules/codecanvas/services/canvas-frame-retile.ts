@@ -72,8 +72,10 @@ export function planFrameRetile(input: {
   activeFrameId?: string | null;
   /** Frame Overview is open: the user is looking at every Frame, so the tidy never flies the camera in. */
   overviewOpen?: boolean;
+  /** The Space in Focus (canvasSpaceFocusStore), if any: its member changes always refill the screen. */
+  spaceFocusFrameId?: string | null;
 }): RetilePlan {
-  const { frameId, nodes, focus, viewport, nodeFocused, now, intent, flags, activeFrameId, overviewOpen } = input;
+  const { frameId, nodes, focus, viewport, nodeFocused, now, intent, flags, activeFrameId, overviewOpen, spaceFocusFrameId } = input;
   if (nodeFocused) return { mode: "skip" };
   if (!framesInOrder(nodes).some((f) => f.id === frameId)) return { mode: "skip" };
   // Closing the last member leaves an empty Frame where it is, and the camera where it is.
@@ -81,6 +83,9 @@ export function planFrameRetile(input: {
   const onThisFrame = focus?.frameId === frameId;
   // Do not re-tile through a running focus glide: the camera target would be stale the moment it lands.
   if (onThisFrame && now < focus.settledAt && Number.isFinite(focus.settledAt)) return { mode: "wait", ms: focus.settledAt - now };
+  // Space Focus: the window IS this Space, so a pane opened or closed in it (Top Bar Add, after a maximize
+  // ends) refills the screen with the camera kept on it, whatever the tidy switches or a drifted camera say.
+  if (spaceFocusFrameId && frameId === spaceFocusFrameId) return { mode: "focused", frameId };
   // Auto-tidy on (the default): what "arrange after open/close" was before Frames, scoped to the active Frame (the
   // one the user works in, where their new nodes go): an open or close there refills the screen with it, never
   // the canvas. A change in another Frame (an agent's, a node opened by name elsewhere) re-tiles in its box: it
