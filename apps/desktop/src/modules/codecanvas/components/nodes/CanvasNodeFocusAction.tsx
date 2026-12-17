@@ -1,8 +1,9 @@
 "use client";
 import { memo } from "react";
-import { Maximize2, Minimize2, Scan } from "lucide-react";
+import { Maximize2, Minimize2, Minus, Scan } from "lucide-react";
 import { useNodeId } from "@xyflow/react";
 import { useSpaceMaximizeRole } from "../../services/canvas-space-maximize-store";
+import { canvasSpaceMinimizeStore, useSpaceMinimizable } from "../../services/canvas-space-minimize-store";
 
 interface CanvasNodeFocusActionProps {
   /** Toggle focus mode (hero + right rail) on this node. */
@@ -23,14 +24,17 @@ interface CanvasNodeFocusActionProps {
  * Placed just before each header's close button.
  *
  * Inside Space Focus the same action maximizes the pane (node focus uses the maximize layout there, see
- * canvas-space-maximize.ts), so on members of the Space in Focus it reads Maximize / Restore instead.
+ * canvas-space-maximize.ts), so on members of the Space in Focus it reads Maximize / Restore instead, and a
+ * Minimize button joins it (to a Top Bar thumbnail, canvas-space-minimize.ts) while no pane is maximized.
  */
 export const CanvasNodeFocusAction = memo(function CanvasNodeFocusAction({
   onFocus,
   className = "canvas-persona-action canvas-persona-action--focus",
   iconSize = 11,
 }: CanvasNodeFocusActionProps) {
-  const role = useSpaceMaximizeRole(useNodeId());
+  const nodeId = useNodeId();
+  const role = useSpaceMaximizeRole(nodeId);
+  const minimizable = useSpaceMinimizable(nodeId) && role === "maximize";
   const Icon = role === "maximize" ? Maximize2 : role === "restore" ? Minimize2 : Scan;
   const label = role === "maximize" ? "Maximize" : role === "restore" ? "Restore" : "Focus";
   const title =
@@ -39,7 +43,7 @@ export const CanvasNodeFocusAction = memo(function CanvasNodeFocusAction({
       : role === "restore"
         ? "Restore the split (Esc)"
         : "Focus (double-click header also works · Esc to exit)";
-  return (
+  const focusButton = (
     <button
       type="button"
       className={className}
@@ -54,5 +58,23 @@ export const CanvasNodeFocusAction = memo(function CanvasNodeFocusAction({
     >
       <Icon size={iconSize} aria-hidden />
     </button>
+  );
+  if (!minimizable || !nodeId) return focusButton;
+  return (
+    <>
+      <button
+        type="button"
+        className={`${className} canvas-space-minimize-action`}
+        aria-label="Minimize"
+        title="Minimize to the Top Bar"
+        onClick={(e) => {
+          e.stopPropagation();
+          canvasSpaceMinimizeStore.request(nodeId);
+        }}
+      >
+        <Minus size={iconSize} aria-hidden />
+      </button>
+      {focusButton}
+    </>
   );
 });

@@ -17,6 +17,7 @@ import { useCanvasSpaceFocus } from "./useCanvasSpaceFocus";
 import { useCanvasSpaceSplit } from "./useCanvasSpaceSplit";
 import type { FrameSplit } from "../services/canvas-frame-split";
 import { useCanvasSpaceMaximize } from "./useCanvasSpaceMaximize";
+import { useCanvasSpaceMinimizeExit } from "./useCanvasSpaceMinimizeExit";
 import { canvasSpaceMaximizeStore } from "../services/canvas-space-maximize-store";
 import { canvasSpaceFocusStore } from "../services/canvas-space-focus-store";
 import { boundsWithRunMargin, fitInsideRunMargin, runGroupArrangeMargin } from "../services/run-group";
@@ -139,6 +140,8 @@ export function useCanvasFrameFocus(deps: Deps) {
   });
   // Its split handles (swap, dividers) write through the same in-box re-tile.
   useCanvasSpaceSplit({ depsRef, glideMs });
+  // Minimized panes (also part of the split) come back on the board when their Space leaves Focus.
+  useCanvasSpaceMinimizeExit({ depsRef, glideMs });
   // …and one pane of the focused Space can be maximized (node focus, see canvas-space-maximize.ts).
   useCanvasSpaceMaximize({ canvasKey, nodes, focusedNodeIdRef: deps.focusedNodeIdRef, exitFocus: deps.exitFocus });
 

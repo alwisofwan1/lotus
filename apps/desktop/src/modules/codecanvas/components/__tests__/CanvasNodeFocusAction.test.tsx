@@ -2,6 +2,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { CanvasNodeFocusAction } from "../nodes/CanvasNodeFocusAction";
 import { canvasSpaceMaximizeStore } from "../../services/canvas-space-maximize-store";
+import { canvasSpaceMinimizeStore } from "../../services/canvas-space-minimize-store";
 
 // The node id comes from ReactFlow's node wrapper; outside one it is null, like the plain cases above.
 let nodeId: string | null = null;
@@ -43,6 +44,34 @@ describe("CanvasNodeFocusAction", () => {
     afterEach(() => {
       nodeId = null;
       canvasSpaceMaximizeStore.reset();
+      canvasSpaceMinimizeStore.reset();
+    });
+
+    it("adds Minimize on a pane that can be minimized; it asks the Focus layer, not onFocus", () => {
+      canvasSpaceMaximizeStore.set({ spaceFrameId: "s1", members: new Set(["a", "b"]), maximizedId: null });
+      canvasSpaceMinimizeStore.set({ minimizable: new Set(["a", "b"]), hidden: new Set() });
+      const asked = vi.fn();
+      const off = canvasSpaceMinimizeStore.onRequest(asked);
+      const onFocus = vi.fn();
+      nodeId = "a";
+      render(<CanvasNodeFocusAction onFocus={onFocus} />);
+      fireEvent.click(screen.getByRole("button", { name: "Minimize" }));
+      expect(asked).toHaveBeenCalledWith("a");
+      expect(onFocus).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Maximize" })).toBeTruthy();
+      off();
+    });
+
+    it("no Minimize on the maximized pane or a pane the layer does not offer", () => {
+      canvasSpaceMaximizeStore.set({ spaceFrameId: "s1", members: new Set(["a", "b"]), maximizedId: "a" });
+      canvasSpaceMinimizeStore.set({ minimizable: new Set(["a"]), hidden: new Set() });
+      nodeId = "a";
+      const { unmount } = render(<CanvasNodeFocusAction onFocus={vi.fn()} />);
+      expect(screen.queryByRole("button", { name: "Minimize" })).toBeNull();
+      unmount();
+      nodeId = "b";
+      render(<CanvasNodeFocusAction onFocus={vi.fn()} />);
+      expect(screen.queryByRole("button", { name: "Minimize" })).toBeNull();
     });
 
     it("reads Maximize on a member of the Space in Focus, Restore on the maximized one", () => {

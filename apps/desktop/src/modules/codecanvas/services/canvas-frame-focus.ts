@@ -5,6 +5,8 @@ import { boxesOverlap, frameBoxOf, placeFrameInFreeSpace } from "./canvas-frame-
 import { focusCanvasLayout } from "./canvas-focus-layout";
 import { frameIdOf, frameMembers, framesInOrder, isFrameNode } from "./canvas-frames";
 import { frameSplitOf, splitOrder } from "./canvas-frame-split";
+import { canvasSpaceFocusStore } from "./canvas-space-focus-store";
+import { hiddenInFocus } from "./canvas-space-minimize";
 
 export { withFrameSplit, type FrameSplit } from "./canvas-frame-split";
 
@@ -21,6 +23,10 @@ export { withFrameSplit, type FrameSplit } from "./canvas-frame-split";
  * A Space's split (canvas-frame-split.ts) feeds this same tiling: its order replaces reading order and
  * its weights size the rows and slots. Without one the members tile in reading order, equal sizes.
  *
+ * `hidden` panes are left out of the tiling and keep their box: the panes minimized to the Top Bar, by
+ * default read from the Space Focus store, so they are hidden only while their Space is in Focus
+ * (canvas-space-minimize.ts).
+ *
  * Null when there is nothing to tile (unknown Frame, no window members): the caller just flies the
  * camera to the Frame.
  */
@@ -28,11 +34,12 @@ export function frameFocusLayout(
   nodes: readonly Node[],
   frameId: string,
   fit: { width: number; height: number },
+  hidden: ReadonlySet<string> = hiddenInFocus(nodes, frameId, canvasSpaceFocusStore.get().frameId),
 ): { boxes: Map<string, ArrangeBox> } | null {
   const frame = framesInOrder(nodes).find((f) => f.id === frameId);
   if (!frame) return null;
   const members = frameMembers(nodes, frameId);
-  const windows = members.filter(isTiledCanvasNode);
+  const windows = members.filter((m) => isTiledCanvasNode(m) && !hidden.has(m.id));
   if (windows.length === 0) return null;
 
   const split = frameSplitOf(frame);

@@ -68,15 +68,19 @@ export interface SplitRow {
 }
 
 /**
- * The split as it stands on the board: rows of slots read from the members' current boxes, in split order.
+ * The split as it stands on the board: rows of slots read from the members' current boxes, in split order,
+ * minimized panes left out (only drawn in Focus, where they are hidden).
  * A row ends where the next slot starts on a new line. Slot height is the grid cell, so a solo small card
  * (drawn shorter than its cell) and a stacked small pair both count as a full cell.
  */
 export function liveSplitRows(nodes: readonly Node[], frameId: string): SplitRow[] {
   const frame = nodes.find((n) => n.id === frameId && isFrameNode(n));
   if (!frame) return [];
-  const windows = frameMembers(nodes, frameId).filter(isTiledCanvasNode);
-  const slots = splitIntoSlots(splitOrder(windows, frameSplitOf(frame)));
+  const split = frameSplitOf(frame);
+  // Minimized panes (Space Focus, canvas-space-minimize.ts) are out of the split: no grip, no divider.
+  const minimized = new Set(split?.minimized ?? []);
+  const windows = frameMembers(nodes, frameId).filter((n) => isTiledCanvasNode(n) && !minimized.has(n.id));
+  const slots = splitIntoSlots(splitOrder(windows, split));
   const rows: SplitRow[] = [];
   let prevX = -Infinity;
   for (const slot of slots) {
