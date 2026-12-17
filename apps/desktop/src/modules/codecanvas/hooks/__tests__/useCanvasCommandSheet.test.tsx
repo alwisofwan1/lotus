@@ -162,14 +162,23 @@ describe("command sheet — dismissal latch", () => {
 });
 
 describe("command sheet — running a row", () => {
-  it("runs a task row's second action on ⌘↵, and names it on the active row (board 18)", () => {
-    const onPlaceTask = vi.fn();
-    render(<Harness onPlaceTask={onPlaceTask} />);
-    cmdK();
-    type("rilis dua");
-    expect(activeRow()).toHaveTextContent("⌘↵ open in Tasks");
-    fireEvent.keyDown(bar(), { key: "Enter", metaKey: true });
-    expect(onPlaceTask).toHaveBeenCalledWith(expect.objectContaining({ id: "t1" }), { openInDock: true });
+  // The hint is written in the platform's own keys, so each platform is pinned (jsdom has none).
+  it.each([
+    ["MacIntel", "⌘↵ open in Tasks"],
+    ["Win32", "Ctrl+Enter open in Tasks"],
+  ])("runs a task row's second action on ⌘↵, and names it on the active row (board 18, %s)", (platform, hint) => {
+    const spy = vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+    try {
+      const onPlaceTask = vi.fn();
+      render(<Harness onPlaceTask={onPlaceTask} />);
+      cmdK();
+      type("rilis dua");
+      expect(activeRow()).toHaveTextContent(hint);
+      fireEvent.keyDown(bar(), { key: "Enter", metaKey: true });
+      expect(onPlaceTask).toHaveBeenCalledWith(expect.objectContaining({ id: "t1" }), { openInDock: true });
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("runs the selected row on Enter and clears the query it consumed", () => {

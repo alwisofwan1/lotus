@@ -164,8 +164,9 @@ describe("settings controls survive every theme", () => {
   it("gives every focusable control in the panel a visible ring", () => {
     // ~52 interactive elements across 19 components had two focus styles between them, and
     // eleven removed the browser's default with `outline-none` and put nothing back (WCAG 2.4.7).
+    // The `:not(...)` lists the controls that draw their own ring (ui-kit fields, choice cards, ring groups).
     expect(modal).toMatch(
-      /\.canvas-settings-surface\s+:is\([^)]*button[^)]*input[^)]*\):focus-visible\s*\{[^}]*outline:/,
+      /\.canvas-settings-surface\s+:is\([^)]*button[^)]*input[^)]*\)(?::not\([^)]*\))?:focus-visible\s*\{[^}]*outline:/,
     );
     const offenders = componentFiles().filter((f) => /\boutline-none\b/.test(readFileSync(f, "utf8")));
     expect(
