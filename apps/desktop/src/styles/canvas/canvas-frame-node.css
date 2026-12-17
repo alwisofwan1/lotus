@@ -590,3 +590,65 @@
     box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--canvas-status-blocked) 70%, transparent);
   }
 }
+
+/* ── Space Focus (smart split) ──
+   One Space fills the window: the tool rail, the prompt island and the corner controls step aside, the
+   dot grid recedes and the backdrop takes a faint wash of the Space's colour. CanvasSpaceFocusMarker sets
+   data-space-focus / data-space-color; the camera move itself is the Frame focus. The chrome slides with
+   the `translate` property, so each element's own centring transform stays untouched. Visibility flips
+   after the fade, so nothing hidden can take a click or a Tab stop. */
+.canvas-space-focus-marker { width: 0; height: 0; overflow: hidden; pointer-events: none; opacity: 0; }
+
+.codecanvas-shell :is(.canvas-tool-rail, .canvas-nl-bar, .canvas-corner-panel) {
+  transition:
+    opacity 220ms var(--canvas-ease-out, ease-out),
+    translate 320ms var(--canvas-ease-out, ease-out),
+    visibility 0s linear 0s;
+}
+.codecanvas-shell .canvas-nl-bar {
+  transition:
+    width 280ms var(--canvas-nl-ease-geometry, ease),
+    opacity 220ms var(--canvas-ease-out, ease-out),
+    translate 320ms var(--canvas-ease-out, ease-out),
+    visibility 0s linear 0s;
+}
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-focus="on"]) :is(.canvas-tool-rail, .canvas-nl-bar, .canvas-corner-panel) {
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition-delay: 0s, 0s, 320ms;
+}
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-focus="on"]) .canvas-tool-rail { translate: -18px 0; }
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-focus="on"]) .canvas-nl-bar { translate: 0 20px; }
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-focus="on"]) .canvas-corner-panel { translate: 0 14px; }
+
+.codecanvas-shell { --space-focus-tint: transparent; }
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-color="iris"]) { --space-focus-tint: var(--canvas-frame-iris, #9f95ec); }
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-color="moss"]) { --space-focus-tint: var(--canvas-frame-moss, #a8bb72); }
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-color="rose"]) { --space-focus-tint: var(--canvas-frame-rose, #e58ab8); }
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-color="orchid"]) { --space-focus-tint: var(--canvas-frame-orchid, #c588e3); }
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-color="mist"]) { --space-focus-tint: var(--canvas-frame-mist, #a0b4bc); }
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-color="stone"]) { --space-focus-tint: var(--canvas-frame-stone, #b3ada4); }
+
+/* The wash is an inset shadow on the background svg: it paints over the theme's own background, so a
+   gradient or a solid theme keeps its look underneath, and it never sits above a node. */
+.codecanvas-shell .react-flow__background {
+  transition: box-shadow 420ms var(--canvas-ease-out, ease-out);
+}
+.codecanvas-shell .react-flow__background > * { transition: opacity 320ms var(--canvas-ease-out, ease-out); }
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-focus="on"]) .react-flow__background {
+  box-shadow:
+    inset 0 0 0 100vmax color-mix(in oklab, var(--space-focus-tint) 6%, transparent),
+    inset 0 0 180px 20px color-mix(in oklab, var(--space-focus-tint) 16%, transparent);
+}
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-focus="on"]) .react-flow__background > * { opacity: 0.3; }
+
+@media (prefers-reduced-motion: reduce) {
+  .codecanvas-shell :is(.canvas-tool-rail, .canvas-nl-bar, .canvas-corner-panel),
+  .codecanvas-shell .react-flow__background,
+  .codecanvas-shell .react-flow__background > * { transition: none; }
+  .codecanvas-shell:has(.canvas-space-focus-marker[data-space-focus="on"]) :is(.canvas-tool-rail, .canvas-nl-bar, .canvas-corner-panel) { translate: none; }
+}
+.codecanvas-shell[data-canvas-motion="off"] :is(.canvas-tool-rail, .canvas-nl-bar, .canvas-corner-panel),
+.codecanvas-shell[data-canvas-motion="off"] .react-flow__background,
+.codecanvas-shell[data-canvas-motion="off"] .react-flow__background > * { transition: none; }

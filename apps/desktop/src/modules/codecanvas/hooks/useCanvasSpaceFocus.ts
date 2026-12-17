@@ -1,0 +1,116 @@
+"use client";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import type { RefObject } from "react";
+import type { Node, ReactFlowInstance } from "@xyflow/react";
+import { ARRANGE_ANIM_MS } from "../services/canvas-arrange";
+import { canvasActiveFrameStore } from "../services/canvas-active-frame";
+import { canvasFrameOverviewStore } from "../services/canvas-frame-overview-store";
+import { isFrameNode } from "../services/canvas-frames";
+import { CANVAS_MOTION, canvasEaseOutQuint, canvasMotionEnabled } from "../services/canvas-motion";
+import { canvasSpaceFocusStore } from "../services/canvas-space-focus-store";
+import { runCanvasViewportMotion } from "../services/viewport/canvas-viewport-motion";
+
+interface Deps {
+  flowInstance: ReactFlowInstance | null;
+  canvasKey: string;
+  nodesRef: RefObject<Node[]>;
+  focusedNodeIdRef: RefObject<string | null>;
+  /** The one "fly to a Frame" path (decision 35): tiles the members to fill the screen. */
+  focusFrame: (frameId: string) => void;
+}
+
+const glideMs = () => (canvasMotionEnabled() ? Math.max(ARRANGE_ANIM_MS, CANVAS_MOTION.reframeMs) : 0);
+
+/**
+ * Something else owns Escape right now: a text field or terminal, the open Dock, a menu or a dialog.
+ * Space Focus is the outermost layer, so it gives way to all of them.
+ */
+function escapeBelongsElsewhere(event: KeyboardEvent): boolean {
+  // The target can be the window or the document itself, which have no tag and no `closest`.
+  const target = event.target instanceof HTMLElement ? event.target : null;
+  if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return true;
+  // The terminal keeps its own Esc (TUI menus, vim); so does the code editor.
+  if (target?.closest(".xterm, .monaco-editor")) return true;
+  return Boolean(document.querySelector('.canvas-dock, [role="menu"], [role="dialog"]'));
+}
+
+/**
+ * Space Focus (smart split): enter on request, follow Space switches, leave on Escape or when the
+ * Overview opens, and give the board its camera back on the way out. Mounted by useCanvasFrameFocus
+ * so CanvasPage does not grow.
+ */
+export function useCanvasSpaceFocus(deps: Deps): void {
+  const depsRef = useRef(deps);
+  useLayoutEffect(() => {
+    depsRef.current = deps;
+  });
+  const { canvasKey } = deps;
+
+  // Enter (or switch while focused): remember the board camera once, then fly with the Frame focus.
+  useEffect(
+    () =>
+      canvasSpaceFocusStore.onRequest((frameId) => {
+        const d = depsRef.current;
+        const flow = d.flowInstance;
+        if (!flow || !d.nodesRef.current.some((n) => n.id === frameId && isFrameNode(n))) return;
+        const current = canvasSpaceFocusStore.get();
+        const keep = current.frameId !== null && current.canvasKey === d.canvasKey;
+        canvasFrameOverviewStore.close();
+        canvasSpaceFocusStore.enter(d.canvasKey, frameId, keep ? current.returnViewport : flow.getViewport());
+        d.focusFrame(frameId);
+      }),
+    [],
+  );
+
+  // A chip, ⌥1-9 or the Dock that flies to another Space while focused keeps the focus on the new one.
+  useEffect(
+    () =>
+      canvasActiveFrameStore.subscribe(() => {
+        const s = canvasSpaceFocusStore.get();
+        if (!s.frameId || s.canvasKey !== depsRef.current.canvasKey) return;
+        const active = canvasActiveFrameStore.get(depsRef.current.canvasKey);
+        if (active) canvasSpaceFocusStore.follow(active);
+      }),
+    [],
+  );
+
+  // The Overview is the board's own "see everything": it replaces the focus and owns the camera.
+  useEffect(
+    () =>
+      canvasFrameOverviewStore.subscribe(() => {
+        if (canvasFrameOverviewStore.get().active) canvasSpaceFocusStore.clear();
+      }),
+    [],
+  );
+
+  // Another canvas never inherits a focus; leaving the canvas drops it too.
+  useEffect(() => {
+    if (canvasSpaceFocusStore.get().canvasKey !== canvasKey) canvasSpaceFocusStore.clear();
+    return () => canvasSpaceFocusStore.clear();
+  }, [canvasKey]);
+
+  // Escape: back to the board camera. A focused node (hero + rail) is a deeper layer and goes first.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !canvasSpaceFocusStore.isActive()) return;
+      const d = depsRef.current;
+      if (d.focusedNodeIdRef.current || escapeBelongsElsewhere(event)) return;
+      const back = canvasSpaceFocusStore.get().returnViewport;
+      canvasSpaceFocusStore.clear();
+      const flow = d.flowInstance;
+      if (!flow || !back) return;
+      const duration = glideMs();
+      void runCanvasViewportMotion({ currentZoom: flow.getViewport().zoom, durationMs: duration }, () =>
+        flow.setViewport(back, { duration, ease: canvasEaseOutQuint, interpolate: "smooth" }),
+      );
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // The focused Space was deleted: nothing left to focus.
+  useEffect(() => {
+    const s = canvasSpaceFocusStore.get();
+    if (s.frameId && !deps.nodesRef.current.some((n) => n.id === s.frameId)) canvasSpaceFocusStore.clear();
+  });
+}

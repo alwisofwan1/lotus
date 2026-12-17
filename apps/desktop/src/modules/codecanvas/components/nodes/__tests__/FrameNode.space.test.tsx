@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { FrameNode } from "../FrameNode";
 import { FrameActionsContext, type FrameActions } from "../frame-actions-context";
 import { agentStatusRegistry } from "../../../services/agent-status-registry";
+import { canvasSpaceFocusStore } from "../../../services/canvas-space-focus-store";
 
 const member = (id: string): Node => ({ id, type: "agent", position: { x: 0, y: 0 }, data: { frameId: "F" } });
 
@@ -106,6 +107,15 @@ describe("Space selection pill", () => {
     const { actions } = renderSpace({ selected: true, zoom: 0.3 });
     fireEvent.click(screen.getByRole("button", { name: "Fit" }));
     expect(actions.fit).toHaveBeenCalledWith("F");
+  });
+
+  it("Focus asks the canvas to focus this Space", () => {
+    renderSpace({ selected: true, zoom: 0.3 });
+    const asked: string[] = [];
+    const off = canvasSpaceFocusStore.onRequest((id) => asked.push(id));
+    fireEvent.click(screen.getByRole("button", { name: "Focus" }));
+    off();
+    expect(asked).toEqual(["F"]);
   });
 
   it("Add ▾ opens the same add menu", () => {

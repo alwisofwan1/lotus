@@ -2,8 +2,9 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "@xyflow/react";
-import { Check, ChevronDown, MoreHorizontal, Plus } from "lucide-react";
+import { Check, ChevronDown, Maximize2, MoreHorizontal, Plus } from "lucide-react";
 import { FRAME_COLORS, frameColorCss, frameColorOf } from "../../services/canvas-frame-palette";
+import { canvasSpaceFocusStore } from "../../services/canvas-space-focus-store";
 import { useFrameActions } from "./frame-actions-context";
 import type { FrameMenuKind } from "./FrameTabMenu";
 
@@ -25,7 +26,7 @@ const GAP = 10;
 const MIN_TOP = 8;
 
 /**
- * The selected Space's one floating pill: "Add ▾", the six colours inline (current one ringed), "Fit" and "⋯"
+ * The selected Space's one floating pill: "Add ▾", the six colours inline (current one ringed), "Fit", "Focus" and "⋯"
  * (rename / delete). A portal to document.body positioned from the Space's screen rect, so it keeps a readable
  * size at any canvas zoom, like the menus it opens. It follows pan and zoom through the transform it reads.
  *
@@ -102,6 +103,15 @@ export function FrameSelectionPill({ frameId, title, colorId, targetRef, layoutK
       <span className="canvas-frame-pill-sep" aria-hidden="true" />
       <button type="button" className="canvas-frame-pill-btn" title="Fit the Space to its content" onClick={() => actions.fit(frameId)}>
         Fit
+      </button>
+      <button
+        type="button"
+        className="canvas-frame-pill-btn"
+        title="Focus this Space: it fills the window (Esc returns to the board)"
+        onClick={() => canvasSpaceFocusStore.request(frameId)}
+      >
+        <Maximize2 size={12} aria-hidden="true" />
+        Focus
       </button>
       <button
         type="button"

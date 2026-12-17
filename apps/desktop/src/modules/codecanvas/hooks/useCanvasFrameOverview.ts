@@ -17,6 +17,7 @@ import { isEditableCanvasKeyTarget } from "../services/canvas-keyboard-guard";
 import { runCanvasViewportMotion } from "../services/viewport/canvas-viewport-motion";
 import { measureVisibleCanvasArea } from "../services/viewport/canvas-visible-frame";
 import { getCanvasBehaviorSettings } from "./useCanvasBehaviorSettings";
+import { canvasSpaceFocusStore } from "../services/canvas-space-focus-store";
 
 const ARROWS: Record<string, OverviewDirection> = {
   ArrowLeft: "left",
@@ -159,7 +160,8 @@ export function useCanvasFrameOverview({ flowInstance, nodes, statuses, zoomBoun
       if (!nodesRef.current.some((n) => n.id === frameId && isFrameNode(n))) return;
       // Entering a Frame replaces the remembered viewport: the user chose a new place to be.
       close(false);
-      focusFrame(frameId);
+      // Entering from the Overview is Space Focus (smart split): chrome steps aside, Esc returns here.
+      if (!canvasSpaceFocusStore.request(frameId)) focusFrame(frameId);
     },
     [close, focusFrame],
   );

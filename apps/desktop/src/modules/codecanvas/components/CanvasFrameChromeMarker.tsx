@@ -1,6 +1,8 @@
 "use client";
 import { Panel, useStore } from "@xyflow/react";
 import { FRAME_CHROME_ZOOM } from "../services/canvas-frame-space";
+import { frameColorOf } from "../services/canvas-frame-palette";
+import { useSpaceFocusFrameId } from "../services/canvas-space-focus-store";
 
 /**
  * Hidden marker that lets CSS hide every Frame's chrome (border, tint, title tab, grips) while the
@@ -10,5 +12,33 @@ import { FRAME_CHROME_ZOOM } from "../services/canvas-frame-space";
  */
 export function CanvasFrameChromeMarker() {
   const zoomedIn = useStore((s) => s.transform[2] >= FRAME_CHROME_ZOOM);
-  return <Panel position="top-left" className="canvas-frame-chrome-marker" data-frame-chrome={zoomedIn ? "off" : "on"} aria-hidden />;
+  return (
+    <>
+      <Panel position="top-left" className="canvas-frame-chrome-marker" data-frame-chrome={zoomedIn ? "off" : "on"} aria-hidden />
+      <CanvasSpaceFocusMarker />
+    </>
+  );
+}
+
+/**
+ * Space Focus marker: `data-space-focus` steps the board chrome aside and `data-space-color` tints the
+ * backdrop with the focused Space's colour, both through `:has` in canvas-frame-node.css. The colour
+ * selector returns a palette id, so a re-render happens only when the focus or the colour changes.
+ */
+function CanvasSpaceFocusMarker() {
+  const frameId = useSpaceFocusFrameId();
+  const colorId = useStore((s) => {
+    if (!frameId) return null;
+    const raw = s.nodeLookup.get(frameId)?.data?.colorId;
+    return frameColorOf(typeof raw === "string" ? raw : undefined).id;
+  });
+  return (
+    <Panel
+      position="top-left"
+      className="canvas-space-focus-marker"
+      data-space-focus={frameId ? "on" : "off"}
+      data-space-color={colorId ?? undefined}
+      aria-hidden
+    />
+  );
 }

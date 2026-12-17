@@ -13,6 +13,7 @@ import { CANVAS_MOTION, TIDY_DEBOUNCE_MS, canvasEaseOutQuint, canvasMotionEnable
 import { runCanvasViewportMotion } from "../services/viewport/canvas-viewport-motion";
 import { frameBoundsInVisibleArea, measureVisibleCanvasArea } from "../services/viewport/canvas-visible-frame";
 import { getCanvasBehaviorSettings } from "./useCanvasBehaviorSettings";
+import { useCanvasSpaceFocus } from "./useCanvasSpaceFocus";
 import { boundsWithRunMargin, fitInsideRunMargin, runGroupArrangeMargin } from "../services/run-group";
 
 type LayoutBounds = { minX: number; minY: number; width: number; height: number };
@@ -121,6 +122,15 @@ export function useCanvasFrameFocus(deps: Deps) {
     canvasActiveFrameStore.set(d.canvasKey, frameId);
     flyToFrame(frameId);
   }, [flyToFrame]);
+
+  // Space Focus (smart split) rides on the same fly: it adds the chrome-free mode and the way back.
+  useCanvasSpaceFocus({
+    flowInstance: deps.flowInstance,
+    canvasKey,
+    nodesRef: deps.nodesRef,
+    focusedNodeIdRef: deps.focusedNodeIdRef,
+    focusFrame,
+  });
 
   // ── Member add/close -> one debounced re-tile ──
   const flushRef = useRef<() => void>(() => {});
