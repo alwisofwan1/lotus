@@ -5,6 +5,7 @@ import { useStore } from "@xyflow/react";
 import { Check, ChevronDown, Maximize2, MoreHorizontal, Plus } from "lucide-react";
 import { FRAME_COLORS, frameColorCss, frameColorOf } from "../../services/canvas-frame-palette";
 import { canvasSpaceFocusStore } from "../../services/canvas-space-focus-store";
+import { useSpaceFocusButtonTitle } from "../../hooks/useCanvasSpaceFocusHotkey";
 import { useFrameActions } from "./frame-actions-context";
 import type { FrameMenuKind } from "./FrameTabMenu";
 
@@ -35,6 +36,7 @@ const MIN_TOP = 8;
  */
 export function FrameSelectionPill({ frameId, title, colorId, targetRef, layoutKey, openMenu, onOpenMenu }: Props) {
   const actions = useFrameActions();
+  const focusTitle = useSpaceFocusButtonTitle();
   const transform = useStore((s) => s.transform);
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
@@ -107,7 +109,7 @@ export function FrameSelectionPill({ frameId, title, colorId, targetRef, layoutK
       <button
         type="button"
         className="canvas-frame-pill-btn"
-        title="Focus this Space: it fills the window (Esc returns to the board)"
+        title={focusTitle}
         onClick={() => canvasSpaceFocusStore.request(frameId)}
       >
         <Maximize2 size={12} aria-hidden="true" />
