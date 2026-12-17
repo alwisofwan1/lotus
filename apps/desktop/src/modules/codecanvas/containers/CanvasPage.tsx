@@ -2018,8 +2018,8 @@ export function CanvasPage() {
   const canvasProjectTransition = loading && booted ? "fast" : undefined;
   // The Space Switcher in the Top Bar.
   const frameSwitcherProps = {
-    chips: frameSwitcher.chips,
-    overflow: frameSwitcher.overflow,
+    chips: frameSwitcher.chips, overflow: frameSwitcher.overflow,
+    space: { nodes, snapshots: liveAgentStatuses, actions: frameActions },
     onGoToFrame: goToFrame,
     onCreateFrame: handleCreateFrameAtCentre,
     activeFrameId: resolveActiveFrameId(nodes, activeFrameId),

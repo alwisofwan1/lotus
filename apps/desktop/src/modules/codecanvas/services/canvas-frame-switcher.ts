@@ -31,6 +31,9 @@ const TONE: Record<AgentNodeStatus, CanvasStatusState> = {
   connecting: "connecting", completed: "completed", idle: "idle",
 };
 
+/** The status tone a Space pill (or a status dot in the Space popover) wears for an agent status. */
+export const frameStatusTone = (status: AgentNodeStatus): CanvasStatusState => TONE[status];
+
 export interface FrameChip {
   frameId: string;
   /** 1-based position in Frame order. */

@@ -7,6 +7,7 @@ import { MAX_FRAMES } from "../services/canvas-frames";
 import { useCanvasOcclusionLock } from "../hooks/useCanvasOcclusionLock";
 import { useShortcutPlatform } from "@/lib/hooks/useShortcutLabel";
 import { canvasSpaceFocusStore, useSpaceFocusFrameId } from "../services/canvas-space-focus-store";
+import { CanvasSpacePopover, type SpacePopoverSource } from "./CanvasSpacePopover";
 
 interface Props {
   chips: FrameChip[];
@@ -17,6 +18,8 @@ interface Props {
   activeFrameId?: string | null;
   /** The Overview toggle lives at the end of the same track: one control for "where am I". */
   overview?: { open: boolean; onToggle: () => void; chord?: string };
+  /** In Space Focus the focused pill opens the Space popover (rename, colour, context) instead of flying. */
+  space?: SpacePopoverSource;
 }
 
 /**
@@ -26,16 +29,22 @@ interface Props {
  * tooltip so colour is never the only cue. Spaces past the limit (older canvases) fold into "+N".
  *
  * In Space Focus the focused pill carries a ring in its Space's colour, and the Overview button turns
- * into "Back to board": it leaves Focus the same way Esc does (canvasSpaceFocusStore.exit).
+ * into "Back to board": it leaves Focus the same way Esc does (canvasSpaceFocusStore.exit). A click on the
+ * focused pill opens the Space popover (the camera is already there); outside Focus it still flies.
  */
-export function CanvasFrameSwitcher({ chips, overflow, onGoToFrame, onCreateFrame, activeFrameId = null, overview }: Props) {
+export function CanvasFrameSwitcher({ chips, overflow, onGoToFrame, onCreateFrame, activeFrameId = null, overview, space }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [pop, setPop] = useState<{ frameId: string; anchor: HTMLElement } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const platform = useShortcutPlatform();
   const focusedId = useSpaceFocusFrameId();
   const tooltip = (chip: FrameChip) => frameChipTooltip(chip, platform);
   // The overflow menu floats over the canvas; park browser WebViews beneath it while it is open.
   useCanvasOcclusionLock(menuOpen, "frame-overflow-menu");
+  // The popover belongs to the focused Space: leaving Focus or following another Space hides it.
+  // Dropped (not just hidden) so re-entering Focus later does not reopen it by itself.
+  if (pop && pop.frameId !== focusedId) setPop(null);
+  const openPop = pop && space && pop.frameId === focusedId ? pop : null;
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -80,7 +89,16 @@ export function CanvasFrameSwitcher({ chips, overflow, onGoToFrame, onCreateFram
           title={label(chip)}
           aria-label={label(chip)}
           style={{ "--space-color": chip.color } as React.CSSProperties}
-          onClick={() => onGoToFrame(chip.frameId)}
+          aria-haspopup={space && chip.frameId === focusedId ? "dialog" : undefined}
+          aria-expanded={space && chip.frameId === focusedId ? openPop?.frameId === chip.frameId : undefined}
+          onClick={(e) => {
+            if (space && chip.frameId === focusedId) {
+              const pill = e.currentTarget;
+              setPop(openPop ? null : { frameId: chip.frameId, anchor: pill });
+              return;
+            }
+            onGoToFrame(chip.frameId);
+          }}
         >
           <i className="canvas-frame-chip-dot" aria-hidden="true" />
           <span className="canvas-frame-chip-name">{chip.name}</span>
@@ -161,6 +179,9 @@ export function CanvasFrameSwitcher({ chips, overflow, onGoToFrame, onCreateFram
             <LayoutGrid size={14} strokeWidth={1.75} aria-hidden="true" />
           </button>
         </>
+      ) : null}
+      {openPop && space ? (
+        <CanvasSpacePopover key={openPop.frameId} frameId={openPop.frameId} anchor={openPop.anchor} {...space} onClose={() => setPop(null)} />
       ) : null}
     </div>
   );

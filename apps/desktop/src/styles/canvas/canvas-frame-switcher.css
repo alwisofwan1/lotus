@@ -162,3 +162,87 @@
   font-size: 0.75rem;
   white-space: nowrap;
 }
+
+/* Space popover (Space Focus 7/7, mockup canvas-smart-split-full.html #spacepop): the focused pill opens
+   it. Rename, the six Space colours, and what is inside. Fixed, so it stays readable at any zoom. */
+.canvas-space-pop {
+  position: fixed;
+  z-index: 60;
+  padding: 0.85rem;
+  border-radius: 14px;
+  border: 1px solid var(--cc-chrome-border-hi, color-mix(in oklab, var(--canvas-text) 14%, transparent));
+  background: var(--cc-chrome-bg, var(--canvas-surface-r));
+  color: var(--canvas-text);
+  box-shadow: var(--cc-chrome-shadow, 0 18px 40px rgb(0 0 0 / 0.4));
+  font: 400 0.8125rem/1.3 var(--canvas-font-body, system-ui, sans-serif);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.canvas-space-pop-name { display: flex; align-items: center; gap: 0.5rem; }
+.canvas-space-pop-dot {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--space-color);
+  box-shadow: 0 0 8px var(--space-color);
+}
+.canvas-space-pop-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.4rem 0.6rem;
+  border-radius: 9px;
+  border: 1px solid var(--cc-chrome-border, color-mix(in oklab, var(--canvas-text) 12%, transparent));
+  background: color-mix(in oklab, var(--node-floor-solid, #121118) 60%, transparent);
+  color: inherit;
+  font: 500 0.875rem/1.2 inherit;
+  outline: 0;
+}
+.canvas-space-pop-input:focus-visible { border-color: var(--space-color); }
+.canvas-space-pop-swatches { display: flex; gap: 0.45rem; }
+.canvas-space-pop-swatch {
+  width: 1.375rem;
+  height: 1.375rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--swatch);
+  cursor: pointer;
+  transition: transform .15s var(--canvas-ease-out), box-shadow .15s var(--canvas-ease-out);
+}
+.canvas-space-pop-swatch:hover { transform: scale(1.1); }
+.canvas-space-pop-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--node-floor-solid, #121118), 0 0 0 3.5px var(--swatch); }
+.canvas-space-pop-swatch:focus-visible { outline: 2px solid var(--canvas-text); outline-offset: 2px; }
+.canvas-space-pop-ctx {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--cc-chrome-border, color-mix(in oklab, var(--canvas-text) 12%, transparent));
+}
+.canvas-space-pop-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--cc-chrome-ink-quiet, color-mix(in oklab, var(--canvas-text) 60%, transparent));
+  font-size: 0.75rem;
+}
+.canvas-space-pop-need { margin-left: auto; color: var(--canvas-status-blocked-ink); font-weight: 600; }
+.canvas-space-pop-agents { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.15rem; }
+.canvas-space-pop-agent { display: flex; align-items: center; gap: 0.5rem; padding: 0.2rem 0; }
+.canvas-space-pop-agent-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--canvas-text) 40%, transparent);
+}
+.canvas-space-pop-agent[data-tone="running"] .canvas-space-pop-agent-dot { background: var(--canvas-status-running); }
+.canvas-space-pop-agent[data-tone="connecting"] .canvas-space-pop-agent-dot { background: var(--canvas-status-connecting); }
+.canvas-space-pop-agent[data-tone="completed"] .canvas-space-pop-agent-dot { background: var(--canvas-status-completed); }
+.canvas-space-pop-agent[data-tone="error"] .canvas-space-pop-agent-dot { background: var(--canvas-status-error); }
+.canvas-space-pop-agent[data-tone="blocked"] .canvas-space-pop-agent-dot { background: var(--canvas-status-blocked); }
+.canvas-space-pop-agent-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-space-pop-agent-status { color: var(--cc-chrome-ink-quiet, color-mix(in oklab, var(--canvas-text) 60%, transparent)); font-size: 0.75rem; }
+.canvas-space-pop-agent[data-tone="blocked"] .canvas-space-pop-agent-status { color: var(--canvas-status-blocked-ink); }
+.canvas-space-pop-empty { color: var(--cc-chrome-ink-quiet, color-mix(in oklab, var(--canvas-text) 55%, transparent)); font-size: 0.75rem; }
