@@ -1,12 +1,15 @@
 "use client";
 import { useEffect, useLayoutEffect } from "react";
 import type { MutableRefObject } from "react";
-import type { FrameSplit } from "../services/canvas-frame-split";
+import { frameSplitOf, type FrameSplit } from "../services/canvas-frame-split";
+import type { Node } from "@xyflow/react";
+import { carryMinimized } from "../services/canvas-space-minimize";
 import { canvasSpaceFocusStore } from "../services/canvas-space-focus-store";
 import { canvasSpaceSplitStore } from "../services/canvas-space-split-store";
 import { holdCanvasArrangeGlide } from "../services/canvas-motion";
 
 interface Deps {
+  nodesRef: MutableRefObject<Node[]>;
   focusedNodeIdRef: MutableRefObject<string | null>;
   retileFrameMembers: (frameId: string, split?: FrameSplit) => unknown;
 }
@@ -29,6 +32,8 @@ export function useCanvasSpaceSplit({ depsRef, glideMs }: { depsRef: MutableRefO
     const d = depsRef.current;
     if (d.focusedNodeIdRef.current || canvasSpaceFocusStore.get().frameId !== frameId) return;
     holdCanvasArrangeGlide(glideMs());
-    d.retileFrameMembers(frameId, split);
+    // A swap or a resize only knows the visible panes: the minimized ones keep their place.
+    const frame = d.nodesRef.current.find((n) => n.id === frameId);
+    d.retileFrameMembers(frameId, carryMinimized(frameSplitOf(frame), split));
   }), [depsRef, glideMs]);
 }

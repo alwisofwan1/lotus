@@ -40,7 +40,7 @@ function setup() {
   const onLeaveFocus = () => {
     focusedNodeIdRef.current = null;
   };
-  const splitDepsRef = { current: { focusedNodeIdRef, retileFrameMembers: vi.fn() } };
+  const splitDepsRef = { current: { nodesRef, focusedNodeIdRef, retileFrameMembers: vi.fn() } };
   const focusFrame = vi.fn((id: string) => canvasActiveFrameStore.set("c1", id));
   const hook = renderHook((props: { nodes: Node[] }) => {
     nodesRef.current = props.nodes;

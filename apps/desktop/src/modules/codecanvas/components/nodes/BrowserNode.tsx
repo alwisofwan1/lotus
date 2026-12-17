@@ -16,6 +16,7 @@ import { browserDisplayName } from "../../services/browser-node-identity";
 import { resolveBrowserViewportProfile } from "../../services/browser-node-responsive";
 import { shouldSuspendCanvasNativeOverlay, shouldReturnFocusToMainWebview } from "../../services/viewport/canvas-viewport-policy";
 import { useCanvasOcclusionBlocked } from "../../services/canvas-occlusion-store";
+import { useSpaceMinimizedHidden } from "../../services/canvas-space-minimize-store";
 import { focusCanvasMainWebview } from "@/lib/tauri/canvas-browser";
 import {
   routeCanvasBrowserAnnotationToTerminal,
@@ -56,7 +57,9 @@ export const BrowserNode = memo(function BrowserNode({ id, data, selected, dragg
   // harvested images) sharing the SAME annotation id — this guards against re-augmenting
   // and re-routing what the user experienced as a single action into two agent turns.
   const processedAnnotationIdsRef = useRef<Set<string>>(new Set());
-  const overlayBlocked = useCanvasOcclusionBlocked();
+  // A pane minimized in Space Focus is hidden with opacity, which a native WebView ignores: park it too.
+  const occluded = useCanvasOcclusionBlocked();
+  const overlayBlocked = useSpaceMinimizedHidden(id) || occluded;
   const suspendNativeView = shouldSuspendCanvasNativeOverlay({ dragging, resizing, lodTier, overlayBlocked });
   const { nativeBrowserId } = resolveCanvasBrowserPairIdentity(id, parentTerminalId);
   const agentDriving = useCanvasBrowserActivity(parentTerminalId);

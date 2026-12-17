@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
+import type { Node } from "@xyflow/react";
 import { useCanvasSpaceSplit } from "../useCanvasSpaceSplit";
 import { canvasSpaceFocusStore } from "../../services/canvas-space-focus-store";
 import { canvasSpaceSplitStore } from "../../services/canvas-space-split-store";
 
 const SPLIT = { order: ["b", "a"] };
 
-function mount(focusedNodeId: string | null = null) {
+function mount(focusedNodeId: string | null = null, nodes: Node[] = []) {
   const retileFrameMembers = vi.fn();
-  const depsRef = { current: { focusedNodeIdRef: { current: focusedNodeId }, retileFrameMembers } };
+  const depsRef = { current: { nodesRef: { current: nodes }, focusedNodeIdRef: { current: focusedNodeId }, retileFrameMembers } };
   const view = renderHook(() => useCanvasSpaceSplit({ depsRef, glideMs: () => 0 }));
   return { retileFrameMembers, view };
 }
@@ -39,6 +40,14 @@ describe("useCanvasSpaceSplit", () => {
     expect(canvasSpaceSplitStore.isPaused()).toBe(true);
     canvasSpaceSplitStore.apply("F", SPLIT);
     expect(retileFrameMembers).not.toHaveBeenCalled();
+  });
+
+  it("keeps the minimized panes of the Space when a swap only knows the visible ones", () => {
+    canvasSpaceFocusStore.enter("canvas", "F", null);
+    const frame = { id: "F", type: "frame", position: { x: 0, y: 0 }, data: { split: { order: ["a", "m", "b"], minimized: ["m"] } } } as Node;
+    const { retileFrameMembers } = mount(null, [frame]);
+    canvasSpaceSplitStore.apply("F", { order: ["b", "a"] });
+    expect(retileFrameMembers).toHaveBeenCalledWith("F", { order: ["b", "m", "a"], minimized: ["m"] });
   });
 
   it("stops answering once unmounted", () => {
