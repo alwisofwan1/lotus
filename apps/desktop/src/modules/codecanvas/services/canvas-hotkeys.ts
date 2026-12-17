@@ -47,7 +47,7 @@ export type CanvasHotkeyCommandId =
   | "focus-slot-6" | "focus-slot-7" | "focus-slot-8" | "focus-slot-9"
   | "frame-go-1" | "frame-go-2" | "frame-go-3" | "frame-go-4" | "frame-go-5" | "frame-go-6" | "frame-go-7" | "frame-go-8" | "frame-go-9"
   | "frame-move-1" | "frame-move-2" | "frame-move-3" | "frame-move-4" | "frame-move-5" | "frame-move-6" | "frame-move-7" | "frame-move-8" | "frame-move-9"
-  | "jump-labels" | "jump-needs-you" | "fleet-briefing" | "dive-into-node" | "exit-layer" | "toggle-focus-mode" | "close-node"
+  | "jump-labels" | "jump-needs-you" | "fleet-briefing" | "dive-into-node" | "exit-layer" | "toggle-focus-mode" | "toggle-space-focus" | "close-node"
   | "session-next" | "session-prev"
   | "arrange"
   | "palette" | "group" | "settings"
@@ -116,6 +116,9 @@ export const CANVAS_HOTKEY_COMMANDS: readonly CanvasHotkeyCommand[] = [
   { id: "dive-into-node", title: "Dive into focused node", group: "layers", defaultChord: "enter" },
   { id: "exit-layer", title: "Pop out / exit", group: "layers", defaultChord: "escape", fixed: true },
   { id: "toggle-focus-mode", title: "Toggle focus mode", group: "layers", defaultChord: "mod+." },
+  // Space Focus: the active Space fills the window, or the board comes back. ⌘↵ is a confirm key in
+  // text fields and dialogs, so those keep it (TEXT_EDITOR_OWNED_COMMANDS); off macOS a terminal too.
+  { id: "toggle-space-focus", title: "Enter or leave Space Focus", group: "layers", defaultChord: "mod+enter" },
   { id: "close-node", title: "Close focused node", group: "layers", defaultChord: "mod+backspace" },
   // Move between the focused node's own conversations without opening anything
   // (`plans/codecanvas-session-widget/`, Slice 04). Remappable: the chord carries no structural
@@ -218,6 +221,15 @@ const EDITING_OWNED_COMMANDS = new Set<CanvasHotkeyCommandId>([
 /** Commands whose chord is a formatting key in a text editor (⌘B is Bold), but not in a terminal. */
 const TEXT_EDITOR_OWNED_COMMANDS = new Set<CanvasHotkeyCommandId>([
   "toggle-dock",
+  "toggle-space-focus",
+]);
+
+/**
+ * Commands a focused terminal keeps off macOS. There `mod` is Ctrl, and Ctrl+Enter reaches the
+ * agent CLI as its own key; on macOS ⌘ never reaches the PTY, so the canvas may take it.
+ */
+const TERMINAL_OWNED_OFF_MAC_COMMANDS = new Set<CanvasHotkeyCommandId>([
+  "toggle-space-focus",
 ]);
 
 const GLOBAL_HOTKEY_COMMANDS = new Set<CanvasHotkeyCommandId>([
@@ -318,6 +330,8 @@ export interface HotkeyTargetInfo {
    * macOS. See `@/lib/hotkeys/platform-chords`.
    */
   surfaceOwnsChord?: boolean;
+  /** macOS (⌘ is `mod`). Read from `@/lib/platform` when absent; tests pass it explicitly. */
+  macPlatform?: boolean;
 }
 
 /**
@@ -355,6 +369,9 @@ export function shouldDispatchCanvasHotkeyCommand(
   }
   if (EDITING_OWNED_COMMANDS.has(command) && (target.editable || target.terminal)) return false;
   if (TEXT_EDITOR_OWNED_COMMANDS.has(command) && target.editable && !target.terminal) return false;
+  if (TERMINAL_OWNED_OFF_MAC_COMMANDS.has(command) && target.terminal && !(target.macPlatform ?? isMacPlatform())) {
+    return false;
+  }
   return shouldDispatchCanvasHotkey(chord, target);
 }
 

@@ -20,6 +20,7 @@ import { APP_VOICE_HOTKEY_IDS, CANVAS_HOTKEY_COMMANDS } from "../../services/can
 const CONSUMERS = [
   "src/modules/codecanvas/containers/CanvasPage.tsx",
   "src/modules/codecanvas/services/voice/use-canvas-turn-voice-controller.ts",
+  "src/modules/codecanvas/hooks/useCanvasSpaceFocusHotkey.ts",
 ];
 
 /**

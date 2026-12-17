@@ -10,6 +10,7 @@ import { CANVAS_MOTION, canvasEaseOutQuint, canvasMotionEnabled } from "../servi
 import { canvasSpaceFocusStore } from "../services/canvas-space-focus-store";
 import { escapeWasHandled } from "../services/canvas-escape-layer";
 import { runCanvasViewportMotion } from "../services/viewport/canvas-viewport-motion";
+import { useCanvasSpaceFocusHotkey } from "./useCanvasSpaceFocusHotkey";
 
 interface Deps {
   flowInstance: ReactFlowInstance | null;
@@ -46,6 +47,7 @@ export function useCanvasSpaceFocus(deps: Deps): void {
     depsRef.current = deps;
   });
   const { canvasKey } = deps;
+  useCanvasSpaceFocusHotkey(depsRef);
 
   // Enter (or switch while focused): remember the board camera once, then fly with the Frame focus.
   useEffect(
