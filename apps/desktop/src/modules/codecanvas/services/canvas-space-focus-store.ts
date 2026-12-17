@@ -2,8 +2,8 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * Space Focus: one Space fills the window and the board chrome (tool rail, prompt island, corner
- * controls) steps aside, so the Space reads as one clean split. The camera move itself is the
+ * Space Focus: one Space fills the window and the board chrome (tool rail, corner controls) steps
+ * aside, so the Space reads as one clean split; the prompt island stays for canvas commands. The camera move itself is the
  * existing Frame focus (`focusFrame`: members tiled to fill the visible area); this store only says
  * WHICH Space is in focus and where the camera stood before, so leaving returns the board as it was.
  *
