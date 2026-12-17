@@ -7,42 +7,36 @@
 .canvas-persona-header {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.3rem 0.5rem;
-  min-height: 1.9rem;
-  /* Canvas Terminal idiom (ADR-0033): monospace chrome, flat transparent surface
-     over the node scrim, hairline bottom. Identity rides the top-edge accent +
-     the mono name + runner label — no per-runner tinted bar. Reads the THEME mono
-     token (--canvas-font-mono) so this matches the Terminal Node header, not
-     --canvas-code (the whiteboard shape font — Comic Mono, Excalidraw parity). */
+  gap: 0.5rem;
+  padding: 0 0.375rem 0 0.75rem;
+  min-height: 2.125rem;
+  /* Canvas Terminal idiom (ADR-0033): monospace chrome. Reads the THEME mono token
+     (--canvas-font-mono) so this matches the Terminal Node header, not --canvas-code (the
+     whiteboard shape font — Comic Mono, Excalidraw parity). */
   font-family: var(--canvas-font-mono, ui-monospace, "SF Mono", Menlo, monospace);
-  font-size: 0.72rem;
-  /* ── GILDED BAND ──
-     This REPLACES the ADR-0033 "bare glass" contract for the persona header (no fill, no bottom
-     hairline), which canvas-terminal-frame.css.test.ts asserted. Changed deliberately, on request,
-     and the test moved with it rather than being deleted.
+  font-size: 0.75rem;
+  /* ── SOLID BAND (mockups/canvas-node-header-redesign.html) ──
+     The node's own opaque floor, lifted by a share of its edge colour. It was a gradient from 26%
+     to 8% of the edge over NOTHING, so the wallpaper showed through the drag handle: over a
+     bright photo the header turned a muddy grey and its text lost its ground.
 
-     What the old contract bought: the header dissolved into the node so the body's ink floor was
-     the only separation. What it cost: on a light theme the header and the body are both pale, so
-     "no separation" became "no header" — the drag handle read as blank paper with faint text on it.
-
-     The band is built from --node-glass-border, the node's OWN edge colour, so the header wears
-     the frame it sits in rather than introducing a colour. On Garden of Dawn that edge is gilt
-     (rgba(168,124,51,0.66)), which is what makes this read as gold leaf; on the dark built-ins it
-     is their existing hairline ink, so they get a whisper of lift and no new hue. One rule, no
-     per-theme branch, and no theme gets a colour its author did not already choose.
-
-     Kept from the old rule: the rounded top corners, so the header can never poke past the node's
-     rounded frame (the node is overflow:visible for floating panels). */
-  background:linear-gradient(
-    180deg,
-    color-mix(in oklab, var(--node-glass-border) 26%, transparent) 0%,
-    color-mix(in oklab, var(--node-glass-border) 8%, transparent) 100%
-  );
+     Still built from --node-glass-border, the node's OWN edge, so the header keeps wearing the
+     frame it sits in (gilt on Garden of Dawn, hairline ink on the dark built-ins) with no
+     per-theme branch — the reason the band exists at all (on a light theme header and body are
+     both pale, and "no separation" read as "no header"). Kept: the rounded top corners, so the
+     header never pokes past the node's rounded frame (the node is overflow:visible for panels). */
+  background-color: color-mix(in oklab, var(--node-glass-border) 18%, var(--node-floor-solid));
   border-bottom: 1px solid color-mix(in oklab, var(--node-glass-border) 62%, transparent);
   border-radius: calc(var(--canvas-node-radius) - 1px) calc(var(--canvas-node-radius) - 1px) 0 0;
   cursor: grab;
   user-select: none;
+  /* The needs-you violet of the pill and the left edge: the badge's own value, which
+     agent-needs-you-badge.css.test.ts pins for legibility on the glass themes. */
+  --canvas-persona-ask: oklch(0.78 0.16 295);
+}
+/* Needs you: a violet edge on the left, the same violet as the badge and the pill. */
+.canvas-persona-header[data-tone="needs-you"] {
+  box-shadow: inset 3px 0 0 var(--canvas-persona-ask);
 }
 .canvas-persona-header:active { cursor: grabbing; }
 
@@ -52,8 +46,8 @@
   flex: 0 0 auto;
   display: inline-grid;
   place-items: center;
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   color:var(--badge-color, var(--badge-status, oklch(0.50 0.005 260)));
   background:transparent;
   line-height: 1;
@@ -75,8 +69,8 @@
 }
 .canvas-persona-badge-terminal {
   display: block;
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
 }
 /* Status colours are shared by branded and custom runner marks. */
 .canvas-persona-badge[data-s="boot"]  { --badge-status: oklch(0.84 0.13 90); }
@@ -113,42 +107,55 @@
 .canvas-node-header:has(.conversation-title-menu[open]) { z-index: 30; }
 
 /* The account chip sits after the title (mockups/account-picker-everywhere.html, decision 4). */
-.canvas-persona-account { flex: 0 1 auto; min-width: 0; margin-right: auto; cursor: default; }
+.canvas-persona-account { flex: 0 1 auto; min-width: 0; cursor: default; }
 .canvas-persona-account .chat-model { height: 22px; padding: 0 6px 0 8px; gap: 5px; max-width: 18ch; }
 /* Above the node body, which comes later in the DOM. */
 .canvas-node-header:has(.canvas-persona-account .chat-model[aria-expanded="true"]) { z-index: 30; }
 
-.canvas-persona-close {
+/* The action group always takes the row's right end. Quiet at rest, clear when the node is
+   hovered, selected or the group has focus — so a canvas of idle nodes stays calm. */
+.canvas-persona-actions {
   flex: 0 0 auto;
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 1.15rem;
-  height: 1.15rem;
-  border:none;
-  border-radius: 4px;
-  background:transparent;
-  color:color-mix(in oklab, var(--canvas-text) 40%, transparent);
-  cursor: pointer;
-  transition: background 0.12s, color 0.12s;
+  gap: 0.125rem;
+  opacity: 0.55;
+  transition: opacity 0.18s var(--canvas-ease-out, ease-out);
 }
-.canvas-persona-close:hover { background:rgba(248, 113, 113, 0.15); color:color-mix(in oklab, #fca5a5 var(--ink-blend), var(--canvas-text)); }
+:where(.react-flow__node:hover, .react-flow__node.selected) .canvas-persona-actions,
+.canvas-persona-actions:focus-within { opacity: 1; }
 
-/* Skills action in the live-agent header (ADR-0027 Phase 6a) */
+.canvas-persona-ask {
+  flex: 0 0 auto;
+  padding: 0.25rem 0.45rem;
+  border-radius: 999px;
+  font: 600 0.656rem/1 var(--canvas-font-body, system-ui, sans-serif);
+  color: var(--canvas-persona-ask);
+  background: color-mix(in oklab, var(--canvas-persona-ask) 16%, transparent);
+  white-space: nowrap;
+}
+
+/* Header actions: 26px targets for 15px icons — they were 18px targets for 11px icons at 40% ink,
+   hard to see and to hit once the canvas is zoomed out. */
+.canvas-persona-close,
 .canvas-persona-action {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.15rem;
-  height: 1.15rem;
+  width: 1.625rem;
+  height: 1.625rem;
   border:none;
-  border-radius: 4px;
+  border-radius: 7px;
   background:transparent;
-  color:color-mix(in oklab, var(--canvas-text) 40%, transparent);
+  color:color-mix(in oklab, var(--canvas-text) 72%, transparent);
   cursor: pointer;
   transition: background 0.12s, color 0.12s;
 }
+.canvas-persona-close:hover { background:rgba(248, 113, 113, 0.15); color:color-mix(in oklab, #fca5a5 var(--ink-blend), var(--canvas-text)); }
+
+/* Skills action in the live-agent header (ADR-0027 Phase 6a): amber on hover and while on. */
 .canvas-persona-action:hover { background:rgba(251, 191, 36, 0.16); color:color-mix(in oklab, #fcd34d var(--ink-blend), var(--canvas-text)); }
 .canvas-persona-action[data-active="true"] { color:color-mix(in oklab, #fcd34d var(--ink-blend), var(--canvas-text)); }
 
@@ -506,7 +513,7 @@
 }
 .canvas-persona-headline {
   position: absolute;
-  left: 1.55rem;
+  left: 2.1rem;
   right: 0.5rem;
   bottom: 0.18rem;
   font-size: 0.55rem;

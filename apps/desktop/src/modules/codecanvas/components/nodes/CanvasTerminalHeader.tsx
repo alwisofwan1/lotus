@@ -175,10 +175,10 @@ export const CanvasTerminalHeader = memo(function CanvasTerminalHeader({
             aria-pressed={browserActive}
             onClick={(e) => { e.stopPropagation(); onToggleBrowser?.(); }}
           >
-            <Globe size={11} />
+            <Globe size={14} aria-hidden />
           </button>
           <span className="cth-actions-sep" aria-hidden />
-          {onFocus && <CanvasNodeFocusAction onFocus={onFocus} className="cth-action cth-action--focus" />}
+          {onFocus && <CanvasNodeFocusAction onFocus={onFocus} className="cth-action cth-action--focus" iconSize={14} />}
           <button
             className="cth-action cth-action--kill"
             aria-label="Kill terminal"

@@ -110,9 +110,10 @@ describe("AgentPersonaHeader (CNVS-style, ADR-0027)", () => {
     const btn = screen.getByRole("button", { name: "Focus" });
     fireEvent.click(btn);
     expect(onFocusMode).toHaveBeenCalledOnce();
-    // Sits with the other quiet header actions, before Skills in DOM order.
+    // Sits with the other header actions, between Skills and Close.
     const buttons = screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"));
-    expect(buttons.indexOf("Focus")).toBeLessThan(buttons.indexOf("Skills"));
+    expect(buttons.indexOf("Focus")).toBeGreaterThan(buttons.indexOf("Skills"));
+    expect(buttons.indexOf("Focus")).toBeLessThan(buttons.indexOf("Close agent"));
   });
 
   it("shows a Skills action only when onAddSkills is provided, and fires it (ADR-0027 Phase 6a)", () => {
@@ -125,5 +126,22 @@ describe("AgentPersonaHeader (CNVS-style, ADR-0027)", () => {
     expect(btn).toHaveAttribute("data-active", "true");
     fireEvent.click(btn);
     expect(onAddSkills).toHaveBeenCalledOnce();
+  });
+});
+
+// mockups/canvas-node-header-redesign.html
+describe("AgentPersonaHeader — actions and needs-you", () => {
+  it("groups Skills, Focus and Close at the row's end, after everything else", () => {
+    const { container } = render(<AgentPersonaHeader {...base} onClose={vi.fn()} onFocusMode={vi.fn()} onAddSkills={vi.fn()} />);
+    const actions = container.querySelector(".canvas-persona-actions") as HTMLElement;
+    expect(actions.parentElement?.lastElementChild).toBe(actions);
+    expect([...actions.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"))).toEqual(["Skills", "Focus", "Close agent"]);
+  });
+
+  it("says needs you in words, not only by the badge's colour", () => {
+    const { rerender } = render(<AgentPersonaHeader {...base} onClose={vi.fn()} />);
+    expect(screen.queryByText("needs you")).toBeNull();
+    rerender(<AgentPersonaHeader {...base} tone="needs-you" onClose={vi.fn()} />);
+    expect(screen.getByText("needs you")).toHaveClass("canvas-persona-ask");
   });
 });

@@ -112,8 +112,10 @@ describe("canvas terminal frame — no lines inside the node", () => {
     // OWN edge token, never from --node-header-bg (a token nothing consumes — see the comment in
     // node-shell.css) and never from a literal colour. A hex here would be a per-theme decision
     // smuggled into a shared rule, which is the bug class this file exists to catch.
-    expect(header).toMatch(/background:\s*linear-gradient/);
-    expect(header).toMatch(/--node-glass-border/);
+    // Solid since mockups/canvas-node-header-redesign.html: a translucent gradient let the
+    // wallpaper show through the drag handle. The ground is the node's own opaque floor.
+    expect(header).not.toMatch(/linear-gradient/);
+    expect(header).toMatch(/background-color:[^;]*--node-glass-border[^;]*--node-floor-solid/);
     expect(header).not.toMatch(/--node-header-bg/);
     expect(header).not.toMatch(/#[0-9a-fA-F]{3,8}/);
   });
@@ -195,3 +197,17 @@ describe("canvas terminal frame — spawn sheen", () => {
     );
   });
 });
+
+describe("node header actions (mockups/canvas-node-header-redesign.html)", () => {
+  it("pins the agent header's actions to the row's end and sizes them to hit", () => {
+    expect(cssRule(personaCss, ".canvas-persona-actions")).toMatch(/margin-left:\s*auto/);
+    // The account chip used to take the slack with margin-right:auto; two autos would split it.
+    expect(personaCss).not.toMatch(/\.canvas-persona-account \{[^}]*margin-right:\s*auto/);
+    expect(personaCss).toMatch(/\.canvas-persona-action \{[^}]*width:\s*1\.625rem/);
+  });
+
+  it("gives terminal actions the same 26px target", () => {
+    expect(cssRule(terminalCss, ".cth-action")).toMatch(/height:\s*1\.625rem/);
+  });
+});
+

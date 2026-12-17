@@ -9,6 +9,9 @@ import {
   type RunnerVisualIdentity,
 } from "@/modules/codecanvas/services/runner-visual-identity";
 
+/** Header action icons: big enough to read and hit when the canvas is zoomed out. */
+const ACTION_ICON = 15;
+
 /** One clear message per rejection reason, shown inline while editing the name. */
 const RENAME_ERROR: Record<Exclude<NameValidation, { ok: true }>["reason"], string> = {
   empty: "Name can't be empty",
@@ -213,7 +216,7 @@ export const AgentPersonaHeader = memo(function AgentPersonaHeader({
             {identity.mark.value}
           </span>
         ) : identity.mark.kind === "terminal" ? (
-          <Terminal className="canvas-persona-badge-terminal" size={12} strokeWidth={1.8} aria-hidden="true" />
+          <Terminal className="canvas-persona-badge-terminal" size={14} strokeWidth={1.8} aria-hidden="true" />
         ) : null}
       </span>
       {editing ? (
@@ -268,22 +271,29 @@ export const AgentPersonaHeader = memo(function AgentPersonaHeader({
           {sessionCount} {sessionCount === 1 ? "session" : "sessions"}
         </button>
       )}
-      {onFocusMode && <CanvasNodeFocusAction onFocus={onFocusMode} />}
-      {onAddSkills && (
-        <button
-          type="button"
-          className="canvas-persona-action"
-          aria-label="Skills"
-          aria-pressed={skillsActive}
-          data-active={skillsActive ? "true" : undefined}
-          onClick={onAddSkills}
-        >
-          <Sparkles size={11} />
+      {/* Said in words, not only by the badge's colour: a 12px violet glyph was easy to miss. */}
+      {tone === "needs-you" && <span className="canvas-persona-ask">needs you</span>}
+      {/* Always at the row's right end, whatever else the row holds (it used to sit right after
+          the name whenever there was no title or account chip to push it over). */}
+      <span className="canvas-persona-actions">
+        {onAddSkills && (
+          <button
+            type="button"
+            className="canvas-persona-action"
+            aria-label="Skills"
+            title="Skills"
+            aria-pressed={skillsActive}
+            data-active={skillsActive ? "true" : undefined}
+            onClick={onAddSkills}
+          >
+            <Sparkles size={ACTION_ICON} aria-hidden />
+          </button>
+        )}
+        {onFocusMode && <CanvasNodeFocusAction onFocus={onFocusMode} iconSize={ACTION_ICON} />}
+        <button type="button" className="canvas-persona-close" aria-label="Close agent" title="Close agent" onClick={onClose}>
+          <X size={ACTION_ICON} aria-hidden />
         </button>
-      )}
-      <button type="button" className="canvas-persona-close" aria-label="Close agent" onClick={onClose}>
-        <X size={12} />
-      </button>
+      </span>
       {/* Last child, absolutely positioned by CSS on its own line — so the header's flex ROW is
           untouched and nothing in it re-flows or truncates differently when a headline appears. */}
       {headline && (
