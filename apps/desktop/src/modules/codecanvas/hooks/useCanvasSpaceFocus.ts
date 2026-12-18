@@ -1,4 +1,5 @@
 "use client";
+import { canvasOverlayOpen } from "../services/canvas-open-overlay";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 import type { Node, ReactFlowInstance } from "@xyflow/react";
@@ -35,7 +36,7 @@ function escapeBelongsElsewhere(event: KeyboardEvent): boolean {
   if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return true;
   // The terminal keeps its own Esc (TUI menus, vim); so does the code editor.
   if (target?.closest(".xterm, .monaco-editor")) return true;
-  return Boolean(document.querySelector('.canvas-dock, [role="menu"], [role="dialog"]'));
+  return canvasOverlayOpen('.canvas-dock, [role="menu"], [role="dialog"]');
 }
 
 /**
@@ -117,12 +118,12 @@ export function useCanvasSpaceFocus(deps: Deps): void {
     [],
   );
 
-  // Escape leaves Focus. A focused node (hero + rail) is a deeper layer and goes first.
+  // Escape goes up one level, to the Overview. A focused node (hero + rail) is a deeper layer and goes first.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || !canvasSpaceFocusStore.isActive()) return;
       if (depsRef.current.focusedNodeIdRef.current || escapeWasHandled(event) || escapeBelongsElsewhere(event)) return;
-      canvasSpaceFocusStore.exit();
+      if (!canvasFrameOverviewStore.requestToggle()) canvasSpaceFocusStore.exit();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

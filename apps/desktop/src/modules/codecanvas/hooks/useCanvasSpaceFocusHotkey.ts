@@ -2,6 +2,8 @@
 import { useMemo, type RefObject } from "react";
 import type { Node } from "@xyflow/react";
 import { canvasActiveFrameStore, resolveActiveFrameId } from "../services/canvas-active-frame";
+import { canvasFrameOverviewStore } from "../services/canvas-frame-overview-store";
+import { canvasOverlayOpen as overlayOpen } from "../services/canvas-open-overlay";
 import { formatShortcut } from "@/lib/hotkeys/format-shortcut";
 import { readPlatformString } from "@/lib/platform";
 import { effectiveBindings, formatChord, UNBOUND_CHORD } from "../services/canvas-hotkeys";
@@ -14,15 +16,11 @@ interface SpaceFocusHotkeyDeps {
   nodesRef: RefObject<Node[]>;
 }
 
-/** A menu or dialog is open: ⌘↵ is its confirm key, never a camera move behind it. */
-function overlayOpen(): boolean {
-  return Boolean(document.querySelector('[role="menu"], [role="dialog"]'));
-}
-
 /**
- * ⌘↵ (Ctrl+Enter off macOS) toggles Space Focus on the active Space. Registered through the canvas
- * hotkey registry (`toggle-space-focus`), so the focus gate there decides which surfaces keep the
- * chord: a text field always, a terminal off macOS. Leaving goes through `canvasSpaceFocusStore.exit()`, the one exit Esc and the Top Bar use too.
+ * Two levels, Space and Overview. ⌘↵ (Ctrl+Enter off macOS) enters the active Space from the board,
+ * and in a Space or the Overview goes to the other level; ⌃0 (`toggle-overview`) always toggles the
+ * Overview. Registered through the canvas hotkey registry, so the focus gate there decides which
+ * surfaces keep the chord: a text field always, a terminal off macOS.
  */
 export function useCanvasSpaceFocusHotkey(depsRef: RefObject<SpaceFocusHotkeyDeps>): void {
   useCanvasHotkeys({
@@ -30,14 +28,26 @@ export function useCanvasSpaceFocusHotkey(depsRef: RefObject<SpaceFocusHotkeyDep
       if (overlayOpen()) return;
       const d = depsRef.current;
       const focus = canvasSpaceFocusStore.get();
-      if (focus.frameId && focus.canvasKey === d.canvasKey) {
-        canvasSpaceFocusStore.exit();
+      if ((focus.frameId && focus.canvasKey === d.canvasKey) || canvasFrameOverviewStore.get().active) {
+        if (!canvasFrameOverviewStore.requestToggle()) canvasSpaceFocusStore.exit();
         return;
       }
       const frameId = resolveActiveFrameId(d.nodesRef.current, canvasActiveFrameStore.get(d.canvasKey));
       if (frameId) canvasSpaceFocusStore.request(frameId);
     },
+    "toggle-overview": () => {
+      if (!overlayOpen()) canvasFrameOverviewStore.requestToggle();
+    },
   });
+}
+
+/** The Overview button's chord as the user has it bound ("⌃0", "Alt+0"), or undefined when unbound. */
+export function useOverviewChord(): string | undefined {
+  const { overrides } = useCanvasHotkeyOverrides();
+  return useMemo(() => {
+    const chord = effectiveBindings(overrides)["toggle-overview"];
+    return chord === UNBOUND_CHORD ? undefined : formatShortcut(formatChord(chord, "mac").join(""), readPlatformString());
+  }, [overrides]);
 }
 
 /** The Focus button's tooltip, naming the chord as the user has it bound ("⌘↵", "Ctrl+↵"). */

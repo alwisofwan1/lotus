@@ -47,7 +47,7 @@ export type CanvasHotkeyCommandId =
   | "focus-slot-6" | "focus-slot-7" | "focus-slot-8" | "focus-slot-9"
   | "frame-go-1" | "frame-go-2" | "frame-go-3" | "frame-go-4" | "frame-go-5" | "frame-go-6" | "frame-go-7" | "frame-go-8" | "frame-go-9"
   | "frame-move-1" | "frame-move-2" | "frame-move-3" | "frame-move-4" | "frame-move-5" | "frame-move-6" | "frame-move-7" | "frame-move-8" | "frame-move-9"
-  | "jump-labels" | "jump-needs-you" | "fleet-briefing" | "dive-into-node" | "exit-layer" | "toggle-focus-mode" | "toggle-space-focus" | "close-node"
+  | "jump-labels" | "jump-needs-you" | "fleet-briefing" | "dive-into-node" | "exit-layer" | "toggle-focus-mode" | "toggle-space-focus" | "toggle-overview" | "close-node"
   | "session-next" | "session-prev"
   | "arrange"
   | "palette" | "group" | "settings"
@@ -122,7 +122,9 @@ export const CANVAS_HOTKEY_COMMANDS: readonly CanvasHotkeyCommand[] = [
   { id: "toggle-focus-mode", title: "Toggle focus mode", group: "layers", defaultChord: "mod+." },
   // Space Focus: the active Space fills the window, or the board comes back. ⌘↵ is a confirm key in
   // text fields and dialogs, so those keep it (TEXT_EDITOR_OWNED_COMMANDS); off macOS a terminal too.
-  { id: "toggle-space-focus", title: "Enter or leave Space Focus", group: "layers", defaultChord: "mod+enter" },
+  { id: "toggle-space-focus", title: "Enter a Space, or go up to the Overview", group: "layers", defaultChord: "mod+enter" },
+  // ⌃0 beside ⌃1-9 (Go to Space N): 0 = all Spaces. Alt+0 off macOS, beside Alt+1-9.
+  { id: "toggle-overview", title: "Overview of all Spaces, or back into the Space", group: "layers", defaultChord: "alt+0", macDefaultChord: "ctrl+0" },
   { id: "close-node", title: "Close focused node", group: "layers", defaultChord: "mod+backspace" },
   // Move between the focused node's own conversations without opening anything
   // (`plans/codecanvas-session-widget/`, Slice 04). Remappable: the chord carries no structural

@@ -8,6 +8,7 @@ import { useCanvasOcclusionLock } from "../hooks/useCanvasOcclusionLock";
 import { useShortcutPlatform } from "@/lib/hooks/useShortcutLabel";
 import { canvasSpaceFocusStore, useSpaceFocusFrameId } from "../services/canvas-space-focus-store";
 import { CanvasSpacePopover, type SpacePopoverSource } from "./CanvasSpacePopover";
+import { useOverviewChord } from "../hooks/useCanvasSpaceFocusHotkey";
 
 interface Props {
   chips: FrameChip[];
@@ -28,9 +29,9 @@ interface Props {
  * whose agent waits on the user carries a small pulsing dot, paired with "needs you" in the
  * tooltip so colour is never the only cue. Spaces past the limit (older canvases) fold into "+N".
  *
- * In Space Focus the focused pill carries a ring in its Space's colour, and the Overview button turns
- * into "Back to board": it leaves Focus the same way Esc does (canvasSpaceFocusStore.exit). A click on the
- * focused pill opens the Space popover (the camera is already there).
+ * The focused pill is raised. The Overview button is the one switch between the two levels, Space and
+ * Overview, in both directions, from a Space too (no "Back to board" step). A click on the focused pill
+ * opens the Space popover (the camera is already there).
  */
 export function CanvasFrameSwitcher({ chips, overflow, onGoToFrame, onCreateFrame, activeFrameId = null, overview, space }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -38,6 +39,7 @@ export function CanvasFrameSwitcher({ chips, overflow, onGoToFrame, onCreateFram
   const rootRef = useRef<HTMLDivElement>(null);
   const platform = useShortcutPlatform();
   const focusedId = useSpaceFocusFrameId();
+  const chord = useOverviewChord() ?? overview?.chord;
   const tooltip = (chip: FrameChip) => frameChipTooltip(chip, platform);
   // The overflow menu floats over the canvas; park browser WebViews beneath it while it is open.
   useCanvasOcclusionLock(menuOpen, "frame-overflow-menu");
@@ -152,30 +154,18 @@ export function CanvasFrameSwitcher({ chips, overflow, onGoToFrame, onCreateFram
           <Plus size={14} aria-hidden="true" />
         </button>
       )}
-      {focusedId ? (
+      {overview ? (
         <>
           <span className="canvas-frame-switcher-sep" aria-hidden="true" />
-          <button
-            type="button"
-            className="canvas-frame-chip canvas-frame-chip--icon canvas-frame-chip--board"
-            data-frame-chip
-            aria-label="Back to board"
-            title="Back to board · Esc"
-            onClick={() => canvasSpaceFocusStore.exit()}
-          >
-            <LayoutGrid size={14} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-        </>
-      ) : overview ? (
-        <>
-          <span className="canvas-frame-switcher-sep" aria-hidden="true" />
+          {/* One button, two levels: from a Space (or the board) it opens the Overview; in the Overview
+              it goes back into the Space you came from. Esc and ⌃0 do the same. */}
           <button
             type="button"
             className="canvas-frame-chip canvas-frame-chip--icon"
             data-frame-chip
             aria-pressed={overview.open}
             aria-label={overview.open ? "Leave overview" : "Overview of all Spaces"}
-            title={`${overview.open ? "Leave overview" : "Overview"}${overview.chord ? ` · ${overview.chord}` : ""}`}
+            title={`${overview.open ? "Leave overview" : "Overview"}${chord ? ` · ${chord}` : ""}`}
             onClick={overview.onToggle}
           >
             <LayoutGrid size={14} strokeWidth={1.75} aria-hidden="true" />

@@ -37,25 +37,21 @@ describe("Top Bar in Space Focus", () => {
     expect(canvasSpaceFocusSlot.get()).toBeNull();
   });
 
-  it("in Focus: the focused pill is marked, the Overview button becomes Back to board", () => {
+  it("in Focus: the focused pill is marked, and the Overview button stays (no Back to board step)", () => {
     render(<CanvasControlCluster nav={nav} frameSwitcher={frameSwitcher} />);
     focus("f2");
     expect(screen.getByRole("button", { name: /^Space 2/ })).toHaveAttribute("data-space-focus", "true");
     expect(screen.getByRole("button", { name: /^Space 1/ })).not.toHaveAttribute("data-space-focus");
-    expect(screen.queryByRole("button", { name: "Overview of all Spaces" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Back to board" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Back to board" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Overview of all Spaces" })).toBeInTheDocument();
   });
 
-  it("Back to board leaves Focus through the one exit path", () => {
-    const exit = vi.fn(() => canvasSpaceFocusStore.clear());
-    const off = canvasSpaceFocusStore.onExit(exit);
+  it("from a Space the Overview button opens the Overview in one click", () => {
     render(<CanvasControlCluster nav={nav} frameSwitcher={frameSwitcher} />);
     focus("f1");
-    fireEvent.click(screen.getByRole("button", { name: "Back to board" }));
-    off();
-    expect(exit).toHaveBeenCalledTimes(1);
-    expect(canvasSpaceFocusStore.isActive()).toBe(false);
-    expect(screen.getByRole("button", { name: "Overview of all Spaces" })).toBeInTheDocument();
+    nav.onToggleFrameOverview.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Overview of all Spaces" }));
+    expect(nav.onToggleFrameOverview).toHaveBeenCalledTimes(1);
   });
 
   it("the Focus slot sits left of the Dock only while focused, and is published for portals", () => {

@@ -61,6 +61,8 @@ export function useCanvasFrameOverview({ flowInstance, nodes, statuses, zoomBoun
   const statusesRef = useRef(statuses);
   statusesRef.current = statuses;
   const previousViewportRef = useRef<Viewport | null>(null);
+  /** The Space the user was in when the Overview opened: leaving goes back into it, not to the board. */
+  const returnSpaceRef = useRef<string | null>(null);
   const activeRef = useRef(false);
   /** The grid moved Frames since the viewport was remembered, so that viewport no longer points at them. */
   const snappedRef = useRef(false);
@@ -107,9 +109,13 @@ export function useCanvasFrameOverview({ flowInstance, nodes, statuses, zoomBoun
       previousViewportRef.current = null;
       const snapped = snappedRef.current;
       snappedRef.current = false;
+      const returnSpace = returnSpaceRef.current;
+      returnSpaceRef.current = null;
       canvasFrameOverviewStore.close();
       setActive(false);
       if (!restore) return;
+      // Two levels, Space and Overview: leaving the Overview re-enters the Space it was opened from.
+      if (returnSpace && nodesRef.current.some((n) => n.id === returnSpace && isFrameNode(n)) && canvasSpaceFocusStore.request(returnSpace)) return;
       // The grid moved the Frames: the old viewport looks at empty canvas. Go back to the active Frame instead.
       const active = snapped ? activeFrameRef.current?.() ?? null : null;
       if (active && nodesRef.current.some((n) => n.id === active && isFrameNode(n))) focusFrameRef.current(active);
@@ -132,6 +138,9 @@ export function useCanvasFrameOverview({ flowInstance, nodes, statuses, zoomBoun
     const labels = buildFrameOverviewLabels(nodesRef.current, statusesRef.current);
     const active = activeFrameRef.current?.() ?? null;
     previousViewportRef.current = previous;
+    // Read before the store opens: opening the Overview clears Space Focus (useCanvasSpaceFocus).
+    const focused = canvasSpaceFocusStore.get();
+    returnSpaceRef.current = focused.canvasKey === canvasKey ? focused.frameId : null;
     snappedRef.current = snap !== null;
     activeRef.current = true;
     canvasFrameOverviewStore.open(
@@ -141,7 +150,7 @@ export function useCanvasFrameOverview({ flowInstance, nodes, statuses, zoomBoun
     );
     setActive(true);
     glideTo(target);
-  }, [flowInstance, fit, glideTo]);
+  }, [flowInstance, fit, glideTo, canvasKey]);
 
   // Decision 43: dropping a Frame on another slot swaps the two; both glide into each other's slot.
   const swap = useCallback((aId: string, bId: string) => {
@@ -154,6 +163,9 @@ export function useCanvasFrameOverview({ flowInstance, nodes, statuses, zoomBoun
     if (activeRef.current) close(true);
     else open();
   }, [close, open]);
+  const toggleRef = useRef(toggle);
+  toggleRef.current = toggle;
+  useEffect(() => canvasFrameOverviewStore.onToggleRequest(() => toggleRef.current()), []);
 
   const flyIn = useCallback(
     (frameId: string) => {

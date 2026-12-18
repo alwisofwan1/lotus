@@ -17,6 +17,7 @@ interface OverviewState {
 
 let state: OverviewState = { active: false, focusedId: null, labels: {}, fullDetail: false };
 const listeners = new Set<() => void>();
+const toggleHandlers = new Set<() => void>();
 
 function commit(next: OverviewState): void {
   state = next;
@@ -47,6 +48,21 @@ export const canvasFrameOverviewStore = {
   close(): void {
     if (!state.active && state.focusedId === null) return;
     commit({ active: false, focusedId: null, labels: {}, fullDetail: false });
+  },
+  /**
+   * Ask the canvas to open the Overview, or close it back to where the user came from (a Space they
+   * were in, else the old camera). Esc and ⌘↵ in a Space and ⌃0 use it; `useCanvasFrameOverview`
+   * answers. False when no canvas is mounted to answer.
+   */
+  requestToggle(): boolean {
+    for (const handler of toggleHandlers) handler();
+    return toggleHandlers.size > 0;
+  },
+  onToggleRequest(handler: () => void): () => void {
+    toggleHandlers.add(handler);
+    return () => {
+      toggleHandlers.delete(handler);
+    };
   },
   focus(id: string | null): void {
     if (state.focusedId === id) return;

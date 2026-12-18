@@ -131,3 +131,50 @@ describe("spaceFocusButtonTitle", () => {
     expect(spaceFocusButtonTitle(UNBOUND_CHORD, "MacIntel")).toBe("Focus this Space: it fills the window (Esc returns to the board)");
   });
 });
+
+describe("two levels: a Space goes up to the Overview in one step", () => {
+  beforeEach(() => {
+    platform = "MacIntel";
+  });
+
+  function withOverview() {
+    const toggle = vi.fn();
+    const off = canvasFrameOverviewStore.onToggleRequest(toggle);
+    return { toggle, off };
+  }
+
+  it("⌘↵ in a Space asks for the Overview, not the board", () => {
+    const t = setup();
+    const o = withOverview();
+    canvasActiveFrameStore.set("c1", "b");
+    pressModEnter();
+    expect(canvasSpaceFocusStore.get().frameId).toBe("b");
+    pressModEnter();
+    o.off();
+    expect(o.toggle).toHaveBeenCalledTimes(1);
+    expect(t.flow.setViewport).not.toHaveBeenCalledWith(t.board, expect.anything());
+  });
+
+  it("Esc in a Space asks for the Overview", () => {
+    setup();
+    const o = withOverview();
+    act(() => {
+      canvasSpaceFocusStore.request("a");
+    });
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    o.off();
+    expect(o.toggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("⌃0 toggles the Overview from anywhere on the canvas", () => {
+    setup();
+    const o = withOverview();
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "0", code: "Digit0", ctrlKey: true, bubbles: true }));
+    });
+    o.off();
+    expect(o.toggle).toHaveBeenCalledTimes(1);
+  });
+});
