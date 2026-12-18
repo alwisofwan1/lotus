@@ -12,6 +12,8 @@ import { useFrameMemberStatus } from "../../hooks/useFrameMemberStatus";
 import { useFrameActions } from "./frame-actions-context";
 import { FrameTabMenu, type FrameMenuKind } from "./FrameTabMenu";
 import { FrameSelectionPill } from "./FrameSelectionPill";
+import { SpaceEmptyState } from "./SpaceEmptyState";
+import { useSpaceFocusFrameId } from "../../services/canvas-space-focus-store";
 
 /**
  * A Frame, called a "Space" in every user-visible word: a titled region painted behind its members (array
@@ -48,6 +50,7 @@ export const FrameNode = memo(function FrameNode({ id, data, selected, width, he
   const overview = useFrameOverviewMode(id);
   const overviewNeedsYou = useFrameOverviewNeedsYou(id);
   const lastHere = useFrameOverviewIsLast(id);
+  const focusedHere = useSpaceFocusFrameId() === id;
   const { memberCount, status } = useFrameMemberStatus(id);
   const needsYou = overviewNeedsYou || status === "needs-you";
   const editRequested = useFrameEditRequest(id);
@@ -220,6 +223,9 @@ export const FrameNode = memo(function FrameNode({ id, data, selected, width, he
           </button>
         </>
       )}
+      {focusedHere && !inOverview && memberCount === 0 ? (
+        <SpaceEmptyState frameId={id} name={name} onSearch={(anchor) => openMenu("add", anchor)} />
+      ) : null}
       {pillShown ? (
         <FrameSelectionPill
           frameId={id}
