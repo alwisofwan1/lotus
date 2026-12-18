@@ -95,6 +95,15 @@ export function useFrameOverviewLabel(frameId: string): string | null {
   );
 }
 
+/** While the Overview is open: the Space it was opened from, else null (opened from the plain board). */
+export function useOverviewFromSpace(): string | null {
+  return useSyncExternalStore(
+    canvasFrameOverviewStore.subscribe,
+    () => (state.active ? state.lastId : null),
+    () => null,
+  );
+}
+
 /** True while the Overview is open and this is the Space it was opened from ("last here"). */
 export function useFrameOverviewIsLast(frameId: string): boolean {
   return useSyncExternalStore(

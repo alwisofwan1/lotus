@@ -8,6 +8,7 @@ import { CanvasProjectMenu } from "./CanvasProjectMenu";
 import type { RemoteHostCell } from "../services/remote-host";
 import type { SheetTrackerTask } from "../services/commands/command-sheet-items";
 import { useSpaceFocusFrameId } from "../services/canvas-space-focus-store";
+import { useOverviewFromSpace } from "../services/canvas-frame-overview-store";
 import { attachSpaceFocusSlot } from "../services/canvas-space-focus-slot";
 
 /** The app-effect channel: open projects + the navigation callbacks the chrome and NL intents share. */
@@ -78,8 +79,11 @@ interface Props {
  * Every tile is `--cc-control` square with a 16px icon; sizing lives in `styles/canvas/layout.css`.
  */
 export function CanvasControlCluster({ nav, frameSwitcher, projectAdornment, projectRestoring, slots }: Props) {
-  // Space Focus controls (thumbnails, Add, …) portal into a slot that exists only while focused.
-  const focused = useSpaceFocusFrameId() !== null;
+  // Space Focus controls (thumbnails, Add, …) portal into a slot that exists only while focused, and
+  // in an Overview opened from a Space, where Add stays in place, dimmed (the Top Bar does not jump).
+  const focusedId = useSpaceFocusFrameId();
+  const overviewFrom = useOverviewFromSpace();
+  const focused = focusedId !== null || overviewFrom !== null;
   return (
     <div className="canvas-cc">
       <div className="canvas-cc-zone canvas-cc-start canvas-topnav" data-tauri-drag-region>

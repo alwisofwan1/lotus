@@ -175,6 +175,8 @@
 }
 .canvas-cc .canvas-cc-btn.canvas-space-focus-add:hover { background: var(--canvas-accent); color: var(--canvas-accent-fg); filter: brightness(1.06); }
 .canvas-cc .canvas-cc-btn.canvas-space-focus-add[data-active="true"] { filter: brightness(0.92); }
+/* In the Overview it stays in place, dimmed: the Overview adds nothing (mockups/canvas-space-overview-merge.html). */
+.canvas-cc .canvas-cc-btn.canvas-space-focus-add:disabled { opacity: 0.35; filter: none; cursor: default; pointer-events: none; }
 /* The Dock sits in its own glass tile at the end, exactly as tall as Add (26px), so the two line up
    top and bottom; thumbs and Add stand on their own beside it. */
 .canvas-topbar .canvas-topnav.canvas-cc-dock-group {

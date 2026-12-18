@@ -4,6 +4,7 @@ import { CanvasControlCluster } from "../CanvasControlCluster";
 import { CanvasSpaceFocusAdd } from "../CanvasSpaceFocusAdd";
 import { FrameActionsContext, type FrameActions } from "../nodes/frame-actions-context";
 import { canvasSpaceFocusStore } from "../../services/canvas-space-focus-store";
+import { canvasFrameOverviewStore } from "../../services/canvas-frame-overview-store";
 
 const nav = {
   projects: [],
@@ -35,7 +36,10 @@ const addButton = () => screen.queryByRole("button", { name: "Add to Space" });
 const addMenu = () => screen.queryByRole("dialog", { name: "Add to Space" });
 
 afterEach(() => {
-  act(() => canvasSpaceFocusStore.clear());
+  act(() => {
+    canvasSpaceFocusStore.clear();
+    canvasFrameOverviewStore.close();
+  });
 });
 
 describe("Top Bar Add in Space Focus", () => {
@@ -142,5 +146,35 @@ describe("Top Bar Add in Space Focus", () => {
     focus("f2");
     expect(addButton()).toBeInTheDocument();
     expect(addMenu()).toBeNull();
+  });
+});
+
+describe("Top Bar Add in the Overview", () => {
+  it("stays in place, disabled, when the Overview was opened from a Space", () => {
+    setup();
+    focus("f2");
+    act(() => {
+      canvasFrameOverviewStore.open({}, null, false, "f2");
+      canvasSpaceFocusStore.clear();
+    });
+    const button = addButton()!;
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(addMenu()).toBeNull();
+  });
+
+  it("is not there in an Overview opened from the plain board", () => {
+    setup();
+    act(() => canvasFrameOverviewStore.open({}, null, false, null));
+    expect(addButton()).toBeNull();
+  });
+
+  it("is enabled again once the Space is re-entered", () => {
+    setup();
+    act(() => canvasFrameOverviewStore.open({}, null, false, "f2"));
+    expect(addButton()).toBeDisabled();
+    act(() => canvasFrameOverviewStore.close());
+    focus("f2");
+    expect(addButton()).toBeEnabled();
   });
 });
