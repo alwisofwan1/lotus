@@ -7,6 +7,8 @@ import {
   CANVAS_DOCK_EDGE,
   CANVAS_DOCK_WIDTH,
   canvasDockInset,
+  measureSpaceFocusArea,
+  SPACE_FOCUS_INSETS,
 } from "./canvas-visible-frame";
 
 describe("measureVisibleCanvasArea", () => {
@@ -86,5 +88,19 @@ describe("the open Canvas Dock", () => {
   it("leaves the area alone when the Dock is closed", () => {
     expect(measureVisibleCanvasArea({ width: 1440, height: 900 }, { dockInset: 0 }))
       .toEqual(measureVisibleCanvasArea({ width: 1440, height: 900 }));
+  });
+});
+
+describe("measureSpaceFocusArea", () => {
+  it("leaves 24px sides and puts the members right under the Top Bar", () => {
+    const area = measureSpaceFocusArea({ width: 1440, height: 900 }, 44);
+    expect(area).toEqual({ left: 24, top: 16, width: 1392, height: 900 - 60 - 84 + 44 });
+    // The members fill the area under the label band: they start at the Top Bar's foot.
+    expect(area.top + 44).toBe(SPACE_FOCUS_INSETS.top);
+  });
+
+  it("keeps the side gap beside an open Dock", () => {
+    const area = measureSpaceFocusArea({ width: 1440, height: 900 }, 44, { dockInset: 468 });
+    expect(area.width).toBe(1440 - 24 - 468 - 24);
   });
 });

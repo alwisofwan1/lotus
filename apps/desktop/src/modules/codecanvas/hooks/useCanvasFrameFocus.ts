@@ -11,7 +11,8 @@ import { planFrameRetile, type FrameFocusRecord, type RetileIntent } from "../se
 import { frameIdOf, framesInOrder, isFrameNode } from "../services/canvas-frames";
 import { CANVAS_MOTION, TIDY_DEBOUNCE_MS, canvasEaseOutQuint, canvasMotionEnabled, holdCanvasArrangeGlide } from "../services/canvas-motion";
 import { runCanvasViewportMotion } from "../services/viewport/canvas-viewport-motion";
-import { frameBoundsInVisibleArea, measureVisibleCanvasArea } from "../services/viewport/canvas-visible-frame";
+import { frameBoundsInVisibleArea, measureSpaceFocusArea } from "../services/viewport/canvas-visible-frame";
+import { FRAME_LABEL_INSET } from "../services/canvas-frame-geometry";
 import { viewportsMatch } from "../services/viewport/canvas-viewport-match";
 import { getCanvasBehaviorSettings } from "./useCanvasBehaviorSettings";
 import { useCanvasSpaceFocus } from "./useCanvasSpaceFocus";
@@ -92,10 +93,8 @@ export function useCanvasFrameFocus(deps: Deps) {
     const frame = d.nodesRef.current.find((n) => n.id === frameId && isFrameNode(n));
     if (!flow || !pane || !frame) return;
     const duration = glideMs();
-    const chrome = getCanvasBehaviorSettings();
-    const area = measureVisibleCanvasArea(pane.getBoundingClientRect(), {
-      showToolRail: chrome.showToolRail,
-    });
+    // The tool rail is hidden in Space Focus: the Space takes the window edge to edge (mockup insets).
+    const area = measureSpaceFocusArea(pane.getBoundingClientRect(), FRAME_LABEL_INSET);
     holdCanvasArrangeGlide(duration);
     const token = ++focusTokenRef.current;
     // An open Run Node among the members draws its outline and header outside them (#74): keep room.

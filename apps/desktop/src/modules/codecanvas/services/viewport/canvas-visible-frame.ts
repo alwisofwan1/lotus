@@ -95,3 +95,31 @@ export function frameBoundsInVisibleArea(
     y: area.top + (area.height - bounds.height * zoom) / 2 - bounds.minY * zoom,
   };
 }
+
+/**
+ * Screen insets of a Space in Focus (mockups/canvas-drag-to-topbar.html): the tool rail is hidden
+ * there, so the panes run 24px from each side, start just under the Top Bar and stop clear of the
+ * prompt island.
+ */
+export const SPACE_FOCUS_INSETS = { side: 24, top: 60, bottom: 84 } as const;
+
+/**
+ * The visible area for a Space in Focus. The Frame box carries a label band (`labelBand` flow px)
+ * above its members; in Focus the Top Bar names the Space, so the band is framed up behind the
+ * Top Bar and the members themselves start at `SPACE_FOCUS_INSETS.top`. The members are tiled at
+ * zoom 1, so the band is `labelBand` screen px too.
+ */
+export function measureSpaceFocusArea(
+  pane: { width: number; height: number },
+  labelBand: number,
+  chrome?: Pick<CanvasChromeState, "dockInset">,
+): VisibleCanvasArea {
+  const { side, top, bottom } = SPACE_FOCUS_INSETS;
+  const right = chrome?.dockInset ? chrome.dockInset + side : side;
+  return {
+    left: side,
+    top: top - labelBand,
+    width: Math.max(MIN_VISIBLE_W, pane.width - side - right),
+    height: Math.max(MIN_VISIBLE_H, pane.height - top - bottom) + labelBand,
+  };
+}

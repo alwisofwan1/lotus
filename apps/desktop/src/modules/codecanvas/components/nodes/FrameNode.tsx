@@ -117,6 +117,7 @@ export const FrameNode = memo(function FrameNode({ id, data, selected, width, he
       data-chrome-force={frameChromeForced({ overview: inOverview, dropTarget: armedByDrop, editing, menuOpen: menu !== null }) ? "true" : undefined}
       data-selected={selected ? "true" : undefined}
       data-needs-you={needsYou ? "true" : undefined}
+      data-space-focused={focusedHere && !inOverview ? "true" : undefined}
       data-frame-color={frameColorOf(colorId).id}
       style={{ "--frame-color": frameColorCss(colorId), ...(inOverview ? { "--ov-zoom": zoom } : null) } as React.CSSProperties}
     >

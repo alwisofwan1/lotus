@@ -955,3 +955,10 @@
   line-height: 1;
   text-align: center;
 }
+
+/* The Space in Focus is framed with its label band up behind the Top Bar (measureSpaceFocusArea), and
+   the Top Bar already names it: the label and the move edges step aside so nothing shows or takes a
+   drag between the Top Bar's pills. */
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-focus="on"]) .canvas-frame-node[data-space-focused="true"] :is(.canvas-frame-label, .canvas-frame-edge) {
+  display: none;
+}
