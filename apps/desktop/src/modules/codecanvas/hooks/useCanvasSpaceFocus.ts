@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 import type { Node, ReactFlowInstance } from "@xyflow/react";
 import { ARRANGE_ANIM_MS } from "../services/canvas-arrange";
-import { canvasActiveFrameStore } from "../services/canvas-active-frame";
+import { canvasActiveFrameStore, resolveActiveFrameId } from "../services/canvas-active-frame";
 import { canvasFrameOverviewStore } from "../services/canvas-frame-overview-store";
 import { isFrameNode } from "../services/canvas-frames";
 import { CANVAS_MOTION, canvasEaseOutQuint, canvasMotionEnabled } from "../services/canvas-motion";
@@ -20,6 +20,8 @@ interface Deps {
   canvasKey: string;
   nodesRef: RefObject<Node[]>;
   focusedNodeIdRef: RefObject<string | null>;
+  /** False while the board loads or swaps canvases: its nodes are not this canvas's yet. */
+  boardReady: boolean;
   /** The one "fly to a Frame" path (decision 35): tiles the members to fill the screen. */
   focusFrame: (frameId: string) => void;
 }
@@ -88,7 +90,7 @@ export function useCanvasSpaceFocus(deps: Deps): void {
     () =>
       canvasFrameOverviewStore.subscribe(() => {
         if (!canvasFrameOverviewStore.get().active) return;
-        if (canvasSpaceFocusStore.get().frameId) rememberSpaceFocus(depsRef.current.canvasKey, null);
+        // The remembered Space stays: the Overview is a look around, and the canvas reopens in that Space.
         canvasSpaceFocusStore.clear();
       }),
     [],
@@ -137,13 +139,22 @@ export function useCanvasSpaceFocus(deps: Deps): void {
     rememberSpaceFocus(canvasKey, null);
   });
 
-  // Opening the canvas: back into the Space it was left in Focus, once its nodes have loaded.
+  // Opening the canvas opens a Space (two levels, Space and Overview): the one it was left in, else the
+  // active one. Only right after a board load (loading -> ready), so a Frame-less canvas stays on its
+  // plain board and a canvas already showing is never yanked into a Space.
   const reopenedFor = useRef<string | null>(null);
+  const loadedRef = useRef(false);
   useEffect(() => {
-    if (reopenedFor.current === canvasKey || !deps.flowInstance) return;
-    const saved = rememberedSpaceFocus(canvasKey);
-    if (saved && !deps.nodesRef.current.some((n) => n.id === saved && isFrameNode(n))) return; // not loaded yet
+    if (!deps.boardReady) {
+      loadedRef.current = true;
+      return;
+    }
+    if (!loadedRef.current || reopenedFor.current === canvasKey || !deps.flowInstance) return;
+    loadedRef.current = false;
     reopenedFor.current = canvasKey;
-    if (saved && !canvasSpaceFocusStore.isActive()) canvasSpaceFocusStore.request(saved);
+    const nodes = deps.nodesRef.current;
+    const saved = rememberedSpaceFocus(canvasKey);
+    const target = saved && nodes.some((n) => n.id === saved && isFrameNode(n)) ? saved : resolveActiveFrameId(nodes, canvasActiveFrameStore.get(canvasKey));
+    if (target && !canvasSpaceFocusStore.isActive() && !canvasFrameOverviewStore.get().active) canvasSpaceFocusStore.request(target);
   });
 }

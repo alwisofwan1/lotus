@@ -8,7 +8,7 @@ import { canvasSpaceFocusStore } from "../../services/canvas-space-focus-store";
 
 const frame = (id: string): Node => ({ id, type: "frame", position: { x: 0, y: 0 }, width: 800, height: 600, data: { title: id } });
 
-function setup(nodes: Node[] = [frame("a"), frame("b")]) {
+function setup(nodes: Node[] = [frame("a"), frame("b")], { boardReady = false }: { boardReady?: boolean } = {}) {
   const board = { x: 10, y: 20, zoom: 0.3 };
   let viewport = board;
   const flow = {
@@ -24,10 +24,17 @@ function setup(nodes: Node[] = [frame("a"), frame("b")]) {
     viewport = { x: -100, y: -100, zoom: 1 };
     canvasActiveFrameStore.set("c1", id);
   });
-  const hook = renderHook((props: { canvasKey: string }) =>
-    useCanvasSpaceFocus({ flowInstance: flow as never, canvasKey: props.canvasKey, nodesRef, focusedNodeIdRef, focusFrame }),
-  { initialProps: { canvasKey: "c1" } });
+  const hook = renderHook((props: { canvasKey: string; boardReady: boolean }) =>
+    useCanvasSpaceFocus({ flowInstance: flow as never, canvasKey: props.canvasKey, nodesRef, focusedNodeIdRef, boardReady: props.boardReady, focusFrame }),
+  { initialProps: { canvasKey: "c1", boardReady } });
   return { hook, flow, focusFrame, focusedNodeIdRef, nodesRef, board };
+}
+
+/** The canvas as the app opens it: the board loads first, then is ready. */
+function opened(nodes?: Node[]) {
+  const t = setup(nodes, { boardReady: false });
+  t.hook.rerender({ canvasKey: "c1", boardReady: true });
+  return t;
 }
 
 const esc = (target: EventTarget = window) => {
@@ -47,20 +54,51 @@ afterEach(() => {
 });
 
 describe("useCanvasSpaceFocus", () => {
-  it("opening the canvas again opens the Space it was left in Focus; leaving Focus forgets it", () => {
-    const first = setup();
+  it("opening the canvas again opens the Space it was left in Focus", () => {
+    const first = opened();
     act(() => canvasSpaceFocusStore.request("b"));
     first.hook.unmount(); // closing the canvas is not leaving the Space
     expect(canvasSpaceFocusStore.isActive()).toBe(false);
 
-    const again = setup();
+    const again = opened();
     expect(again.focusFrame).toHaveBeenCalledWith("b");
     expect(canvasSpaceFocusStore.get().frameId).toBe("b");
+  });
 
-    esc();
-    again.hook.unmount();
-    const third = setup();
-    expect(third.focusFrame).not.toHaveBeenCalled();
+  it("with no Space remembered, opening the canvas opens the active Space", () => {
+    canvasActiveFrameStore.set("c1", "b");
+    const t = opened();
+    expect(t.focusFrame).toHaveBeenCalledWith("b");
+    expect(canvasSpaceFocusStore.get().frameId).toBe("b");
+  });
+
+  it("a board that was ready from the start is never pulled into a Space", () => {
+    const t = setup(undefined, { boardReady: true });
+    expect(t.focusFrame).not.toHaveBeenCalled();
+    expect(canvasSpaceFocusStore.isActive()).toBe(false);
+  });
+
+  it("waits for the board to load, and a canvas without Spaces stays on its board", () => {
+    const t = setup(undefined, { boardReady: false });
+    expect(canvasSpaceFocusStore.isActive()).toBe(false);
+    t.hook.rerender({ canvasKey: "c1", boardReady: true });
+    expect(canvasSpaceFocusStore.get().frameId).toBe("a");
+
+    act(() => canvasSpaceFocusStore.reset());
+    const bare = opened([]);
+    expect(bare.focusFrame).not.toHaveBeenCalled();
+    expect(canvasSpaceFocusStore.isActive()).toBe(false);
+  });
+
+  it("opening the Overview keeps the remembered Space for the next open", () => {
+    const first = opened();
+    act(() => canvasSpaceFocusStore.request("b"));
+    act(() => canvasFrameOverviewStore.open({}, null));
+    expect(canvasSpaceFocusStore.isActive()).toBe(false);
+    act(() => canvasFrameOverviewStore.close());
+    first.hook.unmount();
+    const again = opened();
+    expect(canvasSpaceFocusStore.get().frameId).toBe("b");
   });
 
   it("a request enters focus, remembers the board camera and flies with focusFrame", () => {
@@ -121,13 +159,13 @@ describe("useCanvasSpaceFocus", () => {
   it("another canvas and a deleted Space both end focus", () => {
     const t = setup();
     act(() => canvasSpaceFocusStore.request("a"));
-    t.hook.rerender({ canvasKey: "c2" });
+    t.hook.rerender({ canvasKey: "c2", boardReady: false });
     expect(canvasSpaceFocusStore.isActive()).toBe(false);
 
-    t.hook.rerender({ canvasKey: "c1" });
+    t.hook.rerender({ canvasKey: "c1", boardReady: false });
     act(() => canvasSpaceFocusStore.request("b"));
     t.nodesRef.current = [frame("a")];
-    t.hook.rerender({ canvasKey: "c1" });
+    t.hook.rerender({ canvasKey: "c1", boardReady: false });
     expect(canvasSpaceFocusStore.isActive()).toBe(false);
   });
 });

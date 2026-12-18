@@ -139,6 +139,7 @@ export function useCanvasFrameFocus(deps: Deps) {
     canvasKey,
     nodesRef: deps.nodesRef,
     focusedNodeIdRef: deps.focusedNodeIdRef,
+    boardReady: deps.boardReady,
     focusFrame,
   });
   // Its split handles (swap, dividers) write through the same in-box re-tile.

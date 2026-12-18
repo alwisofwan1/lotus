@@ -32,6 +32,7 @@ function setup() {
       canvasKey: "c1",
       nodesRef: { current: [frame("a"), frame("b")] },
       focusedNodeIdRef: { current: null },
+      boardReady: false,
       focusFrame,
     }),
   );

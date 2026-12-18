@@ -53,7 +53,7 @@ function setup() {
       onLeaveFocus,
     });
     focusedNodeIdRef.current = focus.focusedNodeId;
-    useCanvasSpaceFocus({ flowInstance: flow as never, canvasKey: "c1", nodesRef, focusedNodeIdRef, focusFrame });
+    useCanvasSpaceFocus({ flowInstance: flow as never, canvasKey: "c1", nodesRef, focusedNodeIdRef, boardReady: false, focusFrame });
     useCanvasSpaceMaximize({ canvasKey: "c1", nodes: props.nodes, focusedNodeIdRef, exitFocus: focus.exitFocus });
     useCanvasSpaceSplit({ depsRef: splitDepsRef});
     return focus;
