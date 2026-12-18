@@ -256,6 +256,7 @@ commands.allow = [
   "voice_mute_other_audio",
   "voice_play_agent_done_sound",
   "capture_canvas_browser_annotation_screenshot",
+  "capture_pane_snapshot",
   "browser_preview_open_window",
   "browser_preview_open",
   "browser_preview_reachable",

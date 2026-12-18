@@ -7350,7 +7350,6 @@ pub fn run() {
                 }
             });
 
-
             Ok(())
         })
         .plugin(nav_guard::init())
@@ -7771,6 +7770,7 @@ pub fn run() {
             commands::voice_mute_other_audio,
             commands::voice_play_agent_done_sound,
             commands::capture_canvas_browser_annotation_screenshot,
+            canvas_browser_screenshot::pane_snapshot::capture_pane_snapshot,
             // CodeChat SQLite store
             // CodeCanvas SQLite project store
             commands::codecanvas_get_index,

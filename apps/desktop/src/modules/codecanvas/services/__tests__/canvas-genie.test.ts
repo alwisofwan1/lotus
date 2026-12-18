@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { runGenie, runGenieFade } from "../canvas-genie";
 
-// The geometry is covered in services/motion/genie-warp.test.ts; this covers the run: layer, clock, clean-up.
+// The geometry is covered in services/motion/arc-flight.test.ts; this covers the run: layer, clock, clean-up.
 const S = { left: 800, top: 100, width: 740, height: 700 };
 const T = { left: 1350, top: 12, width: 74, height: 26 };
 

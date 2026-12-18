@@ -13,6 +13,7 @@ import { useFrameActions } from "./frame-actions-context";
 import { FrameTabMenu, type FrameMenuKind } from "./FrameTabMenu";
 import { FrameSelectionPill } from "./FrameSelectionPill";
 import { SpaceEmptyState } from "./SpaceEmptyState";
+import { SpaceMinimizedMark, useSpaceMinimizedIds } from "./SpaceMinimizedMark";
 import { useSpaceFocusFrameId } from "../../services/canvas-space-focus-store";
 
 /**
@@ -51,7 +52,10 @@ export const FrameNode = memo(function FrameNode({ id, data, selected, width, he
   const overviewNeedsYou = useFrameOverviewNeedsYou(id);
   const lastHere = useFrameOverviewIsLast(id);
   const focusedHere = useSpaceFocusFrameId() === id;
-  const { memberCount, status } = useFrameMemberStatus(id);
+  const { memberCount: allMembers, status } = useFrameMemberStatus(id);
+  // The Space the Overview was opened from keeps its minimized panes hidden: they leave the count for the mark.
+  const minimizedIds = useSpaceMinimizedIds(id, lastHere);
+  const memberCount = allMembers - minimizedIds.length;
   const needsYou = overviewNeedsYou || status === "needs-you";
   const editRequested = useFrameEditRequest(id);
   // Selector returns 1 outside the overview so panning/zooming normally never re-renders a Space.
@@ -145,6 +149,7 @@ export const FrameNode = memo(function FrameNode({ id, data, selected, width, he
             <span className="canvas-frame-overview-card-label">
               {`${memberCount} ${memberCount === 1 ? "node" : "nodes"}${word ? ` · ${word}` : ""}`}
             </span>
+            <SpaceMinimizedMark frameId={id} ids={minimizedIds} />
             {lastHere ? (
               <span data-testid="frame-overview-last" className="canvas-frame-overview-card-last">
                 last here

@@ -2,6 +2,7 @@
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { useReactFlow, type Node } from "@xyflow/react";
 import { frameAtPoint, overviewDimmedNodeIds } from "../services/canvas-frame-overview";
+import { restoreFromOverview } from "../services/canvas-space-restore-from-overview";
 import { frameColorCss } from "../services/canvas-frame-palette";
 import { frameTitleOf, isFrameNode } from "../services/canvas-frames";
 import { useFrameOverviewFocusedId } from "../services/canvas-frame-overview-store";
@@ -40,6 +41,12 @@ interface DragState {
  * canvas, so it holds an occlusion lock: Canvas Browser Nodes park their native WebView instead of
  * painting over it.
  */
+function miniChipAt(doc: Document, x: number, y: number): { frameId: string; nodeId: string } | null {
+  const hits = typeof doc.elementsFromPoint === "function" ? doc.elementsFromPoint(x, y) : [];
+  const el = hits.find((h): h is HTMLElement => h instanceof HTMLElement && Boolean(h.dataset.minChipNode));
+  return el?.dataset.minChipNode && el.dataset.minChipFrame ? { frameId: el.dataset.minChipFrame, nodeId: el.dataset.minChipNode } : null;
+}
+
 export const CanvasFrameOverviewLayer = memo(function CanvasFrameOverviewLayer({ nodes, onFocus, onFlyIn, onSwap, onExit }: Props) {
   useCanvasOcclusionLock(true, "frame-overview");
   const flow = useReactFlow();
@@ -104,6 +111,9 @@ export const CanvasFrameOverviewLayer = memo(function CanvasFrameOverviewLayer({
             suppressClickRef.current = false;
             return;
           }
+          // This layer sits over the cards too: a mini chip of a minimized pane (SpaceMinimizedMark) is found here.
+          const chip = miniChipAt(e.currentTarget.ownerDocument, e.clientX, e.clientY);
+          if (chip) return void restoreFromOverview(chip.frameId, chip.nodeId);
           const id = frameUnder(e.clientX, e.clientY);
           if (id) onFlyIn(id);
           else if (frameCount === 0) onExit();

@@ -2,6 +2,7 @@ import type { Node } from "@xyflow/react";
 import { frameOccupiedBox } from "./canvas-frame-geometry";
 import { frameIdOf, frameMembers, frameTitleOf, isFrameNode } from "./canvas-frames";
 import { buildFrameSwitcher } from "./canvas-frame-switcher";
+import { minimizedIn } from "./canvas-space-minimize";
 import type { AgentStatusSnapshot } from "./agent-status-registry";
 import type { LayoutBounds, VisibleCanvasArea } from "./viewport/canvas-visible-frame";
 
@@ -132,6 +133,8 @@ export interface FrameOverviewLabel {
 export function buildFrameOverviewLabels(
   nodes: readonly Node[],
   snapshots: ReadonlyArray<Pick<AgentStatusSnapshot, "id" | "status">>,
+  /** The Space the Overview was opened from: its minimized panes stay hidden, so they do not count. */
+  fromSpace: string | null = null,
 ): Record<string, FrameOverviewLabel> {
   const { chips, overflow } = buildFrameSwitcher(nodes, snapshots);
   const labels: Record<string, FrameOverviewLabel> = {};
@@ -139,7 +142,7 @@ export function buildFrameOverviewLabels(
     labels[chip.frameId] = {
       text: frameOverviewLabel(
         chip.index - 1,
-        frameMembers(nodes, chip.frameId).length,
+        frameMembers(nodes, chip.frameId).length - (chip.frameId === fromSpace ? minimizedIn(nodes, fromSpace).length : 0),
         chip.needsYou,
         !titleCarriesNumber(nodes, chip.frameId, chip.index),
       ),

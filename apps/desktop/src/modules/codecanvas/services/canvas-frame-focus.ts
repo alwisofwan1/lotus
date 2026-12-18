@@ -7,6 +7,13 @@ import { frameIdOf, frameMembers, framesInOrder, isFrameNode } from "./canvas-fr
 import { frameSplitOf, splitOrder } from "./canvas-frame-split";
 import { canvasSpaceFocusStore } from "./canvas-space-focus-store";
 import { hiddenInFocus } from "./canvas-space-minimize";
+import { canvasFrameOverviewStore } from "./canvas-frame-overview-store";
+
+/** The Space whose minimized panes are hidden: the one in Focus, or the one the open Overview came from. */
+function hidingFrameId(): string | null {
+  const overview = canvasFrameOverviewStore.get();
+  return canvasSpaceFocusStore.get().frameId ?? (overview.active ? overview.lastId : null);
+}
 
 export { withFrameSplit, type FrameSplit } from "./canvas-frame-split";
 
@@ -24,8 +31,8 @@ export { withFrameSplit, type FrameSplit } from "./canvas-frame-split";
  * its weights size the rows and slots. Without one the members tile in reading order, equal sizes.
  *
  * `hidden` panes are left out of the tiling and keep their box: the panes minimized to the Top Bar, by
- * default read from the Space Focus store, so they are hidden only while their Space is in Focus
- * (canvas-space-minimize.ts).
+ * default read from the Space Focus store, so they are hidden only while their Space is in Focus, or in the
+ * Overview opened from it (canvas-space-minimize.ts).
  *
  * Null when there is nothing to tile (unknown Frame, no window members): the caller just flies the
  * camera to the Frame.
@@ -34,7 +41,7 @@ export function frameFocusLayout(
   nodes: readonly Node[],
   frameId: string,
   fit: { width: number; height: number },
-  hidden: ReadonlySet<string> = hiddenInFocus(nodes, frameId, canvasSpaceFocusStore.get().frameId),
+  hidden: ReadonlySet<string> = hiddenInFocus(nodes, frameId, hidingFrameId()),
 ): { boxes: Map<string, ArrangeBox> } | null {
   const frame = framesInOrder(nodes).find((f) => f.id === frameId);
   if (!frame) return null;

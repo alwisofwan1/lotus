@@ -14,6 +14,9 @@
 
 use std::time::Duration;
 
+/// A picture of part of the app's own window (the Space Focus minimize chip).
+pub mod pane_snapshot;
+
 use tauri::{AppHandle, Runtime};
 
 use crate::error::AppError;

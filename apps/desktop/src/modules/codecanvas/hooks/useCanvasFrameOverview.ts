@@ -135,12 +135,12 @@ export function useCanvasFrameOverview({ flowInstance, nodes, statuses, zoomBoun
     if (!bounds) return;
     const target = fit(bounds);
     if (!target) return;
-    const labels = buildFrameOverviewLabels(nodesRef.current, statusesRef.current);
     const active = activeFrameRef.current?.() ?? null;
     previousViewportRef.current = previous;
     // Read before the store opens: opening the Overview clears Space Focus (useCanvasSpaceFocus).
     const focused = canvasSpaceFocusStore.get();
     returnSpaceRef.current = focused.canvasKey === canvasKey ? focused.frameId : null;
+    const labels = buildFrameOverviewLabels(nodesRef.current, statusesRef.current, returnSpaceRef.current);
     snappedRef.current = snap !== null;
     activeRef.current = true;
     canvasFrameOverviewStore.open(
@@ -183,7 +183,7 @@ export function useCanvasFrameOverview({ flowInstance, nodes, statuses, zoomBoun
   // turning "needs you" under the Overview left stale numbers. The store skips the commit when nothing changed.
   useEffect(() => {
     if (!active) return;
-    canvasFrameOverviewStore.setLabels(buildFrameOverviewLabels(nodes, statuses));
+    canvasFrameOverviewStore.setLabels(buildFrameOverviewLabels(nodes, statuses, canvasFrameOverviewStore.get().lastId));
     canvasFrameOverviewStore.setFullDetail(overviewFullDetail(nodes));
   }, [active, nodes, statuses]);
 
