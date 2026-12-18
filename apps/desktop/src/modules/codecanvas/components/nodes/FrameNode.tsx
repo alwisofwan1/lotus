@@ -7,7 +7,7 @@ import { canvasFrameEditStore, useFrameEditRequest } from "../../services/canvas
 import { frameColorCss, frameColorOf } from "../../services/canvas-frame-palette";
 import { FRAME_CHROME_ZOOM, frameChromeForced } from "../../services/canvas-frame-space";
 import { overviewTitleScale } from "../../services/canvas-frame-overview";
-import { useFrameOverviewMode, useFrameOverviewNeedsYou } from "../../services/canvas-frame-overview-store";
+import { useFrameOverviewIsLast, useFrameOverviewMode, useFrameOverviewNeedsYou } from "../../services/canvas-frame-overview-store";
 import { useFrameMemberStatus } from "../../hooks/useFrameMemberStatus";
 import { useFrameActions } from "./frame-actions-context";
 import { FrameTabMenu, type FrameMenuKind } from "./FrameTabMenu";
@@ -47,6 +47,7 @@ export const FrameNode = memo(function FrameNode({ id, data, selected, width, he
   const armedByDrop = useFrameDropTarget(id);
   const overview = useFrameOverviewMode(id);
   const overviewNeedsYou = useFrameOverviewNeedsYou(id);
+  const lastHere = useFrameOverviewIsLast(id);
   const { memberCount, status } = useFrameMemberStatus(id);
   const needsYou = overviewNeedsYou || status === "needs-you";
   const editRequested = useFrameEditRequest(id);
@@ -141,6 +142,11 @@ export const FrameNode = memo(function FrameNode({ id, data, selected, width, he
             <span className="canvas-frame-overview-card-label">
               {`${memberCount} ${memberCount === 1 ? "node" : "nodes"}${word ? ` · ${word}` : ""}`}
             </span>
+            {lastHere ? (
+              <span data-testid="frame-overview-last" className="canvas-frame-overview-card-last">
+                last here
+              </span>
+            ) : null}
             {focused ? (
               <span data-testid="frame-overview-enter" className="canvas-frame-overview-card-enter">
                 Enter ↵

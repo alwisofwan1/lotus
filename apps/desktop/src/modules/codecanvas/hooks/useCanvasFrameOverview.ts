@@ -147,6 +147,7 @@ export function useCanvasFrameOverview({ flowInstance, nodes, statuses, zoomBoun
       labels,
       frames.some((f) => f.id === active) ? active : frames[0]?.id ?? null,
       overviewFullDetail(nodesRef.current),
+      returnSpaceRef.current,
     );
     setActive(true);
     glideTo(target);

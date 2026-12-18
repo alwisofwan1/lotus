@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { LayoutGrid, Plus } from "lucide-react";
 import { frameChipTooltip, type FrameChip } from "../services/canvas-frame-switcher";
 import { MAX_FRAMES } from "../services/canvas-frames";
@@ -9,6 +9,7 @@ import { useShortcutPlatform } from "@/lib/hooks/useShortcutLabel";
 import { canvasSpaceFocusStore, useSpaceFocusFrameId } from "../services/canvas-space-focus-store";
 import { CanvasSpacePopover, type SpacePopoverSource } from "./CanvasSpacePopover";
 import { useOverviewChord } from "../hooks/useCanvasSpaceFocusHotkey";
+import { CanvasLevelFlash } from "./CanvasLevelFlash";
 
 interface Props {
   chips: FrameChip[];
@@ -41,6 +42,7 @@ export function CanvasFrameSwitcher({ chips, overflow, onGoToFrame, onCreateFram
   const focusedId = useSpaceFocusFrameId();
   const chord = useOverviewChord() ?? overview?.chord;
   const tooltip = (chip: FrameChip) => frameChipTooltip(chip, platform);
+  const names = useMemo(() => new Map([...chips, ...overflow].map((c) => [c.frameId, c.name])), [chips, overflow]);
   // The overflow menu floats over the canvas; park browser WebViews beneath it while it is open.
   useCanvasOcclusionLock(menuOpen, "frame-overflow-menu");
   // The popover belongs to the focused Space: leaving Focus or following another Space hides it.
@@ -172,6 +174,7 @@ export function CanvasFrameSwitcher({ chips, overflow, onGoToFrame, onCreateFram
           </button>
         </>
       ) : null}
+      {overview ? <CanvasLevelFlash names={names} chord={chord} /> : null}
       {openPop && space ? (
         <CanvasSpacePopover key={openPop.frameId} frameId={openPop.frameId} anchor={openPop.anchor} {...space} onClose={() => setPop(null)} />
       ) : null}

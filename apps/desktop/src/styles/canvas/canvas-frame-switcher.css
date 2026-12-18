@@ -266,3 +266,27 @@
 .canvas-space-pop-agent-status { color: var(--cc-chrome-ink-quiet, color-mix(in oklab, var(--canvas-text) 60%, transparent)); font-size: 0.75rem; }
 .canvas-space-pop-agent[data-tone="blocked"] .canvas-space-pop-agent-status { color: var(--canvas-status-blocked-ink); }
 .canvas-space-pop-empty { color: var(--cc-chrome-ink-quiet, color-mix(in oklab, var(--canvas-text) 55%, transparent)); font-size: 0.75rem; }
+
+/* Level flash: names the level you just landed on ("Overview · ⌃0", a Space's name), under the Top Bar. */
+.canvas-level-flash {
+  position: absolute;
+  top: calc(100% + 14px);
+  left: 50%;
+  translate: -50% 0;
+  z-index: 30;
+  padding: 6px 14px;
+  border: 1px solid var(--cc-pop-border);
+  border-radius: 99px;
+  background: var(--cc-pop-bg);
+  -webkit-backdrop-filter: var(--cc-pop-filter);
+  backdrop-filter: var(--cc-pop-filter);
+  box-shadow: var(--cc-pop-shadow);
+  color: var(--canvas-text);
+  font: 600 12.5px/1.2 var(--canvas-font-ui, inherit);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 200ms var(--canvas-ease-out, ease-out);
+}
+.canvas-level-flash[data-on="true"] { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .canvas-level-flash { transition: none; } }

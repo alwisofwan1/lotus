@@ -645,6 +645,16 @@
   font-variant-numeric: tabular-nums;
 }
 .canvas-frame-overview-card-enter { flex: none; font-size: 12.5px; font-weight: 500; letter-spacing: 0; color: var(--frame-color); }
+/* The Space the Overview was opened from: Esc, ⌃0 or the Overview button go back into it. */
+.canvas-frame-overview-card-last {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: color-mix(in oklab, var(--frame-color) 30%, transparent);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
 .canvas-frame-node[data-overview="on"][data-needs-you="true"] {
   box-shadow: 0 0 0 calc(3px / var(--ov-zoom, 1)) color-mix(in oklab, var(--canvas-status-blocked) 45%, transparent);
 }

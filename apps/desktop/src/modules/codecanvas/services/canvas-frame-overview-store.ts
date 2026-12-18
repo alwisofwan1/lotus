@@ -13,9 +13,11 @@ interface OverviewState {
   labels: Readonly<Record<string, FrameOverviewLabel>>;
   /** Decision 44: members show live content (no glyph LOD) while the Overview is open. */
   fullDetail: boolean;
+  /** The Space the Overview was opened from: its card says "last here", and leaving goes back into it. */
+  lastId: string | null;
 }
 
-let state: OverviewState = { active: false, focusedId: null, labels: {}, fullDetail: false };
+let state: OverviewState = { active: false, focusedId: null, labels: {}, fullDetail: false, lastId: null };
 const listeners = new Set<() => void>();
 const toggleHandlers = new Set<() => void>();
 
@@ -26,8 +28,8 @@ function commit(next: OverviewState): void {
 
 export const canvasFrameOverviewStore = {
   get: (): OverviewState => state,
-  open(labels: Record<string, FrameOverviewLabel>, focusedId: string | null, fullDetail = false): void {
-    commit({ active: true, focusedId, labels, fullDetail });
+  open(labels: Record<string, FrameOverviewLabel>, focusedId: string | null, fullDetail = false, lastId: string | null = null): void {
+    commit({ active: true, focusedId, labels, fullDetail, lastId });
   },
   /** Live while open: nodes added under the Overview can push it over the 16-node live-content budget. */
   setFullDetail(fullDetail: boolean): void {
@@ -47,7 +49,7 @@ export const canvasFrameOverviewStore = {
   },
   close(): void {
     if (!state.active && state.focusedId === null) return;
-    commit({ active: false, focusedId: null, labels: {}, fullDetail: false });
+    commit({ active: false, focusedId: null, labels: {}, fullDetail: false, lastId: null });
   },
   /**
    * Ask the canvas to open the Overview, or close it back to where the user came from (a Space they
@@ -90,6 +92,15 @@ export function useFrameOverviewLabel(frameId: string): string | null {
     canvasFrameOverviewStore.subscribe,
     () => (state.active ? state.labels[frameId]?.text ?? null : null),
     () => null,
+  );
+}
+
+/** True while the Overview is open and this is the Space it was opened from ("last here"). */
+export function useFrameOverviewIsLast(frameId: string): boolean {
+  return useSyncExternalStore(
+    canvasFrameOverviewStore.subscribe,
+    () => state.active && state.lastId === frameId,
+    () => false,
   );
 }
 
