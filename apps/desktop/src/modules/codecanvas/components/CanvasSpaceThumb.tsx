@@ -68,13 +68,17 @@ export function CanvasSpaceThumb({ node, pending, faceOf, onSettled, onRestore }
   const ref = useRef<HTMLButtonElement>(null);
   const thumb = useRef<HTMLCanvasElement>(null);
   const wasPending = useRef(pending);
+  const opened = useRef(false);
 
   useLayoutEffect(() => paintChipFace(thumb.current, faceOf(node.id), THUMB_W, THUMB_H), [faceOf, node.id]);
 
   // Mount: report where the chip will sit, then grow it open from nothing (before the first paint).
+  // Once per element: React's dev StrictMode runs a mount effect twice, and the second run read the chip mid-grow
+  // (0 px wide), so the flight aimed at a 0-wide chip and a 0 → 0 grow held the slot shut, then snapped open.
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || opened.current) return;
+    opened.current = true;
     const r = el.getBoundingClientRect();
     onSettled(node.id, { left: r.left, top: r.top, width: r.width, height: r.height });
     if (!pending || !canvasMotionEnabled() || typeof el.animate !== "function") return;

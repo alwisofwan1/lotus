@@ -116,6 +116,7 @@ function MinimizeLayer({ frameId, overview }: { frameId: string; overview: boole
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
   const chipRects = useRef(new Map<string, GenieRect>());
+  const chipOrder = useRef<string[]>([]);
 
   const hidden = useMemo(() => new Set([...minimized, ...veiled]), [minimized, veiled]);
   useLayoutEffect(() => {
@@ -223,6 +224,9 @@ function MinimizeLayer({ frameId, overview }: { frameId: string; overview: boole
       const split = restoreSplit(nodesRef.current, frameId, id);
       if (!split || busy.current.has(id)) return;
       busy.current.add(id);
+      // The chip shows fully until the flight takes it over: with no value, `data-pending` hides it for the
+      // frames before the first flight frame (a one-frame blink: shown, hidden, shown, fading).
+      chip?.style.setProperty("--genie-chip", "1");
       setVeiled((v) => toggle(v, id, true));
       const motion = canvasMotionEnabled();
       if (motion) setPending((p) => toggle(p, id, true));
@@ -285,8 +289,11 @@ function MinimizeLayer({ frameId, overview }: { frameId: string; overview: boole
   );
 
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  // A restoring chip stays in the bar while it lets go of its pane (its split already lists it as visible).
-  const chipIds = [...minimized, ...[...veiled].filter((id) => !minimized.includes(id))];
+  // A restoring chip stays in the bar, IN ITS PLACE, while it lets go of its pane (its split already lists it as
+  // visible). Appending it after the others made it jump to the end of the row the frame a restore began.
+  const shown = new Set([...minimized, ...veiled]);
+  const chipIds = [...chipOrder.current.filter((id) => shown.has(id)), ...minimized.filter((id) => !chipOrder.current.includes(id))];
+  chipOrder.current = chipIds;
   const thumbs = chipIds.map((id) => byId.get(id)).filter((n): n is Node => Boolean(n));
   return (
     <>
