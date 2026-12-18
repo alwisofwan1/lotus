@@ -15,6 +15,7 @@ import { getActiveProjectRootDir } from "../../services/canvas-active-project";
 import { fileNodeNames, gutterMarksByLine, lineWindow } from "../../services/file-node/file-node-view";
 import { openInCode } from "../../services/open-in-code";
 import type { CanvasFileNodeData } from "../../types/canvas";
+import { PaneGrip } from "./PaneGrip";
 
 /** Fixed, so the body can draw only the lines in view; keep in step with `--file-line-h` in file-node.css. */
 const LINE_HEIGHT = 19;
@@ -52,6 +53,7 @@ export const FileNode = memo(function FileNode({ id, data, selected }: NodeProps
 
   const header = (
     <div className="canvas-node-header canvas-file-header">
+      <PaneGrip />
       <div className="canvas-file-id" title={path}>
         <FileCode2 className="canvas-file-icon" size={14} aria-hidden />
         <span className="canvas-file-name">{name}</span>

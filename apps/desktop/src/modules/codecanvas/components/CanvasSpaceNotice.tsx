@@ -22,6 +22,11 @@ export function CanvasSpaceNotice({ notice }: { notice: SpaceNotice | null }) {
           {notice.action.label}
         </button>
       ) : null}
+      {notice.secondary ? (
+        <button type="button" className="canvas-space-notice-act" onClick={notice.secondary.run}>
+          {notice.secondary.label}
+        </button>
+      ) : null}
       {notice.onDismiss ? (
         <button type="button" className="canvas-space-notice-x" onClick={notice.onDismiss} aria-label="Dismiss suggestion">
           <X size={14} aria-hidden="true" />

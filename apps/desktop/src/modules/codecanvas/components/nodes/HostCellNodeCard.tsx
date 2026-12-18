@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { CanvasNodeFocusAction } from "./CanvasNodeFocusAction";
 import { HostConversationPartView } from "./HostConversationPartView";
 import { isTurnOpen, type HostConversationPage } from "../../services/host-conversation";
+import { PaneGrip } from "./PaneGrip";
 
 interface Props {
   label: string;
@@ -53,6 +54,7 @@ export const HostCellNodeCard = memo(function HostCellNodeCard({
   return (
     <div className="canvas-hostcell">
       <div className="canvas-hostcell-head canvas-node-header">
+        <PaneGrip />
         <span className="canvas-hostcell-title">{label}</span>
         <span className="canvas-hostcell-meta">
           {page?.runnerLabel || page?.runner || provider}

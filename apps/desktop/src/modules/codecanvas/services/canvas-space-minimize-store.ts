@@ -2,6 +2,22 @@
 import { useSyncExternalStore } from "react";
 import type { ChipContent } from "./motion/chip-picture";
 import type { PaneColors } from "./motion/pane-bitmap";
+import type { GenieRect as FlightRect } from "./canvas-genie";
+
+/**
+ * A minimize or restore that a pane DRAG ends in (CanvasSpacePaneDrag): the drag's own ghost lands in place of the
+ * arc flight, and the pictures were taken before the pane was lifted (hidden now, a snapshot would show its seat).
+ */
+export interface PaneDropOptions {
+  shot?: ImageBitmap | null;
+  page?: ImageBitmap | null;
+  /** Minimize: the chip seat it was dropped on (an index into the chip row). */
+  at?: number;
+  /** The split order the drop leaves: a restored pane where it was dropped, or the order a lifted pane was moved to first. */
+  order?: string[];
+  /** Land the ghost on `rect` (the chip, or the pane's new box); resolves when it is there. */
+  land: (rect: FlightRect) => Promise<void>;
+}
 
 export interface ChipFace {
   content: ChipContent;
@@ -30,8 +46,9 @@ const EMPTY: SpaceMinimizeState = { minimizable: new Set(), hidden: new Set() };
 
 let state: SpaceMinimizeState = EMPTY;
 const listeners = new Set<() => void>();
-const handlers = new Set<(nodeId: string) => void>();
-const restoreHandlers = new Set<(nodeId: string) => void>();
+type Handler = (nodeId: string, drop?: PaneDropOptions) => void;
+const handlers = new Set<Handler>();
+const restoreHandlers = new Set<Handler>();
 
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((id) => b.has(id));
 
@@ -48,23 +65,23 @@ export const canvasSpaceMinimizeStore = {
       listeners.delete(listener);
     };
   },
-  /** Minimize `nodeId` (a header button). False when no Focus layer is mounted to answer. */
-  request(nodeId: string): boolean {
-    for (const handler of handlers) handler(nodeId);
+  /** Minimize `nodeId` (a header button, or a drop on the Top Bar). False when no Focus layer is mounted to answer. */
+  request(nodeId: string, drop?: PaneDropOptions): boolean {
+    for (const handler of handlers) handler(nodeId, drop);
     return handlers.size > 0;
   },
-  onRequest(handler: (nodeId: string) => void): () => void {
+  onRequest(handler: Handler): () => void {
     handlers.add(handler);
     return () => {
       handlers.delete(handler);
     };
   },
-  /** Restore `nodeId` (a mini chip on the Overview card, once its Space is back in Focus). */
-  requestRestore(nodeId: string): boolean {
-    for (const handler of restoreHandlers) handler(nodeId);
+  /** Restore `nodeId` (a mini chip on the Overview card once its Space is back in Focus, or a chip dropped in the Space). */
+  requestRestore(nodeId: string, drop?: PaneDropOptions): boolean {
+    for (const handler of restoreHandlers) handler(nodeId, drop);
     return restoreHandlers.size > 0;
   },
-  onRestoreRequest(handler: (nodeId: string) => void): () => void {
+  onRestoreRequest(handler: Handler): () => void {
     restoreHandlers.add(handler);
     return () => {
       restoreHandlers.delete(handler);

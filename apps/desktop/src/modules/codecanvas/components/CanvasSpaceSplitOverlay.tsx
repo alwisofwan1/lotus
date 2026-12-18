@@ -1,13 +1,11 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { ViewportPortal, useReactFlow, useStore } from "@xyflow/react";
-import { frameBoxOf } from "../services/canvas-frame-space";
+import { ViewportPortal, useStore } from "@xyflow/react";
 import {
   liveSplitRows,
   resizeSplit,
   splitDividers,
-  swapInSplit,
   type FrameSplit,
   type SplitDivider,
   type SplitRow,
@@ -16,8 +14,9 @@ import { useSpaceFocusFrameId } from "../services/canvas-space-focus-store";
 import { canvasSpaceSplitStore, useSpaceSplitPaused } from "../services/canvas-space-split-store";
 
 /**
- * Space Focus split handles: a grip above each pane (drag it onto another pane to swap their places) and a
- * divider in each gap (drag it to resize the two neighbours). Shown only while a Space is in Focus.
+ * Space Focus split handles: a divider in each gap (drag it to resize the two neighbours). Shown only while a
+ * Space is in Focus. Moving a pane to another place is a drag of its header (CanvasSpacePaneDrag), which
+ * replaced the grip that used to sit above each pane.
  *
  * Pointer events, not HTML5 drag and drop: in the Tauri window the native file-drop handler swallows
  * `dragover`/`drop` (see workspace-shell/services/pane-drag.ts). Nothing is written while the pointer moves:
@@ -30,25 +29,14 @@ export function CanvasSpaceSplitOverlay() {
   return frameId && !paused ? <SplitHandles frameId={frameId} /> : null;
 }
 
-type Drag =
-  | { kind: "divider"; divider: SplitDivider; start: { x: number; y: number }; delta: number; pointerId: number }
-  | { kind: "swap"; id: string; start: { x: number; y: number }; at: { x: number; y: number }; moved: boolean; target: string | null; pointerId: number };
-
-/** Pointer travel (screen px) before a press on a grip becomes a drag. */
-const DRAG_SLOP_PX = 4;
-const GRIP_W = 44;
-const GRIP_H = 12;
+type Drag = { kind: "divider"; divider: SplitDivider; start: { x: number; y: number }; delta: number; pointerId: number };
 
 function SplitHandles({ frameId }: { frameId: string }) {
   const nodes = useStore((s) => s.nodes);
   const zoom = useStore((s) => s.transform[2]);
-  const { screenToFlowPosition } = useReactFlow();
   const rows = useMemo(() => liveSplitRows(nodes, frameId), [nodes, frameId]);
   const dividers = useMemo(() => splitDividers(rows), [rows]);
-  const boxes = useMemo(() => {
-    const ids = new Set(rows.flatMap((r) => r.slots.flatMap((s) => s.ids)));
-    return new Map(nodes.filter((n) => ids.has(n.id)).map((n) => [n.id, frameBoxOf(n)]));
-  }, [nodes, rows]);
+  const paneCount = useMemo(() => rows.reduce((n, r) => n + r.slots.reduce((m, s) => m + s.ids.length, 0), 0), [rows]);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   dragRef.current = drag;
@@ -66,7 +54,7 @@ function SplitHandles({ frameId }: { frameId: string }) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [drag]);
 
-  if (boxes.size < 2) return null;
+  if (paneCount < 2) return null;
 
   const begin = (event: ReactPointerEvent<HTMLElement>, next: Drag) => {
     if (event.button !== 0) return;
@@ -79,38 +67,26 @@ function SplitHandles({ frameId }: { frameId: string }) {
   const onMove = (event: ReactPointerEvent<HTMLElement>) => {
     const d = dragRef.current;
     if (!d || d.pointerId !== event.pointerId) return;
-    if (d.kind === "divider") {
-      const raw = d.divider.kind === "col" ? event.clientX - d.start.x : event.clientY - d.start.y;
-      setDrag({ ...d, delta: clampedDelta(rows, d.divider, raw / zoom) });
-      return;
-    }
-    if (!d.moved && Math.hypot(event.clientX - d.start.x, event.clientY - d.start.y) < DRAG_SLOP_PX) return;
-    const p = screenToFlowPosition({ x: event.clientX, y: event.clientY });
-    const target = [...boxes].find(([id, b]) => id !== d.id && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h)?.[0] ?? null;
-    setDrag({ ...d, at: { x: event.clientX, y: event.clientY }, moved: true, target });
+    const raw = d.divider.kind === "col" ? event.clientX - d.start.x : event.clientY - d.start.y;
+    setDrag({ ...d, delta: clampedDelta(rows, d.divider, raw / zoom) });
   };
 
   const onUp = (event: ReactPointerEvent<HTMLElement>) => {
     const d = dragRef.current;
     if (!d || d.pointerId !== event.pointerId) return;
     setDrag(null);
-    let split: FrameSplit | null = null;
-    if (d.kind === "divider" && Math.abs(d.delta) >= 1) split = resizeSplit(rows, d.divider, d.delta);
-    if (d.kind === "swap" && d.target) split = swapInSplit(rows, d.id, d.target);
+    const split: FrameSplit | null = Math.abs(d.delta) >= 1 ? resizeSplit(rows, d.divider, d.delta) : null;
     if (split) canvasSpaceSplitStore.apply(frameId, split);
   };
 
   const onCancel = () => setDrag(null);
   const pointerProps = { onPointerMove: onMove, onPointerUp: onUp, onPointerCancel: onCancel, onLostPointerCapture: onCancel };
 
-  const swapGhost = drag?.kind === "swap" ? boxes.get(drag.id) : undefined;
-  const swapTarget = drag?.kind === "swap" && drag.target ? boxes.get(drag.target) : undefined;
-
   return (
     <ViewportPortal>
       <div className="canvas-space-split" data-dragging={drag ? drag.kind : undefined}>
         {dividers.map((d) => {
-          const active = drag?.kind === "divider" && drag.divider.kind === d.kind && drag.divider.row === d.row && drag.divider.index === d.index;
+          const active = drag !== null && drag.divider.kind === d.kind && drag.divider.row === d.row && drag.divider.index === d.index;
           const shift = active ? drag.delta : 0;
           return (
             <div
@@ -132,31 +108,6 @@ function SplitHandles({ frameId }: { frameId: string }) {
             />
           );
         })}
-        {[...boxes].map(([id, b]) => (
-          <button
-            key={id}
-            type="button"
-            className="canvas-space-split-grip nopan nodrag nowheel"
-            data-active={drag?.kind === "swap" && drag.id === id ? "true" : undefined}
-            aria-label="Drag onto another pane to swap places"
-            title="Drag onto another pane to swap places"
-            style={{ left: b.x + b.w / 2 - GRIP_W / 2, top: b.y - GRIP_H - 2, width: GRIP_W, height: GRIP_H }}
-            onPointerDown={(e) => begin(e, { kind: "swap", id, start: { x: e.clientX, y: e.clientY }, at: { x: e.clientX, y: e.clientY }, moved: false, target: null, pointerId: e.pointerId })}
-            {...pointerProps}
-          />
-        ))}
-        {swapTarget && <div className="canvas-space-split-target" style={{ left: swapTarget.x, top: swapTarget.y, width: swapTarget.w, height: swapTarget.h }} />}
-        {drag?.kind === "swap" && drag.moved && swapGhost && (
-          <div
-            className="canvas-space-split-ghost"
-            style={{
-              left: swapGhost.x + (drag.at.x - drag.start.x) / zoom,
-              top: swapGhost.y + (drag.at.y - drag.start.y) / zoom,
-              width: swapGhost.w,
-              height: swapGhost.h,
-            }}
-          />
-        )}
       </div>
     </ViewportPortal>
   );

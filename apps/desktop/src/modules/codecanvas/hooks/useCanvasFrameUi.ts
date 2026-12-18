@@ -10,6 +10,8 @@ import { pickFrameSuggestion, readDismissedSuggestions, writeDismissedSuggestion
 import { buildFrameSwitcher } from "../services/canvas-frame-switcher";
 import { frameColorCss } from "../services/canvas-frame-palette";
 import { canvasSpaceFlashStore } from "../services/canvas-space-flash-store";
+import { canvasSpaceDragStore } from "../services/canvas-space-drag-store";
+import { paneLabel } from "../services/canvas-space-minimize";
 import { pickSpaceNotice } from "../services/canvas-space-notice";
 import {
   canAddFrame,
@@ -82,7 +84,7 @@ export function useCanvasFrameUi(deps: FrameUiDeps) {
   } = deps;
 
   // ── Membership toast ──
-  const [frameToast, setFrameToast] = useState<{ text: string; changes: MembershipChange[]; undo?: () => void; notice?: boolean } | null>(null);
+  const [frameToast, setFrameToast] = useState<{ text: string; changes: MembershipChange[]; undo?: () => void; go?: () => void; notice?: boolean } | null>(null);
   const frameToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dismissFrameToast = useCallback(() => {
     if (frameToastTimerRef.current) clearTimeout(frameToastTimerRef.current);
@@ -90,9 +92,9 @@ export function useCanvasFrameUi(deps: FrameUiDeps) {
     setFrameToast(null);
   }, []);
   useEffect(() => () => { if (frameToastTimerRef.current) clearTimeout(frameToastTimerRef.current); }, []);
-  const offerMembershipToast = useCallback((changes: MembershipChange[], extra?: { text?: string; undo?: () => void }) => {
+  const offerMembershipToast = useCallback((changes: MembershipChange[], extra?: { text?: string; undo?: () => void; go?: () => void }) => {
     if (frameToastTimerRef.current) clearTimeout(frameToastTimerRef.current);
-    setFrameToast({ text: extra?.text ?? membershipToastText(nodesLatestRef.current, changes[0]), changes, undo: extra?.undo });
+    setFrameToast({ text: extra?.text ?? membershipToastText(nodesLatestRef.current, changes[0]), changes, undo: extra?.undo, go: extra?.go });
     frameToastTimerRef.current = setTimeout(() => setFrameToast(null), 6000);
   }, [nodesLatestRef]);
   // Refusals raised by the Frame operations (limit, overlap): a text-only toast, no Undo.
@@ -131,12 +133,31 @@ export function useCanvasFrameUi(deps: FrameUiDeps) {
     if (id) goToFrame(id);
   };
   // The nodes move INSIDE the Frame too (it grows to fit), and the toast's Undo restores all of it.
-  const moveIntoFrameWithToast = (ids: readonly string[], frameId: string | undefined, text?: string): boolean => {
+  const moveIntoFrameWithToast = (ids: readonly string[], frameId: string | undefined, text?: string, go?: () => void): boolean => {
     const result = sendNodesToFrame(ids, frameId);
     if (result.changes.length === 0) return false;
-    offerMembershipToast([...result.changes], { text, undo: result.undo });
+    offerMembershipToast([...result.changes], { text, undo: result.undo, go });
     return true;
   };
+  // A pane dragged onto another Space's pill in the Top Bar (CanvasSpacePaneDrag): moved, with the same toast.
+  const moveIntoFrameRef = useRef(moveIntoFrameWithToast);
+  // Says which pane went where (mockups/canvas-drag-to-topbar.html), and offers to follow it there.
+  const goToFrameRef = useRef(goToFrame);
+  useEffect(() => {
+    moveIntoFrameRef.current = moveIntoFrameWithToast;
+    goToFrameRef.current = goToFrame;
+  });
+  useEffect(() => canvasSpaceDragStore.onMoveRequest((nodeId, frameId) => {
+    const nodes = nodesLatestRef.current;
+    const pane = nodes.find((n) => n.id === nodeId);
+    const target = nodes.find((n) => n.id === frameId);
+    const space = (target && frameTitleOf(target)) || "that Space";
+    const text = pane ? `${paneLabel(pane)} moved to ${space}` : undefined;
+    moveIntoFrameRef.current([nodeId], frameId, text, () => {
+      dismissFrameToast();
+      goToFrameRef.current(frameId);
+    });
+  }), [nodesLatestRef, dismissFrameToast]);
   const moveSelectionToFrameAt = (index: number) => {
     const id = frameIdAt(index);
     if (!id) return;

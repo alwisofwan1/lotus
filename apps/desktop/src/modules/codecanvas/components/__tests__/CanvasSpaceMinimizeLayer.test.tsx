@@ -11,8 +11,10 @@ import { withFrameSplit, type FrameSplit } from "../../services/canvas-frame-spl
 
 // The animation is DOM work jsdom cannot paint; the state flow is what is under test here.
 vi.mock("../../services/canvas-genie", () => ({
-  runGenie: vi.fn(() => Promise.resolve()),
   runGenieFade: vi.fn(() => Promise.resolve()),
+}));
+vi.mock("../../services/space-pane-drag/ghost-flight", () => ({
+  flyGhost: vi.fn(() => Promise.resolve()),
 }));
 
 const frame: Node = { id: "F", type: "frame", position: { x: 0, y: 0 }, width: 1600, height: 900, data: { title: "Orbit" } };

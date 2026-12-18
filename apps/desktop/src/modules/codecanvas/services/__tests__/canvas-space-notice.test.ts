@@ -19,6 +19,15 @@ describe("pickSpaceNotice — one line in the Notice Lane", () => {
     expect(notice!.onDismiss).toBeUndefined();
   });
 
+  it("offers Go there after Undo when a pane was moved to another Space", () => {
+    const go = vi.fn();
+    const notice = pickSpaceNotice({ ...base, toast: { text: "Kai moved to Space 2", go }, suggestion: null });
+    expect(notice).toMatchObject({ text: "Kai moved to Space 2", action: { label: "Undo" }, secondary: { label: "Go there" } });
+    notice!.secondary!.run();
+    expect(go).toHaveBeenCalledOnce();
+    expect(pickSpaceNotice({ ...base, toast: { text: "Masuk ke Orbit" }, suggestion: null })!.secondary).toBeUndefined();
+  });
+
   it("gives a plain notice (a refused create) no Undo", () => {
     const notice = pickSpaceNotice({ ...base, toast: { text: "Maksimal 4 Space", notice: true }, suggestion: null });
     expect(notice).toMatchObject({ kind: "status", text: "Maksimal 4 Space" });

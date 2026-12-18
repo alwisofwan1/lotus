@@ -6,64 +6,25 @@ import { canvasMotionEnabled } from "../services/canvas-motion";
 import { useSpaceFocusFrameId } from "../services/canvas-space-focus-store";
 import { useSpaceFocusSlot } from "../services/canvas-space-focus-slot";
 import { canvasSpaceSplitStore, useSpaceSplitPaused } from "../services/canvas-space-split-store";
-import { canvasSpaceMinimizeStore, spaceChipFaces, type ChipFace } from "../services/canvas-space-minimize-store";
+import { canvasSpaceMinimizeStore, spaceChipFaces, type ChipFace, type PaneDropOptions } from "../services/canvas-space-minimize-store";
+import { canvasSpaceDragStore, useSpaceDragState } from "../services/canvas-space-drag-store";
 import { useOverviewFromSpace } from "../services/canvas-frame-overview-store";
 import { minimizeSplit, minimizedIn, paneLabel, restoreSplit, visibleIn } from "../services/canvas-space-minimize";
-import { runGenie, runGenieFade, type GenieRect } from "../services/canvas-genie";
-import { ARC_RESTORE_MS, arcChipAlpha } from "../services/motion/arc-flight";
-import { chipContent } from "../services/motion/chip-picture";
+import { runGenieFade, type GenieRect } from "../services/canvas-genie";
+import { chipContent, chipKind } from "../services/motion/chip-picture";
+import { flyGhost } from "../services/space-pane-drag/ghost-flight";
 import { drawPaneBitmap, paneColors, panePicture } from "../services/motion/pane-bitmap";
 import { CanvasSpaceThumb } from "./CanvasSpaceThumb";
-import { captureBrowserPageSnapshot, capturePaneSnapshot } from "@/lib/tauri/pane-snapshot";
-
-/** The pane header's share of the pane's height: the chip shows the body only. */
-function headerFracOf(pane: HTMLElement, S: GenieRect): number {
-  const header = pane.querySelector(".canvas-node-header") ?? pane.querySelector("header");
-  if (!header || S.height <= 0) return 0;
-  return Math.min(0.3, Math.max(0, (header.getBoundingClientRect().bottom - S.top) / S.height));
-}
-
-/** A Browser Node's page: a separate native view, so the window snapshot shows a black hole where it sits. */
-async function pageSnapshotOf(node: Node | undefined): Promise<ImageBitmap | null> {
-  if (node?.type !== "browser") return null;
-  const parent = (node.data as { parentTerminalId?: unknown } | undefined)?.parentTerminalId;
-  try {
-    return await createImageBitmap(await captureBrowserPageSnapshot(typeof parent === "string" && parent ? parent : node.id, 300));
-  } catch {
-    return null;
-  }
-}
-
-/** The window picture with the page drawn into its hole (`.cbk-webview-target`), for the flight. */
-function withPage(shot: ImageBitmap, page: ImageBitmap, pane: HTMLElement, S: GenieRect): HTMLCanvasElement | ImageBitmap {
-  const hole = pane.querySelector(".cbk-webview-target")?.getBoundingClientRect();
-  if (!hole || hole.width <= 0 || S.width <= 0) return shot;
-  const canvas = document.createElement("canvas");
-  canvas.width = shot.width;
-  canvas.height = shot.height;
-  const g = canvas.getContext("2d");
-  if (!g) return shot;
-  const k = shot.width / S.width;
-  g.drawImage(shot, 0, 0);
-  g.drawImage(page, (hole.left - S.left) * k, (hole.top - S.top) * k, hole.width * k, hole.height * k);
-  return canvas;
-}
-
-/** A real picture of the pane as it is on screen now; null when the native call is slow or unavailable. */
-async function snapshotOf(S: GenieRect): Promise<ImageBitmap | null> {
-  try {
-    return await createImageBitmap(await capturePaneSnapshot(S, 300));
-  } catch {
-    return null;
-  }
-}
+import { headerFracOf, pageSnapshotOf, snapshotOf, withPage } from "../services/motion/pane-snapshot";
 
 /**
- * Space Focus minimize: a pane's header button (CanvasNodeFocusAction) sends it to a chip in the Top Bar Focus
- * slot on an arc; clicking the chip brings it back. Mounted with the other Focus layers
+ * Space Focus minimize: a pane's header button (CanvasNodeFocusAction), or a drag of its grip to the Top Bar
+ * (CanvasSpacePaneDrag), sends it to a chip in the Top Bar Focus slot; clicking the chip, or dragging it down,
+ * brings it back. Mounted with the other Focus layers
  * (CanvasFrameChromeMarker), alive while a Space is in Focus, and while the Overview opened from that Space is
  * up: there its minimized panes stay hidden and its chips stay in the bar, dimmed (the Overview card lists them,
- * FrameNode's SpaceMinimizedMark). Approved design and motion: mockups/canvas-minimize-chips.html.
+ * FrameNode's SpaceMinimizedMark). Chips: mockups/canvas-minimize-chips.html. Motion, the same for a button, a
+ * click and a drag: mockups/canvas-drag-to-topbar.html (one picture of the pane eases into the chip and back).
  *
  * The state is the Space's split (`minimized`, canvas-space-minimize.ts): a minimize or restore is ONE split
  * write through canvasSpaceSplitStore, which stores it on the Frame and re-tiles the rest (one undo step).
@@ -71,11 +32,11 @@ async function snapshotOf(S: GenieRect): Promise<ImageBitmap | null> {
  * layer writes), so its agent, PTY and terminal renderer slot keep running. A Browser Node parks its native
  * WebView while hidden (it reads the same store).
  *
- * The hand-off: a chip shows its picture with `--genie-chip` opacity while a Genie is flying, so the pane picture
- * fades into the chip (minimize) and the chip lets go first (restore), instead of either one popping.
+ * The hand-off: a chip is hidden (`data-pending`, `--genie-chip`) while the pane's picture flies into it or out of
+ * it, so only one of the two shows at a time; the chip pops a little when the picture lands in it.
  *
- * occlusion-exempt: the portal holds small chips inside the Top Bar, not a layer over the canvas. The Genie
- * crosses the canvas for ~520 ms only; another pane's native WebView may draw over it then.
+ * occlusion-exempt: the portal holds small chips inside the Top Bar, not a layer over the canvas. The flight
+ * crosses the canvas for ~400 ms only; another pane's native WebView may draw over it then.
  */
 export function CanvasSpaceMinimizeLayer() {
   const focusId = useSpaceFocusFrameId();
@@ -108,17 +69,21 @@ function MinimizeLayer({ frameId, overview }: { frameId: string; overview: boole
   const slot = useSpaceFocusSlot();
   const minimized = useMemo(() => minimizedIn(nodes, frameId), [nodes, frameId]);
   const visible = useMemo(() => visibleIn(nodes, frameId), [nodes, frameId]);
-  // Restoring panes stay hidden until their Genie lands; their chips stay in the bar until they have let go.
+  // Restoring panes stay hidden until their picture lands; their chips stay in the bar until they have let go.
   const [veiled, setVeiled] = useState<ReadonlySet<string>>(new Set());
-  // Chips a Genie is flying into or out of: their opacity follows the run.
+  // Chips a picture is flying into or out of: hidden until it lands.
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const busy = useRef(new Set<string>());
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
   const chipRects = useRef(new Map<string, GenieRect>());
   const chipOrder = useRef<string[]>([]);
+  // Chips dropped into an open seat (a pane dragged to the Top Bar): the seat is already open, so no grow.
+  const seated = useRef(new Set<string>());
+  const drag = useSpaceDragState();
 
-  const hidden = useMemo(() => new Set([...minimized, ...veiled]), [minimized, veiled]);
+  // The pane being dragged (CanvasSpacePaneDrag) is hidden in place too: its ghost stands in for it.
+  const hidden = useMemo(() => new Set([...minimized, ...veiled, ...(drag.lifted ? [drag.lifted] : [])]), [minimized, veiled, drag.lifted]);
   useLayoutEffect(() => {
     const minimizable = new Set(overview || paused || visible.length < 2 ? [] : visible.map((n) => n.id));
     canvasSpaceMinimizeStore.set({ minimizable, hidden });
@@ -177,14 +142,22 @@ function MinimizeLayer({ frameId, overview }: { frameId: string; overview: boole
   );
   const onChipSettled = useCallback((id: string, rect: GenieRect) => chipRects.current.set(id, rect), []);
   const chipEl = useCallback((id: string) => host?.ownerDocument.querySelector<HTMLElement>(`[data-space-thumb="${escapeId(id)}"]`) ?? null, [host]);
-  const followChip = useCallback(
-    (id: string) => (p: number) => chipEl(id)?.style.setProperty("--genie-chip", arcChipAlpha(p).toFixed(3)),
-    [chipEl],
+  /** The pane's picture eases between `from` and `to` (services/space-pane-drag/ghost-flight.ts), like a drag drop. */
+  const fly = useCallback(
+    (id: string, from: GenieRect, to: GenieRect, full: GenieRect, picture: CanvasImageSource | null, headerFrac: number) => {
+      const node = nodesRef.current.find((n) => n.id === id);
+      const el = paneEl(id);
+      const surface = el ? paneColors(el).surface : "#16151d";
+      return flyGhost({ doc: host?.ownerDocument ?? document, from, to, full, picture, headerFrac, surface, kind: node ? chipKind(node) : "terminal" });
+    },
+    [host, paneEl],
   );
 
   const minimize = useCallback(
-    async (id: string) => {
-      const split = minimizeSplit(nodesRef.current, frameId, id);
+    async (id: string, drop?: PaneDropOptions) => {
+      const base = minimizeSplit(nodesRef.current, frameId, id);
+      // A drag that moved the pane before taking it to the Top Bar keeps the order it showed.
+      const split = base && drop?.order ? { ...base, order: drop.order } : base;
       const source = paneEl(id);
       if (!split || busy.current.has(id)) return;
       busy.current.add(id);
@@ -192,7 +165,8 @@ function MinimizeLayer({ frameId, overview }: { frameId: string; overview: boole
         // Read before the write: once applied, the pane is hidden and the rest re-tile.
         const S = source ? rectOf(source) : null;
         const node = nodesRef.current.find((n) => n.id === id);
-        const [shot, page] = S ? await Promise.all([snapshotOf(S), pageSnapshotOf(node)]) : [null, null];
+        // A drop brings its own pictures (taken before the lift) and must not wait: the seat closes in this commit.
+        const [shot, page] = drop ? [drop.shot ?? null, drop.page ?? null] : S ? await Promise.all([snapshotOf(S), pageSnapshotOf(node)]) : [null, null];
         const picture = S ? drawPicture(id, S) : null;
         const face = readFace(id);
         // A browser chip shows its page; any other chip the pane below its header.
@@ -200,7 +174,21 @@ function MinimizeLayer({ frameId, overview }: { frameId: string; overview: boole
         if (face) spaceChipFaces.set(id, image && source && S ? { ...face, image, headerFrac: page ? 0 : headerFracOf(source, S) } : face);
         const flyingShot = shot && page && source && S ? withPage(shot, page, source, S) : shot;
         const motion = canvasMotionEnabled();
-        if (motion) setPending((p) => toggle(p, id, true));
+        if (motion || drop) setPending((p) => toggle(p, id, true));
+        if (drop) {
+          // The chip takes the open seat's place in the row, in the same commit the seat closes.
+          const order = chipOrder.current.filter((x) => x !== id);
+          order.splice(Math.min(drop.at ?? order.length, order.length), 0, id);
+          chipOrder.current = order;
+          seated.current.add(id);
+          canvasSpaceDragStore.set({ slotAt: null, lifted: null });
+          if (!canvasSpaceSplitStore.apply(frameId, split)) return;
+          await landedOrFrames(motion);
+          if (!chipRects.current.has(id)) await twoFrames();
+          const T = chipRects.current.get(id);
+          if (T) await drop.land(T);
+          return;
+        }
         const fade = !motion && host && S && picture ? runGenieFade({ host, S, bitmap: picture, to: 0 }) : null;
         if (!canvasSpaceSplitStore.apply(frameId, split)) return;
         if (fade) return void (await fade);
@@ -209,19 +197,19 @@ function MinimizeLayer({ frameId, overview }: { frameId: string; overview: boole
         if (!chipRects.current.has(id)) await twoFrames(); // the chip mounts a commit later than the panes
         const T = chipRects.current.get(id);
         const flying = flyingShot ?? picture;
-        if (motion && host && S && T && flying) await runGenie({ host, S, T, bitmap: flying, direction: "into", onProgress: followChip(id) });
+        if (motion && S && T) await fly(id, S, T, S, flying, source && !page ? headerFracOf(source, S) : 0);
       } finally {
         busy.current.delete(id);
         chipEl(id)?.style.removeProperty("--genie-chip");
         setPending((p) => toggle(p, id, false));
       }
     },
-    [frameId, host, paneEl, drawPicture, readFace, chipEl, followChip],
+    [frameId, host, paneEl, drawPicture, readFace, chipEl, fly],
   );
 
   const restore = useCallback(
-    async (id: string, chip: HTMLElement | null) => {
-      const split = restoreSplit(nodesRef.current, frameId, id);
+    async (id: string, chip: HTMLElement | null, drop?: PaneDropOptions) => {
+      const split = restoreSplit(nodesRef.current, frameId, id, drop?.order);
       if (!split || busy.current.has(id)) return;
       busy.current.add(id);
       // The chip shows fully until the flight takes it over: with no value, `data-pending` hides it for the
@@ -233,29 +221,36 @@ function MinimizeLayer({ frameId, overview }: { frameId: string; overview: boole
       try {
         const T = chip ? rectOf(chip) : null;
         if (!canvasSpaceSplitStore.apply(frameId, split)) return;
-        // The chip's slot closes while the pane flies out (the bar gives the room back).
-        if (motion && chip && typeof chip.animate === "function") {
+        // The chip's slot closes while the pane flies out (the bar gives the room back). A dragged chip closed already.
+        if (motion && !drop && chip && typeof chip.animate === "function") {
           chip.animate([{ width: `${chip.offsetWidth}px` }, { width: "0px", marginRight: "-0.75rem" }], {
-            duration: ARC_RESTORE_MS * 0.6,
+            duration: 230,
             easing: "cubic-bezier(.16,1,.3,1)",
             fill: "forwards",
           });
         }
         await landedOrFrames(motion);
         const S = settledRect(id);
+        if (drop && S && S.width > 0) return void (await drop.land(S));
         if (!host || !S || S.width <= 0) return;
         const picture = drawPicture(id, S);
         if (!motion) await runGenieFade({ host, S, bitmap: picture, to: 1 });
-        else if (T) await runGenie({ host, S, T, bitmap: spaceChipFaces.get(id)?.image ?? picture, direction: "out", onProgress: followChip(id) });
+        else if (T) {
+          // The picture takes the chip's place at once: the chip hides, the picture grows out of it.
+          chip?.style.setProperty("--genie-chip", "0");
+          const face = spaceChipFaces.get(id);
+          await fly(id, T, S, S, face?.image ?? picture, face?.image ? (face.headerFrac ?? 0) : 0);
+        }
       } finally {
         busy.current.delete(id);
+        seated.current.delete(id);
         spaceChipFaces.delete(id);
         chipRects.current.delete(id);
         setVeiled((v) => toggle(v, id, false));
         setPending((p) => toggle(p, id, false));
       }
     },
-    [frameId, host, settledRect, drawPicture, followChip],
+    [frameId, host, settledRect, drawPicture, fly],
   );
 
   // Hidden in place by an attribute on each pane's wrapper (canvas-space-split.css), not by a <style> rule:
@@ -278,13 +273,13 @@ function MinimizeLayer({ frameId, overview }: { frameId: string; overview: boole
     [host],
   );
 
-  useEffect(() => canvasSpaceMinimizeStore.onRequest((id) => void minimize(id)), [minimize]);
+  useEffect(() => canvasSpaceMinimizeStore.onRequest((id, drop) => void minimize(id, drop)), [minimize]);
   // A mini chip on the Overview card: the Overview has closed back into this Space, the chip is in the bar.
   useEffect(
     () =>
       overview
         ? undefined
-        : canvasSpaceMinimizeStore.onRestoreRequest((id) => void restore(id, chipEl(id))),
+        : canvasSpaceMinimizeStore.onRestoreRequest((id, drop) => void restore(id, chipEl(id), drop)),
     [overview, restore, chipEl],
   );
 
@@ -292,24 +287,31 @@ function MinimizeLayer({ frameId, overview }: { frameId: string; overview: boole
   // A restoring chip stays in the bar, IN ITS PLACE, while it lets go of its pane (its split already lists it as
   // visible). Appending it after the others made it jump to the end of the row the frame a restore began.
   const shown = new Set([...minimized, ...veiled]);
-  const chipIds = [...chipOrder.current.filter((id) => shown.has(id)), ...minimized.filter((id) => !chipOrder.current.includes(id))];
+  // A new chip comes in FIRST (left), the newest leftmost, whether by the button or a drag.
+  const newcomers = minimized.filter((id) => !chipOrder.current.includes(id)).reverse();
+  const chipIds = [...newcomers, ...chipOrder.current.filter((id) => shown.has(id))];
   chipOrder.current = chipIds;
   const thumbs = chipIds.map((id) => byId.get(id)).filter((n): n is Node => Boolean(n));
+  // A pane dragged over the Top Bar: an empty seat opens where it would drop (mockups/canvas-drag-to-topbar.html).
+  const slotAt = overview ? null : drag.slotAt;
+  const row = thumbs.map((n) => (
+    <CanvasSpaceThumb
+      key={n.id}
+      node={n}
+      pending={pending.has(n.id) || veiled.has(n.id)}
+      grow={!seated.current.has(n.id)}
+      faceOf={faceOf}
+      onSettled={onChipSettled}
+      onRestore={restore}
+    />
+  ));
+  if (slotAt !== null) row.splice(Math.min(slotAt, row.length), 0, <span key="drop-seat" className="canvas-space-thumb-seat" aria-hidden="true" />);
   return (
     <>
-      {slot && thumbs.length > 0
+      {slot && row.length > 0
         ? createPortal(
             <div className="canvas-space-thumbs" role="group" aria-label="Minimized panes" data-overview={overview ? "true" : undefined}>
-              {thumbs.map((n) => (
-                <CanvasSpaceThumb
-                  key={n.id}
-                  node={n}
-                  pending={pending.has(n.id) || veiled.has(n.id)}
-                  faceOf={faceOf}
-                  onSettled={onChipSettled}
-                  onRestore={restore}
-                />
-              ))}
+              {row}
             </div>,
             slot,
           )

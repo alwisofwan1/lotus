@@ -86,6 +86,7 @@ export function CanvasFrameSwitcher({ chips, overflow, onGoToFrame, onCreateFram
           type="button"
           className="canvas-frame-chip"
           data-frame-chip
+          data-frame-id={chip.frameId}
           data-needs-you={chip.needsYou ? "true" : undefined}
           data-tone={chip.tone}
           aria-current={chip.frameId === activeFrameId ? "true" : undefined}

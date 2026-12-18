@@ -29,6 +29,7 @@ import { MusicPasteBar } from "./MusicPasteBar";
 import { MusicNowPlaying } from "./MusicNowPlaying";
 import { MusicTransport } from "./MusicTransport";
 import { MusicTracklist } from "./MusicTracklist";
+import { PaneGrip } from "./PaneGrip";
 
 interface Props {
   activeTrackId?: string;
@@ -109,6 +110,7 @@ export const MusicNodeCard = memo(function MusicNodeCard({ activeTrackId, volume
     <div className="canvas-music">
       <div className="cth-root canvas-node-header canvas-music-header">
         <div className="cth-row1">
+          <PaneGrip />
           <div className="cth-identity">
             <span className={`cth-dot ${engine.playing ? "cth-dot--running" : "cth-dot--idle"}`} aria-hidden />
             <span className="cth-glyph" aria-hidden>♪</span>

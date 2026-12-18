@@ -56,7 +56,7 @@ describe("CanvasPage Frame Switcher wiring (LOT2-124)", () => {
 
   it("moves the selection through the membership service and offers the same Undo toast", () => {
     // The nodes move INSIDE the Frame too (sendNodesToFrame), and the toast's Undo restores all of it.
-    expect(ui).toMatch(/sendNodesToFrame\(ids, frameId\);[^]*?offerMembershipToast\(\[\.\.\.result\.changes\], \{ text, undo: result\.undo \}\)/);
+    expect(ui).toMatch(/sendNodesToFrame\(ids, frameId\);[^]*?offerMembershipToast\(\[\.\.\.result\.changes\], \{ text, undo: result\.undo, go \}\)/);
     expect(ui).toMatch(/framesInOrder\(nodesLatestRef\.current\)\[index - 1\]/);
   });
 

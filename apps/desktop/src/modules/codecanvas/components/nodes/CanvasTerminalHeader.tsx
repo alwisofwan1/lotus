@@ -4,6 +4,7 @@ import { GitBranch, Globe } from "lucide-react";
 import type { TerminalRuntimeStatus } from "@/modules/codespace/services/terminal-session-registry";
 import type { TerminalActivity } from "@/modules/codespace/services/terminal-activity-registry";
 import { CanvasNodeFocusAction } from "./CanvasNodeFocusAction";
+import { PaneGrip } from "./PaneGrip";
 import {
   normalizeTerminalLabel,
   TERMINAL_LABEL_MAX_LENGTH,
@@ -99,6 +100,7 @@ export const CanvasTerminalHeader = memo(function CanvasTerminalHeader({
   return (
     <div className="cth-root">
       <div className="cth-row1">
+        <PaneGrip />
         <div className="cth-identity">
           <span className={`cth-dot cth-dot--${dotKey}`} aria-hidden />
           <span className="cth-glyph" aria-hidden>❯</span>

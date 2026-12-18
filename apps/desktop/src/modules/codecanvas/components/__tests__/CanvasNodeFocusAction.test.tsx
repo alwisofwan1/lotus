@@ -56,7 +56,7 @@ describe("CanvasNodeFocusAction", () => {
       nodeId = "a";
       render(<CanvasNodeFocusAction onFocus={onFocus} />);
       fireEvent.click(screen.getByRole("button", { name: "Minimize" }));
-      expect(asked).toHaveBeenCalledWith("a");
+      expect(asked).toHaveBeenCalledWith("a", undefined);
       expect(onFocus).not.toHaveBeenCalled();
       expect(screen.getByRole("button", { name: "Maximize" })).toBeTruthy();
       off();

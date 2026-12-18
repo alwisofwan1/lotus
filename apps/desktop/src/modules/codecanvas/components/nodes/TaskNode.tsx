@@ -20,6 +20,7 @@ import { paneActivityLabel } from "@/modules/workspace-shell/services/pane-activ
 import { useCanvasTaskLinksContext, type CanvasTaskLinks } from "./canvas-task-links-context";
 import { shortAge, TaskSplitButton, TaskStatusMenu, type SplitMenuItem } from "./TaskNodeParts";
 import { isEditableCanvasKeyTarget } from "../../services/canvas-keyboard-guard";
+import { PaneGrip } from "./PaneGrip";
 
 const CLASS_META: Record<TaskClass, { label: string; color: string }> = {
   quick: { label: "Quick", color: "#4ade80" },
@@ -207,6 +208,7 @@ export const TaskNode = memo(function TaskNode({ id, data, selected }: NodeProps
       glyph={<CanvasNodeGlyph label={view.title || "Task"} tone={view.status === "complete" ? "active" : "neutral"} detail="task" />}
       header={
         <div className="canvas-node-header">
+          <PaneGrip />
           <span className="canvas-node-header-label">
             <ListChecks aria-hidden />
             Task

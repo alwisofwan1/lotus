@@ -6,6 +6,7 @@ import { WorkbenchMarkdownPreview } from "@/modules/codespace/components/workben
 import { CanvasNodeFrame } from "./CanvasNodeFrame";
 import { CanvasNodeFocusAction } from "./CanvasNodeFocusAction";
 import type { CanvasSkillNodeData } from "../../types/canvas";
+import { PaneGrip } from "./PaneGrip";
 
 export const CanvasSkillNode = memo(function CanvasSkillNode({ id, data, selected }: NodeProps) {
   const { skillName, source, content, description, metadata, dispatchCommand, onClose } = data as CanvasSkillNodeData;
@@ -18,6 +19,7 @@ export const CanvasSkillNode = memo(function CanvasSkillNode({ id, data, selecte
       minHeight={200}
       header={
         <div className="canvas-node-header canvas-skill-node-header">
+          <PaneGrip />
           <span className="canvas-node-header-label">
             <span className="canvas-node-chip" aria-hidden>
               <FileText />

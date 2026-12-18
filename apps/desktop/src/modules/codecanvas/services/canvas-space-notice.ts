@@ -12,11 +12,13 @@ export interface SpaceNotice {
   /** "status" announces (role=status); "suggestion" is an offer the user may ignore (role=note). */
   kind: "status" | "suggestion";
   action?: { label: string; run: () => void };
+  /** A second action after the first (a pane moved to another Space: "Go there"). */
+  secondary?: { label: string; run: () => void };
   onDismiss?: () => void;
 }
 
 interface Input {
-  toast: { text: string; notice?: boolean } | null;
+  toast: { text: string; notice?: boolean; go?: () => void } | null;
   onUndo: () => void;
   suggestion: FrameSuggestion | null;
   onAcceptSuggestion: () => void;
@@ -31,6 +33,7 @@ export function pickSpaceNotice({ toast, onUndo, suggestion, onAcceptSuggestion,
       text: toast.text,
       kind: "status",
       action: toast.notice ? undefined : { label: "Undo", run: onUndo },
+      ...(toast.go ? { secondary: { label: "Go there", run: toast.go } } : {}),
     };
   }
   if (suggestion) {

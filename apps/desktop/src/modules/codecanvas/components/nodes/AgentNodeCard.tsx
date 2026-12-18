@@ -5,6 +5,7 @@ import type { AgentNodeStatus } from "../../types/canvas";
 import type { AgentRunView } from "../../services/agent-run-view";
 import { AgentRunTranscript } from "./AgentRunTranscript";
 import { AgentNodeActionBar } from "./AgentNodeActionBar";
+import { PaneGrip } from "./PaneGrip";
 
 export interface AgentNodeCardProps {
   name: string;
@@ -88,6 +89,7 @@ export const AgentNodeCard = memo(function AgentNodeCard({
   return (
     <div className="agent-card">
       <div className="canvas-node-header agent-card-header">
+        <PaneGrip />
         <span className="canvas-node-header-label agent-card-identity">
           <span className="canvas-node-chip" aria-hidden>
             <Bot size={13} />

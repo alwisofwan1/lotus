@@ -4,6 +4,7 @@ import { Sparkles, Terminal, X } from "lucide-react";
 import { CanvasNodeFocusAction } from "./CanvasNodeFocusAction";
 import type { AgentRunnerType } from "@/lib/agent-runtime";
 import type { NameValidation } from "@/lib/agent-catalog";
+import { PaneGrip } from "./PaneGrip";
 import {
   resolveRunnerVisualIdentity,
   type RunnerVisualIdentity,
@@ -196,6 +197,7 @@ export const AgentPersonaHeader = memo(function AgentPersonaHeader({
       data-runner={runner}
       data-headline={headline ? "true" : undefined}
     >
+      <PaneGrip />
       <span
         className="canvas-persona-badge"
         data-s={toneToStatus(tone)}

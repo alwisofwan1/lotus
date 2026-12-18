@@ -8,6 +8,7 @@ import type { PlanSyncStatus } from "../../services/plan-sync";
 import type { AgentStatusSnapshot } from "../../services/agent-status-registry";
 import type { CanvasOwnerBindings, CanvasPlanStep } from "../../types/canvas";
 import { cn } from "@/lib/utils";
+import { PaneGrip } from "./PaneGrip";
 
 export interface PlanNodeCardProps {
   title: string;
@@ -81,6 +82,7 @@ export const PlanNodeCard = memo(function PlanNodeCard({
   return (
     <div className="plan-card">
       <div className="canvas-node-header plan-card-header">
+        <PaneGrip />
         <span className="canvas-node-header-label plan-card-identity">
           <ListChecks size={13} className="plan-card-glyph" aria-hidden />
           <span className="plan-card-title">{title}</span>

@@ -40,7 +40,7 @@ export function visibleIn(nodes: readonly Node[], frameId: string): Node[] {
 }
 
 /** Every window member in split order, minimized ones at their stored place. */
-function fullOrder(nodes: readonly Node[], frameId: string): string[] {
+export function fullOrder(nodes: readonly Node[], frameId: string): string[] {
   return splitOrder(windowsOf(nodes, frameId), frameSplitOf(frameOf(nodes, frameId))).map((n) => n.id);
 }
 
@@ -53,12 +53,13 @@ export function minimizeSplit(nodes: readonly Node[], frameId: string, id: strin
 
 /**
  * The split with `id` back in its place; null when it is not minimized. `minimized` is always set, even
- * empty, so the split write never mistakes it for a handle's split and carries the old list back.
+ * empty, so the split write never mistakes it for a handle's split and carries the old list back. `order` (a chip
+ * dropped at a place in the Space) puts it there instead.
  */
-export function restoreSplit(nodes: readonly Node[], frameId: string, id: string): FrameSplit | null {
+export function restoreSplit(nodes: readonly Node[], frameId: string, id: string, order?: readonly string[]): FrameSplit | null {
   const minimized = minimizedIn(nodes, frameId);
   if (!minimized.includes(id)) return null;
-  return { order: fullOrder(nodes, frameId), minimized: minimized.filter((m) => m !== id) };
+  return { order: order ? [...order] : fullOrder(nodes, frameId), minimized: minimized.filter((m) => m !== id) };
 }
 
 /**

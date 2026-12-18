@@ -7,6 +7,7 @@ import type { BrowserNodePatch, CanvasBrowserState, CanvasBrowserViewportMode } 
 import type { CanvasBrowserAnnotationDeliveryState } from "../../services/canvas-browser-annotation-routing";
 import { rotateBrowserViewportProfile, stepBrowserViewportZoom, type BrowserViewportProfile } from "../../services/browser-node-responsive";
 import { browserDisplayName, normalizeBrowserLabel } from "../../services/browser-node-identity";
+import { PaneGrip } from "./PaneGrip";
 
 export interface BrowserNodeCardProps {
   browserNumber: number;
@@ -196,6 +197,7 @@ export const BrowserNodeCard = memo(function BrowserNodeCard({
     <div className="cbk-root">
       {/* ── Header: name, host, live dot; actions live in the toolbar ── */}
       <div className="cbk-header">
+        <PaneGrip />
         <span className="canvas-node-chip" aria-hidden><Globe size={12} /></span>
         {renaming ? (
           <input

@@ -19,6 +19,8 @@ export interface SpaceThumbProps {
   node: Node;
   /** The pane is flying into it, or out of it: the chip's opacity follows `--genie-chip`. */
   pending: boolean;
+  /** Grow open on mount (false: it was dropped into a seat that is open already). */
+  grow?: boolean;
   /** Its face: kept at minimize, or read once on demand for a pane that was minimized on load. */
   faceOf: (id: string) => ChipFace | null;
   /** Its settled rect, read before it starts growing open: where the flight must land. */
@@ -63,7 +65,7 @@ export function ChipBadge({ node }: { node: Pick<Node, "type"> }) {
  * corner, the name in the tooltip only. A new chip grows open while its pane flies in, so the bar makes room as
  * the pane arrives instead of jumping, and gives a small pop when the pane lands.
  */
-export function CanvasSpaceThumb({ node, pending, faceOf, onSettled, onRestore }: SpaceThumbProps) {
+export function CanvasSpaceThumb({ node, pending, grow = true, faceOf, onSettled, onRestore }: SpaceThumbProps) {
   const label = paneLabel(node);
   const ref = useRef<HTMLButtonElement>(null);
   const thumb = useRef<HTMLCanvasElement>(null);
@@ -81,7 +83,7 @@ export function CanvasSpaceThumb({ node, pending, faceOf, onSettled, onRestore }
     opened.current = true;
     const r = el.getBoundingClientRect();
     onSettled(node.id, { left: r.left, top: r.top, width: r.width, height: r.height });
-    if (!pending || !canvasMotionEnabled() || typeof el.animate !== "function") return;
+    if (!pending || !grow || !canvasMotionEnabled() || typeof el.animate !== "function") return;
     el.animate([{ width: "0px", marginRight: "-0.75rem" }, { width: `${r.width}px`, marginRight: "0px" }], { duration: CHIP_OPEN_MS, easing: OPEN_EASE });
     // Only on mount: a chip that is already in the bar never re-grows.
     // eslint-disable-next-line react-hooks/exhaustive-deps

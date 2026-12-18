@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Ellipsis, Sprout } from "lucide-react";
 import { CanvasNodeFocusAction } from "./CanvasNodeFocusAction";
 import { useCanvasOcclusionLock } from "../../hooks/useCanvasOcclusionLock";
+import { PaneGrip } from "./PaneGrip";
 
 export interface NoteHeaderMenuItem {
   id: string;
@@ -67,6 +68,7 @@ export const NoteNodeHeader = memo(function NoteNodeHeader({
       className="canvas-node-header canvas-note-header"
       data-menu-open={menuOpen || undefined}
     >
+      <PaneGrip />
       <div className="cnh-id" title={title}>
         <Sprout className="cnh-glyph" size={14} aria-hidden />
         <span className="cnh-label" data-editing={editing || undefined}>{label}</span>

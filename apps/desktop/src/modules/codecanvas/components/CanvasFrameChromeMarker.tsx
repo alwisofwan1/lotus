@@ -6,6 +6,7 @@ import { useSpaceFocusFrameId } from "../services/canvas-space-focus-store";
 import { CanvasSpaceSplitOverlay } from "./CanvasSpaceSplitOverlay";
 import { CanvasSpaceFocusAdd } from "./CanvasSpaceFocusAdd";
 import { CanvasSpaceMinimizeLayer } from "./CanvasSpaceMinimizeLayer";
+import { CanvasSpacePaneDrag } from "./CanvasSpacePaneDrag";
 
 /**
  * Hidden marker that lets CSS hide every Frame's chrome (border, tint, title tab, grips) while the
@@ -22,6 +23,7 @@ export function CanvasFrameChromeMarker() {
       <CanvasSpaceSplitOverlay />
       <CanvasSpaceFocusAdd />
       <CanvasSpaceMinimizeLayer />
+      <CanvasSpacePaneDrag />
     </>
   );
 }
