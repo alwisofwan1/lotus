@@ -66,6 +66,8 @@ export interface CanvasHotkeyCommand {
   group: CanvasHotkeyGroup;
   /** Default chord (canonical). */
   defaultChord: string;
+  /** macOS-only default, when the shared one collides with something there (`defaultChordOf`). */
+  macDefaultChord?: string;
   /** Reserved bindings can't be remapped in the editor (structural keys). */
   fixed?: boolean;
 }
@@ -78,12 +80,14 @@ const slotCommands = ([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n) => ({
 }));
 
 // Frame Switcher (LOT2-124): chip N flies the camera to Frame N; the shifted chord sends the
-// current selection into it.
+// current selection into it. On macOS ⌃N, not ⌥N: system-wide apps (dictation tools) take ⌥digit
+// before the page ever sees it. Off macOS Ctrl is `mod`, which Ctrl+N slot focus already owns.
 const frameGoCommands = ([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n) => ({
   id: `frame-go-${n}` as CanvasHotkeyCommandId,
   title: `Go to Space ${n}`,
   group: "navigation" as const,
   defaultChord: `alt+${n}`,
+  macDefaultChord: `ctrl+${n}`,
 }));
 const frameMoveCommands = ([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n) => ({
   id: `frame-move-${n}` as CanvasHotkeyCommandId,
@@ -168,9 +172,30 @@ export type CanvasHotkeyOverrides = Partial<Record<CanvasHotkeyCommandId, string
 export function effectiveBindings(overrides: CanvasHotkeyOverrides): Record<CanvasHotkeyCommandId, string> {
   const out = {} as Record<CanvasHotkeyCommandId, string>;
   for (const cmd of CANVAS_HOTKEY_COMMANDS) {
-    out[cmd.id] = overrides[cmd.id] ?? cmd.defaultChord;
+    out[cmd.id] = overrides[cmd.id] ?? defaultChordOf(cmd);
   }
   return out;
+}
+
+/** A command's default on this platform: `macDefaultChord` on macOS when it has one. */
+export function defaultChordOf(cmd: CanvasHotkeyCommand, mac: boolean = typeof navigator !== "undefined" && isMacPlatform()): string {
+  return mac && cmd.macDefaultChord ? cmd.macDefaultChord : cmd.defaultChord;
+}
+
+/**
+ * The chord for a keydown. `normalizeChord` folds Ctrl into `mod` (⌘ on macOS); on macOS a press of
+ * ⌃ without ⌘ is also tried as `ctrl+…` first, so a `ctrl+` binding (⌃N Space switch) can stand
+ * apart from its ⌘ twin. Nothing bound to it: the `mod+…` chord, exactly as before.
+ */
+export function canvasChordForEvent(
+  event: ChordEventLike,
+  overrides: CanvasHotkeyOverrides,
+  mac: boolean = isMacPlatform(),
+): string {
+  const chord = normalizeChord(event);
+  if (!mac || !event.ctrlKey || event.metaKey || !chord.startsWith("mod+")) return chord;
+  const ctrl = `ctrl+${chord.slice(4)}`;
+  return resolveHotkeyCommandFromChord(ctrl, overrides) ? ctrl : chord;
 }
 
 export type CanvasHotkeyPlatform = "mac" | "other";
@@ -268,7 +293,8 @@ const CROSS_LAYER_KEYS = new Set(["escape", "enter"]);
  * Command-specific policy can still mark a structurally-safe chord as canvas-layer-only.
  */
 export function isChordTerminalSafe(chord: string): boolean {
-  if (chord.startsWith("mod+") || chord === "mod" || modifierOnlyBaseForChord(chord)) return true;
+  // ⌃digit (the macOS Space switch) types nothing in a terminal or a field: as safe as `mod`.
+  if (chord.startsWith("mod+") || chord === "mod" || /^ctrl\+\d$/.test(chord) || modifierOnlyBaseForChord(chord)) return true;
   return CROSS_LAYER_KEYS.has(chord);
 }
 
@@ -344,7 +370,8 @@ export interface HotkeyTargetInfo {
 export function shouldDispatchCanvasHotkey(chord: string, target: HotkeyTargetInfo): boolean {
   // Esc in Monaco drops multi-cursor and selection, or closes its widgets: never a canvas layer.
   if (chord === "escape" && target.codeEditor) return false;
-  if (chord.startsWith("mod+") || chord === "mod" || modifierOnlyBaseForChord(chord)) return true;
+  // ⌃digit (the macOS Space switch) types nothing in a terminal or a field: as safe as `mod`.
+  if (chord.startsWith("mod+") || chord === "mod" || /^ctrl\+\d$/.test(chord) || modifierOnlyBaseForChord(chord)) return true;
   if (chord === "escape") return !target.terminal;
   return !target.editable;
 }
@@ -398,5 +425,5 @@ export function resolveHotkeyCommand(
   event: ChordEventLike,
   overrides: CanvasHotkeyOverrides,
 ): CanvasHotkeyCommandId | null {
-  return resolveHotkeyCommandFromChord(normalizeChord(event), overrides);
+  return resolveHotkeyCommandFromChord(canvasChordForEvent(event, overrides), overrides);
 }

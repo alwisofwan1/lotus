@@ -96,3 +96,18 @@ export const canvasSpaceFocusStore = {
 export function useSpaceFocusFrameId(): string | null {
   return useSyncExternalStore(canvasSpaceFocusStore.subscribe, () => state.frameId, () => null);
 }
+
+/**
+ * Dock → Agents (mockup canvas-smart-split-full.html): an agent that lives in a Space is reached by
+ * focusing that Space, not by flying the camera to the node alone. False when the node is in no
+ * Space (or the Space is gone, or no canvas answers): the caller falls back to its own camera move.
+ */
+export function requestSpaceFocusForNode(
+  nodes: readonly { id: string; type?: string; data?: unknown }[],
+  nodeId: string,
+): boolean {
+  const data = nodes.find((n) => n.id === nodeId)?.data as { frameId?: unknown } | undefined;
+  const frameId = typeof data?.frameId === "string" ? data.frameId : "";
+  if (!frameId || !nodes.some((n) => n.id === frameId && n.type === "frame")) return false;
+  return canvasSpaceFocusStore.request(frameId);
+}

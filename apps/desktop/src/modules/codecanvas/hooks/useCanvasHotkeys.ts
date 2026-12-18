@@ -7,7 +7,7 @@ import {
   isCanvasHotkeyRecordingActive,
   isGlobalCanvasHotkeyCommand,
   modifierOnlyChordForEvent,
-  normalizeChord,
+  canvasChordForEvent,
   resolveHotkeyCommandFromChord,
   shouldDispatchCanvasHotkeyCommand,
   type CanvasHotkeyCommandId,
@@ -54,7 +54,7 @@ export function useCanvasHotkeys(handlers: CanvasHotkeyHandlers): void {
       }
       modifierTracker.keyDown(event);
       if (modifierOnlyChordForEvent(event)) return;
-      dispatchChord(normalizeChord(event), event);
+      dispatchChord(canvasChordForEvent(event, getCanvasHotkeyOverrides()), event);
     };
     const onKeyUp = (event: KeyboardEvent) => {
       if (isCanvasHotkeyRecordingActive()) {

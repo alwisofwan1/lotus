@@ -63,4 +63,8 @@ describe("CanvasPage Frame Switcher wiring (LOT2-124)", () => {
   it("creates the new Frame at the viewport centre", () => {
     expect(ui).toMatch(/addEmptyFrame\(spawnCentreRef\.current\?\.\(\)/);
   });
+
+  it("a Dock Agents row focuses the agent's Space, and flies to a loose node as before", () => {
+    expect(source).toMatch(/if \(requestSpaceFocusForNode\(nodesLatestRef\.current, nodeId\)\) focusNode\(nodeId\); else focusCanvasNode\(nodeId\);/);
+  });
 });

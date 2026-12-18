@@ -54,7 +54,7 @@ describe("frameChipTooltip", () => {
   it("says needs you in words, with the hotkey", () => {
     const nodes = [frame("f1", "Bug triage"), member("a", "f1")];
     const [chip] = buildFrameSwitcher(nodes, [snap("a", "needs-you")]).chips;
-    expect(frameChipTooltip(chip, "MacIntel")).toBe("Bug triage · needs you · ⌥1");
+    expect(frameChipTooltip(chip, "MacIntel")).toBe("Bug triage · needs you · ⌃1");
   });
   it("names the hotkey as Windows writes it off macOS", () => {
     const nodes = [frame("f1", "Bug triage"), member("a", "f1")];

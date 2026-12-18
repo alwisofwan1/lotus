@@ -185,6 +185,7 @@ import { useCanvasBehaviorSettings, getCanvasBehaviorSettings } from "../hooks/u
 import { currentNamePool } from "@/lib/agent-naming";
 import { shouldTidyOnMutation } from "../services/canvas-tidy-trigger";
 import { decideMutationTidy } from "../services/canvas-frame-retile";
+import { requestSpaceFocusForNode } from "../services/canvas-space-focus-store";
 import { activeFrameCanvasKey, canvasActiveFrameStore, decideUserArrange, resolveActiveFrameId, useActiveFrameId } from "../services/canvas-active-frame";
 import { useCanvasFrameFocus } from "../hooks/useCanvasFrameFocus";
 import { isCanvasCreateCommand, type CanvasCommand, type CanvasCommandResult } from "../services/commands/canvas-command";
@@ -1503,10 +1504,9 @@ export function CanvasPage() {
     [nodes, runCanvasCommand, activeProject?.alias, closeDock],
   );
 
-  // A Fleet row in the Dock flies to its node and hands it the keyboard — no re-layout, unlike the
-  // focus rail's promote. Same blur fallback: a button left holding focus swallows every key.
-  // A widened Dock covers the whole canvas, so it narrows first: the node lands beside the list,
-  // where it can be seen, and the list stays open for the next row.
+  // A Fleet row in the Dock focuses its node's Space (or flies to a loose node) and hands it the keyboard.
+  // Same blur fallback: a button left holding focus swallows every key. A widened Dock narrows first,
+  // so the node lands beside the list, where it can be seen, and the list stays open for the next row.
   const toggleDockWide = dock.toggleWide;
   const focusFromDockFleet = useCallback(
     (nodeId: string, source?: HTMLElement | null) => {
@@ -1515,13 +1515,13 @@ export function CanvasPage() {
         // The camera reads this before React re-renders; it must already see the narrow Dock.
         dockStateRef.current = { ...dockStateRef.current, wide: false };
       }
-      focusCanvasNode(nodeId);
+      if (requestSpaceFocusForNode(nodesLatestRef.current, nodeId)) focusNode(nodeId); else focusCanvasNode(nodeId);
       requestAnimationFrame(() => {
         if (focusCanvasNodeInput(nodeId)) return;
         if (source && document.activeElement === source) source.blur();
       });
     },
-    [focusCanvasNode, toggleDockWide],
+    [focusCanvasNode, focusNode, toggleDockWide],
   );
 
   // Delegate in the Dock's Tasks opens the agent as a terminal on this canvas (S4b).

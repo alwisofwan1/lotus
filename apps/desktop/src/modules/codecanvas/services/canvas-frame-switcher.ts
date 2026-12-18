@@ -1,6 +1,6 @@
 import type { Node } from "@xyflow/react";
 import { formatShortcut } from "@/lib/hotkeys/format-shortcut";
-import { readPlatformString } from "@/lib/platform";
+import { isMacPlatform, readPlatformString } from "@/lib/platform";
 import type { AgentStatusSnapshot } from "./agent-status-registry";
 import { frameNode } from "./canvas-node-factory";
 import { DEFAULT_FRAME_SIZE } from "./canvas-node-placement";
@@ -86,7 +86,8 @@ export function buildFrameSwitcher(
  */
 export function frameChipTooltip(chip: FrameChip, platform: string = readPlatformString()): string {
   const parts = [chip.name, chip.needsYou ? "needs you" : chip.status];
-  if (chip.index <= MAX_FRAME_CHIPS) parts.push(formatShortcut(`⌥${chip.index}`, platform));
+  // ⌃N on macOS, Alt+N elsewhere: the frame-go defaults (canvas-hotkeys).
+  if (chip.index <= MAX_FRAME_CHIPS) parts.push(formatShortcut(`${isMacPlatform(platform) ? "⌃" : "⌥"}${chip.index}`, platform));
   return parts.join(" · ");
 }
 

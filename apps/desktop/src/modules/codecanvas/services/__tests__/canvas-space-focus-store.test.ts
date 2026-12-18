@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { canvasSpaceFocusStore } from "../canvas-space-focus-store";
+import { canvasSpaceFocusStore, requestSpaceFocusForNode } from "../canvas-space-focus-store";
 
 afterEach(() => canvasSpaceFocusStore.reset());
 
@@ -64,5 +64,32 @@ describe("canvasSpaceFocusStore.exit", () => {
     canvasSpaceFocusStore.enter("c1", "a", null);
     expect(canvasSpaceFocusStore.exit()).toBe(false);
     expect(canvasSpaceFocusStore.isActive()).toBe(false);
+  });
+
+  describe("requestSpaceFocusForNode (Dock → Agents)", () => {
+    const nodes = [
+      { id: "s1", type: "frame", data: {} },
+      { id: "nia", type: "agent", data: { frameId: "s1" } },
+      { id: "loose", type: "agent", data: {} },
+      { id: "orphan", type: "agent", data: { frameId: "gone" } },
+    ];
+
+    it("asks for Focus on the agent's Space", () => {
+      const asked: string[] = [];
+      const off = canvasSpaceFocusStore.onRequest((id) => asked.push(id));
+      expect(requestSpaceFocusForNode(nodes, "nia")).toBe(true);
+      expect(asked).toEqual(["s1"]);
+      off();
+    });
+
+    it("says no for a loose node, a deleted Space, or no canvas to answer", () => {
+      const asked: string[] = [];
+      const off = canvasSpaceFocusStore.onRequest((id) => asked.push(id));
+      expect(requestSpaceFocusForNode(nodes, "loose")).toBe(false);
+      expect(requestSpaceFocusForNode(nodes, "orphan")).toBe(false);
+      expect(asked).toEqual([]);
+      off();
+      expect(requestSpaceFocusForNode(nodes, "nia")).toBe(false);
+    });
   });
 });

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   CANVAS_HOTKEY_COMMANDS,
+  canvasChordForEvent,
+  defaultChordOf,
   effectiveBindings,
   findChordConflict,
   findToolShortcutConflict,
@@ -396,7 +398,7 @@ describe("the fleet briefing", () => {
 
 // Frame Switcher (LOT2-124): alt+N flies to a Frame, alt+shift+N sends the selection into it.
 describe("frame switcher hotkeys", () => {
-  const key = (over: { key: string; code: string; altKey: boolean; shiftKey: boolean }) => ({
+  const key = (over: { key: string; code: string; altKey: boolean; shiftKey: boolean; ctrlKey?: boolean; metaKey?: boolean }) => ({
     metaKey: false, ctrlKey: false, ...over,
   });
 
@@ -418,6 +420,27 @@ describe("frame switcher hotkeys", () => {
     expect(shouldDispatchCanvasHotkeyCommand("frame-go-1" as never, "alt+1", { editable: true, terminal: false })).toBe(false);
     expect(shouldDispatchCanvasHotkeyCommand("frame-go-1" as never, "alt+1", { editable: true, terminal: true })).toBe(false);
     expect(shouldDispatchCanvasHotkeyCommand("frame-move-1" as never, "alt+shift+1", { editable: false, terminal: false })).toBe(true);
+  });
+
+  it("defaults to ⌃N on macOS, where dictation apps take ⌥digit system-wide", () => {
+    const go1 = CANVAS_HOTKEY_COMMANDS.find((c) => c.id === "frame-go-1")!;
+    expect(defaultChordOf(go1, true)).toBe("ctrl+1");
+    expect(defaultChordOf(go1, false)).toBe("alt+1");
+    const slot1 = CANVAS_HOTKEY_COMMANDS.find((c) => c.defaultChord === "mod+1")!;
+    expect(defaultChordOf(slot1, true)).toBe("mod+1");
+  });
+
+  it("on macOS reads ⌃ apart from ⌘ only where a ctrl+ chord is bound", () => {
+    const mac = { "frame-go-2": "ctrl+2" } as never;
+    expect(canvasChordForEvent(key({ key: "2", code: "Digit2", altKey: false, shiftKey: false, ctrlKey: true }), mac, true)).toBe("ctrl+2");
+    expect(canvasChordForEvent(key({ key: "2", code: "Digit2", altKey: false, shiftKey: false, metaKey: true }), mac, true)).toBe("mod+2");
+    expect(canvasChordForEvent(key({ key: "k", code: "KeyK", altKey: false, shiftKey: false, ctrlKey: true }), mac, true)).toBe("mod+k");
+    // Off macOS Ctrl is `mod`: unchanged.
+    expect(canvasChordForEvent(key({ key: "2", code: "Digit2", altKey: false, shiftKey: false, ctrlKey: true }), mac, false)).toBe("mod+2");
+  });
+
+  it("fires ⌃digit from a terminal or a field, like a ⌘ chord", () => {
+    expect(shouldDispatchCanvasHotkeyCommand("frame-go-1" as never, "ctrl+1", { editable: true, terminal: true, macPlatform: true })).toBe(true);
   });
 });
 
