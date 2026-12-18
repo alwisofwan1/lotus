@@ -284,7 +284,10 @@
   backdrop-filter: var(--cc-pop-filter);
   box-shadow: var(--cc-pop-shadow);
   color: var(--canvas-text);
-  font: 600 12.5px/1.2 var(--canvas-font-ui, inherit);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;

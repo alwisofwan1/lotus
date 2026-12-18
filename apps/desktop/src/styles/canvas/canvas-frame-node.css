@@ -61,7 +61,10 @@
   align-items: center;
   gap: 8px;
   color: var(--canvas-text);
-  font: 600 13px/20px var(--canvas-font-ui, inherit);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
   letter-spacing: -0.01em;
   white-space: nowrap;
   user-select: none;
@@ -92,7 +95,10 @@
   border-radius: 999px;
   background: color-mix(in oklab, var(--canvas-status-blocked) 14%, transparent);
   color: var(--canvas-status-blocked-ink);
-  font: 600 11px/1.3 var(--canvas-font-ui, inherit);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
 }
 .canvas-frame-label-input {
   min-width: 6rem;
@@ -144,7 +150,10 @@
   border-radius: 12px;
   background: var(--cc-chrome-bg, var(--canvas-bg, #14141b));
   color: var(--canvas-text);
-  font: 500 12px/1 var(--canvas-font-ui, inherit);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
 }
 .canvas-frame-pill-btn {
@@ -215,7 +224,10 @@
   min-width: 14.5rem;
   /* Material, padding and corners: the shared popover material (theme.css, --cc-pop-*). */
   color: var(--canvas-text);
-  font: 400 0.82rem/1.25 var(--canvas-font-ui, inherit);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 400;
+  line-height: 1.25;
   transform-origin: top left;
   animation: canvas-frame-tab-menu-in 0.16s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -261,7 +273,7 @@
   max-width: calc(100vw - 16px);
   /* Material: the shared popover material (theme.css, --cc-pop-*). */
   color: var(--canvas-text);
-  font-family: var(--canvas-font-ui, inherit);
+  font-family: inherit;
   font-size: var(--ds-t-body, 0.8125rem);
   line-height: 1.4;
   transform-origin: top left;
@@ -402,7 +414,10 @@
   border-radius: 10px;
   background: none;
   color: inherit;
-  font: 500 0.88rem/1 var(--canvas-font-ui, inherit);
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 500;
+  line-height: 1;
   cursor: pointer;
 }
 .canvas-frame-dialog-btn:hover { background: color-mix(in oklab, var(--canvas-text) 10%, transparent); }
@@ -421,7 +436,10 @@
   border-radius: 12px;
   background: var(--cc-chrome-bg, var(--canvas-bg, #14141b));
   color: var(--canvas-text);
-  font: 500 0.8rem/1 var(--canvas-font-ui, inherit);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
 }
 .canvas-frame-selbar-count { padding: 0 0.6rem; color: color-mix(in oklab, var(--canvas-text) 65%, transparent); }
@@ -477,7 +495,10 @@
   border-radius: 9px;
   background: var(--canvas-text);
   color: var(--node-floor-solid);
-  font: 600 0.78rem/1 var(--canvas-font-ui, inherit);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -622,7 +643,10 @@
   border-radius: 11px;
   background: var(--cc-chrome-bg, var(--canvas-bg, #14141b));
   color: var(--canvas-text);
-  font: 650 15px/1 var(--canvas-font-ui, inherit);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1;
   letter-spacing: -0.015em;
   white-space: nowrap;
   pointer-events: none;
@@ -672,7 +696,10 @@
   left: 50%;
   transform-origin: center;
   color: color-mix(in oklab, var(--frame-color) 80%, var(--canvas-text));
-  font: 500 15px/1 var(--canvas-font-ui, inherit);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1;
   letter-spacing: 0.01em;
   opacity: 0.75;
   white-space: nowrap;
@@ -693,7 +720,10 @@
   border-radius: 11px;
   background: var(--cc-chrome-bg, var(--canvas-bg, #14141b));
   color: var(--canvas-text);
-  font: 600 13px/1 var(--canvas-font-ui, inherit);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.4);
   transform: translate(-50%, -50%);
   pointer-events: none;
