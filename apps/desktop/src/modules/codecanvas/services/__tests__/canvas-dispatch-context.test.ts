@@ -16,7 +16,7 @@ const panel = (files: string[], summary: Partial<{ branch: string; ahead: number
 });
 
 describe("gatherDispatchWorkspaceContext", () => {
-  beforeEach(() => mocks.panel.mockReset());
+  beforeEach(() => { mocks.panel.mockReset(); });
 
   it("summarizes git state and caps the changed-file sample", async () => {
     mocks.panel.mockResolvedValue(panel(["a.ts", "b.ts", "c.ts", "d.ts", "e.ts", "f.ts", "g.ts"], { ahead: 2 }));
@@ -47,6 +47,39 @@ describe("gatherDispatchWorkspaceContext", () => {
 
     expect(ctx.git).toBeUndefined();
     expect(ctx.selection).toEqual(["agent Skye"]);
+  });
+});
+
+describe("gatherDispatchWorkspaceContext — git never holds the dispatch", () => {
+  beforeEach(() => { mocks.panel.mockReset(); });
+
+  it("goes without git once the deadline passes", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.panel.mockReturnValue(new Promise(() => {})); // a hung SSH refresh
+      const gathering = gatherDispatchWorkspaceContext({ rootDir: "/repo", nodes: [node("a", "agent", true, { name: "Skye" })] });
+      await vi.advanceTimersByTimeAsync(800);
+      const ctx = await gathering;
+      expect(ctx.git).toBeUndefined();
+      expect(ctx.selection).toEqual(["agent Skye"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops waiting for git when the turn is aborted", async () => {
+    mocks.panel.mockReturnValue(new Promise(() => {}));
+    const turn = new AbortController();
+    const gathering = gatherDispatchWorkspaceContext({ rootDir: "/repo", nodes: [], signal: turn.signal, gitTimeoutMs: 60_000 });
+    turn.abort();
+    await expect(gathering).resolves.toEqual({});
+  });
+
+  it("does not start git for an already-aborted turn", async () => {
+    const turn = new AbortController();
+    turn.abort();
+    await gatherDispatchWorkspaceContext({ rootDir: "/repo", nodes: [], signal: turn.signal });
+    expect(mocks.panel).not.toHaveBeenCalled();
   });
 });
 

@@ -3,6 +3,7 @@ import { useCallback, type Dispatch, type SetStateAction } from "react";
 import type { Node } from "@xyflow/react";
 import { matchLocalIntent } from "../canvas-nl-fastpath";
 import { CANVAS_CREATE_NODE_KINDS } from "../commands/canvas-command";
+import { buildNodeIndex } from "../canvas-nl-command";
 import { agentStatusRegistry } from "../agent-status-registry";
 import {
   createAgentMessagingDeps,
@@ -63,7 +64,9 @@ export function useCanvasVoiceRoutes({
       matchLocalIntent(t, {
         nodeKinds: CANVAS_CREATE_NODE_KINDS,
         agentNames: agentStatusRegistry.list().map((a) => a.name),
-        frameNames: nodes.filter((n) => n.type === "frame").map((n) => String((n.data as { title?: unknown }).title ?? "")),
+        // The same frame names the runner matches against (buildNodeIndex), so the label and the
+        // command it predicts can never disagree on a frame.
+        frameNames: buildNodeIndex(nodes).filter((r) => r.kind === "frame").map((r) => r.name),
       }) !== null,
     [nodes],
   );

@@ -8,7 +8,7 @@ import type { CanvasSessionRecord } from "../services/session-record";
 import { LiveVoiceComposerRow } from "./LiveVoiceComposerRow";
 import { useElementSize } from "@/modules/workspace-shell/hooks/useElementSize";
 import type { CodeCanvasProjectMeta } from "@/lib/tauri/codecanvas";
-import { spectrumToConicGradient, computeLevel, stepOnsetPulse } from "@/modules/voice-core/spectrum-visual";
+import { useListeningFx, useListeningFxReset } from "../hooks/useListeningFx";
 import { useVoiceAccuracySettings } from "../hooks/useVoiceAccuracySettings";
 import { useVoiceInputSettings } from "../hooks/useVoiceInputSettings";
 import { useManualDictationPolish } from "../services/voice/use-manual-dictation-polish";
@@ -26,7 +26,6 @@ import {
   LiveVoiceSummary,
 } from "@/modules/workspace-shell/components/composer-voice-parts";
 import { useLiveVoiceSession } from "@/modules/voice-core/use-live-voice-session";
-import { SPECTRUM_BAND_COUNT } from "@/modules/voice-core/spectrum-visual";
 import { noteSelectionRegistry } from "../services/voice/note-selection-registry";
 import { commandBarFocusRegistry } from "../services/command-bar-focus-registry";
 import { createSpeechGate } from "@/modules/voice-core/speech-gate";
@@ -46,6 +45,8 @@ import { projectDisplayName, buildRecentProjects } from "../services/recent-proj
 import type { CanvasCommandDeliveryEvent } from "../services/canvas-command-delivery";
 import type { Edge, Node } from "@xyflow/react";
 import { useDockedOccluder } from "../hooks/useDockedOccluder";
+import { useAlertPlacement } from "../hooks/useAlertPlacement";
+import { useAgentRosterKey } from "../hooks/useAgentRosterKey";
 import { buildNlHintPhrases } from "../services/nl-hint-phrases";
 import { useNlHintRotator } from "../services/voice/use-nl-hint-rotator";
 
@@ -171,55 +172,8 @@ export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, s
   // all (inputRef.current is null) and while busy it's disabled, so `.focus()` on either target
   // already no-ops; the registry itself turns that no-op into an honest `false`.
   useEffect(() => commandBarFocusRegistry.register(() => inputRef.current?.focus()), []);
-  // The listening-border FX layer. Live spectrum frames are written here as CSS custom properties
-  // (never React state) so the border repaints at 60fps without re-rendering the whole bar. The
-  // gradient is spatially anchored at the mic (spectrumToConicGradient's default anchorDeg) rather than
-  // rotating — all perceived motion comes from the live band/level/onset values changing, so the effect
-  // always reads as "reacting to your voice" instead of animating on its own.
-  const fxRef = useRef<HTMLDivElement>(null);
-  // Per-frame envelope state for the onset "kick" (D) — deliberately a ref, not state: this updates at
-  // the sampler's frame rate and must never trigger a re-render.
-  const onsetStateRef = useRef<{ time: number; level: number; pulse: number } | null>(null);
-  // Throttle the (expensive) listening-border repaint to ~30fps. The sampler ticks at the display's
-  // frame rate (up to 60/120Hz), but rebuilding the conic-gradient string + WebKit recomputing its
-  // nested oklab color-mix stops every frame is the single heaviest sustained main-thread cost while
-  // the mic is open — including the silent gap before push-to-talk is stopped. 30fps looks identical
-  // for a shimmer and roughly halves that cost. (Perf fix — see voice hang analysis.)
-  const lastFxWriteRef = useRef(0);
-  const FX_MIN_INTERVAL_MS = 33;
-  // The shared waveform reads `--voice-band-<n>` from the input row (composer-voice-parts › VoiceWave).
-  const inputRowRef = useRef<HTMLDivElement>(null);
-  const onSpectrum = useCallback((bands: number[]) => {
-    // Square-rooted, as Code writes them: speech rarely fills a band, and a linear bar barely leaves
-    // the floor at conversational volume.
-    const row = inputRowRef.current;
-    bands.forEach((value, band) => row?.style.setProperty(`--voice-band-${band}`, Math.sqrt(value).toFixed(3)));
-    const el = fxRef.current;
-    if (!el) return;
-    const now = performance.now();
-    // Throttle ONLY the expensive conic-gradient rebuild (the WebKit oklab color-mix recompute) to
-    // ~30fps. Level + onset are cheap scalar writes and stay per-frame so the pulse envelope is smooth.
-    if (now - lastFxWriteRef.current >= FX_MIN_INTERVAL_MS) {
-      lastFxWriteRef.current = now;
-      el.style.setProperty("--nl-spectrum", spectrumToConicGradient(bands));
-    }
-    const level = computeLevel(bands);
-    el.style.setProperty("--nl-level", level.toFixed(3));
-
-    const reduceMotion =
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduceMotion) {
-      el.style.setProperty("--nl-onset", "0");
-      return;
-    }
-    const prev = onsetStateRef.current;
-    const dt = prev ? now - prev.time : 0;
-    const pulse = stepOnsetPulse(prev?.pulse ?? 0, level - (prev?.level ?? level), dt);
-    onsetStateRef.current = { time: now, level, pulse };
-    el.style.setProperty("--nl-onset", pulse.toFixed(3));
-  }, []);
+  // The listening-border FX and waveform: spectrum frames go to CSS vars, never React state.
+  const listeningFx = useListeningFx();
 
   // Barge-in gate: when the user takes the floor (a new submit, or a mic capture opening), silence
   // in-flight TTS AND drop confirmations still composing (composeSpokenConfirmation can take
@@ -330,6 +284,7 @@ export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, s
     keptFor,
     cancelRecording,
     submitTyped,
+    typedSending,
     turnLive,
     voiceOpen,
     sendHeldPrompt,
@@ -355,7 +310,7 @@ export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, s
     runTransform,
     liveTools,
     getDecoderContext,
-    onSpectrum,
+    onSpectrum: listeningFx.onSpectrum,
   });
   // Text typed before Live Voice started waits out the session and comes back on End; the summary
   // line is what is left of the session afterwards.
@@ -369,11 +324,15 @@ export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, s
   });
   // Typed Enter. It runs through the Push-to-Talk session, so a second Enter while the first is in
   // flight is refused — the same guard a spoken command uses.
+  // Where the typed send in flight is going, read off the Composer Target at Enter (the field is
+  // empty by the time it lands). Shown as "Sending to <name>…" while an agent or terminal write is out.
+  const [sendingTo, setSendingTo] = useState<string | null>(null);
+  const targetLabelRef = useRef<string | null>(null);
   const submit = useCallback(() => {
     if (!text.trim() || busy) return;
     liveSession.noteSend();
     // Refused while another turn is open. Say why — the text stays for the next Enter.
-    if (submitTyped(text)) return;
+    if (submitTyped(text)) return setSendingTo(targetLabelRef.current);
     setTrace({
       text: voiceOpen ? "Voice input is still running — stop or cancel it (Esc) first." : "Still working on the last command — try again in a moment.",
       tone: "error",
@@ -392,17 +351,7 @@ export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, s
     setText,
   });
 
-  // Reset the FX to its resting drift the moment capture ends, so a stale last frame can't freeze
-  // the border mid-shimmer. CSS also gates the spectrum on data-voice=recording; this is the cleanup.
-  useEffect(() => {
-    if (stt.recording) return;
-    for (let band = 0; band < SPECTRUM_BAND_COUNT; band++) inputRowRef.current?.style.removeProperty(`--voice-band-${band}`);
-    const el = fxRef.current;
-    el?.style.removeProperty("--nl-spectrum");
-    el?.style.removeProperty("--nl-level");
-    el?.style.removeProperty("--nl-onset");
-    onsetStateRef.current = null; // a fresh capture must not inherit the previous one's onset/level
-  }, [stt.recording]);
+  useListeningFxReset(listeningFx, stt.recording);
 
   // The listening row (Push-to-Talk, the shared voice parts): while the mic is open or the words are
   // being transcribed, the heard words replace the field — typed text first, the live words after.
@@ -482,6 +431,7 @@ export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, s
   // that is where each goes.
   const targetText = stt.recording && stt.interim ? stt.interim : text;
   const liveActive = live.active;
+  const rosterKey = useAgentRosterKey();
   const composerTarget = useMemo(() => {
     if (liveActive) return null;
     const target = composerTargetFor(
@@ -494,13 +444,16 @@ export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, s
     // Kept for a node focus has since left: Enter still goes there, and the lock says so.
     const locked = !captureRoute && !!keptFor && !nodes.some((node) => node.selected && node.id === keptFor.id);
     return { label: target.name, decides: false, locked };
-  }, [liveActive, targetText, captureRoute, keptFor, nodes, hasCommandVerb]);
+  }, [liveActive, targetText, captureRoute, keptFor, nodes, hasCommandVerb, rosterKey]);
+  targetLabelRef.current = composerTarget?.label ?? null;
   // A Held Prompt owns the empty bar's line: that is when Enter and Escape act on it.
   const heldPromptNote = heldPrompt ? `In ${heldPrompt.name}'s prompt · Enter to send · Esc to clear` : null;
   // The listening row carries its own live copy; the hint line has nothing to add while it shows.
   const statusText = busy
     ? (progress ?? "Thinking…")
-    : voiceRow
+    : typedSending && sendingTo && sendingTo !== "Lotus"
+      ? `Sending to ${sendingTo}…`
+      : voiceRow
       ? null
       : heldPromptNote
           ? heldPromptNote
@@ -535,7 +488,7 @@ export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, s
         .filter((p) => p.id !== navActiveProjectId)
         .map((p) => p.name),
     });
-  }, [nodes, projectRefs, navActiveProjectId]);
+  }, [nodes, projectRefs, navActiveProjectId, rosterKey]);
   useNlHintRotator({
     slotRef: hintSlotRef,
     phrases: hintPhrases,
@@ -546,20 +499,7 @@ export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, s
     suspended: focused || text.length > 0 || !!pending || !!clarify || live.active || voiceRow,
   });
 
-  // Error alert placement: above the bar when there's room overhead, otherwise beside it (right if the
-  // viewport allows, else left). Measured against the bar's position so it adapts to where the bar sits.
-  const [alertPlacement, setAlertPlacement] = useState<"above" | "right" | "left">("above");
-  useLayoutEffect(() => {
-    if ((!isError && !providerNotice) || !barRef.current || typeof window === "undefined") return;
-    const frame = window.requestAnimationFrame(() => {
-      const rect = barRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      if (rect.top >= 48) setAlertPlacement("above");
-      else if (window.innerWidth - rect.right >= 240) setAlertPlacement("right");
-      else setAlertPlacement("left");
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [isError, providerNotice, trace]);
+  const alertPlacement = useAlertPlacement(barRef, isError || !!providerNotice, trace);
 
   const recoverProvider = useCallback(async () => {
     if (!providerNotice) return;
@@ -726,7 +666,7 @@ export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, s
         <LiveVoiceStrip turns={strip.turns} provider={live.providerName} startedAt={liveSession.startedAt} />
       ) : null}
       <div
-        ref={inputRowRef}
+        ref={listeningFx.inputRowRef}
         className="canvas-nl-input-row"
         data-voice={stt.recording ? "recording" : stt.transcribing ? "transcribing" : undefined}
         data-multiline={inputMultiline ? "true" : undefined}
@@ -736,7 +676,7 @@ export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, s
             (written to CSS vars by onSpectrum) + an unmasked box-shadow halo. Pointer-transparent
             overlay — never intercepts input. Both children are single static-layer elements: no nested
             rotor, no CSS transform animation — the WKWebView-safe shape (see canvas-nl-listening-fx.css). */}
-        <div className="canvas-nl-fx" ref={fxRef} aria-hidden="true">
+        <div className="canvas-nl-fx" ref={listeningFx.fxRef} aria-hidden="true">
           <span className="canvas-nl-fx-halo" />
           <span className="canvas-nl-fx-ring" />
         </div>

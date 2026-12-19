@@ -1177,10 +1177,8 @@ describe("CanvasNlCommandBar", () => {
   it("waits for the write receipt of a typed dispatch, the way Live Voice does", async () => {
     agentStatusRegistry.publish({ id: "a-skye", name: "Skye", status: "running" });
     const write = deferred<void>();
-    const unregister = agentReplyRegistry.register("a-skye", {
-      canReply: () => true,
-      sendReply: vi.fn(() => write.promise),
-    });
+    const sendReply = vi.fn(() => write.promise);
+    const unregister = agentReplyRegistry.register("a-skye", { canReply: () => true, sendReply });
     const onCommandDelivery = vi.fn();
     render(
       <CanvasNlCommandBar
@@ -1193,11 +1191,13 @@ describe("CanvasNlCommandBar", () => {
     );
     type("tell skye to fix the bug");
     run();
-    await waitFor(() => expect(onCommandDelivery).toHaveBeenCalled());
+    await waitFor(() => expect(sendReply).toHaveBeenCalled());
     // Accepted is not written: no success line until the write lands.
     expect(screen.queryByText(/Dispatch to Skye/i)).not.toBeInTheDocument();
     await act(async () => write.reject(new Error("pty closed")));
     await screen.findByText(/couldn.t deliver.*Skye|Agent session closed before the prompt was written/i);
+    expect(onCommandDelivery).not.toHaveBeenCalled(); // a failed write never cues "delivered"
+    expect(screen.getByLabelText("Natural-language command")).toHaveValue("tell skye to fix the bug");
     unregister();
   });
 

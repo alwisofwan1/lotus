@@ -164,6 +164,44 @@ describe("Canvas Voice Adapter", () => {
     expect(result).toMatchObject({ status: "failed", route: "dictate" });
   });
 
+  it("puts a typed message back in the bar when the agent did not receive it", async () => {
+    const canvas = makeCanvas({
+      routes: { dictate: async (_id, _name, text) => ({ text, delivery: "failed" }) },
+    });
+    canvas.ui.text = "fix the flaky login test";
+    await canvas.adapter.deliver("fix the flaky login test", { source: "typed" });
+    expect(canvas.ui.text).toBe("fix the flaky login test");
+  });
+
+  it("puts a typed message back, for its node, when a terminal did not receive it", async () => {
+    const canvas = makeCanvas({ routes: { submitTerminal: async () => false } });
+    canvas.ui.text = "tell Build to npm test";
+    await canvas.adapter.deliver("tell Build to npm test", { source: "typed", target: { id: "t1", name: "Build" } });
+    expect(canvas.ui.text).toBe("tell Build to npm test");
+    expect(canvas.ui.keptFor.at(-1)).toBe("t1");
+  });
+
+  it("empties the bar for a typed message that arrived", async () => {
+    const canvas = makeCanvas();
+    canvas.ui.text = "fix the flaky login test";
+    await canvas.adapter.deliver("fix the flaky login test", { source: "typed" });
+    expect(canvas.ui.text).toBe("");
+  });
+
+  it("keeps what the user typed while a failed message was on its way", async () => {
+    const canvas = makeCanvas({
+      routes: {
+        dictate: async (_id, _name, text) => {
+          await Promise.resolve(); // the bar has emptied; the user types again
+          canvas.ui.text = "something new";
+          return { text, delivery: "failed" };
+        },
+      },
+    });
+    await canvas.adapter.deliver("fix the flaky login test", { source: "typed" });
+    expect(canvas.ui.text).toBe("something new");
+  });
+
   it("reports a failed command when the NL pipeline could not carry it out", async () => {
     const { adapter } = makeCanvas({ routes: { command: async () => false } });
     const result = await adapter.deliver("create a terminal", { source: "typed" });

@@ -509,3 +509,15 @@ describe("nl intent schema fixture shared with the Rust OpenAI adapter", () => {
     ).toEqual(captured);
   });
 });
+
+describe("parseNlIntents — a courtesy answer beside real intents", () => {
+  it("keeps the intents when the model also filled answer (it must fill every field)", () => {
+    const raw = JSON.stringify({ outcome: "intents", intents: [{ action: "arrange" }], answer: "Arranging the canvas.", error: null });
+    expect(parseNlIntents(raw)).toEqual([{ action: "arrange" }]);
+  });
+
+  it("still fails closed on intents next to an error", () => {
+    const raw = JSON.stringify({ outcome: "intents", intents: [{ action: "arrange" }], answer: null, error: "no" });
+    expect(parseNlIntents(raw)).toHaveProperty("error");
+  });
+});

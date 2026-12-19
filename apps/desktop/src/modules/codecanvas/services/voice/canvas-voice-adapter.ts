@@ -120,6 +120,9 @@ export function canvasFocusMovedReason(spokenFor: string, movedTo: string | null
 /** Outcomes that go to one node, and so to the node the turn was spoken to. */
 const TARGETED_OUTCOMES = new Set<VoiceOutcome["kind"]>(["dictate", "terminal-submit", "terminal-insert", "transform"]);
 
+/** Typed routes that empty the bar before their delivery settles; a failed one puts the text back. */
+const clearedOnSend = new Set(["dictate", "terminal-submit", "transform"]);
+
 /** Settings a typed Enter uses: an explicit submit never holds for review. */
 const TYPED_SETTINGS: Partial<VoiceInputSettings> = { autoSubmit: true, minWordsToSubmit: 0, sendRightAway: true };
 
@@ -161,6 +164,19 @@ export function createCanvasVoiceAdapter(deps: CanvasVoiceAdapterDeps): CanvasVo
   };
 
   const deliverTyped = async (q: string, intent: CanvasVoiceDeliveryIntent): Promise<CanvasVoiceDeliveryResult> => {
+    const result = await routeTyped(q, intent);
+    // The bar empties as soon as a typed message goes out, so sending feels instant. One that did
+    // not arrive comes back, for the node it was meant for; its route has already shown why. An
+    // updater, not hasText(): the bar's emptying may not have rendered yet, and anything typed
+    // since is kept.
+    if (result.status === "failed" && clearedOnSend.has(result.route) && !intent.signal?.aborted) {
+      if (intent.target) ui.keepFor(intent.target);
+      ui.setText((current) => (current.trim() ? current : q));
+    }
+    return result;
+  };
+
+  const routeTyped = async (q: string, intent: CanvasVoiceDeliveryIntent): Promise<CanvasVoiceDeliveryResult> => {
     const { signal } = intent;
     const nodes = deps.getNodes();
     const addressedTerminal = resolveAddressedCanvasTerminalText(q, nodes);

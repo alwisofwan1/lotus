@@ -328,7 +328,16 @@ export function useCanvasCommandSheet({
     [query, projectFiles, nav?.rootDir, nav?.onOpenFile, nodes],
   );
 
-  const items = useMemo(() => filterCommandSheetItems(catalog, query, onSend, fileRows), [catalog, query, onSend, fileRows]);
+  // The bar passes these inline, so they are new every render. Held in a ref behind stable wrappers:
+  // otherwise every render refilters the rows and re-subscribes the ⌘K window listener.
+  const callbacks = useRef({ onSend, onInvoke });
+  useEffect(() => {
+    callbacks.current = { onSend, onInvoke };
+  });
+  const send = useCallback(() => callbacks.current.onSend(), []);
+  const invoke = useCallback(() => callbacks.current.onInvoke?.(), []);
+
+  const items = useMemo(() => filterCommandSheetItems(catalog, query, send, fileRows), [catalog, query, send, fileRows]);
 
   /**
    * Close, and mark the current query settled so the auto-open rule does not immediately undo it.
@@ -350,7 +359,7 @@ export function useCanvasCommandSheet({
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (!((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k")) return;
       event.preventDefault();
-      onInvoke?.();
+      invoke();
       // A fresh invocation clears any standing dismissal: the user asked for the sheet explicitly.
       setSettled(null);
       // Index 0: an explicitly invoked sheet selects its first row, so Enter runs immediately.
@@ -359,7 +368,7 @@ export function useCanvasCommandSheet({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onInvoke]);
+  }, [invoke]);
 
   // Hybrid auto-open, as a pure question about the current query. Asked of the CATALOG, not of
   // `items`, because the send row matches everything and would make the rule vacuous.
@@ -406,7 +415,7 @@ export function useCanvasCommandSheet({
       if (item.cycle) setLaunchAccount(null);
       // "Open file…" only readies the bar: keep the sheet and hand focus back for typing.
       if (item.action.kind === "custom" && item.action.keepOpen) {
-        onInvoke?.();
+        invoke();
         return true;
       }
       // The send row consumes the query itself (the bar clears on submit); a catalog row does not,
@@ -415,7 +424,7 @@ export function useCanvasCommandSheet({
       close();
       return true;
     },
-    [items, safeIndex, runCommand, onClearQuery, onInvoke, close],
+    [items, safeIndex, runCommand, onClearQuery, invoke, close],
   );
 
   const handleKeyDown = useCallback(

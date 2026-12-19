@@ -270,10 +270,8 @@ describe("matchLocalIntent (0-token fast path)", () => {
   });
 
   it("bails to the LLM (null) for compound, content-bearing, or unknown requests", () => {
-    expect(match("create a terminal and a note")).toBeNull(); // compound
-    expect(match("focus Skye and close Rex")).toBeNull(); // compound
-    expect(match("close Rex dan focus Skye")).toBeNull(); // compound (Indonesian "dan")
-    expect(match("buat terminal dan sebuah note")).toBeNull(); // compound (Indonesian "dan")
+    expect(match("focus Skye and close Rex")).toBeNull(); // compound aimed at names
+    expect(match("close Rex dan focus Skye")).toBeNull(); // compound aimed at names (Indonesian "dan")
     expect(match("create a note that says hello")).toBeNull(); // content-bearing
     expect(match("spawn a claude agent to build the hero")).toBeNull(); // briefed spawn
     expect(match("do something clever")).toBeNull(); // unrecognized
@@ -392,9 +390,27 @@ describe("matchLocalIntent — compound multi-runner spawn (0-token)", () => {
     ]);
   });
 
+  it("resolves a compound of make-something clauses locally, in order, borrowing the first verb", () => {
+    expect(match("open 3 claude agents and music player")).toEqual([
+      { action: "spawn_agent", runner: "claude" },
+      { action: "spawn_agent", runner: "claude" },
+      { action: "spawn_agent", runner: "claude" },
+      { action: "create_node", nodeType: "music" },
+    ]);
+    expect(match("create a terminal and a note")).toEqual([
+      { action: "create_node", nodeType: "terminal" },
+      { action: "create_node", nodeType: "note" },
+    ]);
+    expect(match("buat terminal dan note")).toEqual([
+      { action: "create_node", nodeType: "terminal" },
+      { action: "create_node", nodeType: "note" },
+    ]);
+    // One clause the fast path cannot read sends the whole sentence to the planner.
+    expect(match("open a terminal and do something clever")).toBeNull();
+  });
+
   it("bails to the LLM when any clause is not a spawn (mixed compound), preserving accuracy", () => {
     expect(match("open claude and close Rex")).toBeNull();
-    expect(match("create a terminal and a note")).toBeNull();
     expect(match("focus Skye and close Rex")).toBeNull();
     // No strong signal (bare runner names) stays with the planner — conservative.
     expect(match("claude and codex")).toBeNull();

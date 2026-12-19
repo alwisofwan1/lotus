@@ -127,6 +127,7 @@ export function buildNlIntentPrompt(input: NlIntentPromptInput): string {
     'Be pragmatic with spawn_agent runners (this bar is voice-first, so names get mis-heard): if a spoken runner is an approximate match to a listed runner (e.g. "Weasley" → a "acme" runner), USE the closest listed runner. Treat generic phrases like "cloud agent"/"a cloud one" as claude. Prefer a best-guess spawn over an {"error"} asking to clarify — only error if there is genuinely no reasonable match.',
     'For an informational question about the visible canvas itself (e.g. "how many agents are here?", "what can you do?") that is NOT an action, choose outcome "answer" with one short grounded sentence in the same language as the user. Use only facts explicitly listed above.',
     'You cannot inspect or analyze repository files, source code, the codebase, or project architecture. For those requests choose outcome "error" with "Select a coding agent so it can inspect the repository."; never invent an answer or Canvas action.',
+    'One request can ask for several things at once ("open 3 claude agents and a music player", "add a note and a terminal"): return outcome "intents" with one element per action, in the order asked — different actions mix freely in one array. Never refuse a request because it combines actions.',
     'If the request does not map to any action or grounded visible-canvas answer, choose outcome "error" with a short reason in the same language as the user.',
     "",
     `User request: ${input.text}`,
@@ -301,8 +302,10 @@ export function parseNlIntents(raw: string): NlCanvasIntent[] | { error: string 
       const hasIntents = Array.isArray(obj.intents) && obj.intents.length > 0;
       const hasAnswer = !!str(obj.answer);
       const hasError = !!str(obj.error);
+      // A model filling every required field often adds a courtesy sentence in "answer" beside real
+      // intents ("Opening 3 agents…"); the intents are the outcome, so that alone must not void them.
       const valid =
-        (obj.outcome === "intents" && hasIntents && !hasAnswer && !hasError)
+        (obj.outcome === "intents" && hasIntents && !hasError)
         || (obj.outcome === "answer" && !hasIntents && hasAnswer && !hasError)
         || (obj.outcome === "error" && !hasIntents && !hasAnswer && hasError);
       if (!valid) return { error: PARSE_FAILURE };
@@ -310,7 +313,7 @@ export function parseNlIntents(raw: string): NlCanvasIntent[] | { error: string 
     const explicitError = str(obj.error);
     if (explicitError) return { error: explicitError };
     // Conversational/informational reply (not a canvas action) — surfaced + spoken, not an error.
-    const answer = str(obj.answer);
+    const answer = obj.outcome === "intents" ? null : str(obj.answer);
     if (answer) return { answer };
     if (Array.isArray(obj.intents)) return parseIntentList(obj.intents);
     return parseIntentList([obj]);

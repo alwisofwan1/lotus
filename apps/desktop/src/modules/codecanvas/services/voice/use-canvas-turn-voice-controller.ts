@@ -31,14 +31,13 @@ import {
   createVoiceTurnId,
   recordVoiceTurnDiagnostic,
   updateVoiceTurnDiagnostic,
-  type VoiceTurnMilestone,
-  type VoiceTurnMilestoneName,
   type VoiceTurnRoute,
 } from "./voice-turn-diagnostics";
 import { assessTranscriptLanguageIntegrity, languageMismatchMessage } from "./transcript-language-integrity";
 import { usePushToTalkSession } from "@/modules/voice-core/use-push-to-talk-session";
 import type { PushToTalkHandlers, PushToTalkPhase, PushToTalkTurn } from "@/modules/voice-core/push-to-talk-session";
 import { waitForClassicVoiceStage } from "./classic-voice-stage-deadline";
+import { createTurnClock, type TurnClock } from "./voice-turn-clock";
 import { useCanvasHeldPrompt, type CanvasHeldPrompt, type CanvasHeldPromptOutcome } from "./use-canvas-held-prompt";
 
 const MAX_RECORDING_MS = 30_000;
@@ -118,6 +117,8 @@ export interface CanvasTurnVoiceController {
   voiceOpen: boolean;
   /** Typed Enter through the session's in-flight guard. False = refused (a turn is in flight). */
   submitTyped: (text: string) => boolean;
+  /** A typed Enter's write to an agent or terminal is still settling. */
+  typedSending: boolean;
   /** Enter in the empty bar: send the Held Prompt. */
   sendHeldPrompt: () => CanvasHeldPromptOutcome;
   /** Escape in the bar: clear the Held Prompt from the agent's prompt. */
@@ -125,27 +126,6 @@ export interface CanvasTurnVoiceController {
   onMic: () => void;
   /** The Live Voice button and ⌘⇧U: start Canvas Live Voice, or end the running session. */
   toggleLive: () => void;
-}
-
-/** Stop-to-delivery milestones of one spoken turn, in monotonic elapsed ms from mic stop. */
-interface TurnClock {
-  turnId: string;
-  startedAt: number;
-  milestones: VoiceTurnMilestone[];
-  mark: (name: VoiceTurnMilestoneName) => void;
-  last: () => number;
-}
-
-function createTurnClock(turnId: string): TurnClock {
-  const startedAt = performance.now();
-  const milestones: VoiceTurnMilestone[] = [];
-  let lastMs = 0;
-  const mark = (name: VoiceTurnMilestoneName) => {
-    lastMs = Math.max(lastMs, Math.round(performance.now() - startedAt));
-    milestones.push({ name, elapsedMs: lastMs });
-  };
-  mark("mic_stop");
-  return { turnId, startedAt, milestones, mark, last: () => lastMs };
 }
 
 /** Turn a getUserMedia/provider failure into an actionable message for the command bar. */
@@ -266,6 +246,11 @@ export function useCanvasTurnVoiceController({
     onSpectrum(bands);
   }, [onSpectrum]);
   const stt = useSpeechToText({ onError: (msg) => setTrace({ text: msg, tone: "error" }), onSpectrum: handleSpectrum });
+  // `stt` and `live` are new objects each render: callbacks and window listeners read them through refs.
+  const sttRef = useRef(stt);
+  sttRef.current = stt;
+  const liveRef = useRef(live);
+  liveRef.current = live;
   const { openSettings } = useLotusSettings();
 
   const clearCapture = useCallback(() => {
@@ -615,17 +600,17 @@ export function useCanvasTurnVoiceController({
       return;
     }
     clearCapture();
-    stt.cancel();
+    sttRef.current.cancel();
     setTrace({ text: "Voice input cancelled.", tone: "error" });
-  }, [clearCapture, clearRecordTimer, ptt, setTrace, stt]);
+  }, [clearCapture, clearRecordTimer, ptt, setTrace]);
 
   // Mic button / hotkey. The session decides: open the mic, stop and transcribe, or supersede a turn
   // that is still transcribing or delivering (its late result never applies).
   const beginVoice = useCallback(
     async (forced?: VoiceMode) => {
-      if (busy || stt.starting) return;
+      if (busy || sttRef.current.starting) return;
       const recording = ptt.getPhase() === "recording";
-      if (!recording && !stt.available) {
+      if (!recording && !sttRef.current.available) {
         setTrace({ text: "Voice input needs a provider — enable one in Settings → Voice.", tone: "error" });
         openSettings({ from: "dictate" }); // land on setup, not just a hint about where it is
         return;
@@ -634,7 +619,7 @@ export function useCanvasTurnVoiceController({
       ptt.press();
       await ptt.settled();
     },
-    [busy, openSettings, ptt, setTrace, stt],
+    [busy, openSettings, ptt, setTrace],
   );
 
   const submitTyped = useCallback((text: string) => {
@@ -670,6 +655,7 @@ export function useCanvasTurnVoiceController({
 
   // The app-level keys (Voice Core). Canvas has both actions; the chords live in the app voice store.
   const toggleLive = useCallback(() => {
+    const live = liveRef.current, stt = sttRef.current;
     if (!live.available) {
       setTrace({ text: "Live Voice needs a provider — enable one in Settings → Voice.", tone: "error" });
       openSettings({ from: "dictate" });
@@ -678,7 +664,7 @@ export function useCanvasTurnVoiceController({
       if (stt.recording || stt.starting || stt.transcribing) cancelRecording();
       void live.start();
     }
-  }, [cancelRecording, live, openSettings, setTrace, stt.recording, stt.starting, stt.transcribing]);
+  }, [cancelRecording, openSettings, setTrace]);
   useVoiceHotkeyHandlers({ pushToTalk: keyPress, pushToTalkRelease: release, pushToTalkTap: tapped, liveVoice: toggleLive });
 
   useEffect(() => {
@@ -748,15 +734,15 @@ export function useCanvasTurnVoiceController({
         if (turnLive) {
           e.preventDefault();
           cancelRecording();
-        } else if (live.active) {
+        } else if (liveRef.current.active) {
           e.preventDefault();
-          live.stop();
+          liveRef.current.stop();
         }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [cancelRecording, live, turnLive]);
+  }, [cancelRecording, turnLive]);
 
   return {
     adapter,
@@ -770,6 +756,7 @@ export function useCanvasTurnVoiceController({
     beginVoice,
     cancelRecording,
     submitTyped,
+    typedSending: typedTurn && ptt.phase === "delivering",
     turnLive,
     voiceOpen: capturingNow,
     sendHeldPrompt: heldPrompt.send,

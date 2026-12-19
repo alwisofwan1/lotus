@@ -157,6 +157,32 @@ function matchCompoundSpawn(q: string): NlCanvasIntent[] | null {
   return strongSignal ? out : null;
 }
 
+/**
+ * A compound whose every clause is itself a local command ("open 3 claude agents and music player",
+ * "add a note and a terminal") resolves locally, clause by clause, in the order spoken. A clause with
+ * no verb borrows the first clause's ("… and music player" → "open music player"). One clause the
+ * fast path cannot read sends the whole sentence to the planner, so it still never half-runs.
+ *
+ * Only clauses that MAKE something qualify. A clause aimed at a name ("focus Skye", "close Rex")
+ * stays with the planner: "and" can sit inside a node's name, and splitting there would aim at the
+ * wrong node — the reason the fast path refused every compound before.
+ */
+const COMPOUND_SAFE = new Set<NlCanvasIntent["action"]>(["spawn_agent", "create_node", "open_browser", "arrange"]);
+
+function matchCompoundLocal(cmd: string, ctx: LocalMatchCtx): NlCanvasIntent[] | null {
+  const clauses = cmd.split(/\s*,\s*|\s+(?:and|dan|then|lalu|terus)\s+/i).map((c) => c.trim()).filter(Boolean);
+  if (clauses.length < 2) return null;
+  const verb = clauses[0].match(/^(\S+)\s/)?.[1];
+  const out: NlCanvasIntent[] = [];
+  for (const clause of clauses) {
+    const hit = matchLocalIntent(clause, ctx, false) ?? (verb ? matchLocalIntent(`${verb} ${clause}`, ctx, false) : null);
+    if (!hit || !hit.every((intent) => COMPOUND_SAFE.has(intent.action))) return null;
+    out.push(...hit);
+  }
+  const spawns = out.filter((i) => i.action === "spawn_agent").length;
+  return spawns > MAX_NL_SPAWN_COUNT ? null : out;
+}
+
 export interface LocalMatchCtx {
   /** Node kinds the bar may create — gates `create_node` so only real kinds match. */
   nodeKinds: readonly CanvasCreateNodeKind[];
@@ -213,7 +239,7 @@ function matchBrowserNavigation(q: string): NlCanvasIntent[] | null {
   return null;
 }
 
-export function matchLocalIntent(text: string, ctx: LocalMatchCtx): NlCanvasIntent[] | null {
+export function matchLocalIntent(text: string, ctx: LocalMatchCtx, allowCompound = true): NlCanvasIntent[] | null {
   const raw = text.trim();
   if (!raw) return null;
 
@@ -267,8 +293,8 @@ export function matchLocalIntent(text: string, ctx: LocalMatchCtx): NlCanvasInte
   // entirely of spawn clauses ("open claude and cursor agents") just concatenates spawn intents, so
   // it resolves locally (0-token) instead of paying the planner round-trip.
   if (/\b(?:and|dan)\b/.test(q)) {
-    const compoundSpawn = matchCompoundSpawn(q);
-    return compoundSpawn ?? null;
+    if (!allowCompound) return null;
+    return matchCompoundSpawn(q) ?? matchCompoundLocal(cmd, ctx);
   }
 
   // arrange / tidy (EN + ID: rapikan / rapihkan / atur / bereskan / tata — the user speaks Indonesian)

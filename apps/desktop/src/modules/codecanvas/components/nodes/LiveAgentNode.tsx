@@ -96,10 +96,7 @@ import { filterLiveAgentTerminalInput } from "../../services/live-agent-terminal
 import { planLiveAgentPaste } from "../../services/live-agent-paste";
 import { caretAnchorOffset } from "../../services/live-agent-caret-anchor";
 import { createPtySubmitQueue, type PtySubmitQueue } from "../../services/pty-submit-queue";
-import {
-  enqueueLiveAgentStartupDispatch,
-  flushLiveAgentDispatchBuffer,
-} from "../../services/live-agent-dispatch-buffer";
+import { useLiveAgentDispatchGate } from "../../hooks/useLiveAgentDispatchGate";
 import { canvasRuntimePaneId, canvasRuntimeScope } from "../../services/canvas-runtime-scope";
 import { useAgentReplyRegistration } from "../../hooks/useAgentReplyRegistration";
 import { useLiveAgentRunRegistration } from "../../hooks/useLiveAgentRunRegistration";
@@ -588,38 +585,14 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
   // buffer now and flush it once ready, so a prompt sent during startup is not dropped.
   const accepts = pty.status === "connected" && canQueueToLiveAgent(phase);
 
-  // Dispatch queueing: submit immediately when ready, otherwise buffer until the agent becomes ready.
-  const canReplyRef = useRef(canReply);
-  canReplyRef.current = canReply;
-  const pendingDispatchRef = useRef<string[]>([]);
-  const dispatchOrQueue = useCallback(
-    (text: string) => {
-      if (canReplyRef.current) return submitToPty(text);
-      const rejected = enqueueLiveAgentStartupDispatch(pendingDispatchRef.current, text);
-      if (rejected !== undefined) {
-        return Promise.reject(new Error("Live agent startup dispatch buffer is full."));
-      }
-    },
-    [submitToPty],
-  );
+  // Dispatch queueing: submit when ready and nothing waits, else queue in order; a startup buffer
+  // flushes once ready, each message its own PTY turn, and stops at the first failed write.
+  const dispatchOrQueue = useLiveAgentDispatchGate(canReply, submitToPty, () => setPhase("failed"));
 
   // Reuse the shared reply registry: a live persona accepts dispatched tasks/messages exactly like
   // headless agents do — so the team composer, NL command bar, and handoffs all drive it unchanged.
   // `insert` types into the prompt WITHOUT Enter (skill drop inserts /skill so the user can add context).
   useAgentReplyRegistration(id, canReply, dispatchOrQueue, undefined, (text) => ptyWriteRef.current?.(text), accepts);
-
-  // Flush startup-buffered dispatches once the agent is ready. Keep every message as its own PTY
-  // turn: joining separate voice/user intents into one prompt changes their meaning and gives only
-  // one Enter receipt. The pure flusher waits for each native-confirmed submit before starting next.
-  useEffect(() => {
-    if (!canReply || pendingDispatchRef.current.length === 0) return;
-    const queued = pendingDispatchRef.current.splice(0);
-    let active = true;
-    void flushLiveAgentDispatchBuffer(queued, submitToPty).then((result) => {
-      if (active && result.failed.length > 0) setPhase("failed");
-    });
-    return () => { active = false; };
-  }, [canReply, submitToPty]);
 
   // Keep stable refs to the latest PTY write/resize for the xterm + controller wiring. Every
   // input path (typing, submit queue, insert, paste) funnels through ptyWriteRef, so this is the

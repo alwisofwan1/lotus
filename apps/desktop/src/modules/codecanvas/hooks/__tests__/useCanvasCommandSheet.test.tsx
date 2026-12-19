@@ -440,3 +440,44 @@ describe("command sheet — Open file…", () => {
     expect(rows().some((r) => /Search project files/.test(r.textContent ?? ""))).toBe(false);
   });
 });
+
+describe("useCanvasCommandSheet — inline callbacks from the bar", () => {
+  it("keeps its rows and its ⌘K listener when the bar re-renders with new callbacks", async () => {
+    const { renderHook } = await import("@testing-library/react");
+    const addListener = vi.spyOn(window, "addEventListener");
+    const sends: Array<ReturnType<typeof vi.fn>> = [];
+    const nodes: Node[] = [];
+    const runCommand = vi.fn();
+    const onClearQuery = vi.fn();
+    const { result, rerender } = renderHook(() => {
+      const onSend = vi.fn();
+      sends.push(onSend);
+      return useCanvasCommandSheet({
+        query: "make it so",
+        nodes,
+        runCommand,
+        onSend, // inline, as the bar passes it: a new function every render
+        onClearQuery,
+        enabled: true,
+        onInvoke: () => {}, // inline too
+      });
+    });
+    const keyListeners = () => addListener.mock.calls.filter(([type]) => type === "keydown").length;
+    const itemsBefore = result.current.items;
+    const listenersBefore = keyListeners();
+
+    rerender();
+    rerender();
+
+    expect(result.current.items).toBe(itemsBefore);
+    expect(keyListeners()).toBe(listenersBefore);
+    // The send row still reaches the newest callback.
+    const sendRow = result.current.items.findIndex((item) => item.group === "send");
+    const newest = sends.at(-1);
+    act(() => {
+      result.current.run(sendRow);
+    });
+    expect(newest).toHaveBeenCalledTimes(1);
+    addListener.mockRestore();
+  });
+});

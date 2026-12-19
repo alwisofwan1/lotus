@@ -1,64 +1,117 @@
-import { describe, expect, it } from "vitest";
-import {
-  enqueueLiveAgentStartupDispatch,
-  flushLiveAgentDispatchBuffer,
-} from "../live-agent-dispatch-buffer";
+import { describe, expect, it, vi } from "vitest";
+import { createLiveAgentDispatchGate, LIVE_AGENT_DISPATCH_BUFFER_FULL } from "../live-agent-dispatch-buffer";
 
 function deferred() {
   let resolve: () => void = () => {};
-  const promise = new Promise<void>((done) => { resolve = done; });
-  return { promise, resolve };
+  let reject: (err: unknown) => void = () => {};
+  const promise = new Promise<void>((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
 }
 
-describe("flushLiveAgentDispatchBuffer", () => {
-  it("rejects the newest turn at the startup cap instead of silently evicting an accepted turn", () => {
-    const pending: string[] = [];
+/** A submit whose receipts the test releases one by one. */
+function manualSubmit() {
+  const submitted: string[] = [];
+  const receipts: ReturnType<typeof deferred>[] = [];
+  const submit = vi.fn((text: string) => {
+    submitted.push(text);
+    const receipt = deferred();
+    receipts.push(receipt);
+    return receipt.promise;
+  });
+  return { submit, submitted, receipts };
+}
 
-    expect(enqueueLiveAgentStartupDispatch(pending, "first", 2)).toBeUndefined();
-    expect(enqueueLiveAgentStartupDispatch(pending, "second", 2)).toBeUndefined();
-    expect(enqueueLiveAgentStartupDispatch(pending, "third", 2)).toBe("third");
-    expect(pending).toEqual(["first", "second"]);
+const tick = () => new Promise((done) => setTimeout(done, 0));
+
+describe("createLiveAgentDispatchGate", () => {
+  it("rejects the newest turn at the startup cap instead of silently evicting an accepted turn", async () => {
+    const gate = createLiveAgentDispatchGate({ submit: vi.fn(async () => {}), maxPending: 2 });
+
+    expect(gate.dispatch("first", false)).toBeUndefined();
+    expect(gate.dispatch("second", false)).toBeUndefined();
+    await expect(gate.dispatch("third", false)).rejects.toThrow(LIVE_AGENT_DISPATCH_BUFFER_FULL);
+    expect(gate.pending()).toEqual(["first", "second"]);
+  });
+
+  it("submits straight away when ready and nothing waits", async () => {
+    const submit = vi.fn(async () => {});
+    const gate = createLiveAgentDispatchGate({ submit });
+
+    await gate.dispatch("now", true);
+
+    expect(submit).toHaveBeenCalledWith("now");
+    expect(gate.pending()).toEqual([]);
   });
 
   it("preserves queued messages as separate FIFO turns and waits for each receipt", async () => {
-    const first = deferred();
-    const second = deferred();
-    const submitted: string[] = [];
-    const receipts = [first.promise, second.promise];
-    const flushing = flushLiveAgentDispatchBuffer(
-      ["first voice turn", "second voice turn"],
-      (text) => {
-        submitted.push(text);
-        return receipts[submitted.length - 1];
-      },
-    );
+    const { submit, submitted, receipts } = manualSubmit();
+    const gate = createLiveAgentDispatchGate({ submit });
+    gate.dispatch("first voice turn", false);
+    gate.dispatch("second voice turn", false);
 
+    gate.flush();
     expect(submitted).toEqual(["first voice turn"]);
-    first.resolve();
-    await Promise.resolve();
+    receipts[0].resolve();
+    await tick();
     expect(submitted).toEqual(["first voice turn", "second voice turn"]);
-
-    second.resolve();
-    await expect(flushing).resolves.toEqual({
-      written: ["first voice turn", "second voice turn"],
-      failed: [],
-    });
+    receipts[1].resolve();
+    await tick();
+    expect(gate.pending()).toEqual([]);
   });
 
-  it("continues flushing accepted turns after one native submission fails", async () => {
-    const submitted: string[] = [];
-    const result = await flushLiveAgentDispatchBuffer(
-      ["broken turn", "recoverable turn"],
-      async (text) => {
-        submitted.push(text);
-        if (text === "broken turn") throw new Error("native write failed");
-      },
-    );
+  it("queues a prompt sent once ready behind the startup prompts still flushing", async () => {
+    const { submit, submitted, receipts } = manualSubmit();
+    const gate = createLiveAgentDispatchGate({ submit });
+    gate.dispatch("startup 1", false);
+    gate.dispatch("startup 2", false);
+    gate.flush();
 
-    expect(submitted).toEqual(["broken turn", "recoverable turn"]);
-    expect(result).toEqual({
-      written: ["recoverable turn"],
-      failed: ["broken turn"],
-    });
+    // The agent is ready now, but startup 2 has not been written yet.
+    const late = gate.dispatch("late", true);
+    expect(late).toBeInstanceOf(Promise);
+    expect(submitted).toEqual(["startup 1"]);
+
+    receipts[0].resolve();
+    await tick();
+    expect(submitted).toEqual(["startup 1", "startup 2"]);
+    receipts[1].resolve();
+    await tick();
+    expect(submitted).toEqual(["startup 1", "startup 2", "late"]);
+    receipts[2].resolve();
+    await expect(late).resolves.toBeUndefined();
+  });
+
+  it("stops at the first failed submit and reports what was never sent", async () => {
+    const { submit, submitted, receipts } = manualSubmit();
+    const onFlushFailed = vi.fn();
+    const gate = createLiveAgentDispatchGate({ submit, onFlushFailed });
+    gate.dispatch("ok turn", false);
+    gate.dispatch("broken turn", false);
+    gate.dispatch("after", false);
+    gate.flush();
+    const late = gate.dispatch("late", true);
+    const lateSettled = late?.catch((err: unknown) => err);
+
+    receipts[0].resolve();
+    await tick();
+    receipts[1].reject(new Error("native write failed"));
+    await tick();
+
+    expect(submitted).toEqual(["ok turn", "broken turn"]);
+    expect(onFlushFailed).toHaveBeenCalledWith({ written: ["ok turn"], failed: "broken turn", unsent: ["after", "late"] });
+    expect(await lateSettled).toBeInstanceOf(Error);
+    expect(gate.pending()).toEqual([]);
+  });
+
+  it("submits directly again once a flush has drained", async () => {
+    const submit = vi.fn(async (_text: string) => {});
+    const gate = createLiveAgentDispatchGate({ submit });
+    gate.dispatch("startup", false);
+    gate.flush();
+    await tick();
+
+    await gate.dispatch("next", true);
+
+    expect(submit.mock.calls.map(([text]) => text)).toEqual(["startup", "next"]);
   });
 });

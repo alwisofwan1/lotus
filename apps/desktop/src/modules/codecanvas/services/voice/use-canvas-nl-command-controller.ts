@@ -9,7 +9,7 @@ import { createLatencyTrace } from "../nl-latency";
 import { agentStatusRegistry } from "../agent-status-registry";
 import { createAgentMessagingDeps, sendAgentMessageTracked, type AgentMessageDeliveryReceipt } from "../canvas-agent-messaging";
 import { waitForClassicVoiceStage } from "./classic-voice-stage-deadline";
-import { createCanvasCommandDeliveryEvents, type CanvasCommandDeliveryEvent } from "../canvas-command-delivery";
+import { createCanvasCommandDeliveryEvent, type CanvasCommandDeliveryEvent } from "../canvas-command-delivery";
 import { collectDiagrams, formatCurrentDiagrams } from "../agent-draw/diagram-edit";
 import { buildAgentProfile, gatherDispatchWorkspaceContext } from "../canvas-dispatch-context";
 import { createNlModelCaller, type NlModelCaller, type NlTransportNotice } from "../nl-model-transport";
@@ -104,7 +104,7 @@ export interface CanvasNlCommandController {
   getModelCaller: () => NlModelCaller;
   /** False when the command did not run: an error, a failed write, or a cancelled turn. */
   submitQuery: (rawQuery: string, options?: CanvasNlSubmitOptions) => Promise<boolean>;
-  applyPending: () => void;
+  applyPending: () => Promise<void>;
   cancelPending: () => void;
   cancelClarify: () => void;
   dismissProviderNotice: () => void;
@@ -139,7 +139,11 @@ export function useCanvasNlCommandController({
   const modelCallerRef = useRef<{ cwd: string; caller: NlModelCaller } | null>(null);
   // Clarify picks bypass the Push-to-Talk session, so they keep their own guard. A ref, not `busy`:
   // two clicks in the same tick both read the same render's `busy === false`.
-  const clarifyInFlightRef = useRef(false);
+  const sideTurnInFlightRef = useRef(false);
+  // A clarify or confirm click runs outside any Push-to-Talk turn, so it gets its own signal.
+  const sideTurnAbortRef = useRef<AbortController | null>(null);
+  // The sentence the clarify question came from: the pick finishes THAT turn, not just the name.
+  const clarifyTurnRef = useRef<{ query: string; input?: CanvasNlSubmitOptions["input"] }>({ query: "" });
 
   const getModelCaller = useCallback(() => {
     const current = modelCallerRef.current;
@@ -166,6 +170,7 @@ export function useCanvasNlCommandController({
     () => () => {
       modelCallerRef.current?.caller.dispose();
       modelCallerRef.current = null;
+      sideTurnAbortRef.current?.abort();
     },
     [],
   );
@@ -184,7 +189,7 @@ export function useCanvasNlCommandController({
       let anyQueued = false;
       const realIds: (string | undefined)[] = [];
       const touchedIds: string[] = [];
-      const receipts: Array<{ summary: string; completion: Promise<AgentMessageDeliveryReceipt[]> }> = [];
+      const receipts: Array<{ summary: string; text: string; completion: Promise<AgentMessageDeliveryReceipt[]> }> = [];
       batch.forEach((res, i) => {
         const bound = bindBatchNodeIds(res.effect, realIds);
         if (!bound) {
@@ -196,7 +201,7 @@ export function useCanvasNlCommandController({
           dispatch: (agentId, message) => {
             const send = sendAgentMessageTracked(agentId, message, agentStatusRegistry.list(), createAgentMessagingDeps());
             // A target with no session is reported as undelivered below, not as a failed write.
-            if (send.delivered.length || send.queued.length) receipts.push({ summary: res.summary, completion: send.completion });
+            if (send.delivered.length || send.queued.length) receipts.push({ summary: res.summary, text: message, completion: send.completion });
             return send;
           },
           runApp,
@@ -209,34 +214,37 @@ export function useCanvasNlCommandController({
         } else if (bound.kind === "app") {
           if (outcome.appDelivered === false) failed.push(`${res.summary} — not available here`);
         } else if (bound.kind === "dispatch" && outcome.send) {
-          createCanvasCommandDeliveryEvents({
-            source: "nl-command",
-            targetNodeId: bound.agentId,
-            text: bound.text,
-            result: outcome.send,
-          }).forEach((event) => onCommandDelivery?.(event));
           if (outcome.send.delivered.length === 0 && outcome.send.queued.length === 0) undelivered.push(res.summary);
         }
       });
 
-      for (const { summary, completion } of receipts) {
-        let settled: AgentMessageDeliveryReceipt[];
-        try {
-          settled = await waitForClassicVoiceStage(completion, {
-            stage: "Agent delivery confirmation",
-            timeoutMs: DISPATCH_RECEIPT_TIMEOUT_MS,
-            signal,
-          });
-        } catch {
-          if (signal?.aborted) return false;
-          failed.push(`${summary} — delivery confirmation timed out, write status is unknown`);
-          continue;
-        }
-        const failure = settled.find((receipt) => receipt.state === "failed");
-        if (failure) failed.push(`Couldn't deliver: ${summary} — ${failure.error ?? "agent prompt delivery failed"}`);
-        else if (settled.some((receipt) => receipt.state === "queued")) anyQueued = true;
-      }
+      // Every receipt is awaited at once, so N dispatches wait for the slowest, not their sum.
+      const settledReceipts = await Promise.allSettled(
+        receipts.map(({ completion }) =>
+          waitForClassicVoiceStage(completion, { stage: "Agent delivery confirmation", timeoutMs: DISPATCH_RECEIPT_TIMEOUT_MS, signal }),
+        ),
+      );
       if (signal?.aborted) return false;
+      settledReceipts.forEach((settled, i) => {
+        const { summary, text } = receipts[i];
+        if (settled.status === "rejected") {
+          failed.push(`${summary} — delivery confirmation timed out, write status is unknown`);
+          return;
+        }
+        // The delivery cue follows the receipt, as dictation's does: a failed write never cues "delivered".
+        for (const receipt of settled.value) {
+          if (receipt.state !== "written" && receipt.state !== "queued") continue;
+          onCommandDelivery?.(createCanvasCommandDeliveryEvent({
+            source: "nl-command",
+            targetNodeId: receipt.agentId,
+            text,
+            outcome: receipt.state === "written" ? "delivered" : "queued",
+          }));
+        }
+        const failure = settled.value.find((receipt) => receipt.state === "failed");
+        if (failure) failed.push(`Couldn't deliver: ${summary} — ${failure.error ?? "agent prompt delivery failed"}`);
+        else if (settled.value.some((receipt) => receipt.state === "queued")) anyQueued = true;
+      });
 
       if (undelivered.length || unresolved.length || failed.length) {
         const parts = [
@@ -268,6 +276,22 @@ export function useCanvasNlCommandController({
     [onCommandDelivery, runApp, runCommand, setTrace, speechGate, sttLanguage],
   );
 
+  // The bar empties at once so a send feels instant; a command that did not run puts the text back,
+  // next to the error `apply` already showed, so the user's prompt is never lost.
+  const applyClearingText = useCallback(
+    async (batch: NlResolution[], query: string, signal?: AbortSignal): Promise<boolean> => {
+      setText("");
+      let ok = false;
+      try {
+        ok = await apply(batch, query, signal);
+        return ok;
+      } finally {
+        if (!ok && !signal?.aborted) setText(query);
+      }
+    },
+    [apply, setText],
+  );
+
   const finishResolved = useCallback(
     async (resolutions: NlResolution[], query: string, options?: CanvasNlSubmitOptions): Promise<boolean> => {
       const optimistic = summarizeResolutions(resolutions).trace;
@@ -278,7 +302,7 @@ export function useCanvasNlCommandController({
         projectName: cwd.split("/").filter(Boolean).pop() ?? null,
         agentProfile: (id) => buildAgentProfile(id, nodes, agentStatusRegistry.list()),
         callModel: model,
-        getWorkspace: () => gatherDispatchWorkspaceContext({ rootDir: cwd, nodes }),
+        getWorkspace: () => gatherDispatchWorkspaceContext({ rootDir: cwd, nodes, signal: options?.signal }),
       });
       if (options?.signal?.aborted) return false;
       // Typed: confirm destructive actions. Push-to-Talk: confirm only a bulk close, because a
@@ -291,10 +315,9 @@ export function useCanvasNlCommandController({
         setPending(batch);
         return true;
       }
-      setText("");
-      return apply(batch, query, options?.signal);
+      return applyClearingText(batch, query, options?.signal);
     },
-    [apply, callModel, cwd, getModelCaller, nodes, setText],
+    [apply, applyClearingText, callModel, cwd, getModelCaller, nodes],
   );
 
   const submitQuery = useCallback(
@@ -329,6 +352,7 @@ export function useCanvasNlCommandController({
         if (signal?.aborted) return false;
         if ("error" in result) {
           if (result.clarify) {
+            clarifyTurnRef.current = { query, input: options?.input };
             setClarify(result.clarify);
             return true;
           }
@@ -350,7 +374,6 @@ export function useCanvasNlCommandController({
         return false;
       } finally {
         console.info(latency.summary());
-        clarifyInFlightRef.current = false;
         setBusy(false);
         setProgress(null);
       }
@@ -358,10 +381,33 @@ export function useCanvasNlCommandController({
     [activeProjectId, callModel, edges, finishResolved, getModelCaller, nodes, previousProjectId, projects, setText, setTrace, speechGate, sttLanguage],
   );
 
+  /** A clarify pick or a confirm click: one at a time, busy while it runs, its errors shown. */
+  const runSideTurn = useCallback(
+    async (work: (signal: AbortSignal) => Promise<unknown>) => {
+      // A ref, not `busy`: two clicks in the same tick both read the same render's `busy === false`.
+      if (sideTurnInFlightRef.current) return;
+      sideTurnInFlightRef.current = true;
+      const controller = new AbortController();
+      sideTurnAbortRef.current = controller;
+      setBusy(true);
+      try {
+        await work(controller.signal);
+      } catch (err) {
+        if (!controller.signal.aborted) showCommandError(err, setTrace);
+      } finally {
+        sideTurnInFlightRef.current = false;
+        if (sideTurnAbortRef.current === controller) sideTurnAbortRef.current = null;
+        setBusy(false);
+        setProgress(null);
+      }
+    },
+    [setTrace],
+  );
+
   const onClarifyPick = useCallback(
     async (chosenId: string) => {
       const pendingClarify = clarify;
-      if (!pendingClarify) return;
+      if (!pendingClarify || sideTurnInFlightRef.current) return;
       setClarify(null);
       const resolutions = resolveClarifiedIntents(
         pendingClarify.intents,
@@ -381,27 +427,19 @@ export function useCanvasNlCommandController({
         setTrace({ text: resolutions.error, tone: "error" });
         return;
       }
-      if (clarifyInFlightRef.current) return;
-      clarifyInFlightRef.current = true;
-      setBusy(true);
-      try {
-        await finishResolved(resolutions, pendingClarify.ambiguousName);
-      } catch (err) {
-        showCommandError(err, setTrace);
-      } finally {
-        setBusy(false);
-        setProgress(null);
-      }
+      const turn = clarifyTurnRef.current;
+      const query = turn.query || pendingClarify.ambiguousName;
+      await runSideTurn((signal) => finishResolved(resolutions, query, { input: turn.input, signal }));
     },
-    [activeProjectId, clarify, finishResolved, nodes, previousProjectId, projects, setTrace],
+    [activeProjectId, clarify, finishResolved, nodes, previousProjectId, projects, runSideTurn, setTrace],
   );
 
-  const applyPending = useCallback(() => {
+  const applyPending = useCallback(async () => {
     if (!pending) return;
-    void apply(pending, pendingQueryRef.current);
+    const batch = pending;
     setPending(null);
-    setText("");
-  }, [apply, pending, setText]);
+    await runSideTurn((signal) => applyClearingText(batch, pendingQueryRef.current, signal));
+  }, [applyClearingText, pending, runSideTurn]);
 
   const cancelPending = useCallback(() => {
     setPending(null);
