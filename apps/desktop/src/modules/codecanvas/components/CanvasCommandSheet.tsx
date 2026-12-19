@@ -1,5 +1,5 @@
 "use client";
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, memo, useEffect, useRef } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { GROUP_LABEL, TAG_VERB, type SheetItem } from "../services/commands/command-sheet-items";
 import { useCanvasOcclusionLock } from "../hooks/useCanvasOcclusionLock";
@@ -56,7 +56,7 @@ interface Props {
   onRun: (index: number) => void;
 }
 
-export function CanvasCommandSheet({ items, activeIndex, query, grouped, sendTarget, onHover, onRun }: Props) {
+export const CanvasCommandSheet = memo(function CanvasCommandSheet({ items, activeIndex, query, grouped, sendTarget, onHover, onRun }: Props) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const shortcut = useFormatShortcut();
   // A native Canvas Browser Node WebView paints above the whole DOM, so it clipped the palette this
@@ -151,4 +151,4 @@ export function CanvasCommandSheet({ items, activeIndex, query, grouped, sendTar
       </div>
     </div>
   );
-}
+});

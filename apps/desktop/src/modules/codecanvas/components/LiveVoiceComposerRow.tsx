@@ -1,4 +1,5 @@
 "use client";
+import { memo } from "react";
 import type { S2sPhase } from "@/modules/voice-core/s2s-session";
 import { liveVoiceStatusText } from "@/modules/voice-core/live-voice-strip";
 import { ComposerTargetLabel, LiveVoiceControls } from "@/modules/workspace-shell/components/composer-voice-parts";
@@ -41,7 +42,7 @@ function describeHealth(health?: S2sHealthSnapshot): string | null {
  * ("→ Lotus"), what Live Voice is doing, and offers End. Children of the input row's grid, like the
  * field and the voice slot they stand in for.
  */
-export function LiveVoiceComposerRow({ phase, agentSpeaking, health, error, onEnd, onRetry, micMuted, onToggleMic, ending, working }: LiveVoiceComposerRowProps) {
+export const LiveVoiceComposerRow = memo(function LiveVoiceComposerRow({ phase, agentSpeaking, health, error, onEnd, onRetry, micMuted, onToggleMic, ending, working }: LiveVoiceComposerRowProps) {
   const isError = phase === "error";
   const healthText = describeHealth(health);
   const status = liveVoiceStatusText({
@@ -80,4 +81,4 @@ export function LiveVoiceComposerRow({ phase, agentSpeaking, health, error, onEn
       </span>
     </>
   );
-}
+});

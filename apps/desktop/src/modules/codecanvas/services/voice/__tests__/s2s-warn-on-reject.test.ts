@@ -23,7 +23,15 @@ describe("warnOnReject", () => {
 
 describe("use-s2s-session", () => {
   it("leaves no voice call's rejection unhandled", () => {
-    const source = readFileSync(join(__dirname, "../use-s2s-session.ts"), "utf8");
+    // The hook and the pieces it was split into: every file that calls the voice port.
+    const files = [
+      "use-s2s-session.ts",
+      "use-s2s-health.ts",
+      "s2s-agent-audio.ts",
+      "s2s-mic-capture.ts",
+      "s2s-response-gate.ts",
+    ];
+    const source = files.map((file) => readFileSync(join(__dirname, "..", file), "utf8")).join("\n");
     const calls = [...source.matchAll(/void portRef\.current\.s2s\.\w+\([^;]*\);/g)].map((m) => m[0]);
     expect(calls.length).toBeGreaterThan(0);
     expect(calls.filter((call) => !call.includes(".catch("))).toEqual([]);

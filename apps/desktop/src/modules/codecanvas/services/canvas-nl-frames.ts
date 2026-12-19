@@ -5,13 +5,13 @@ import type {
   NlCommandContext,
   NlErrorResult,
   NodeNameResolution,
-} from "./canvas-nl-command";
+} from "./nl-command/types";
 import { resolveFrame, tieredMatches, type FrameQuery, type FrameRef } from "./canvas-frames";
 
 /**
  * Frames in the NL Command Bar (LOT2-129, DECISIONS 28): the local fast-path grammar and the Frame
- * name resolver. Pure and type-only coupled to canvas-nl-command, which owns the intent registry and
- * node-name resolution. English + Bahasa Indonesia.
+ * name resolver. Pure and type-only coupled to nl-command/types; nl-command/ owns the intent
+ * registry and node-name resolution. English + Bahasa Indonesia.
  *
  *   create  "buat frame Auth dari T1 dan reviewer" / "make frame Auth from T1 and reviewer"
  *   move in "pindahkan T2 ke Bug triage"           / "move T2 to frame 2"

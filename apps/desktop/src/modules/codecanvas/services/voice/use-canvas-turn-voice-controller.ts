@@ -1,16 +1,12 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useLatestRef } from "../../hooks/useLatestRef";
 import type { Node } from "@xyflow/react";
 import { useSpeechToText } from "@/modules/voice-core/use-speech-to-text";
-import type { VoiceOutcome } from "./voice-intent-router";
-import { getVoiceInputSettings } from "../../hooks/useVoiceInputSettings";
-import { getVoiceAccuracySettings } from "../../hooks/useVoiceAccuracySettings";
 import { useCanvasHotkeys } from "../../hooks/useCanvasHotkeys";
 import { useVoiceHotkeyHandlers } from "@/modules/voice-core/voice-hotkey-context";
 import { useLotusSettings } from "@/modules/lotus-settings/lotus-settings-context";
-import { createLatencyTrace } from "../nl-latency";
 import { buildCanvasVoiceContextFromNodes } from "./canvas-voice-node-context";
-import type { CanvasVoiceContext } from "./canvas-voice-context";
 import { agentStatusRegistry } from "../agent-status-registry";
 import type { VoiceMode } from "./voice-mode";
 import type { SttCaptureMode, SttDecoderContext } from "./stt-hint";
@@ -19,30 +15,34 @@ import type { SpeechGate } from "@/modules/voice-core/speech-gate";
 import type { CanvasNlSubmitOptions } from "./use-canvas-nl-command-controller";
 import type { VoiceLiveTools, VoiceTurnTarget } from "@/modules/voice-core/voice-adapter";
 import type { VoiceHotkeyPressInfo } from "@/modules/voice-core/voice-hotkeys";
-import {
-  createCanvasVoiceAdapter,
-  type CanvasVoiceAdapter,
-  type DictationDeliveryState,
-  type DictationDispatchOptions,
-  type DictationDispatchResult,
+import type {
+  CanvasVoiceAdapter,
+  DictationDispatchOptions,
+  DictationDispatchResult,
 } from "./canvas-voice-adapter";
-import { applyVoiceReplacements } from "./voice-replacements";
-import {
-  createVoiceTurnId,
-  recordVoiceTurnDiagnostic,
-  updateVoiceTurnDiagnostic,
-  type VoiceTurnRoute,
-} from "./voice-turn-diagnostics";
-import { assessTranscriptLanguageIntegrity, languageMismatchMessage } from "./transcript-language-integrity";
+import { createVoiceTurnId } from "./voice-turn-diagnostics";
 import { usePushToTalkSession } from "@/modules/voice-core/use-push-to-talk-session";
 import type { PushToTalkHandlers, PushToTalkPhase, PushToTalkTurn } from "@/modules/voice-core/push-to-talk-session";
 import { waitForClassicVoiceStage } from "./classic-voice-stage-deadline";
 import { createTurnClock, type TurnClock } from "./voice-turn-clock";
 import { useCanvasHeldPrompt, type CanvasHeldPrompt, type CanvasHeldPromptOutcome } from "./use-canvas-held-prompt";
+import { useCanvasVoiceCapture, type CanvasCaptureRoute } from "./use-canvas-voice-capture";
+import { useCanvasTurnAdapter } from "./use-canvas-turn-adapter";
+import { deliverCanvasVoiceTurn } from "./canvas-voice-turn-delivery";
+import { useCanvasVoiceTurnKeys } from "./use-canvas-voice-turn-keys";
+
+export type { CanvasCaptureRoute } from "./use-canvas-voice-capture";
+
+/**
+ * Push-to-Talk and typed turns on the canvas command bar: opens and finishes the mic through the
+ * Push-to-Talk session, hands each turn to delivery, and wires the mic button, hotkeys and the
+ * Live Voice toggle. Composes the adapter + kept-for (`use-canvas-turn-adapter`), the mic-open
+ * snapshot (`use-canvas-voice-capture`), spoken-turn delivery and diagnostics
+ * (`canvas-voice-turn-delivery`, `voice-delivery-milestones`) and the window keys
+ * (`use-canvas-voice-turn-keys`).
+ */
 
 const MAX_RECORDING_MS = 30_000;
-const MIN_CAPTURE_SPECTRUM_FRAMES = 10;
-const SPEECH_LIKE_SPECTRUM_LEVEL = 0.025;
 export const CLASSIC_STT_FINALIZATION_TIMEOUT_MS = 8_000;
 
 type Trace = { text: string; tone: "ok" | "error" };
@@ -88,10 +88,6 @@ export interface CanvasTurnVoiceControllerOptions {
   onSpectrum: (bands: number[]) => void;
 }
 
-export interface CanvasCaptureRoute {
-  context: CanvasVoiceContext;
-  forcedMode: VoiceMode | null;
-}
 
 export interface CanvasTurnVoiceController {
   /** The Canvas Voice Adapter every typed and spoken turn is delivered through. */
@@ -177,89 +173,33 @@ export function useCanvasTurnVoiceController({
   /** Stop-to-delivery timing of the turn being finished; created when the mic stops. */
   const turnClockRef = useRef<TurnClock | null>(null);
   const heldPrompt = useCanvasHeldPrompt({ nodes, writeAgentPrompt });
-  const textRef = useRef(text);
-  /** The node a turn kept in the bar was spoken to: the next typed Enter goes there (ADR-0064). */
-  const keptForRef = useRef<VoiceTurnTarget | null>(null);
-  // The same, for the bar to draw: its Composer Target names this node while the text waits.
-  const [keptFor, setKeptFor] = useState<VoiceTurnTarget | null>(null);
-  const keepFor = (target: VoiceTurnTarget | null) => {
-    keptForRef.current = target;
-    setKeptFor(target);
-  };
-  useEffect(() => {
-    textRef.current = text;
-    // An emptied bar has nothing left to keep for anyone.
-    if (!text.trim()) keptForRef.current = null;
-  }, [text]);
-  // Rebuilt every render on purpose: it reads the latest nodes and routes, and holds no state.
-  const adapter: CanvasVoiceAdapter = createCanvasVoiceAdapter({
-    getNodes: () => nodes,
-    getRoster: () => agentStatusRegistry.list(),
-    getInputSettings: getVoiceInputSettings,
+  const { adapter, keptFor, keptForRef, keepFor } = useCanvasTurnAdapter({
+    nodes,
+    text,
+    setText,
+    focusInput,
+    setTrace,
+    speechGate,
+    heldPrompt,
     hasCommandVerb,
-    routes: {
-      command: (text, options) => submitQuery(text, options),
-      dictate: async (agentId, agentName, text, options) => {
-        // A message for the agent holding a Held Prompt is sent with it, as one, and says so.
-        const joined = heldPrompt.join(agentId);
-        const result = await dispatchDictation(agentId, agentName, text, options);
-        if (joined && result.delivery !== "failed") {
-          setTrace({ text: `Sent together with the text waiting in ${joined}'s prompt.`, tone: "ok" });
-        }
-        return result;
-      },
-      insertAgent: (agentId, agentName, text) => heldPrompt.place(agentId, agentName, text),
-      insertTerminal: (nodeId, text) => insertTerminalDictation?.(nodeId, text) ?? false,
-      submitTerminal: async (nodeId, nodeName, text, options) =>
-        (await submitTerminal?.(nodeId, nodeName, text, options)) !== false,
-      transform: async (nodeId, instruction, selection, signal) =>
-        (await runTransform(nodeId, instruction, selection, signal)) !== false,
-    },
-    ui: {
-      setText,
-      focusInput,
-      setTrace,
-      hasText: () => textRef.current.trim() !== "",
-      keepFor,
-      interruptSpeech: () => speechGate.interrupt(),
-    },
+    submitQuery,
+    dispatchDictation,
+    insertTerminalDictation,
+    submitTerminal,
+    runTransform,
     liveTools,
   });
-  const captureForcedModeRef = useRef<VoiceMode | null>(null);
-  const captureVoiceContextRef = useRef<CanvasVoiceContext | null>(null);
-  /** The Composer Target when the mic opened: the turn goes there whatever has focus later. */
-  const captureTargetRef = useRef<VoiceTurnTarget | null>(null);
-  /** This turn was ended with ⌘Enter: it is sent right away, whatever Send Right Away says. */
-  const sendNowRef = useRef(false);
   /** How this turn stops, for the listening row: held = let go of the key; otherwise press again. */
   const [held, setHeld] = useState(false);
   /** The turn in flight came from typed Enter, not the mic. */
   const [typedTurn, setTypedTurn] = useState(false);
-  // The one piece of capture state the UI renders, so it IS React state (the refs above are read-only
-  // bookkeeping consumed at finalize time and must never repaint the bar mid-capture).
-  const [captureRoute, setCaptureRoute] = useState<CanvasCaptureRoute | null>(null);
-  const captureAudioQualityRef = useRef({ frames: 0, peak: 0, startedAt: 0 });
-  const handleSpectrum = useCallback((bands: number[]) => {
-    const level = bands.length > 0 ? bands.reduce((sum, value) => sum + Math.max(0, value), 0) / bands.length : 0;
-    captureAudioQualityRef.current.frames += 1;
-    captureAudioQualityRef.current.peak = Math.max(captureAudioQualityRef.current.peak, level);
-    onSpectrum(bands);
-  }, [onSpectrum]);
-  const stt = useSpeechToText({ onError: (msg) => setTrace({ text: msg, tone: "error" }), onSpectrum: handleSpectrum });
+  const capture = useCanvasVoiceCapture(onSpectrum);
+  const { captureRoute, clear: clearCapture } = capture;
+  const stt = useSpeechToText({ onError: (msg) => setTrace({ text: msg, tone: "error" }), onSpectrum: capture.handleSpectrum });
   // `stt` and `live` are new objects each render: callbacks and window listeners read them through refs.
-  const sttRef = useRef(stt);
-  sttRef.current = stt;
-  const liveRef = useRef(live);
-  liveRef.current = live;
+  const sttRef = useLatestRef(stt);
+  const liveRef = useLatestRef(live);
   const { openSettings } = useLotusSettings();
-
-  const clearCapture = useCallback(() => {
-    captureForcedModeRef.current = null;
-    captureVoiceContextRef.current = null;
-    captureTargetRef.current = null;
-    setCaptureRoute(null);
-    captureAudioQualityRef.current = { frames: 0, peak: 0, startedAt: 0 };
-  }, []);
 
   const clearRecordTimer = useCallback(() => {
     if (recordTimerRef.current !== null) {
@@ -273,17 +213,10 @@ export function useCanvasTurnVoiceController({
   const startMic = async (turn: PushToTalkTurn): Promise<boolean> => {
     const captureMode = pendingForcedModeRef.current;
     pendingForcedModeRef.current = null;
-    captureAudioQualityRef.current = { frames: 0, peak: 0, startedAt: performance.now() };
-    sendNowRef.current = false;
     setTypedTurn(false);
     const captureVoiceContext = buildCanvasVoiceContextFromNodes(nodes, agentStatusRegistry.list());
-    captureForcedModeRef.current = captureMode;
-    captureVoiceContextRef.current = captureVoiceContext;
+    capture.begin(captureVoiceContext, captureMode);
     const focus = captureVoiceContext.focus;
-    captureTargetRef.current = focus ? { id: focus.nodeId, name: focus.name } : null;
-    // Published before the mic actually opens: `starting` is already visible in the bar, and its
-    // Composer Target must not name one target and then flip to another.
-    setCaptureRoute({ context: captureVoiceContext, forcedMode: captureMode });
     try {
       if (live.active) live.stop();
       speechGate.interrupt();
@@ -330,246 +263,6 @@ export function useCanvasTurnVoiceController({
     }
   };
 
-  // The session hands over a non-empty transcript: guard capture quality and language, then route.
-  const deliverVoice = async (transcriptText: string, turn: PushToTalkTurn): Promise<void> => {
-    const clock = turnClockRef.current ?? createTurnClock(createVoiceTurnId());
-    turnClockRef.current = null;
-    const voiceLat = createLatencyTrace();
-    const { turnId, startedAt: transcriptionStartedAt, milestones } = clock;
-    const markMilestone = clock.mark;
-    let transcript = transcriptText;
-    const transcriptionMs = Math.max(0, Math.round(performance.now() - transcriptionStartedAt));
-    markMilestone("stt_final");
-    voiceLat.mark("stt-final");
-    const rawTranscript = transcript;
-    const audioQuality = captureAudioQualityRef.current;
-    captureAudioQualityRef.current = { frames: 0, peak: 0, startedAt: 0 };
-    if (
-      rawTranscript.trim()
-      && audioQuality.frames >= MIN_CAPTURE_SPECTRUM_FRAMES
-      && audioQuality.peak < SPEECH_LIKE_SPECTRUM_LEVEL
-    ) {
-      captureForcedModeRef.current = null;
-      captureVoiceContextRef.current = null;
-      setCaptureRoute(null);
-      const metadata = stt.getLastTurnMetadata?.();
-      const captureMs = audioQuality.startedAt > 0
-        ? Math.max(0, Math.round(transcriptionStartedAt - audioQuality.startedAt))
-        : 0;
-      markMilestone("held_for_review");
-      markMilestone("turn_complete");
-      recordVoiceTurnDiagnostic({
-        turnId,
-        provider: metadata?.provider ?? "unknown",
-        model: metadata?.model,
-        requestedLanguages: metadata?.requestedLanguages ?? [],
-        detectedLanguages: metadata?.detectedLanguages ?? [],
-        rawTranscript,
-        replacementTranscript: rawTranscript,
-        finalTranscript: rawTranscript.trim(),
-        route: "insert",
-        captureQuality: "low-speech",
-        spectrumFrames: audioQuality.frames,
-        peakSpectrumLevel: audioQuality.peak,
-        latencyMs: {
-          capture: captureMs,
-          transcription: transcriptionMs,
-          total: Math.max(transcriptionMs, clock.last()),
-        },
-        milestones,
-      });
-      setText(rawTranscript.trim());
-      focusInput();
-      setTrace({ text: "Detected little or no speech — transcript kept for review and was not submitted.", tone: "error" });
-      return;
-    }
-    const metadata = stt.getLastTurnMetadata?.();
-    const languageIntegrity = assessTranscriptLanguageIntegrity({
-      text: rawTranscript,
-      requestedLanguages: metadata?.requestedLanguages ?? [],
-      detectedLanguages: metadata?.detectedLanguages ?? [],
-    });
-    if (languageIntegrity === "mismatch") {
-      captureForcedModeRef.current = null;
-      captureVoiceContextRef.current = null;
-      setCaptureRoute(null);
-      markMilestone("held_for_review");
-      markMilestone("turn_complete");
-      recordVoiceTurnDiagnostic({
-        turnId,
-        provider: metadata?.provider ?? "unknown",
-        model: metadata?.model,
-        requestedLanguages: metadata?.requestedLanguages ?? [],
-        detectedLanguages: metadata?.detectedLanguages ?? [],
-        rawTranscript,
-        replacementTranscript: rawTranscript,
-        finalTranscript: rawTranscript.trim(),
-        route: "insert",
-        languageIntegrity,
-        latencyMs: {
-          transcription: transcriptionMs,
-          total: Math.max(transcriptionMs, clock.last()),
-        },
-        milestones,
-      });
-      setText(rawTranscript.trim());
-      focusInput();
-      setTrace({
-        text: languageMismatchMessage(metadata?.requestedLanguages ?? []),
-        tone: "error",
-      });
-      return;
-    }
-    transcript = applyVoiceReplacements(
-      transcript,
-      getVoiceAccuracySettings().replacements,
-      "before-ai",
-    );
-    const turnForcedMode = captureForcedModeRef.current;
-    const turnVoiceContext = captureVoiceContextRef.current
-      ?? buildCanvasVoiceContextFromNodes(nodes, agentStatusRegistry.list());
-    // Only with the context it came from: a turn without a mic-open snapshot has no locked target.
-    const turnTarget = captureVoiceContextRef.current ? captureTargetRef.current : undefined;
-    const sendNow = sendNowRef.current;
-    sendNowRef.current = false;
-    captureForcedModeRef.current = null;
-    captureVoiceContextRef.current = null;
-    captureTargetRef.current = null;
-    setCaptureRoute(null);
-    const diagnostic = {
-      turnId,
-      provider: metadata?.provider ?? "unknown",
-      model: metadata?.model,
-      requestedLanguages: metadata?.requestedLanguages ?? [],
-      detectedLanguages: metadata?.detectedLanguages ?? [],
-      rawTranscript,
-      replacementTranscript: transcript,
-      route: "empty" as VoiceTurnRoute,
-      languageIntegrity,
-      latencyMs: {
-        transcription: transcriptionMs,
-        total: Math.max(transcriptionMs, Math.round(performance.now() - transcriptionStartedAt)),
-      },
-      milestones,
-    };
-    const currentLatency = () => {
-      const polishStartedAt = milestones.find((milestone) => milestone.name === "polish_started")?.elapsedMs;
-      const polishFinishedAt = milestones.find((milestone) => milestone.name === "polish_finished")?.elapsedMs;
-      const polishMs = polishStartedAt !== undefined && polishFinishedAt !== undefined
-        ? Math.max(0, polishFinishedAt - polishStartedAt)
-        : undefined;
-      const enterWrittenAt = milestones.find((milestone) => milestone.name === "pty_enter_written")?.elapsedMs;
-      const firstOutputAt = milestones.find((milestone) => milestone.name === "agent_first_output")?.elapsedMs;
-      const agentFirstOutputMs = enterWrittenAt !== undefined && firstOutputAt !== undefined
-        ? Math.max(0, firstOutputAt - enterWrittenAt)
-        : undefined;
-      return {
-        ...diagnostic.latencyMs,
-        ...(polishMs !== undefined ? { polish: polishMs } : {}),
-        ...(agentFirstOutputMs !== undefined ? { agentFirstOutput: agentFirstOutputMs } : {}),
-        total: Math.max(transcriptionMs, clock.last()),
-      };
-    };
-    const recordDiagnostic = (
-      finalTranscript: string,
-      polishedTranscript?: string,
-      delivery?: DictationDeliveryState,
-    ) => {
-      recordVoiceTurnDiagnostic({
-        ...diagnostic,
-        ...(polishedTranscript ? { polishedTranscript } : {}),
-        ...(delivery ? { delivery } : {}),
-        finalTranscript,
-        latencyMs: currentLatency(),
-      });
-    };
-
-    // Auto-sent dictation: its milestones arrive as the write and the agent's first output land.
-    let requested = false;
-    let accepted = false;
-    let enterWritten = false;
-    let turnCompleted = false;
-    let diagnosticRecorded = false;
-    const syncAsyncMilestones = () => {
-      if (!diagnosticRecorded) return;
-      updateVoiceTurnDiagnostic(turnId, { latencyMs: currentLatency(), milestones });
-    };
-    const markEnterWritten = () => {
-      if (enterWritten) return;
-      enterWritten = true;
-      markMilestone("pty_enter_written");
-    };
-    const completeAgentTurn = (firstOutput: boolean) => {
-      if (turnCompleted) return;
-      if (firstOutput) {
-        markEnterWritten();
-        markMilestone("agent_first_output");
-      }
-      markMilestone("turn_complete");
-      turnCompleted = true;
-      syncAsyncMilestones();
-    };
-
-    let routedOutcome: VoiceOutcome | null = null;
-    const result = await adapter.deliver(transcript, {
-      source: "voice",
-      forced: turnForcedMode ?? undefined,
-      signal: turn.signal,
-      voiceContext: turnVoiceContext,
-      target: turnTarget,
-      ...(sendNow ? { sendNow } : {}),
-      rewriteDictation: (text, signal) => {
-        const afterAi = (value: string) =>
-          applyVoiceReplacements(value, getVoiceAccuracySettings().replacements, "after-ai");
-        if (!cleanUpDictation || !getVoiceInputSettings().autoCleanup) return afterAi(text);
-        markMilestone("polish_started");
-        return cleanUpDictation(text, signal).then((cleaned) => {
-          markMilestone("polish_finished");
-          return afterAi(cleaned);
-        });
-      },
-      onRouted: (outcome) => {
-        routedOutcome = outcome;
-        diagnostic.route = outcome.kind === "ignore"
-          ? "empty"
-          : outcome.kind === "terminal-insert"
-            ? "insert"
-            : outcome.kind as VoiceTurnRoute;
-        voiceLat.mark(`route:${outcome.kind}`);
-      },
-      turn: {
-        turnId,
-        mark: markMilestone,
-        record: recordDiagnostic,
-        dictation: {
-          onStage: (stage) => {
-            if (stage === "requested" && !requested) {
-              requested = true;
-              markMilestone("delivery_requested");
-            } else if ((stage === "accepted" || stage === "queued") && !accepted) {
-              accepted = true;
-              markMilestone("delivery_accepted");
-            } else if (stage === "written") {
-              markEnterWritten();
-            }
-          },
-          onAgentFirstOutput: () => completeAgentTurn(true),
-          onAgentFirstOutputTimeout: () => completeAgentTurn(false),
-        },
-      },
-    });
-    const outcome = routedOutcome as VoiceOutcome | null;
-    if (outcome?.kind === "dictate" && outcome.autoSend && turn.isCurrent()) {
-      if (!requested) markMilestone("delivery_requested");
-      if (result.delivery !== "failed" && !accepted) markMilestone("delivery_accepted");
-      if (result.delivery === "written") markEnterWritten();
-      else completeAgentTurn(false);
-      recordDiagnostic(result.text, result.text === outcome.text ? undefined : result.text, result.delivery);
-      diagnosticRecorded = true;
-    }
-    console.info(voiceLat.summary());
-  };
-
   const handlers: PushToTalkHandlers = {
     startMic,
     finishMic,
@@ -579,8 +272,21 @@ export function useCanvasTurnVoiceController({
         const target = keptForRef.current ?? undefined;
         keepFor(null);
         await adapter.deliver(text, { source: "typed", signal: turn.signal, target });
+      } else {
+        // The session hands over a non-empty transcript: guard capture quality and language, then route.
+        const clock = turnClockRef.current ?? createTurnClock(createVoiceTurnId());
+        turnClockRef.current = null;
+        await deliverCanvasVoiceTurn(text, turn, clock, {
+          adapter,
+          capture,
+          getTurnMetadata: () => stt.getLastTurnMetadata?.(),
+          nodes,
+          setText,
+          focusInput,
+          setTrace,
+          cleanUpDictation,
+        });
       }
-      else await deliverVoice(text, turn);
     },
     report: (kind, message) => {
       clearRecordTimer();
@@ -602,7 +308,7 @@ export function useCanvasTurnVoiceController({
     clearCapture();
     sttRef.current.cancel();
     setTrace({ text: "Voice input cancelled.", tone: "error" });
-  }, [clearCapture, clearRecordTimer, ptt, setTrace]);
+  }, [clearCapture, clearRecordTimer, ptt, setTrace, sttRef]);
 
   // Mic button / hotkey. The session decides: open the mic, stop and transcribe, or supersede a turn
   // that is still transcribing or delivering (its late result never applies).
@@ -619,7 +325,7 @@ export function useCanvasTurnVoiceController({
       ptt.press();
       await ptt.settled();
     },
-    [busy, openSettings, ptt, setTrace],
+    [busy, openSettings, ptt, setTrace, sttRef],
   );
 
   const submitTyped = useCallback((text: string) => {
@@ -664,7 +370,7 @@ export function useCanvasTurnVoiceController({
       if (stt.recording || stt.starting || stt.transcribing) cancelRecording();
       void live.start();
     }
-  }, [cancelRecording, openSettings, setTrace]);
+  }, [cancelRecording, liveRef, openSettings, setTrace, sttRef]);
   useVoiceHotkeyHandlers({ pushToTalk: keyPress, pushToTalkRelease: release, pushToTalkTap: tapped, liveVoice: toggleLive });
 
   useEffect(() => {
@@ -672,24 +378,6 @@ export function useCanvasTurnVoiceController({
     return () => clearRecordTimer();
   }, [clearRecordTimer, stt.recording]);
 
-  // Escape must cancel an in-flight capture from ANYWHERE, not just from the command bar.
-  //
-  // The bubble-phase listener below can't do it: xterm cancels every key it handles
-  // (`Terminal.cancel` → `preventDefault()` + `stopPropagation()`), and Escape is one of them — it
-  // writes \x1b to the PTY. So while a terminal has DOM focus the event dies before it reaches
-  // window, and that is precisely the common case: dictating means an agent node is focused, and a
-  // focused agent node means its xterm holds the caret. Capture phase on window runs before xterm's
-  // own handler, which is the only place early enough to win.
-  //
-  // This deliberately overrides the canvas rule that "the terminal keeps its own Esc"
-  // (see shouldDispatchCanvasHotkey) — but only for the seconds a capture is actually open, and only
-  // because the mic is a modal state the user just entered with no other keyboard exit. The listener
-  // is ARMED, not permanent: while no capture is in flight it isn't attached at all, so a terminal's
-  // Escape is untouched the rest of the time.
-  //
-  // A long-lived Live Voice session is deliberately NOT handled here — it can run for minutes, and
-  // stealing Escape from vim for that long is not a trade worth making. It stays on the bubble
-  // listener below, where a terminal still keeps its own Escape.
   // A Push-to-Talk turn is live from mic open until its delivery settles. Escape cancels it.
   const turnLive = ptt.phase !== "idle" || stt.recording || stt.starting;
   const capturing = ptt.phase === "starting" || ptt.phase === "recording" || ptt.phase === "transcribing";
@@ -697,52 +385,12 @@ export function useCanvasTurnVoiceController({
   // A typed Enter's delivery is not a voice phase: the bar's listening row stays out of it.
   const voicePhase: PushToTalkPhase = typedTurn && ptt.phase === "delivering" ? "idle" : ptt.phase;
   const recordingNow = ptt.phase === "recording";
-  useEffect(() => {
-    if (!capturingNow) return;
-    const onEscapeCapture = (event: KeyboardEvent) => {
-      // ⌘Enter (Ctrl+Enter off the Mac) while recording finishes the turn and sends it.
-      if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && recordingNow) {
-        event.preventDefault();
-        event.stopPropagation();
-        event.stopImmediatePropagation();
-        sendNowRef.current = true;
-        void beginVoice();
-        return;
-      }
-      if (event.key !== "Escape" || event.metaKey || event.ctrlKey || event.altKey) return;
-      event.preventDefault();
-      // stopImmediatePropagation as well: other window-capture listeners (the canvas hotkey
-      // dispatcher) resolve Escape to `exit-layer` and would blur whatever the user focused.
-      event.stopPropagation();
-      event.stopImmediatePropagation();
-      cancelRecording();
-    };
-    window.addEventListener("keydown", onEscapeCapture, { capture: true });
-    return () => window.removeEventListener("keydown", onEscapeCapture, { capture: true });
-  }, [beginVoice, cancelRecording, capturingNow, recordingNow]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const mod = e.metaKey || e.ctrlKey;
-      if (e.key === "Escape" && !mod && !e.altKey) {
-        // Bare Escape only — ⌘/⌃/⌥+Escape are chords that belong to the OS and to other layers, and
-        // this branch used to swallow them. Matches the guard on the capture listener above.
-        //
-        // That capture-phase listener normally consumes a bare Escape before this runs; this branch
-        // is the fallback for the frame between the mic click and `starting` landing in state.
-        // Any live turn, including one still delivering (terminals keep their Escape for that phase).
-        if (turnLive) {
-          e.preventDefault();
-          cancelRecording();
-        } else if (liveRef.current.active) {
-          e.preventDefault();
-          liveRef.current.stop();
-        }
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [cancelRecording, turnLive]);
+  const { markSendNow } = capture;
+  const sendNow = useCallback(() => {
+    markSendNow();
+    void beginVoice();
+  }, [beginVoice, markSendNow]);
+  useCanvasVoiceTurnKeys({ capturingNow, recordingNow, turnLive, sendNow, cancelRecording, liveRef });
 
   return {
     adapter,
