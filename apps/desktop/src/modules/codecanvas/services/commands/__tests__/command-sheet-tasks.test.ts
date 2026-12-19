@@ -10,10 +10,10 @@ const tasks: SheetTrackerTask[] = [
 const taskRows = (items: ReturnType<typeof buildCommandSheetItems>) => items.filter((item) => item.group === "tasks");
 
 describe("placing a task from ⌘K", () => {
-  it("lists each task under From Tasks…, and a row hands that task to the canvas", () => {
+  it("lists each task under Tasks, and a row hands that task to the canvas", () => {
     const onPlaceTask = vi.fn();
     const rows = taskRows(buildCommandSheetItems({ nodes: [], clis: [], trackerTasks: tasks, onPlaceTask }));
-    expect(GROUP_LABEL.tasks).toBe("From Tasks…");
+    expect(GROUP_LABEL.tasks).toBe("Tasks");
     expect(rows.map((r) => [r.title, r.detail, r.tag])).toEqual([
       ["Rilis 2 backlog", "FT-12 · Flow Trader · In Progress", "ADD"],
       ["Fix login redirect", "FT-13 · Flow Trader · Todo · on this canvas", "GO"],

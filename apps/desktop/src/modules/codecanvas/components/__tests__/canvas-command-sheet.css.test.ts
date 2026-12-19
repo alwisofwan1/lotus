@@ -109,11 +109,10 @@ describe("command sheet density (ultra-minimal revamp, 2026-08-28)", () => {
     expect(rule(".canvas-sheet-row-detail")).toMatch(/flex:\s*1 1 auto/);
   });
 
-  it("keeps the category tag the quietest thing on a row, and only lifts it when active", () => {
-    // GO / GO / GO down a column of project switches is repetition, not information.
-    const tag = rule(".canvas-sheet-row-tag");
-    expect(tag).toMatch(/--canvas-text-muted\)?\s*38%/);
-    expect(css).toMatch(/\[data-active="true"\] \.canvas-sheet-row-tag \{[\s\S]*?--canvas-accent/);
+  it("keeps the Enter hint quiet, and the status pill in a theme status ink", () => {
+    // The hint exists only on the active row (the component renders it there and nowhere else).
+    expect(rule(".canvas-sheet-row-tag")).toMatch(/--canvas-text\)?\s*72%/);
+    expect(css).toMatch(/\.canvas-sheet-row-status\[data-tone="warn"\] \{[^}]*--canvas-status-blocked/);
   });
 
   it("fades the foot of the browse list instead of slicing a row in half", () => {

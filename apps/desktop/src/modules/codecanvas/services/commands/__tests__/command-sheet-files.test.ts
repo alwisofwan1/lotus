@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { buildFileSheetItems, buildOpenFileBrowseRow, filterCommandSheetItems, buildCommandSheetItems, GROUP_LABEL, GROUP_ORDER } from "../command-sheet-items";
 
-/** ⌘K "Open file…": fuzzy search over the project's files, placing a File Node (plans/canvas-code, S3). */
+/** ⌘K Files: name search over the project's files, placing a File Node (plans/canvas-code, S3). */
 
 const files = [
   "/repo/src/auth/session.ts",
@@ -16,15 +16,23 @@ describe("opening a file from ⌘K", () => {
     expect(buildFileSheetItems({ query: "session", files, rootDir: "/repo", onBoard: new Set(), onOpenFile: undefined })).toEqual([]);
   });
 
-  it("fuzzy-matches the project's files and a row hands that path to the canvas", () => {
+  it("matches the project's files by name and a row hands that path to the canvas", () => {
     const onOpenFile = vi.fn();
     const rows = buildFileSheetItems({ query: "sess", files, rootDir: "/repo", onBoard: new Set(), onOpenFile });
-    expect(GROUP_LABEL.files).toBe("Open file…");
+    expect(GROUP_LABEL.files).toBe("Files");
     expect(rows.map((r) => r.title)).toEqual(["session.ts", "session.test.ts"]);
     expect(rows[0]).toMatchObject({ detail: "src/auth", group: "files", tag: "ADD" });
     const action = rows[0]!.action;
     if (action.kind === "custom") action.run();
     expect(onOpenFile).toHaveBeenCalledWith("/repo/src/auth/session.ts");
+  });
+
+  it("never offers letters scattered across a name, a file in an ignored folder, or under 3 letters", () => {
+    const logs = ["/repo/.playwright-mcp/console-2026-07-01T08-39-26-868Z.log", "/repo/node_modules/notistack/index.js", "/repo/docs/notes.md"];
+    const titles = (query: string) => buildFileSheetItems({ query, files: logs, rootDir: "/repo", onBoard: new Set(), onOpenFile: vi.fn() }).map((r) => r.title);
+    expect(titles("not")).toEqual(["notes.md"]);
+    expect(titles("cnsl")).toEqual([]);
+    expect(titles("no")).toEqual([]);
   });
 
   it("does not offer a file that already has a File Node", () => {

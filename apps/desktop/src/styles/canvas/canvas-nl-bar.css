@@ -226,14 +226,17 @@
   color: var(--cc-chrome-ink, var(--canvas-text));
 }
 .canvas-nl-target .ws-composer-target-label { max-width: 16ch; }
-.canvas-nl-target-note {
-  font-size: var(--ds-t-micro);
-  white-space: nowrap;
-  color: var(--text-muted);
-  /* Reads as one chip, "→ Lotus · auto": pulled in against the label it qualifies. */
-  margin-left: -2px;
+/* "● Lotus": a dot in place of the arrow (composer cleanup, 2026-12-19). "auto" is its tooltip. */
+.canvas-nl-target-dot { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.canvas-nl-target-dot::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--canvas-status-completed, currentColor);
 }
-.canvas-nl-target-note::before { content: "· "; }
+.canvas-nl-target-dot .ws-composer-target-to { display: none; }
 
 /* Send is round like the pill it sits in; it only exists once there is text, so it never competes at rest. */
 .canvas-nl-bar .ws-round-button[data-variant="send"] { border-radius: 999px; }

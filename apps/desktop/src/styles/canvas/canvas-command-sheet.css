@@ -21,7 +21,7 @@
   min-height: 0;
   /* ~19rem is nine of the single-line rows below. The cap is authored as a count of rows, not a
      round number, so SHEET_SEARCH_LIMIT and this height cannot drift apart. */
-  max-height: min(19rem, 42vh);
+  max-height: min(21rem, 48vh);
   overflow: hidden;
   border: 1px solid color-mix(in oklab, var(--canvas-text) 8%, transparent);
   border-radius: 12px;
@@ -94,14 +94,17 @@
   background-clip: padding-box;
 }
 
+/* A quiet sentence-case label, with "+N" on the right when its kind had more rows than it shows. */
 .canvas-sheet-section {
-  padding: 0.45rem 0.5rem 0.15rem;
-  color: color-mix(in oklab, var(--canvas-text-muted) 62%, transparent);
+  display: flex;
+  justify-content: space-between;
+  padding: 0.5rem 0.5rem 0.2rem;
+  color: color-mix(in oklab, var(--canvas-text-muted) 72%, transparent);
   font-size: var(--ds-t-micro);
-  font-weight: 700;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
+.canvas-sheet-section-more { font-weight: 500; color: color-mix(in oklab, var(--canvas-text-muted) 55%, transparent); }
 
 .canvas-sheet-list > .canvas-sheet-section:first-child { padding-top: 0.15rem; }
 
@@ -115,8 +118,11 @@
 .canvas-sheet-row {
   position: relative;
   display: grid;
-  /* icon · title + detail · category tag */
-  grid-template-columns: 1.05rem minmax(0, 1fr) auto;
+  /* icon · title + detail, then whatever the row carries on the right (status, ⌘↵ hint, ↵ hint),
+     each in its own auto column on the SAME line. */
+  grid-template-columns: 1.05rem minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: auto;
   align-items: center;
   gap: 0.5rem;
   width: 100%;
@@ -188,15 +194,19 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--ds-t-meta);
-  font-weight: 520;
+  font-weight: 450;
   letter-spacing: -0.004em;
   color: var(--canvas-text);
 }
 
+/* Only the matched letters are heavy; an underline, not a colour, so it reads on every theme. */
 .canvas-sheet-row-title mark {
   background: transparent;
-  color: var(--canvas-accent);
-  font-weight: 700;
+  color: var(--canvas-text);
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--canvas-text) 35%, transparent);
+  text-underline-offset: 3px;
 }
 
 .canvas-sheet-row-detail {
@@ -209,26 +219,27 @@
   color: color-mix(in oklab, var(--canvas-text-muted) 62%, transparent);
 }
 
-/* The category tag. Uppercase and unboxed: it is a quiet right-hand column that says what pressing
-   Enter will affect, and a bordered chip on every row would out-shout the titles. */
-/* The quietest element on the row, by design. GO / GO / GO down a column of project switches is
-   repetition, so it recedes to a hint and only steps forward on the row about to run. */
+/* What Enter does, on the active row only ("↵ Add"). It replaced a tag on EVERY row — ADD down a
+   whole column said nothing a glance at the icon did not (composer cleanup, 2026-12-19). */
 .canvas-sheet-row-tag {
   font-size: var(--ds-t-micro);
-  font-weight: 700;
-  letter-spacing: 0.13em;
-  color: color-mix(in oklab, var(--canvas-text-muted) 38%, transparent);
-  transition: color 0.1s ease;
+  white-space: nowrap;
+  color: color-mix(in oklab, var(--canvas-text) 72%, transparent);
 }
 
-.canvas-sheet-row[data-active="true"] .canvas-sheet-row-tag {
-  color: color-mix(in oklab, var(--canvas-accent) 78%, var(--canvas-text));
+/* A state worth seeing before Enter (a Factory run Working / Needs you). Hidden on the active row,
+   where the Enter hint takes its place. */
+.canvas-sheet-row-status {
+  --status-ink: var(--canvas-status-completed, var(--canvas-text-muted));
+  padding: 0 0.4rem;
+  border: 1px solid color-mix(in oklab, var(--status-ink) 45%, transparent);
+  border-radius: 999px;
+  font-size: var(--ds-t-micro);
+  white-space: nowrap;
+  color: var(--status-ink);
 }
-
-/* The send row is the query itself, so it carries the accent even when it is not active. */
-.canvas-sheet-row[data-group="send"] .canvas-sheet-row-tag {
-  color: color-mix(in oklab, var(--canvas-accent) 66%, var(--canvas-text));
-}
+.canvas-sheet-row-status[data-tone="warn"] { --status-ink: var(--canvas-status-blocked); }
+.canvas-sheet-row-status[data-tone="danger"] { --status-ink: var(--canvas-status-error); }
 
 /**
  * PINNED. The send row is the sheet's promise that it never stands between the user and the NL
@@ -297,3 +308,15 @@
   color: var(--canvas-text-muted);
   white-space: nowrap;
 }
+
+/* One line of key hints under the list. Enter says "send" while no row is selected: that is when it
+   still belongs to the bar. */
+.canvas-sheet-foot {
+  display: flex;
+  gap: 0.9rem;
+  padding: 0.3rem 0.75rem 0.4rem;
+  border-top: 1px solid color-mix(in oklab, var(--canvas-text) 6%, transparent);
+  font-size: var(--ds-t-micro);
+  color: color-mix(in oklab, var(--canvas-text-muted) 70%, transparent);
+}
+.canvas-sheet-foot kbd { font: inherit; color: var(--canvas-text-muted); }

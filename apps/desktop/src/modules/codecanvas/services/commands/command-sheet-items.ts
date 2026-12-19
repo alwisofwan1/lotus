@@ -13,10 +13,8 @@
 import {
   ArrowLeftRight,
   Bot,
-  CornerDownLeft,
   Crosshair,
   Factory,
-  FileCode2,
   Globe,
   Hand,
   Layers,
@@ -56,94 +54,14 @@ import {
   type SessionBoardFacts,
 } from "../session-dispatch";
 import type { CodeCanvasProjectMeta } from "@/lib/tauri/codecanvas";
-import { rankPaths } from "@/modules/codespace/services/fuzzy-path";
-import { fileNodeNames } from "../file-node/file-node-view";
+import { GROUP_ORDER, HUE, type SheetItem } from "./command-sheet-model";
+
+export * from "./command-sheet-model";
+export * from "./command-sheet-filter";
 
 /** SPAWN_VERBS is an alternation for a RegExp; the search index wants plain words. */
 const SPAWN_VERB_WORDS = SPAWN_VERBS.split("|").join(" ");
 
-export type SheetAction =
-  | { kind: "command"; command: CanvasCommand }
-  | {
-      kind: "custom";
-      run: () => void;
-      /** The row only prepares the bar for typing (it is not a result): leave the sheet and the query alone. */
-      keepOpen?: boolean;
-      /** ⌘↵ / Ctrl+↵ on this row, with the words the active row shows for it ("open in Tasks"). */
-      alt?: { run: () => void; hint: string };
-    };
-
-/**
- * Visual grouping. Order here is the render + keyboard-nav order (see GROUP_ORDER).
- *
- * `send` is the merge's own group and always sorts last: it holds exactly one row, "send what you
- * typed", which is what keeps the sheet from ever standing between the user and the NL pipeline.
- * The bar's primary job is free-form prose, so the escape hatch is a visible row rather than a
- * remembered keystroke.
- */
-export type SheetGroup = "launch" | "adopt" | "factory" | "tasks" | "files" | "create" | "selection" | "navigate" | "send";
-
-export const GROUP_ORDER: Record<SheetGroup, number> = { launch: 0, adopt: 1, factory: 2, tasks: 3, files: 4, create: 5, selection: 6, navigate: 7, send: 8 };
-export const GROUP_LABEL: Record<SheetGroup, string> = {
-  launch: "Launch",
-  // Not "Adopt", which is already the verb on every row here. The header answers the question the
-  // rows do not: where did these come from? They are cells this project's machine is running right
-  // now — most often started from the phone — not anything this canvas made.
-  adopt: "Already running",
-  // Runs the Factory already has. A row places one on the canvas, or opens one that waits for you
-  // in the Dock; it starts nothing.
-  factory: "Factory run…",
-  // Tasks the tracker board already has (board 18): a row places one as a linked Task node.
-  tasks: "From Tasks…",
-  // Files of the project root, found by what is typed: a row places a File Node (S3).
-  files: "Open file…",
-  create: "Create",
-  selection: "This node",
-  navigate: "Go to",
-  // No header: one row, already set apart by the rule above it.
-  send: "",
-};
-
-/** How many groups there are, so the relevance prior below does not have to be kept in step. */
-const GROUP_COUNT = Object.keys(GROUP_ORDER).length;
-
-/**
- * The right-aligned category tag. Coarser than the group on purpose — the group tells you where a
- * row sits in the list, the tag tells you what will happen to your canvas if you press Enter.
- * "Go to" splits across two of them, which is the whole reason this is not derived from the group:
- * opening Settings changes the app, focusing a node moves the camera.
- */
-export type SheetTag = "AGENT" | "ADD" | "APP" | "GO" | "NODE" | "SEND";
-
-/** Per-item identity hue — sourced from the active theme's node/status tokens so every icon
- *  tile recolours with the Artisan theme instead of carrying a hardcoded colour. */
-const HUE = {
-  agent: "var(--canvas-node-agent)",
-  task: "var(--canvas-node-task)",
-  note: "var(--canvas-node-note)",
-  info: "var(--canvas-node-info)",
-  accent: "var(--canvas-accent)",
-  warn: "var(--canvas-status-blocked)",
-  danger: "var(--canvas-status-error)",
-  music: "var(--canvas-node-music, #f472b6)",
-} as const;
-
-export interface SheetItem {
-  id: string;
-  title: string;
-  detail: string;
-  keywords: string;
-  action: SheetAction;
-  group: SheetGroup;
-  tag: SheetTag;
-  Icon: LucideIcon;
-  hue: string;
-  tone?: "danger";
-  /** ⇥ on the row: changes what it runs on (the Claude row's account). */
-  cycle?: () => void;
-  /** With `cycle`: the account ⇥ picked; null = the default. */
-  account?: string | null;
-}
 
 export interface CommandSheetInput {
   nodes: Node[];
@@ -220,6 +138,10 @@ export interface SheetFactoryRun {
   /** The verb for a run that waits for you (Answer, Approve…); empty otherwise. */
   next?: string;
 }
+
+/** Factory states that are over: their runs are not offered from the sheet. */
+const FACTORY_PAST = new Set(["Stopped", "Done"]);
+const FACTORY_TONE: Record<string, "ok" | "warn" | "danger"> = { "Needs you": "warn", "Recovery required": "danger" };
 
 const CREATE_NODE_ITEMS: Array<{
   type: CanvasCreateNodeKind;
@@ -361,20 +283,25 @@ export function buildCommandSheetItems({
       .filter((node) => node.type === "factory")
       .map((node) => `${String(node.data?.repo ?? "").toLowerCase()}#${String(node.data?.issue ?? "")}`),
   );
+  // Only live runs: a Stopped or Done run is history, and four of them used to fill the top of
+  // every search that happened to share a word with their titles. The repo is said only when the
+  // runs come from more than one, and the state rides in a pill rather than in the detail.
+  const showRepo = new Set((factoryRuns ?? []).map((run) => run.repo.toLowerCase())).size > 1;
   const factoryItems: SheetItem[] = onAddFactoryRun
     ? (factoryRuns ?? [])
-        .filter((run) => !onBoard.has(`${run.repo.toLowerCase()}#${run.issue}`))
+        .filter((run) => !onBoard.has(`${run.repo.toLowerCase()}#${run.issue}`) && !FACTORY_PAST.has(run.statusWord))
         .map((run) => {
           const label = typeof run.issue === "number" ? `#${run.issue}` : run.issue;
           return {
             id: `factory-${run.repo}#${run.issue}`,
-            title: `Factory run: ${label} ${run.title}`,
-            detail: `${run.repo} · ${run.statusWord}`,
+            title: `${label} ${run.title}`,
+            detail: showRepo ? run.repo : "",
             keywords: `factory run issue ${run.repo} ${run.issue} ${label} ${run.title} ${run.statusWord}`,
             group: "factory",
             tag: "ADD",
             Icon: Factory,
             hue: HUE.accent,
+            status: { label: run.statusWord, tone: FACTORY_TONE[run.statusWord] ?? "ok" },
             action: { kind: "custom", run: () => onAddFactoryRun(run) },
           } satisfies SheetItem;
         })
@@ -718,217 +645,4 @@ export function buildCommandSheetItems({
   // Stable group ordering: keep each item's original relative order within its group
   // (recent-project ordering, node order) while sectioning the list visually.
   return [...launchItems, ...adoptItems, ...factoryNextItems, ...factoryItems, ...taskItems, ...items].sort((a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group]);
-}
-
-
-/** Does this item survive the current query? Every whitespace-separated part must appear. */
-export function matchesSheetQuery(item: SheetItem, query: string): boolean {
-  if (!query.trim()) return true;
-  const haystack = `${item.title} ${item.detail} ${item.keywords}`.toLowerCase();
-  return query.toLowerCase().trim().split(/\s+/).every((part) => haystack.includes(part));
-}
-
-/**
- * The always-available last row: send exactly what was typed through the NL pipeline
- * (fast path → planner), which is what the bar did before the sheet existed.
- *
- * Returned only for a non-empty query, because with an empty one there is nothing to send —
- * and its absence is what makes ⌘K-with-no-query behave like a plain command list.
- */
-export function buildSendRow(query: string, run: () => void): SheetItem | null {
-  const trimmed = query.trim();
-  if (!trimmed) return null;
-  return {
-    id: "send-raw",
-    // Quoted so it is unmistakably the user's own words and not a command the catalog invented.
-    title: `Do it: “${trimmed}”`,
-    detail: "send exactly what you typed — agents, canvas, voice grammar",
-    // Intentionally NOT matched against: this row is appended after filtering, never filtered.
-    keywords: "",
-    group: "send",
-    tag: "SEND",
-    Icon: CornerDownLeft,
-    hue: HUE.accent,
-    action: { kind: "custom", run },
-  };
-}
-
-/**
- * How many rows each surface shows. Both numbers are the sheet's own height, expressed as a count:
- * .canvas-sheet caps at 24rem and a row is ~44px, so ~8 rows are visible. A cap that matches the
- * viewport is what keeps this a shortcut surface rather than a directory.
- */
-export const SHEET_SEARCH_LIMIT = 8;
-export const SHEET_BROWSE_GROUP_LIMIT = 6;
-
-/** Escape a user-typed string for use inside a RegExp. */
-function escapeRe(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/**
- * Relevance, in tiers. `null` means the item does not match at all.
- *
- * WHERE a query lands matters more than whether it lands. Sharing the NL fast path's spawn verbs
- * with this catalog was right — "open codex" has to find a Launch row — but it also made the bare
- * word "open" match EVERY installed CLI through their keywords, and a flat filter answered with
- * eight near-identical "Launch … / Spawn an auto-named live agent" rows before anything else. The
- * words the user can actually SEE (title, then detail) outrank the invisible search index, so
- * "Open Canvas Settings" comes first and the launch rows fall in behind.
- *
- * The tier is scaled by 10 and the group priority added underneath, so a group prior can only ever
- * break a tie between equal tiers — never promote a keyword-only match over a title match.
- */
-export function scoreSheetMatch(item: SheetItem, query: string): number | null {
-  if (!matchesSheetQuery(item, query)) return null;
-  const q = query.toLowerCase().trim();
-  const groupPrior = GROUP_COUNT - 1 - GROUP_ORDER[item.group];
-  if (!q) return groupPrior;
-
-  const title = item.title.toLowerCase();
-  let tier = 0;
-  if (title === q) tier = 50;
-  else if (title.startsWith(q)) tier = 40;
-  else if (new RegExp(`\\b${escapeRe(q)}`).test(title)) tier = 30; // matches at a word boundary
-  else if (title.includes(q)) tier = 20;
-  else if (item.detail.toLowerCase().includes(q)) tier = 10;
-  // tier 0 = matched only through the invisible keyword index.
-  return tier * 10 + groupPrior;
-}
-
-/**
- * The rows to show, in the order to show them. Two modes, because browsing and searching want
- * opposite things — the pattern Spotlight and Raycast both settled on:
- *
- *   • BROWSE (⌘K, empty query) — the catalog, in its curated group order, each group capped so the
- *     sheet is not a 40-row wall of "Focus <node>". Sections are labelled; the user is scanning.
- *   • SEARCH (anything typed) — one flat list ranked by relevance, no section headings. Grouping
- *     would fight the ranking: the groups are only contiguous if group order outranks relevance,
- *     which is exactly the flood described in `scoreSheetMatch`. The category tag on each row
- *     carries the classification instead, which is all a heading was doing.
- *
- * The send row is pinned last in both modes and never ranked — it is the escape hatch, not a result.
- */
-export function filterCommandSheetItems(
-  items: SheetItem[],
-  query: string,
-  onSend?: () => void,
-  /** Rows already ranked by their own source (file search), shown after the catalog hits, before send. */
-  extraRows: SheetItem[] = [],
-): SheetItem[] {
-  const send = onSend ? buildSendRow(query, onSend) : null;
-  const rows = query.trim() ? [...searchRows(items, query), ...extraRows] : mergeByGroup(browseRows(items), extraRows);
-  return send ? [...rows, send] : rows;
-}
-
-/** File rows shown under a query: the sheet is a shortcut surface, not a directory. */
-export const SHEET_FILE_LIMIT = 6;
-
-/**
- * "Open file…" rows for a query, ranked by the editor's own Go to file ranking. Built per query
- * (not part of the catalog) because a project can have 100k+ files and the catalog is scored on
- * every keystroke. Files that already have a File Node are not offered again.
- */
-export function buildFileSheetItems({ query, files, rootDir, onBoard, onOpenFile }: {
-  query: string;
-  files: readonly string[];
-  rootDir: string;
-  onBoard: ReadonlySet<string>;
-  onOpenFile?: (path: string) => void;
-}): SheetItem[] {
-  if (!onOpenFile || !query.trim() || files.length === 0) return [];
-  const hits = rankPaths(query, files, { rootDir, limit: SHEET_FILE_LIMIT + onBoard.size })
-    .filter((hit) => !onBoard.has(hit.path))
-    .slice(0, SHEET_FILE_LIMIT);
-  return hits.map((hit) => {
-    const { name, dir } = fileNodeNames(hit.path, rootDir);
-    return {
-      id: `file-${hit.path}`,
-      title: name,
-      detail: dir,
-      keywords: `open file ${hit.relativePath}`,
-      group: "files",
-      tag: "ADD",
-      Icon: FileCode2,
-      hue: HUE.info,
-      action: { kind: "custom", run: () => onOpenFile(hit.path) },
-    } satisfies SheetItem;
-  });
-}
-
-/**
- * ⌘K's browse list has an "Open file…" row, not only a row per match after typing: the file index
- * is too big to list, so the row is the way in. It does nothing itself; it keeps the sheet open on
- * the bar so the next keystrokes search the project's files.
- */
-export function buildOpenFileBrowseRow({ onOpenFile }: { onOpenFile?: (path: string) => void }): SheetItem[] {
-  if (!onOpenFile) return [];
-  return [{
-    id: "file-browse",
-    title: "Search project files",
-    detail: "Type a name to place its File Node on the board",
-    keywords: "open file browse project",
-    group: "files",
-    tag: "ADD",
-    Icon: FileCode2,
-    hue: HUE.info,
-    action: { kind: "custom", run: () => {}, keepOpen: true },
-  } satisfies SheetItem];
-}
-
-function mergeByGroup(items: SheetItem[], extra: SheetItem[]): SheetItem[] {
-  if (extra.length === 0) return items;
-  return [...items, ...extra]
-    .map((item, index) => ({ item, index }))
-    .sort((a, b) => GROUP_ORDER[a.item.group] - GROUP_ORDER[b.item.group] || a.index - b.index)
-    .map((entry) => entry.item);
-}
-
-/** True when `filterCommandSheetItems` returned the grouped, section-headed browse list. */
-export function isBrowseMode(query: string): boolean {
-  return !query.trim();
-}
-
-function browseRows(items: SheetItem[]): SheetItem[] {
-  const perGroup = new Map<SheetGroup, number>();
-  const out: SheetItem[] = [];
-  // `items` already arrives in group order (buildCommandSheetItems sorts by GROUP_ORDER), so a
-  // single pass preserves both the group order and each group's internal order.
-  for (const item of items) {
-    const seen = perGroup.get(item.group) ?? 0;
-    if (seen >= SHEET_BROWSE_GROUP_LIMIT) continue;
-    perGroup.set(item.group, seen + 1);
-    out.push(item);
-  }
-  return out;
-}
-
-function searchRows(items: SheetItem[], query: string): SheetItem[] {
-  const scored: Array<{ item: SheetItem; score: number }> = [];
-  for (const item of items) {
-    const score = scoreSheetMatch(item, query);
-    if (score !== null) scored.push({ item, score });
-  }
-  // Array#sort is stable, so equal scores keep the catalog's own order.
-  scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, SHEET_SEARCH_LIMIT).map((s) => s.item);
-}
-
-/**
- * The hybrid auto-open rule (user decision, 2026-08-28): the sheet opens itself once the query is
- * long enough to be a plausible command AND the catalog actually has something for it.
- *
- * Both halves matter. Without the length floor a single "b" pops a panel over the canvas on the
- * first keystroke of every sentence; without the match requirement free-form prose — the bar's
- * primary job, and what dictation produces — would hold an empty panel open while the user talks.
- * The send row is excluded from "has a match" for exactly that reason: it always matches, so
- * counting it would make the rule vacuous.
- */
-export const SHEET_AUTO_OPEN_MIN_CHARS = 2;
-
-export function shouldAutoOpenSheet(items: SheetItem[], query: string): boolean {
-  if (query.trim().length < SHEET_AUTO_OPEN_MIN_CHARS) return false;
-  // Task rows are titled in the user's own prose, so nearly any sentence would match one and hold
-  // the sheet open over it. They are found once the sheet is open (⌘K), never open it themselves.
-  return items.some((item) => item.group !== "tasks" && matchesSheetQuery(item, query));
 }

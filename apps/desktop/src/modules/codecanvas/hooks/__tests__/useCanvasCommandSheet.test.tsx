@@ -370,18 +370,21 @@ describe("command sheet — an auto-opened sheet is advisory", () => {
 });
 
 describe("command sheet — presentation", () => {
-  it("tags every row and keeps the send row last", () => {
+  it("says what Enter does on the active row only, and keeps the send row last", () => {
     render(<Harness />);
+    cmdK();
     type("note");
     const all = rows();
     const send = all[all.length - 1];
     expect(send.getAttribute("data-group")).toBe("send");
-    expect(send).toHaveTextContent("SEND");
+    expect(send).toHaveTextContent("Send “note”");
+    // A tag on every row was repetition: only the active row carries "↵ Add".
+    expect(document.querySelectorAll(".canvas-sheet-row-tag")).toHaveLength(1);
+    expect(all[0]).toHaveTextContent("↵ Add");
   });
 
-  it("shows section headings while browsing, and drops them once ranked", () => {
-    // Searching sorts by relevance, so the groups are no longer contiguous — a heading there would
-    // label rows that do not belong to it. The tag column carries the classification instead.
+  it("shows section headings while browsing and while searching", () => {
+    // Under a query the filter gathers rows by kind, best kind first, so a heading is true again.
     render(<Harness />);
     cmdK();
     expect(document.querySelector(".canvas-sheet")).toHaveAttribute("data-mode", "browse");
@@ -389,7 +392,7 @@ describe("command sheet — presentation", () => {
 
     type("note");
     expect(document.querySelector(".canvas-sheet")).toHaveAttribute("data-mode", "search");
-    expect(document.querySelector(".canvas-sheet-section")).toBeNull();
+    expect(document.querySelector(".canvas-sheet-section")).toHaveTextContent("Create");
   });
 
   it("highlights the matched run inside a row title", () => {

@@ -1,7 +1,7 @@
 "use client";
 import { Fragment, useEffect, useRef } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { GROUP_LABEL, type SheetItem } from "../services/commands/command-sheet-items";
+import { GROUP_LABEL, TAG_VERB, type SheetItem } from "../services/commands/command-sheet-items";
 import { useCanvasOcclusionLock } from "../hooks/useCanvasOcclusionLock";
 import { LaunchAccountTag } from "@/modules/chat/ui/ChatAccount";
 import { useFormatShortcut } from "@/lib/hooks/useShortcutLabel";
@@ -48,17 +48,15 @@ interface Props {
   items: SheetItem[];
   activeIndex: number;
   query: string;
-  /**
-   * Browse mode (⌘K with nothing typed) shows the curated sections. Search mode is a flat ranked
-   * list with no headings — the rows are ordered by relevance, so groups are no longer contiguous
-   * and a heading would lie about what follows it. The category tag carries the classification.
-   */
+  /** Browse mode (⌘K with nothing typed): the list fades at its foot instead of clipping. */
   grouped: boolean;
+  /** Where the send row's words go ("Lotus", an agent's name): the bar's own target label. */
+  sendTarget?: string;
   onHover: (index: number) => void;
   onRun: (index: number) => void;
 }
 
-export function CanvasCommandSheet({ items, activeIndex, query, grouped, onHover, onRun }: Props) {
+export function CanvasCommandSheet({ items, activeIndex, query, grouped, sendTarget, onHover, onRun }: Props) {
   const listRef = useRef<HTMLDivElement | null>(null);
   const shortcut = useFormatShortcut();
   // A native Canvas Browser Node WebView paints above the whole DOM, so it clipped the palette this
@@ -86,16 +84,18 @@ export function CanvasCommandSheet({ items, activeIndex, query, grouped, onHover
           items.map((item, index) => {
             const prev = items[index - 1];
             const newGroup = !prev || prev.group !== item.group;
-            // The send group gets a rule instead of a heading: it is one row, and it is the row
-            // that leaves the catalog behind.
-            const showHeader = grouped && newGroup && item.group !== "send";
+            // Headings in both modes now: under a query the filter gathers rows by kind, best kind
+            // first. The send group gets a rule instead: it is one row, and it leaves the catalog.
+            const showHeader = newGroup && item.group !== "send";
+            const send = item.group === "send";
             const Icon = item.Icon;
             const active = index === activeIndex;
             return (
               <Fragment key={item.id}>
                 {showHeader && (
                   <div className="canvas-sheet-section" aria-hidden>
-                    {GROUP_LABEL[item.group]}
+                    <span>{GROUP_LABEL[item.group]}</span>
+                    {item.more ? <span className="canvas-sheet-section-more">+{item.more}</span> : null}
                   </div>
                 )}
                 <button
@@ -117,7 +117,9 @@ export function CanvasCommandSheet({ items, activeIndex, query, grouped, onHover
                     <Icon size={12} strokeWidth={1.75} aria-hidden />
                   </span>
                   <span className="canvas-sheet-row-body">
-                    <span className="canvas-sheet-row-title">{highlightMatch(item.title, query)}</span>
+                    <span className="canvas-sheet-row-title">
+                      {send ? `${item.title}${sendTarget ? ` to ${sendTarget}` : ""}` : highlightMatch(item.title, query)}
+                    </span>
                     {/* Rows whose detail would only restate the title carry an empty one — see
                         the switch-project rows in the catalog. No empty element, no stray gap. */}
                     {item.detail ? <span className="canvas-sheet-row-detail">{item.detail}</span> : null}
@@ -126,7 +128,11 @@ export function CanvasCommandSheet({ items, activeIndex, query, grouped, onHover
                     <span className="canvas-sheet-row-alt" aria-hidden>{shortcut("⌘↵")} {item.action.alt.hint}</span>
                   ) : null}
                   {item.cycle ? <LaunchAccountTag account={item.account ?? null} onCycle={item.cycle} /> : null}
-                  <span className="canvas-sheet-row-tag" aria-hidden>{item.tag}</span>
+                  {/* No tag on every row: the active row says what Enter does, the rest stay quiet. */}
+                  {item.status && !active ? (
+                    <span className="canvas-sheet-row-status" data-tone={item.status.tone}>{item.status.label}</span>
+                  ) : null}
+                  {active ? <span className="canvas-sheet-row-tag" aria-hidden>↵ {TAG_VERB[item.tag]}</span> : null}
                 </button>
               </Fragment>
             );
@@ -136,6 +142,12 @@ export function CanvasCommandSheet({ items, activeIndex, query, grouped, onHover
             No command matches that search.
           </div>
         )}
+      </div>
+      <div className="canvas-sheet-foot" aria-hidden>
+        <span><kbd>↑↓</kbd> select</span>
+        {/* Nothing selected means Enter is still the bar's: it sends what was typed. */}
+        <span><kbd>↵</kbd> {(activeIndex < 0 && query.trim()) || items[activeIndex]?.group === "send" ? "send" : "run"}</span>
+        <span><kbd>esc</kbd> close</span>
       </div>
     </div>
   );

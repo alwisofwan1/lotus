@@ -716,6 +716,7 @@ export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, s
           activeIndex={sheet.activeIndex}
           query={text}
           grouped={sheet.grouped}
+          sendTarget={composerTarget?.label}
           onHover={sheet.setActiveIndex}
           onRun={(index) => sheet.run(index)}
         />
@@ -770,14 +771,11 @@ export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, s
                     <X size={15} strokeWidth={2} />
                   </button>
                 ) : null}
-                <ComposerTargetLabel target={{ label: composerTarget.label, locked: composerTarget.locked }} />
-                {/* The fast path could not place it. Said, not guessed: no agent is named here. */}
-                {composerTarget.decides ? (
-                  // Part of the chip, not a phrase in the text well where it read as a stale placeholder.
-                  <span className="canvas-nl-target-note" title="No agent named — Lotus will decide">
-                    auto<span className="sr-only">, Lotus will decide</span>
-                  </span>
-                ) : null}
+                {/* "auto" (no agent named, Lotus decides) is a tooltip now, not a word in the chip. */}
+                <span className="canvas-nl-target-dot" data-decides={composerTarget.decides ? "true" : undefined} title={composerTarget.decides ? "No agent named — Lotus will decide" : undefined}>
+                  <ComposerTargetLabel target={{ label: composerTarget.label, locked: composerTarget.locked }} />
+                  {composerTarget.decides ? <span className="sr-only">, Lotus will decide</span> : null}
+                </span>
               </span>
             ) : null}
             {/* The visible prompt copy. It lives here rather than in ::placeholder because a
