@@ -15,6 +15,7 @@ import { chipContent, chipKind } from "../services/motion/chip-picture";
 import { flyGhost } from "../services/space-pane-drag/ghost-flight";
 import { drawPaneBitmap, paneColors, panePicture } from "../services/motion/pane-bitmap";
 import { CanvasSpaceThumb } from "./CanvasSpaceThumb";
+import { wakeVideoHost } from "../services/music/music-video-host";
 import { headerFracOf, pageSnapshotOf, snapshotOf, withPage } from "../services/motion/pane-snapshot";
 
 /**
@@ -258,13 +259,23 @@ function MinimizeLayer({ frameId, overview }: { frameId: string; overview: boole
   // and a restore ends. Re-applied after every render, since React Flow can remount a wrapper.
   useLayoutEffect(() => {
     const root: ParentNode = host ?? document;
+    let changed = false;
     for (const el of root.querySelectorAll<HTMLElement>(".react-flow__node[data-space-hidden]")) {
-      if (!hidden.has(el.dataset.id ?? "")) el.removeAttribute("data-space-hidden");
+      if (!hidden.has(el.dataset.id ?? "")) {
+        el.removeAttribute("data-space-hidden");
+        changed = true;
+      }
     }
     for (const id of hidden) {
       const el = root.querySelector(`.react-flow__node[data-id="${escapeId(id)}"]`);
-      if (el && !el.hasAttribute("data-space-hidden")) el.setAttribute("data-space-hidden", "true");
+      if (el && !el.hasAttribute("data-space-hidden")) {
+        el.setAttribute("data-space-hidden", "true");
+        changed = true;
+      }
     }
+    // The music video floats on <body> over its slot, so opacity on the pane does not reach it: the host skips
+    // a slot under [data-space-hidden], and needs a nudge to re-check now rather than on its next safety pass.
+    if (changed) wakeVideoHost();
   });
   useEffect(
     () => () => {

@@ -137,6 +137,34 @@ describe("slot ownership", () => {
     expect(getVideoSlotOwner()).toBe("dock");
   });
 
+  it("parks the video for a pane minimized in a Space, keeps it the owner, and shows it again on restore", () => {
+    ensureVideoHost();
+    setVideoHostActive(true);
+    const pane = document.createElement("div");
+    pane.className = "react-flow__node";
+    document.body.appendChild(pane);
+    const node = boxed({ left: 40, top: 240, width: 420, height: 236 });
+    pane.appendChild(node);
+    registerVideoSlot(node, { kind: "node" });
+    const dock = boxed({ left: 1200, top: 700, width: 96, height: 54 });
+    registerVideoSlot(dock, { kind: "dock" });
+    flushVideoHostLayoutForTests();
+    expect(getVideoSlotOwner()).toBe("node");
+
+    // Its rect is unchanged (opacity hides it), so only the attribute can tell.
+    // Still the node's (so the mini player stays away from the Top Bar chip), but parked off-screen.
+    pane.setAttribute("data-space-hidden", "true");
+    flushVideoHostLayoutForTests();
+    expect(getVideoSlotOwner()).toBe("node");
+    expect(hostStyle()).toContain("translate3d(-10000px, 0, 0)");
+    expect(hostStyle()).not.toContain("display: none");
+
+    pane.removeAttribute("data-space-hidden");
+    flushVideoHostLayoutForTests();
+    expect(getVideoSlotOwner()).toBe("node");
+    expect(hostStyle()).toContain("translate3d(40px, 240px, 0)");
+  });
+
   it("ignores a slot whose element has left the document", () => {
     ensureVideoHost();
     setVideoHostActive(true);

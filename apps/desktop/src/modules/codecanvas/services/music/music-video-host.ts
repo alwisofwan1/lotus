@@ -34,6 +34,10 @@ const SLOT_PRIORITY: Record<VideoSlotKind, number> = { node: 2, dock: 1 };
  * needs to clear the dock's own surface (110) instead.
  */
 const SLOT_Z_INDEX: Record<VideoSlotKind, number> = { node: 2, dock: 111 };
+/** A canvas pane hidden in place (CanvasSpaceMinimizeLayer): its slot is not on screen, whatever its rect says. */
+const HIDDEN_PANE = ".react-flow__node[data-space-hidden]";
+/** Off-screen, not display:none — a suspended frame is the bug we are avoiding. */
+const PARKED_STYLE = "transform: translate3d(-10000px, 0, 0); width: 320px; height: 180px; z-index: 2; opacity: 0; pointer-events: none";
 /** Below this visible area a slot is not worth showing video in — also kills flapping. */
 const MIN_VISIBLE_PX = 24;
 /** Frames without a geometry change before the follow loop parks itself. */
@@ -227,6 +231,11 @@ function resolvePlacement(): Placement | null {
   );
   for (const slot of candidates) {
     if (!slot.element.isConnected) continue;
+    // A pane minimized (or lifted by a drag) in a Space is hidden in place with opacity, which never reaches
+    // this body-level host: without this the video kept playing over whatever pane now sits there. It still
+    // OWNS the video (parked, audio on): its Top Bar chip stands for the player, and a dock owner would open
+    // the mini player in that same top-right corner, right over the chip.
+    if (slot.element.closest(HIDDEN_PANE)) return { slot, style: PARKED_STYLE };
     const rect = slot.element.getBoundingClientRect();
     if (rect.width < MIN_VISIBLE_PX || rect.height < MIN_VISIBLE_PX) continue;
 
@@ -274,11 +283,9 @@ function resolvePlacement(): Placement | null {
 
 function hideHost() {
   if (!host) return;
-  // Off-screen, not display:none — a suspended frame is the bug we are avoiding.
-  const style = "transform: translate3d(-10000px, 0, 0); width: 320px; height: 180px; z-index: 2; opacity: 0; pointer-events: none";
-  if (appliedStyle === style) return;
-  appliedStyle = style;
-  host.setAttribute("style", `${baseHostStyle()}; ${style}`);
+  if (appliedStyle === PARKED_STYLE) return;
+  appliedStyle = PARKED_STYLE;
+  host.setAttribute("style", `${baseHostStyle()}; ${PARKED_STYLE}`);
 }
 
 function baseHostStyle(): string {
