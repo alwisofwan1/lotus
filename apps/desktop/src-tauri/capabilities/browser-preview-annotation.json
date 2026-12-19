@@ -7,5 +7,5 @@
     "urls": ["http://*", "https://*", "http://*:*", "https://*:*"]
   },
   "webviews": ["lotus-browser-embed-*"],
-  "permissions": ["allow-browser-preview-emit-annotation"]
+  "permissions": ["allow-browser-preview-emit-annotation", "notification:allow-is-permission-granted"]
 }

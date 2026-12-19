@@ -9,9 +9,29 @@ export async function loadTauriCore() {
 /**
  * Returns true when running inside the Tauri desktop app (IPC bridge present).
  * Returns false in plain browser / `npm run dev` / Next.js SSR context.
+ *
+ * Also false when Lotus's own UI is opened as a page inside one of its browsers
+ * (Preview, Canvas browser): those webviews carry the IPC bridge for annotations,
+ * but their ACL allows nothing else, so every listen/invoke would be rejected.
+ * The app's own UI only runs in the `main` and `window-*` webviews
+ * (capabilities/default.json).
  */
 export function isTauri(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+  if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return false;
+  const label = currentWebviewLabel();
+  return label === null || isAppWebviewLabel(label);
+}
+
+export function isAppWebviewLabel(label: string): boolean {
+  return label === "main" || label.startsWith("window-");
+}
+
+function currentWebviewLabel(): string | null {
+  const internals = (window as unknown as {
+    __TAURI_INTERNALS__?: { metadata?: { currentWebview?: { label?: unknown } } };
+  }).__TAURI_INTERNALS__;
+  const label = internals?.metadata?.currentWebview?.label;
+  return typeof label === "string" ? label : null;
 }
 
 export function isTauriCancelationError(error: unknown): boolean {

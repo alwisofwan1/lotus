@@ -9,6 +9,7 @@
   "webviews": ["canvas-browser-*"],
   "permissions": [
     "allow-emit-canvas-browser-annotation",
-    "allow-emit-canvas-browser-tool-result"
+    "allow-emit-canvas-browser-tool-result",
+    "notification:allow-is-permission-granted"
   ]
 }

@@ -4,7 +4,7 @@ const invoke = vi.fn();
 class FakeChannel {
   onmessage: (message: unknown) => void = () => {};
 }
-vi.mock("@/lib/tauri/runtime", () => ({ loadTauriCore: async () => ({ invoke, Channel: FakeChannel }) }));
+vi.mock("@/lib/tauri/runtime", () => ({ isTauri: () => true, loadTauriCore: async () => ({ invoke, Channel: FakeChannel }) }));
 const unlisten = vi.fn();
 vi.mock("@tauri-apps/api/event", () => ({ listen: async () => unlisten }));
 

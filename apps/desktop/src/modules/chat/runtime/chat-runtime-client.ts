@@ -6,7 +6,7 @@
 // applied twice (`applyThreadEvent` ignores old seqs).
 
 import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
-import { loadTauriCore } from "@/lib/tauri/runtime";
+import { isTauri, loadTauriCore } from "@/lib/tauri/runtime";
 
 import type { EditorFileIndex, EditorListEntry, EditorReadFileResult, EditorWriteFileResult } from "@/lib/tauri/codespace";
 
@@ -180,10 +180,13 @@ export function createRemoteChatThread(input: {
 /** Called when a thread may have moved in the rail (a turn started or ended, an approval asked or
  *  answered). Returns the stop; a stop before `listen` resolves still unlistens. */
 export function onChatRailChange(handler: () => void): () => void {
-  const pending = import("@tauri-apps/api/event").then(({ listen }) => listen("chat://rail-changed", handler));
+  if (!isTauri()) return () => {};
+  const pending = import("@tauri-apps/api/event")
+    .then(({ listen }) => listen("chat://rail-changed", handler))
+    .catch(() => null);
   // One release path only: a second unlisten of the same id throws `listeners[eventId].handlerId`
   // inside Tauri's script, as an unhandled rejection (a stop before `listen` resolved used to do both).
-  return () => void pending.then(safeTauriUnlisten, () => {});
+  return () => void pending.then(safeTauriUnlisten);
 }
 
 export function listChatThreads(): Promise<ChatThread[]> {
