@@ -32,8 +32,6 @@ export interface AgentNodeCardProps {
   onToggleDiff?: () => void;
   diffActive?: boolean;
   onOpenIde?: () => void;
-  onToggleSkills?: () => void;
-  skillsActive?: boolean;
   onPromoteToTerminal?: () => void;
   deliveryTargetId?: string;
 }
@@ -68,8 +66,6 @@ export const AgentNodeCard = memo(function AgentNodeCard({
   onToggleDiff,
   diffActive,
   onOpenIde,
-  onToggleSkills,
-  skillsActive,
   onPromoteToTerminal,
   deliveryTargetId,
   sessionId,
@@ -104,8 +100,6 @@ export const AgentNodeCard = memo(function AgentNodeCard({
           onToggleDiff={onToggleDiff}
           diffActive={diffActive}
           onOpenIde={onOpenIde}
-          onToggleSkills={onToggleSkills}
-          skillsActive={skillsActive}
           onPromoteToTerminal={onPromoteToTerminal}
           promoteToTerminalDisabled={busy}
         />

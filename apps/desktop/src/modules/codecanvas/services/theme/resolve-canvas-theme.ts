@@ -9,7 +9,7 @@ import {
   type CanvasStatusState,
   type CanvasTheme,
 } from "../../types/canvas-theme";
-import { resolveTerminalFloor } from "./terminal-floor";
+import { resolveSpaceSheetFloor, resolveTerminalFloor } from "./terminal-floor";
 import { FRAME_COLORS } from "../canvas-frame-palette";
 
 /** A flat CSS-custom-property map: var name (incl. leading `--`) → value. */
@@ -174,6 +174,8 @@ export function resolveCanvasTheme(theme: CanvasTheme): CssVarMap {
   // background and the viewport's from drifting into a visible seam. See terminal-floor.ts.
   const floor = resolveTerminalFloor(theme);
   vars["--node-floor-solid"] = floor.background;
+  // The sheet a pane becomes in a Space; canvas-space-split.css swaps it in as the floor there.
+  vars["--space-sheet-solid"] = resolveSpaceSheetFloor(theme).background;
 
   // Glass material carries structural + colour glass tokens.
   if (theme.material === "glass" && theme.glass) {

@@ -173,9 +173,8 @@ body[data-space-pane-drag] .canvas-frame-chip[data-frame-id]:not([data-space-foc
   .canvas-pane-drag-seat, .canvas-space-thumb[data-drag-gone], .canvas-frame-chip[data-drop-hot] { transition: none; }
   .canvas-space-thumb-seat, .canvas-frame-chip[data-drop-landed] { animation: none; }
 }
-/* The grip at the start of each pane header (PaneGrip), Dia style: only in a Space, where a header drag moves the pane. */
-.canvas-pane-grip { display: none; }
-.codecanvas-shell:has(.canvas-space-focus-marker[data-space-focus="on"]) .canvas-pane-grip {
+/* The grip at the start of each pane header (PaneGrip), Dia style, on every pane (mockups/canvas-one-mode.html). */
+.codecanvas-shell .canvas-pane-grip {
   display: inline-grid;
   place-items: center;
   flex: none;
@@ -187,7 +186,7 @@ body[data-space-pane-drag] .canvas-frame-chip[data-frame-id]:not([data-space-foc
   cursor: grab;
   transition: color 0.14s ease-out, background 0.14s ease-out;
 }
-.codecanvas-shell:has(.canvas-space-focus-marker[data-space-focus="on"]) .canvas-pane-grip:hover {
+.codecanvas-shell .canvas-pane-grip:hover {
   color: var(--canvas-text);
   background: color-mix(in oklab, var(--canvas-text) 10%, transparent);
 }
@@ -203,3 +202,205 @@ body[data-space-pane-drag] .canvas-frame-chip[data-frame-id]:not([data-space-foc
   transition: opacity 0.15s ease-out;
 }
 .canvas-pane-drag-badge[data-kind="note"] { background: #3b3f55; color: #e7e9f3; }
+
+/* ══ Clean sheets (mockups/canvas-pane-clean.html v3, Dia style) ══
+   Every pane is ONE sheet, in a Space or on the board (one look, one set of rules): no rim, no accent
+   hairline, no selection aura, no header band. Only the split and minimize
+   is Space-only. One canvas, one mode: a Space is where the camera is (mockups/canvas-one-mode.html).
+   The sheet is the chrome glass (--cc-glass-*); a DOM xterm paints the solid that glass averages to
+   (--space-sheet-solid), so a terminal reads as part of the sheet. Every row control wears one muted ink. */
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node {
+  /* The Space sheet (resolveSpaceSheetFloor): the theme's panel colour, not the photograph's. xterm paints the
+     same literal through useCanvasTerminalFloor, so a row and its terminal never part. */
+  --node-floor-solid: var(--space-sheet-solid);
+  --canvas-node-radius: 11px;
+  --space-ink: color-mix(in oklab, var(--canvas-text) 42%, transparent);
+  --space-ink-strong: color-mix(in oklab, var(--canvas-text) 66%, transparent);
+  --space-hover: color-mix(in oklab, var(--canvas-text) 9%, transparent);
+  /* The chrome glass of the command bar and the empty-Space card (theme.css --cc-glass-*). A WebGL terminal
+     runs transparent over it; a DOM one paints what it averages to (resolveSpaceSheetFloor). */
+  background: var(--cc-glass-tint, var(--node-floor-solid, rgb(14, 13, 18)));
+  /* The empty-Space card's edge: a hairline and a 1px top light, no drop shadow. */
+  border-color: var(--cc-chrome-border-hi, transparent);
+  border-radius: var(--canvas-node-radius);
+  box-shadow: var(--cc-glass-edge, none);
+  backdrop-filter: var(--cc-glass-filter, blur(18px));
+  -webkit-backdrop-filter: var(--cc-glass-filter, blur(18px));
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node:is(:hover, .selected, :focus-within) {
+  border-color: var(--cc-chrome-border-hi, transparent);
+  box-shadow: var(--cc-glass-edge, none);
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node:is(*, :hover)::before,
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node:is(*, :hover)::after,
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .canvas-node-sheen,
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-music::before,
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-music::after { display: none; }
+
+/* Wrappers that painted their own slab or band step back to the sheet. */
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node :is(.cbk-root, .canvas-music, .cth-row1, .canvas-persona-header, .canvas-node-header, .cbk-header, .cbk-bar) {
+  background: transparent;
+  border-bottom: 0;
+  box-shadow: none;
+}
+
+/* ── One 40px row, one sans face, one ink ── */
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node :is(.cth-root, .canvas-persona-header, .canvas-node-header) {
+  font-family: var(--canvas-font-body, system-ui, sans-serif);
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node :is(.cth-row1, .canvas-persona-header, .canvas-node-header:not(.canvas-music-header)) {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 6px 0 8px;
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .cth-name,
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .canvas-persona-name,
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .cnh-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--space-ink-strong);
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node :is(.cth-loc, .cth-sep, .canvas-persona-title, .canvas-persona-sep) {
+  font-size: 13px;
+  color: var(--space-ink);
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node:is(:hover, .selected, :focus-within) :is(.cth-name, .canvas-persona-name, .cnh-label) {
+  color: var(--canvas-text);
+}
+/* Kind glyphs and chips go: only the content carries colour. */
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node :is(.cth-glyph, .cbk-header .canvas-node-chip, .cnh-glyph) { display: none; }
+
+/* Every row button: 28px, muted ink, a soft wash on hover. */
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node :is(.cth-action, .cbk-btn, .cbk-nav, .canvas-persona-action, .canvas-persona-close, .cnh-act) {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--space-ink);
+  background: transparent;
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node :is(.cth-action, .cbk-btn, .cbk-nav, .canvas-persona-action, .canvas-persona-close, .cnh-act):hover:not(:disabled) {
+  color: var(--canvas-text);
+  background: var(--space-hover);
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node :is(.cth-action, .cbk-btn, .cbk-nav, .canvas-persona-action, .canvas-persona-close, .cnh-act) svg {
+  width: 15px;
+  height: 15px;
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .cth-actions-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--space-hover);
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-pane-grip { color: var(--space-ink); width: 22px; height: 28px; border-radius: 8px; }
+
+/* The panes you are not in rest: their row fades a little; pointing at one wakes it. */
+.codecanvas-shell .react-flow .react-flow__nodes:has(.canvas-node:is(.selected, :focus-within)) .canvas-node:not(.selected):not(:focus-within):not(:hover) :is(.cth-row1, .canvas-persona-header, .canvas-node-header, .cbk-header, .cbk-bar) {
+  opacity: 0.7;
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node :is(.cth-row1, .canvas-persona-header, .canvas-node-header, .cbk-header, .cbk-bar) {
+  transition: opacity 0.2s ease-out;
+}
+
+/* ── Browser: the two rows become one. The header (grip, − ×) lies over the toolbar row, which
+   keeps back, forward, reload and the address as plain "host / path" text. ── */
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .cbk-header {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 2;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 6px 0 8px;
+  pointer-events: none;
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .cbk-header > :is(.canvas-pane-grip, .cbk-actions) { pointer-events: auto; }
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .cbk-header > :not(.canvas-pane-grip, .cbk-actions, .cbk-header-gap, .cbk-agent-driving) { display: none; }
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .cbk-bar {
+  min-height: 40px;
+  height: 40px;
+  gap: 2px;
+  padding: 0 72px 0 32px;
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .cbk-root:has([data-space-maximize="restore"]) .cbk-bar { padding-right: 104px; }
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .cbk-urlinput {
+  height: 28px;
+  margin: 0 2px;
+  padding: 0 8px;
+  border-color: transparent;
+  background: transparent;
+  font-family: var(--canvas-font-body, system-ui, sans-serif);
+  font-size: 13px;
+  color: var(--space-ink-strong);
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .cbk-urlinput:is(:hover, :focus) { background: var(--space-hover); color: var(--canvas-text); }
+/* Fit and Pick wait for the pointer, like the other row tools. */
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node:not(:hover) :is(.cbk-vp, .cbk-pick) { opacity: 0; pointer-events: none; }
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node :is(.cbk-vp, .cbk-pick) { transition: opacity 0.14s ease-out; color: var(--space-ink); }
+
+/* ── The prompt island floats over the panes and waits to be called: "/" or ⌘K focus it, a pointer at
+   the window's bottom edge reveals it (CanvasSpaceIslandReveal), and it stays while it holds words,
+   a question or a recording. ── */
+.codecanvas-shell .canvas-nl-bar {
+  transition: width 280ms var(--canvas-nl-ease-geometry, ease-out), opacity 0.2s ease-out, translate 0.28s var(--canvas-ease-out, ease-out);
+}
+.codecanvas-shell .canvas-nl-bar:not([data-space-reveal]):not(:focus-within):not(:has(.canvas-nl-confirm, .canvas-nl-alert, [data-voice="recording"], textarea:not(:placeholder-shown), input:not(:placeholder-shown))) {
+  opacity: 0;
+  translate: 0 16px;
+  pointer-events: none;
+}
+
+/* Terminal and agent text sits 14px off the sheet's edge, like the mockup's well, instead of touching it.
+   The inset is on the xterm host itself: FitAddon reads the host's content box, so the grid shrinks to fit. */
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .canvas-terminal-host {
+  inset: 0 10px 6px 14px;
+  width: auto;
+  height: auto;
+}
+/* An empty or parked browser shows the sheet, not a second, darker slab under the row. */
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .cbk-viewport:not([data-native-suspended="true"]) {
+  background: transparent;
+}
+/* Its status covers (loading, closed, parked, recovery) keep their soft light but drop the dark slab,
+   so "Browser closed" sits on the same glass as every other pane. */
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node :is(.cbk-overlay--loading, .cbk-overlay--disconnected, .cbk-overlay--motion, .cbk-overlay--recovery) {
+  background-color: transparent;
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .cbk-overlay--disconnected {
+  background-image: radial-gradient(ellipse at 50% 38%, oklch(100% 0 0 / 0.04), transparent 44%);
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .cbk-overlay--loading { backdrop-filter: none; }
+
+/* ── Quiet rows (round 3) ──
+   A status dot speaks only when something happens: idle, exited and disconnected say nothing. */
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node :is(.cth-dot--idle, .cth-dot--exited, .cbh-dot--disconnected) { display: none; }
+/* Row tools (worktree, browser, account) wait for the pointer; − and × (and Restore)
+   always stay. A tool that is open or on keeps showing, so its state is never hidden. */
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node :is(
+  .cth-actions > .cth-action:not(.cth-action--kill, .canvas-space-minimize-action, [data-space-maximize]),
+  .canvas-persona-actions > .canvas-persona-action:not(.canvas-space-minimize-action, [data-space-maximize]),
+  .canvas-persona-account,
+  .cnh-actions > .cnh-act:not(.cnh-act--close, .canvas-space-minimize-action, [data-space-maximize])
+) {
+  transition: opacity 0.14s ease-out;
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node:not(:hover):not(:focus-within) :is(
+  .cth-actions > .cth-action:not(.cth-action--kill, .canvas-space-minimize-action, [data-space-maximize], [data-active="true"], .cth-action--active),
+  .canvas-persona-actions > .canvas-persona-action:not(.canvas-space-minimize-action, [data-space-maximize], [data-active="true"]),
+  .canvas-persona-account:not(:has([aria-expanded="true"])),
+  .cnh-actions > .cnh-act:not(.cnh-act--close, .canvas-space-minimize-action, [data-space-maximize])
+) {
+  opacity: 0;
+  pointer-events: none;
+}
+/* Music's paste field is a soft well on the sheet, not an outlined box. */
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .canvas-music-paste:not(.canvas-music-paste--error) {
+  border-color: transparent;
+  background: color-mix(in oklab, var(--canvas-text) 5%, transparent);
+}
+
+/* GPU glass (useCanvasTerminalFloor): a WebGL terminal runs transparent, so the frosted
+   sheet shows through its grid. Every layer under xterm steps back with it; a DOM terminal never
+   gets the attribute and keeps its solid floor. */
+.codecanvas-shell .react-flow [data-terminal-glass="on"] :is(.canvas-terminal-viewport, .canvas-terminal-host, .xterm, .xterm-viewport, .xterm-screen) {
+  background: transparent !important;
+}

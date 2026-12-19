@@ -1,6 +1,6 @@
 "use client";
 import { memo } from "react";
-import { Maximize2, Minimize2, Minus, Scan } from "lucide-react";
+import { Maximize2, Minimize2, Minus } from "lucide-react";
 import { useNodeId } from "@xyflow/react";
 import { useSpaceMaximizeRole } from "../../services/canvas-space-maximize-store";
 import { canvasSpaceMinimizeStore, useSpaceMinimizable } from "../../services/canvas-space-minimize-store";
@@ -35,14 +35,15 @@ export const CanvasNodeFocusAction = memo(function CanvasNodeFocusAction({
   const nodeId = useNodeId();
   const role = useSpaceMaximizeRole(nodeId);
   const minimizable = useSpaceMinimizable(nodeId) && role === "maximize";
-  const Icon = role === "maximize" ? Maximize2 : role === "restore" ? Minimize2 : Scan;
-  const label = role === "maximize" ? "Maximize" : role === "restore" ? "Restore" : "Focus";
+  // One ⛶ on every pane (mockups/canvas-one-mode.html): it fills the window, in a Space (maximize) or on the board (focus).
+  const Icon = role === "restore" ? Minimize2 : Maximize2;
+  const label = role === "restore" ? "Restore" : "Maximize";
   const title =
     role === "maximize"
       ? "Maximize (double-click header also works · Esc to restore)"
       : role === "restore"
         ? "Restore the split (Esc)"
-        : "Focus (double-click header also works · Esc to exit)";
+        : "Maximize (double-click header also works · Esc to exit)";
   const focusButton = (
     <button
       type="button"

@@ -15,16 +15,16 @@ describe("CanvasNodeFocusAction", () => {
   it("renders a labelled Focus button and fires onFocus", () => {
     const onFocus = vi.fn();
     render(<CanvasNodeFocusAction onFocus={onFocus} />);
-    const btn = screen.getByRole("button", { name: "Focus" });
+    const btn = screen.getByRole("button", { name: "Maximize" });
     fireEvent.click(btn);
     expect(onFocus).toHaveBeenCalledOnce();
   });
 
   it("defaults to the persona action chrome but accepts a per-node className", () => {
     const { rerender } = render(<CanvasNodeFocusAction onFocus={vi.fn()} />);
-    expect(screen.getByRole("button", { name: "Focus" }).className).toContain("canvas-persona-action--focus");
+    expect(screen.getByRole("button", { name: "Maximize" }).className).toContain("canvas-persona-action--focus");
     rerender(<CanvasNodeFocusAction onFocus={vi.fn()} className="cth-action cth-action--focus" />);
-    expect(screen.getByRole("button", { name: "Focus" }).className).toBe("cth-action cth-action--focus");
+    expect(screen.getByRole("button", { name: "Maximize" }).className).toBe("cth-action cth-action--focus");
   });
 
   it("stops propagation so the click never drags the node or reaches the canvas", () => {
@@ -35,7 +35,7 @@ describe("CanvasNodeFocusAction", () => {
         <CanvasNodeFocusAction onFocus={onFocus} />
       </div>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Focus" }));
+    fireEvent.click(screen.getByRole("button", { name: "Maximize" }));
     expect(onFocus).toHaveBeenCalledOnce();
     expect(parentClick).not.toHaveBeenCalled();
   });
@@ -87,14 +87,15 @@ describe("CanvasNodeFocusAction", () => {
       // Not in the Space in Focus: the ordinary focus action.
       nodeId = "x";
       render(<CanvasNodeFocusAction onFocus={vi.fn()} />);
-      expect(screen.getByRole("button", { name: "Focus" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Maximize" })).toBeTruthy();
     });
 
-    it("no Space in Focus: every pane keeps the ordinary focus action", () => {
+    it("no Space in Focus: the same ⛶ Maximize, without the Space role", () => {
       nodeId = "a";
       render(<CanvasNodeFocusAction onFocus={vi.fn()} />);
-      expect(screen.getByRole("button", { name: "Focus" })).toBeTruthy();
-      expect(screen.queryByRole("button", { name: "Maximize" })).toBeNull();
+      const btn = screen.getByRole("button", { name: "Maximize" });
+      expect(btn.getAttribute("data-space-maximize")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Minimize" })).toBeNull();
     });
   });
 });

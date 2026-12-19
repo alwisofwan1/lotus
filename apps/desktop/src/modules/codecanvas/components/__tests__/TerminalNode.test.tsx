@@ -24,7 +24,6 @@ let mockActivePanel: CanvasActivePanel = null;
 let mockSearchVisible = false;
 let mockLink: import("@/modules/workspace-shell/components/SshLinkStrip").LinkStrip = { kind: "none" };
 const mockToggleWT = vi.fn();
-const mockToggleSK = vi.fn();
 const mockClosePanel = vi.fn();
 const mockAssignWorktree = vi.fn();
 const mockUnassignWorktree = vi.fn();
@@ -60,9 +59,9 @@ vi.mock("@/modules/codecanvas/hooks/useCanvasLodTier", () => ({
 
 // ── Mock CanvasTerminalHeader (renders a minimal stub) ───────────────────────
 vi.mock("../nodes/CanvasTerminalHeader", () => ({
-  CanvasTerminalHeader: ({ terminalNumber, label, runtimeStatus, worktreeActive, skillsActive, onKill, onToggleWT, onToggleSK, onToggleBrowser, onRename }: {
-    terminalNumber: number; label?: string; runtimeStatus: string; worktreeActive: boolean; skillsActive: boolean;
-    onKill: () => void; onToggleWT: () => void; onToggleSK: () => void; onToggleBrowser: () => void;
+  CanvasTerminalHeader: ({ terminalNumber, label, runtimeStatus, worktreeActive, onKill, onToggleWT, onToggleBrowser, onRename }: {
+    terminalNumber: number; label?: string; runtimeStatus: string; worktreeActive: boolean;
+    onKill: () => void; onToggleWT: () => void; onToggleBrowser: () => void;
     onRename?: (label: string) => void;
   }) => (
     <div data-testid="canvas-terminal-header">
@@ -70,7 +69,6 @@ vi.mock("../nodes/CanvasTerminalHeader", () => ({
       {onRename ? <button aria-label="Rename terminal" onClick={() => onRename("Test runner")}>Rename</button> : null}
       <span className={`cth-status--${runtimeStatus}`}>{runtimeStatus}</span>
       <button aria-label="Worktree" data-active={worktreeActive ? "true" : "false"} onClick={onToggleWT}>WT</button>
-      <button aria-label="Skill" data-active={skillsActive ? "true" : "false"} onClick={onToggleSK}>SK</button>
       <button aria-label="Browser" onClick={onToggleBrowser}>BR</button>
       <button aria-label="Kill terminal" onClick={onKill}>Kill</button>
     </div>
@@ -96,12 +94,12 @@ vi.mock("@/modules/codecanvas/hooks/useCanvasTheme", async () => {
 
 import { useCanvasTerminalNode } from "@/modules/codecanvas/hooks/useCanvasTerminalNode";
 import { resolveCanvasTerminalTheme } from "@/modules/codecanvas/services/theme/canvas-terminal-theme";
-import { resolveTerminalFloor } from "@/modules/codecanvas/services/theme/terminal-floor";
+import { resolveSpaceSheetFloor } from "@/modules/codecanvas/services/theme/terminal-floor";
 import { defaultCanvasTheme } from "@/modules/codecanvas/services/theme/builtin-themes";
 
 /** The floor the node should resolve for a given mode — same inputs the component sees. */
 function expectedFloor(mode: "dark" | "light"): string {
-  return resolveTerminalFloor({ ...defaultCanvasTheme(), mode }).background;
+  return resolveSpaceSheetFloor({ ...defaultCanvasTheme(), mode }).background;
 }
 import { TerminalNode } from "../nodes/TerminalNode";
 import type { TerminalNodeData } from "../nodes/TerminalNode";
@@ -173,7 +171,7 @@ describe("TerminalNode", () => {
       // value rather than the call so a future refactor of either component still has to match.
       render(<TerminalNode {...makeProps()} />);
       expect(lastRuntimeTheme().terminalTheme.background).toBe(
-        resolveTerminalFloor({ ...defaultCanvasTheme(), mode: "dark" }).background,
+        resolveSpaceSheetFloor({ ...defaultCanvasTheme(), mode: "dark" }).background,
       );
     });
   });
@@ -275,7 +273,7 @@ describe("TerminalNode", () => {
 
     it("emits terminal commands through the node command seam", () => {
       const dispatchCommand = vi.fn();
-      render(<TerminalNode {...makeProps({ dispatchCommand, onClose: undefined, onCwdChange: undefined, onWorktreeChange: undefined, onAddSkillsNode: undefined, onToggleBrowser: undefined })} />);
+      render(<TerminalNode {...makeProps({ dispatchCommand, onClose: undefined, onCwdChange: undefined, onWorktreeChange: undefined, onToggleBrowser: undefined })} />);
 
       const runtimeOptions = vi.mocked(useCanvasTerminalNode).mock.calls.at(-1)?.[0] as {
         onCwdChange: (cwd: string) => void;
@@ -283,13 +281,11 @@ describe("TerminalNode", () => {
       };
       runtimeOptions.onCwdChange("/repo/new");
       runtimeOptions.onWorktreeChange("feature/demo", "/repo/worktrees/demo");
-      fireEvent.click(screen.getByRole("button", { name: "Skill" }));
       fireEvent.click(screen.getByRole("button", { name: "Browser" }));
       fireEvent.click(screen.getByRole("button", { name: "Kill terminal" }));
 
       expect(dispatchCommand).toHaveBeenCalledWith({ kind: "patch-terminal", nodeId: "term-1", patch: { cwd: "/repo/new" } });
       expect(dispatchCommand).toHaveBeenCalledWith({ kind: "patch-terminal", nodeId: "term-1", patch: { assignedWorktree: "feature/demo", assignedWorktreePath: "/repo/worktrees/demo" } });
-      expect(dispatchCommand).toHaveBeenCalledWith({ kind: "terminal-add-skills", terminalId: "term-1", cwd: "/projects/app" });
       expect(dispatchCommand).toHaveBeenCalledWith({ kind: "toggle-browser", terminalId: "term-1" });
       expect(dispatchCommand).toHaveBeenCalledWith({ kind: "close-node", nodeId: "term-1" });
     });
@@ -330,30 +326,6 @@ describe("TerminalNode", () => {
       render(<TerminalNode {...makeProps()} />);
       fireEvent.click(screen.getByRole("button", { name: "Worktree" }));
       expect(mockToggleWT).toHaveBeenCalledOnce();
-    });
-
-    it("clicking the SK button spawns or focuses a Skills node without closing it as a local tab", () => {
-      const onAddSkillsNode = vi.fn();
-      render(<TerminalNode {...makeProps({ onAddSkillsNode })} />);
-      fireEvent.click(screen.getByRole("button", { name: "Skill" }));
-      expect(mockToggleSK).not.toHaveBeenCalled();
-      expect(onAddSkillsNode).toHaveBeenCalledWith("term-1", "/projects/app");
-    });
-
-    it("keeps the SK header action active when a Skills node exists, even while WT is active", () => {
-      mockActivePanel = "wt";
-      render(<TerminalNode {...makeProps({ hasSkillsNode: true })} />);
-      expect(screen.getByRole("button", { name: "Worktree" })).toHaveAttribute("data-active", "true");
-      expect(screen.getByRole("button", { name: "Skill" })).toHaveAttribute("data-active", "true");
-    });
-
-    it("switching back to SK closes the local Worktree panel but keeps/focuses the Skills node", () => {
-      mockActivePanel = "wt";
-      const onAddSkillsNode = vi.fn();
-      render(<TerminalNode {...makeProps({ hasSkillsNode: true, onAddSkillsNode })} />);
-      fireEvent.click(screen.getByRole("button", { name: "Skill" }));
-      expect(mockClosePanel).toHaveBeenCalledOnce();
-      expect(onAddSkillsNode).toHaveBeenCalledWith("term-1", "/projects/app");
     });
 
     it("renders the worktree panel when the hook reports activePanel 'wt'", () => {

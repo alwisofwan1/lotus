@@ -20,11 +20,9 @@ export interface CanvasTerminalHeaderProps {
   currentCwd: string;
   assignedWorktree: string | null;
   worktreeActive?: boolean;
-  skillsActive?: boolean;
   browserActive?: boolean;
   onKill: () => void;
   onToggleWT: () => void;
-  onToggleSK: () => void;
   onToggleBrowser?: () => void;
   onFocus?: () => void;
   onRename?: (label: string) => void;
@@ -44,10 +42,8 @@ export const CanvasTerminalHeader = memo(function CanvasTerminalHeader({
   currentCwd,
   assignedWorktree,
   worktreeActive = false,
-  skillsActive = false,
   browserActive = false,
   onKill,
-  onToggleSK,
   onToggleWT,
   onToggleBrowser,
   onFocus,
@@ -162,14 +158,6 @@ export const CanvasTerminalHeader = memo(function CanvasTerminalHeader({
             onClick={(e) => { e.stopPropagation(); onToggleWT(); }}
           >
             WT
-          </button>
-          <button
-            className={`cth-action${skillsActive ? " cth-action--active" : ""}`}
-            aria-label="Skill"
-            aria-pressed={skillsActive}
-            onClick={(e) => { e.stopPropagation(); onToggleSK(); }}
-          >
-            SK
           </button>
           <button
             className={`cth-action${browserActive ? " cth-action--active" : ""}`}

@@ -120,7 +120,10 @@ export function splitDividers(rows: readonly SplitRow[]): SplitDivider[] {
     for (let i = 0; i + 1 < row.slots.length; i++) {
       const left = row.slots[i];
       const x = left.x + left.width;
-      out.push({ kind: "col", row: r, index: i, x, y: row.top, width: Math.max(GRID_GAP, row.slots[i + 1].x - x), height: row.height });
+      const gap = row.slots[i + 1].x - x;
+      // A seam narrower than GRID_GAP (a Space's 6px) still gets a GRID_GAP hit area, centred on the seam.
+      const width = Math.max(GRID_GAP, gap);
+      out.push({ kind: "col", row: r, index: i, x: x - (width - gap) / 2, y: row.top, width, height: row.height });
     }
   });
   if (rows.length > 1) {
@@ -128,7 +131,9 @@ export function splitDividers(rows: readonly SplitRow[]): SplitDivider[] {
     const right = Math.max(...rows.flatMap((r) => r.slots.map((s) => s.x + s.width)));
     for (let r = 0; r + 1 < rows.length; r++) {
       const y = rows[r].top + rows[r].height;
-      out.push({ kind: "row", row: r, index: r, x: left, y, width: right - left, height: Math.max(GRID_GAP, rows[r + 1].top - y) });
+      const gap = rows[r + 1].top - y;
+      const height = Math.max(GRID_GAP, gap);
+      out.push({ kind: "row", row: r, index: r, x: left, y: y - (height - gap) / 2, width: right - left, height });
     }
   }
   return out;

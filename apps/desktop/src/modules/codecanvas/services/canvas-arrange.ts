@@ -93,6 +93,8 @@ export interface ArrangeOptions {
    * longer matches the grid (a row or slot count changed) is ignored and falls back to equal sizes.
    */
   weights?: { rows?: readonly number[]; cols?: readonly (readonly number[])[] };
+  /** Space between tiles; GRID_GAP when omitted. A Space uses a tighter seam (SPACE_GAP). */
+  gap?: number;
 }
 
 /**
@@ -186,6 +188,7 @@ function gridBoxes(tiles: Node[], opts: ArrangeOptions): Map<string, ArrangeBox>
     a.position.y - b.position.y || a.position.x - b.position.x,
   );
 
+  const gap = opts.gap ?? GRID_GAP;
   const slots = splitIntoSlots(ordered);
   const slotCount = slots.length;
 
@@ -194,7 +197,7 @@ function gridBoxes(tiles: Node[], opts: ArrangeOptions): Map<string, ArrangeBox>
   const rows = Math.ceil(slotCount / cols);
 
   // Fill grid (fit mode): cells are the exact division of the visible area — tiling-WM
-  // style, the only empty space left is the deliberate GRID_GAP. Headless fallback (no
+  // style, the only empty space left is the deliberate gap (GRID_GAP unless the caller gives one). Headless fallback (no
   // fit) keeps the old rule: cell from the hero nodes only (small cards must not inflate
   // the grid they share), clamped.
   const heroes = tiles.filter((node) => !isSmallNode(node));
@@ -202,16 +205,16 @@ function gridBoxes(tiles: Node[], opts: ArrangeOptions): Map<string, ArrangeBox>
   // The legibility floor wins over a perfect fill on cramped panes: the grid then
   // overflows the area and the camera framing absorbs it by zooming out.
   const cellW = opts.fit
-    ? Math.max(CELL_MIN_W, (opts.fit.width - (cols - 1) * GRID_GAP) / cols)
+    ? Math.max(CELL_MIN_W, (opts.fit.width - (cols - 1) * gap) / cols)
     : clamp(Math.max(...sizing.map(nodeWidth)), CELL_MIN_W, CELL_MAX_W);
   const cellH = opts.fit
-    ? Math.max(CELL_MIN_H, (opts.fit.height - (rows - 1) * GRID_GAP) / rows)
+    ? Math.max(CELL_MIN_H, (opts.fit.height - (rows - 1) * gap) / rows)
     : clamp(Math.max(...sizing.map(nodeHeight)), CELL_MIN_H, CELL_MAX_H);
-  const gridW = opts.fit ? opts.fit.width : cellW * cols + (cols - 1) * GRID_GAP;
+  const gridW = opts.fit ? opts.fit.width : cellW * cols + (cols - 1) * gap;
   // A Space's split (fit mode): rows share the grid's height by weight, slots share their row's width.
   const rowHeights = (opts.fit && weightedParts(cellH * rows, rows, opts.weights?.rows)) || null;
   const rowTop = (row: number) =>
-    originY + (rowHeights ? rowHeights.slice(0, row).reduce((a, b) => a + b, 0) : row * cellH) + row * GRID_GAP;
+    originY + (rowHeights ? rowHeights.slice(0, row).reduce((a, b) => a + b, 0) : row * cellH) + row * gap;
 
   const result = new Map<string, ArrangeBox>();
   slots.forEach((slot, i) => {
@@ -225,27 +228,27 @@ function gridBoxes(tiles: Node[], opts: ArrangeOptions): Map<string, ArrangeBox>
       // edge-to-edge instead of leaving a hole. The readable-aspect cap bites only on
       // extreme panes; its residue centers.
       slotW = Math.min(
-        Math.max(CELL_MIN_W, (gridW - (countInRow - 1) * GRID_GAP) / countInRow),
+        Math.max(CELL_MIN_W, (gridW - (countInRow - 1) * gap) / countInRow),
         CELL_MAX_ASPECT * cellH,
       );
-      rowOffsetX = (gridW - (slotW * countInRow + (countInRow - 1) * GRID_GAP)) / 2;
+      rowOffsetX = (gridW - (slotW * countInRow + (countInRow - 1) * gap)) / 2;
     } else if (countInRow < cols) {
       // Headless fallback: short final row stretches into the slack (capped), centered.
-      slotW = Math.min(cellW * LAST_ROW_STRETCH_CAP, (gridW - (countInRow - 1) * GRID_GAP) / countInRow);
-      rowOffsetX = (gridW - (slotW * countInRow + (countInRow - 1) * GRID_GAP)) / 2;
+      slotW = Math.min(cellW * LAST_ROW_STRETCH_CAP, (gridW - (countInRow - 1) * gap) / countInRow);
+      rowOffsetX = (gridW - (slotW * countInRow + (countInRow - 1) * gap)) / 2;
     }
-    let x = originX + rowOffsetX + col * (slotW + GRID_GAP);
+    let x = originX + rowOffsetX + col * (slotW + gap);
     const y = rowTop(row);
     const slotH = rowHeights ? rowHeights[row] : cellH;
     const widths = opts.fit ? weightedParts(slotW * countInRow, countInRow, opts.weights?.cols?.[row]) : null;
     if (widths) {
-      x = originX + rowOffsetX + widths.slice(0, col).reduce((a, b) => a + b, 0) + col * GRID_GAP;
+      x = originX + rowOffsetX + widths.slice(0, col).reduce((a, b) => a + b, 0) + col * gap;
       slotW = widths[col];
     }
     if (slot.length === 2) {
-      const half = (slotH - GRID_GAP) / 2;
+      const half = (slotH - gap) / 2;
       result.set(slot[0].id, { x, y, width: slotW, height: half });
-      result.set(slot[1].id, { x, y: y + half + GRID_GAP, width: slotW, height: half });
+      result.set(slot[1].id, { x, y: y + half + gap, width: slotW, height: half });
     } else if (isSmallNode(slot[0])) {
       result.set(slot[0].id, { x, y, width: slotW, height: Math.round(slotH * SOLO_SMALL_HEIGHT_RATIO) });
     } else {

@@ -328,6 +328,8 @@ export type UseLegacyTerminalRuntimeOptions = {
   hiddenOutputBufferFactory?: () => LegacyTerminalRuntimeHiddenOutputBuffer;
   /** True for the focused visible pane selected for accelerated rendering. */
   renderAccelerationEligible?: boolean;
+  /** CodeCanvas: WebGL under the "canvas" policy surface; told when the GPU renderer comes and goes. */
+  canvasWebgl?: { onRendererChange: (renderer: "webgl" | "dom") => void };
   /** True while a parent pane split is being dragged live. */
   liveResizeActive?: boolean;
   /** Optional renderer factory seam used by Terminal V2 to own xterm construction while legacy orchestration migrates. */
@@ -516,6 +518,7 @@ export function useLegacyTerminalRuntime({
   linkContextAdapter,
   hiddenOutputBufferFactory,
   renderAccelerationEligible = false,
+  canvasWebgl,
   rendererFactory,
   rendererEventAdapter,
   inputEventProcessor,
@@ -584,6 +587,8 @@ export function useLegacyTerminalRuntime({
   activeRef.current = active;
   const renderAccelerationEligibleRef = useRef(renderAccelerationEligible);
   renderAccelerationEligibleRef.current = renderAccelerationEligible;
+  const canvasWebglRef = useRef(canvasWebgl);
+  canvasWebglRef.current = canvasWebgl;
 
   const resizeRuntimeSession = (targetPaneId: string, cols: number, rows: number) => {
     const resizer = sessionResizerRef.current;
@@ -727,20 +732,18 @@ export function useLegacyTerminalRuntime({
 
       const webgl = await activateWebglRenderer(term, {
         activePaneEligible: renderAccelerationEligibleRef.current,
-        // The `stillCurrent` check below runs only AFTER this call resolves, by which point the
-        // addon has already been loaded onto `term`. If the pane was torn down while the
-        // activator's dynamic import was in flight, that load throws from inside the addon
-        // (disposed xterm hands out an undefined linkifier). So the staleness test has to go in.
+        surface: canvasWebglRef.current ? "canvas" : undefined,
+        // The `stillCurrent` check below runs only AFTER the addon is loaded onto `term`; a pane
+        // torn down mid-import makes that load throw (disposed xterm), so the test has to go in.
         isStale: () => termRef.current !== term || addonsRef.current !== addons,
         onLost: () => {
-          // Context-loss recovery: addon is already disposed by the callback
-          // contract. Clear our stored reference so future activation attempts
-          // can re-run, and notify the runtime so the state machine fires a
-          // forced repaint on the fallback renderer.
+          // The addon is already disposed. Clear our reference so activation can re-run, and
+          // tell the runtime so it force-repaints on the fallback renderer.
           if (addonsRef.current) {
             addonsRef.current.webglAddon = null;
           }
           paneRuntimeRef.current?.notifyRendererLost();
+          canvasWebglRef.current?.onRendererChange("dom");
         },
       });
       const stillCurrent = activeRef.current
@@ -753,6 +756,7 @@ export function useLegacyTerminalRuntime({
         // Runtime entry-action on promotion fires refreshViewport for us when
         // the cell is in ready_visible — no need for an inline rAF refresh.
         runtime.notifyRendererPromoted();
+        canvasWebglRef.current?.onRendererChange("webgl");
       } else {
         webgl?.dispose();
         runtime.notifyRendererPromotionFailed();
@@ -774,15 +778,13 @@ export function useLegacyTerminalRuntime({
       }
     }
     runtime?.notifyRendererDemoted();
+    canvasWebglRef.current?.onRendererChange("dom");
   }, []);
 
   useEffect(() => {
     if (!active) {
-      // Bound live GPU contexts: only the active workspace's panes may hold a
-      // WebGL canvas (matters under the `smooth-active-pane`/`force` policies;
-      // default `auto` disables WebGL inside Tauri entirely). The swap back to
-      // the DOM renderer shows identical content because the background drain
-      // keeps the hidden pane's buffer current.
+      // Bound live GPU contexts: only active panes may hold a WebGL canvas. The swap back to
+      // DOM shows identical content because the background drain keeps the buffer current.
       demoteWebglRenderer();
       return;
     }
@@ -811,11 +813,8 @@ export function useLegacyTerminalRuntime({
     if (!term) return;
     term.options.fontSize = fontSize;
     if (!activeRef.current) return;
-    // A font-size change resizes the glyph cell, which changes the cols/rows
-    // for the same container box. fit() updates xterm's grid; without an
-    // immediate SIGWINCH the shell keeps printing at the old width, producing
-    // misaligned prompts. A refresh forces the renderer to repaint at the
-    // new dimensions in case WebGL didn't auto-invalidate.
+    // A font-size change changes cols/rows for the same box. fit() + an immediate SIGWINCH keep
+    // the shell's width in step; the refresh repaints in case WebGL didn't auto-invalidate.
     addonsRef.current?.fitAddon.fit();
     resizeRuntimeSession(paneId, term.cols, term.rows);
     term.refresh?.(0, term.rows - 1);

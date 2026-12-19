@@ -1603,7 +1603,6 @@ export function CanvasPage() {
     patchTerminal: (nodeId, patch) => runCanvasCommand({ kind: "patch-node", nodeId, patch: patch as Record<string, unknown> }),
     patchShape: (nodeId, patch) => runCanvasCommand({ kind: "patch-node", nodeId, patch: patch as Record<string, unknown> }),
     recoverTerminal: (nodeId) => runCanvasCommand({ kind: "recover-terminal", nodeId }),
-    addAgentSkills: (terminalId, cwd) => runCanvasCommand({ kind: "add-skills", terminalId, cwd }),
     // Rename is a validated node-data patch (persisted via autosave). The header already gated the
     // name (non-empty, valid chars, unique) before dispatching, so this just writes it.
     renameAgent: (agentId, name) => patchNodeData(agentId, { name }),
@@ -1611,7 +1610,6 @@ export function CanvasPage() {
     openSkill: (skillsNodeId, skill) => runCanvasCommand({ kind: "open-skill", skillsNodeId, skill }),
     applySkill: (targetId, skill) => applySkillRef.current?.(targetId, skill),
     reenableSkill: clearApplied,
-    addTerminalSkills: (terminalId, cwd) => runCanvasCommand({ kind: "add-skills", terminalId, cwd }),
     spawnTerminalForWorktree: handleSpawnTerminalForWorktree,
     toggleBrowser: (terminalId) => runCanvasCommand({ kind: "toggle-browser", terminalId }),
     dispatchTask: handleTaskDispatch,

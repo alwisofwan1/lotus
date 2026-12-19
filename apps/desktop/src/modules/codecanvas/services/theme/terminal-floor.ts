@@ -193,11 +193,11 @@ function darkenTo(rgb: Rgb, ceiling: number): Rgb {
 }
 
 /** The colour that stands for the theme's backdrop, before it is darkened into a floor. */
-function themeCharacter(theme: CanvasTheme): Rgb {
+function themeCharacter(theme: CanvasTheme, fromPhoto = true): Rgb {
   // A photograph beats the hand-drawn stand-in. See CanvasPaper.sampled: Lakeside Day's fill is
   // pure blue while 46% of its wallpaper is foliage, so a fill-derived floor reads as foreign
-  // on top of the actual image.
-  const sampled = theme.paper.sampled ? extractColors(theme.paper.sampled)[0] : undefined;
+  // on top of the actual image. A Space's sheet skips it (resolveSpaceSheetFloor).
+  const sampled = fromPhoto && theme.paper.sampled ? extractColors(theme.paper.sampled)[0] : undefined;
   if (sampled) return sampled.rgb;
 
   const paperBase = extractColors(flattenPaperBase(theme.paper.fill))[0]?.rgb ?? FALLBACK_PAPER;
@@ -219,7 +219,37 @@ function themeCharacter(theme: CanvasTheme): Rgb {
 
 /** Resolve the floor a canvas terminal should paint on for the active theme. */
 export function resolveTerminalFloor(theme: CanvasTheme): TerminalFloor {
-  const character = themeCharacter(theme);
+  return floorFrom(theme, themeCharacter(theme));
+}
+
+/**
+ * The solid a DOM terminal paints in a Space (mockups/canvas-pane-clean.html). A Space pane wears the
+ * chrome glass of the command bar and the empty-Space card (theme.css --cc-glass-*): the board floor at
+ * 72% over the board, blurred, desaturated and dimmed. A WebGL terminal goes transparent over that glass
+ * (useCanvasTerminalFloor); a DOM one paints what the glass averages to, so it still reads as the sheet.
+ */
+export function resolveSpaceSheetFloor(theme: CanvasTheme): TerminalFloor {
+  const tint = extractColors(resolveTerminalFloor(theme).background)[0]?.rgb ?? FALLBACK_PAPER;
+  return { allowTransparency: false, background: format(composite({ rgb: tint, alpha: CHROME_GLASS_ALPHA }, boardBehindGlass(theme))) };
+}
+
+/** theme.css --cc-glass-tint: the floor at 72%. */
+export const CHROME_GLASS_ALPHA = 0.72;
+/** Black over the board behind the panes. 0: the board is never dimmed (one mode, mockups/canvas-one-mode.html). */
+export const SPACE_BOARD_DIM = 0;
+
+/** The board as the glass sees it: the photo's mean (or the flat fill), dimmed, then --cc-glass-filter. */
+function boardBehindGlass(theme: CanvasTheme): Rgb {
+  const photo = theme.paper.sampled ? extractColors(theme.paper.sampled)[0]?.rgb : undefined;
+  const board = photo ?? extractColors(flattenPaperBase(theme.paper.fill))[0]?.rgb ?? FALLBACK_PAPER;
+  const dimmed = composite({ rgb: [0, 0, 0], alpha: SPACE_BOARD_DIM }, board);
+  // saturate(0.45) brightness(0.82), or 1.08 on light themes (theme.css:511).
+  const y = luma(dimmed);
+  const brightness = theme.mode === "light" ? 1.08 : 0.82;
+  return dimmed.map((c) => (y + 0.45 * (c - y)) * brightness) as unknown as Rgb;
+}
+
+function floorFrom(theme: CanvasTheme, character: Rgb): TerminalFloor {
 
   if (theme.mode === "light") {
     // Light themes need an opaque page for dark ink, so the rule inverts: guarantee a MINIMUM

@@ -76,11 +76,6 @@ export function injectCanvasEdgeCallbacks(edges: Edge[], cb: CanvasEdgeCallbacks
 }
 
 export function injectCanvasNodeCallbacks(nodes: Node[], edges: Edge[], cb: CanvasNodeCallbacks): Node[] {
-  const terminalIdsWithSkills = new Set(
-    edges
-      .filter((edge) => nodes.some((node) => node.id === edge.target && node.type === "skills"))
-      .map((edge) => edge.source),
-  );
   const terminalRuntimePaneIds = new Map(
     nodes
       .filter((node) => node.type === "terminal")
@@ -106,7 +101,6 @@ export function injectCanvasNodeCallbacks(nodes: Node[], edges: Edge[], cb: Canv
           ...n.data,
           dispatchCommand: cb.dispatchNodeCommand,
           projectId: cb.activeProjectId,
-          hasSkillsNode: terminalIdsWithSkills.has(n.id),
           // Definition skills ∪ skills dragged onto this node (Applied-Skill Guard).
           appliedSkills: [...new Set([...base, ...cb.listAppliedSkills(n.id)])],
           onPersistSession: cb.persistAgentSession,
@@ -166,7 +160,6 @@ export function injectCanvasNodeCallbacks(nodes: Node[], edges: Edge[], cb: Canv
       data: {
         ...n.data,
         dispatchCommand: cb.dispatchNodeCommand,
-        hasSkillsNode: terminalIdsWithSkills.has(n.id),
         hasBrowserNode: cb.hasBrowserNode(n.id),
       },
     };

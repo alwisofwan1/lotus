@@ -17,10 +17,8 @@ function makeProps(overrides?: Partial<CanvasTerminalHeaderProps>): CanvasTermin
     currentCwd: "/projects/app",
     assignedWorktree: null,
     worktreeActive: false,
-    skillsActive: false,
     onKill: vi.fn(),
     onToggleWT: vi.fn(),
-    onToggleSK: vi.fn(),
     ...overrides,
   };
 }
@@ -102,10 +100,9 @@ describe("CanvasTerminalHeader", () => {
   });
 
   describe("action bar", () => {
-    it("renders WT, SK, and Kill buttons", () => {
+    it("renders WT and Kill buttons", () => {
       render(<CanvasTerminalHeader {...makeProps()} />);
       expect(screen.getByRole("button", { name: "Worktree" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Skill" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Kill terminal" })).toBeInTheDocument();
     });
 
@@ -116,11 +113,9 @@ describe("CanvasTerminalHeader", () => {
       expect(onToggleWT).toHaveBeenCalledOnce();
     });
 
-    it("calls onToggleSK when SK is clicked", () => {
-      const onToggleSK = vi.fn();
-      render(<CanvasTerminalHeader {...makeProps({ onToggleSK })} />);
-      fireEvent.click(screen.getByRole("button", { name: "Skill" }));
-      expect(onToggleSK).toHaveBeenCalledOnce();
+    it("has no SK (Skill) button", () => {
+      render(<CanvasTerminalHeader {...makeProps()} />);
+      expect(screen.queryByRole("button", { name: "Skill" })).toBeNull();
     });
 
     it("calls onKill when Kill is clicked", () => {
@@ -133,11 +128,6 @@ describe("CanvasTerminalHeader", () => {
     it("marks the WT button active when worktreeActive is true", () => {
       render(<CanvasTerminalHeader {...makeProps({ worktreeActive: true })} />);
       expect(screen.getByRole("button", { name: "Worktree" })).toHaveClass("cth-action--active");
-    });
-
-    it("marks the SK button active when a Skills node exists", () => {
-      render(<CanvasTerminalHeader {...makeProps({ skillsActive: true })} />);
-      expect(screen.getByRole("button", { name: "Skill" })).toHaveClass("cth-action--active");
     });
   });
 });

@@ -66,13 +66,11 @@ describe("createCanvasFlowInjector — node identity across renders", () => {
     const nodes = [node("t1", "terminal")];
 
     const first = inject.nodes(nodes, [], callbacks);
-    // A Skills node is wired to the terminal — hasSkillsNode flips, though the node object did not.
-    const withSkills = [...nodes, node("sk1", "skills")];
-    const edges: Edge[] = [{ id: "e1", source: "t1", target: "sk1" }];
-    const second = inject.nodes(withSkills, edges, callbacks);
+    // A Browser node is paired with the terminal — hasBrowserNode flips, though the node object did not.
+    const second = inject.nodes(nodes, [], { ...callbacks, hasBrowserNode: () => true });
 
     expect(second[0]).not.toBe(first[0]);
-    expect(second[0].data.hasSkillsNode).toBe(true);
+    expect(second[0].data.hasBrowserNode).toBe(true);
   });
 
   it("rebuilds when a freshly built array is dedup-equal but the callback identity changed", () => {

@@ -769,8 +769,8 @@
 }
 
 /* ── Space Focus (smart split) ──
-   One Space fills the window: the tool rail and the corner controls step aside, the
-   dot grid recedes and the backdrop takes a faint wash of the Space's colour. CanvasSpaceFocusMarker sets
+   One Space fills the window. Nothing else restyles (mockups/canvas-one-mode.html): the tool rail, the
+   corner controls and the board stay as they are, so a Space is a place, not a mode. CanvasSpaceFocusMarker sets
    data-space-focus / data-space-color; the camera move itself is the Frame focus. The chrome slides with
    the `translate` property, so each element's own centring transform stays untouched. Visibility flips
    after the fade, so nothing hidden can take a click or a Tab stop. */
@@ -782,15 +782,6 @@
     translate 320ms var(--canvas-ease-out, ease-out),
     visibility 0s linear 0s;
 }
-/* The prompt island stays: canvas commands ("open X") keep working in Focus without leaving it. */
-.codecanvas-shell:has(.canvas-space-focus-marker[data-space-focus="on"]) :is(.canvas-tool-rail, .canvas-corner-panel) {
-  opacity: 0;
-  pointer-events: none;
-  visibility: hidden;
-  transition-delay: 0s, 0s, 320ms;
-}
-.codecanvas-shell:has(.canvas-space-focus-marker[data-space-focus="on"]) .canvas-tool-rail { translate: -18px 0; }
-.codecanvas-shell:has(.canvas-space-focus-marker[data-space-focus="on"]) .canvas-corner-panel { translate: 0 14px; }
 
 .codecanvas-shell { --space-focus-tint: transparent; }
 .codecanvas-shell:has(.canvas-space-focus-marker[data-space-color="iris"]) { --space-focus-tint: var(--canvas-frame-iris, #9f95ec); }
@@ -806,18 +797,11 @@
   transition: box-shadow 420ms var(--canvas-ease-out, ease-out);
 }
 .codecanvas-shell .react-flow__background > * { transition: opacity 320ms var(--canvas-ease-out, ease-out); }
-.codecanvas-shell:has(.canvas-space-focus-marker[data-space-focus="on"]) .react-flow__background {
-  box-shadow:
-    inset 0 0 0 100vmax color-mix(in oklab, var(--space-focus-tint) 6%, transparent),
-    inset 0 0 180px 20px color-mix(in oklab, var(--space-focus-tint) 16%, transparent);
-}
-.codecanvas-shell:has(.canvas-space-focus-marker[data-space-focus="on"]) .react-flow__background > * { opacity: 0.3; }
 
 @media (prefers-reduced-motion: reduce) {
   .codecanvas-shell :is(.canvas-tool-rail, .canvas-corner-panel),
   .codecanvas-shell .react-flow__background,
   .codecanvas-shell .react-flow__background > * { transition: none; }
-  .codecanvas-shell:has(.canvas-space-focus-marker[data-space-focus="on"]) :is(.canvas-tool-rail, .canvas-corner-panel) { translate: none; }
 }
 .codecanvas-shell[data-canvas-motion="off"] :is(.canvas-tool-rail, .canvas-corner-panel),
 .codecanvas-shell[data-canvas-motion="off"] .react-flow__background,

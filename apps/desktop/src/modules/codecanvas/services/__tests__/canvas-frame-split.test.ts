@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { Node } from "@xyflow/react";
 import { frameFocusLayout } from "../canvas-frame-focus";
 import { GRID_GAP } from "../canvas-arrange";
+import { SPACE_GAP } from "../canvas-frame-geometry";
 import { toCanvasSnapshot } from "../canvas-serialize";
 import { decodeCanvasSnapshot } from "../canvas-snapshot-codec";
 import { recordToNode } from "../canvas-node-factory";
@@ -101,7 +102,7 @@ describe("Frame tiling follows the split (decision 35)", () => {
     const [a, b, c] = ["a", "b", "c"].map((id) => boxes.get(id)!);
     expect(a.width / b.width).toBeCloseTo(2, 5);
     expect(b.width).toBeCloseTo(c.width, 5);
-    expect(b.x).toBeCloseTo(a.x + a.width + GRID_GAP, 5);
+    expect(b.x).toBeCloseTo(a.x + a.width + SPACE_GAP, 5);
     expect(c.x + c.width - a.x).toBeCloseTo(AREA.width, 5);
   });
 
@@ -110,7 +111,7 @@ describe("Frame tiling follows the split (decision 35)", () => {
     const nodes = withFrameSplit(four, "F", { order: ["a", "b", "c", "d"], rows: [3, 1] });
     const boxes = frameFocusLayout(nodes, "F", { width: 1600, height: 1600 })!.boxes;
     expect(boxes.get("a")!.height / boxes.get("c")!.height).toBeCloseTo(3, 5);
-    expect(boxes.get("c")!.y).toBeCloseTo(boxes.get("a")!.y + boxes.get("a")!.height + GRID_GAP, 5);
+    expect(boxes.get("c")!.y).toBeCloseTo(boxes.get("a")!.y + boxes.get("a")!.height + SPACE_GAP, 5);
   });
 
   it("weights whose shape no longer matches the grid fall back to equal sizes", () => {
@@ -137,8 +138,9 @@ describe("live split rows and dividers", () => {
     const ds = splitDividers(rows);
     expect(ds.map((d) => [d.kind, d.row, d.index])).toEqual([["col", 0, 0], ["col", 0, 1]]);
     const a = rows[0].slots[0];
-    expect(ds[0].x).toBeCloseTo(a.x + a.width, 5);
+    // The hit area is GRID_GAP wide and centred on the 6px seam.
     expect(ds[0].width).toBeCloseTo(GRID_GAP, 5);
+    expect(ds[0].x + ds[0].width / 2).toBeCloseTo(a.x + a.width + SPACE_GAP / 2, 5);
   });
 
   it("dragging a divider moves the edge, keeps the order and survives the next tiling", () => {

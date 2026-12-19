@@ -1,7 +1,7 @@
 "use client";
 import { memo } from "react";
 import type { ReactNode, PointerEvent } from "react";
-import { GitBranch, GitCompare, Scan, SquareCode, SquareTerminal, Sparkles, X } from "lucide-react";
+import { GitBranch, GitCompare, Scan, SquareCode, SquareTerminal, X } from "lucide-react";
 
 export interface AgentNodeActionBarProps {
   onClose: () => void;
@@ -10,8 +10,6 @@ export interface AgentNodeActionBarProps {
   wtActive?: boolean;
   onToggleDiff?: () => void;
   diffActive?: boolean;
-  onToggleSkills?: () => void;
-  skillsActive?: boolean;
   onOpenIde?: () => void;
   onPromoteToTerminal?: () => void;
   promoteToTerminalDisabled?: boolean;
@@ -55,8 +53,6 @@ export const AgentNodeActionBar = memo(function AgentNodeActionBar({
   wtActive,
   onToggleDiff,
   diffActive,
-  onToggleSkills,
-  skillsActive,
   onOpenIde,
   onPromoteToTerminal,
   promoteToTerminalDisabled,
@@ -66,11 +62,6 @@ export const AgentNodeActionBar = memo(function AgentNodeActionBar({
       {onToggleWT && (
         <Action label="Worktree" active={wtActive} onClick={onToggleWT}>
           <GitBranch size={12} aria-hidden />
-        </Action>
-      )}
-      {onToggleSkills && (
-        <Action label="Skills" active={skillsActive} onClick={onToggleSkills}>
-          <Sparkles size={12} aria-hidden />
         </Action>
       )}
       {onOpenIde && (

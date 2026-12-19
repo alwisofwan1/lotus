@@ -1,14 +1,13 @@
 "use client";
-import { memo, useCallback, useMemo } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import type { KeyboardEvent, SyntheticEvent } from "react";
 import { SshLinkStrip, holdsInput } from "@/modules/workspace-shell/components/SshLinkStrip";
 import { HostOfferStrip } from "@/modules/managed-host/HostOfferStrip";
 import { writeTerminalSession } from "@/modules/codespace/services/terminal-session-registry";
 import type { NodeProps } from "@xyflow/react";
 import { useDroppable } from "@dnd-kit/core";
-import { useCanvasTheme } from "@/modules/codecanvas/hooks/useCanvasTheme";
+import { useCanvasTerminalFloor } from "@/modules/codecanvas/hooks/useCanvasTerminalFloor";
 import { resolveCanvasTerminalTheme } from "@/modules/codecanvas/services/theme/canvas-terminal-theme";
-import { resolveTerminalFloor } from "@/modules/codecanvas/services/theme/terminal-floor";
 import { useCanvasTerminalNode } from "@/modules/codecanvas/hooks/useCanvasTerminalNode";
 import { TERM_DROP_PREFIX } from "@/modules/codecanvas/hooks/useCanvasSkillDnd";
 import { CanvasNodeFrame } from "./CanvasNodeFrame";
@@ -33,9 +32,7 @@ export interface TerminalNodeData {
   onCwdChange?: (nodeId: string, cwd: string) => void;
   onLabelChange?: (nodeId: string, label: string) => void;
   onWorktreeChange?: (nodeId: string, branch: string | null, path: string | null) => void;
-  onAddSkillsNode?: (terminalId: string, cwd: string) => void;
   onSpawnTerminalForWorktree?: (terminalId: string, branch: string, path: string) => void;
-  hasSkillsNode?: boolean;
   hasBrowserNode?: boolean;
   /** Set when this node adopted a cell the machine's Standalone Host already runs. */
   adoptedPaneId?: string;
@@ -50,25 +47,23 @@ export interface TerminalNodeData {
 export const TerminalNode = memo(function TerminalNode({ id, data, selected }: NodeProps) {
   const {
     cwd, terminalNumber, label, assignedWorktree, runtimeScope, runtimePaneId, dispatchCommand,
-    onClose, onCwdChange, onLabelChange, onWorktreeChange, onAddSkillsNode, onSpawnTerminalForWorktree,
-    hasSkillsNode = false, hasBrowserNode = false, onToggleBrowser, adoptedPaneId, launchCommand,
+    onClose, onCwdChange, onLabelChange, onWorktreeChange, onSpawnTerminalForWorktree,
+    hasBrowserNode = false, onToggleBrowser, adoptedPaneId, launchCommand,
     claudeAccount,
   } = data as TerminalNodeData;
   const effectivePaneId = runtimePaneId ?? id;
   const dropActive = useCanvasDropTarget(id);
 
-  // OPAQUE FLOOR (plans/canvas-terminal-opaque-floor) — the same ground, from the same resolver,
-  // as the live Agent Node. This node used to run xterm transparent over a CSS ink-floor while the
-  // agent ran opaque, and on the wallpaper themes it also carried its own blurred backdrop copy, so
-  // the two families rendered as visibly different materials side by side. One resolver means the
-  // colour cannot drift between them, or between xterm and the viewport underneath it.
-  const { theme: canvasTheme } = useCanvasTheme();
+  // Same ground, from the same resolver, as the live Agent Node: glass while the WebGL renderer
+  // holds the grid (transparent there costs nothing), the opaque sheet floor on DOM.
+  const [renderer, setRenderer] = useState<"webgl" | "dom">("dom");
+  const { theme: canvasTheme, glass, background: xtermBg } = useCanvasTerminalFloor(renderer);
   const terminalTheme = useMemo(
     () => resolveCanvasTerminalTheme({
       mode: canvasTheme.mode,
-      background: resolveTerminalFloor(canvasTheme).background,
+      background: xtermBg,
     }),
-    [canvasTheme],
+    [canvasTheme, xtermBg],
   );
   const { setNodeRef: setDropRef, isOver } = useDroppable({ id: `${TERM_DROP_PREFIX}${id}` });
   // At collapsed LOD tiers the xterm host stays mounted (no DOM orphaning) but the
@@ -119,9 +114,9 @@ export const TerminalNode = memo(function TerminalNode({ id, data, selected }: N
     onCwdChange: handleCwdChange,
     onWorktreeChange: handleWorktreeChange,
     terminalTheme,
-    // False is what buys the render win: an opaque grid lets both the DOM and the WebGL renderer
-    // take their background-run fast path instead of compositing alpha per cell.
-    allowTransparency: false,
+    // Transparent only on WebGL: on DOM it composites alpha per cell (~30% of the main thread).
+    allowTransparency: glass,
+    onRendererChange: setRenderer,
     active: !collapsed,
     canvasTerminalId: id,
     adoptedPaneId,
@@ -183,12 +178,6 @@ export const TerminalNode = memo(function TerminalNode({ id, data, selected }: N
     }
   }, [openSearch]);
 
-  const handleToggleSkills = useCallback(() => {
-    if (activePanel === "wt") closePanel();
-    if (dispatchCommand) dispatchCommand({ kind: "terminal-add-skills", terminalId: id, cwd: currentCwd });
-    else onAddSkillsNode?.(id, currentCwd);
-  }, [activePanel, closePanel, currentCwd, dispatchCommand, id, onAddSkillsNode]);
-
   const handleToggleBrowser = useCallback(
     () => {
       if (dispatchCommand) dispatchCommand({ kind: "toggle-browser", terminalId: id });
@@ -229,14 +218,12 @@ export const TerminalNode = memo(function TerminalNode({ id, data, selected }: N
           currentCwd={currentCwd}
           assignedWorktree={assignedWorktree ?? null}
           worktreeActive={activePanel === "wt"}
-          skillsActive={hasSkillsNode}
           browserActive={hasBrowserNode}
           onKill={() => {
             if (dispatchCommand) dispatchCommand({ kind: "close-node", nodeId: id });
             else onClose?.(id);
           }}
           onToggleWT={toggleWT}
-          onToggleSK={handleToggleSkills}
           onToggleBrowser={handleToggleBrowser}
           onRename={dispatchCommand || onLabelChange ? handleLabelChange : undefined}
           onFocus={dispatchCommand ? () => dispatchCommand({ kind: "focus-node", nodeId: id }) : undefined}
@@ -253,6 +240,7 @@ export const TerminalNode = memo(function TerminalNode({ id, data, selected }: N
         className={`canvas-node-body nodrag nopan nowheel${isOver ? " canvas-node-body--drop-over" : ""}`}
         data-testid="canvas-terminal-body"
         data-canvas-command-delivery-target={id}
+        data-terminal-glass={glass ? "on" : undefined}
         onKeyDown={handleKeyDown}
         onPointerDown={(e) => e.stopPropagation()}
         data-link-held={linkHeld ? "true" : undefined}

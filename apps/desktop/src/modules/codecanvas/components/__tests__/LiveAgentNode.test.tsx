@@ -575,7 +575,7 @@ describe("LiveAgentNode terminal floor", () => {
 
   it("paints on the theme's resolved floor, not a transparent stand-in", async () => {
     const { Terminal } = await import("@xterm/xterm");
-    const { resolveTerminalFloor } = await import(
+    const { resolveSpaceSheetFloor } = await import(
       "@/modules/codecanvas/services/theme/terminal-floor"
     );
     const { defaultCanvasTheme } = await import(
@@ -588,7 +588,7 @@ describe("LiveAgentNode terminal floor", () => {
     const options = vi.mocked(Terminal).mock.calls[0][0] as { theme?: { background?: string } };
     // xterm cannot read CSS variables — the background has to be a literal, and it has to be
     // the SAME literal the CSS viewport uses, or the node shows a seam.
-    expect(options.theme?.background).toBe(resolveTerminalFloor(defaultCanvasTheme()).background);
+    expect(options.theme?.background).toBe(resolveSpaceSheetFloor(defaultCanvasTheme()).background);
     expect(options.theme?.background).not.toBe("rgba(0, 0, 0, 0)");
   });
 });

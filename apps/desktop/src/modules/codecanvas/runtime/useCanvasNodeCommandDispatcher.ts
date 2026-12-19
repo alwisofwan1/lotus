@@ -28,13 +28,11 @@ interface UseCanvasNodeCommandDispatcherOptions {
   patchTerminal: (nodeId: string, patch: TerminalNodePatch) => void;
   patchShape: (nodeId: string, patch: ShapeNodePatch) => void;
   recoverTerminal: (nodeId: string) => void;
-  addAgentSkills: (agentId: string, cwd: string) => void;
   renameAgent: (agentId: string, name: string) => void;
   promoteAgentToTerminal: (agentId: string, payload: AgentTerminalPromotionPayload) => void;
   openSkill: (skillsNodeId: string, skill: CanvasSkillPreview) => void;
   applySkill: (targetId: string, skill: CanvasSkillPreview) => void;
   reenableSkill: (terminalId: string, skillName: string) => void;
-  addTerminalSkills: (terminalId: string, cwd: string) => void;
   spawnTerminalForWorktree: (terminalId: string, branch: string, path: string) => void;
   toggleBrowser: (terminalId: string) => void;
   dispatchTask: (nodeId: string, mode: TaskDispatchMode, runner?: AgentRunnerType, runnerCommand?: string) => void;
@@ -62,13 +60,11 @@ export function useCanvasNodeCommandDispatcher({
   patchTerminal,
   patchShape,
   recoverTerminal,
-  addAgentSkills,
   renameAgent,
   promoteAgentToTerminal,
   openSkill,
   applySkill,
   reenableSkill,
-  addTerminalSkills,
   spawnTerminalForWorktree,
   toggleBrowser,
   dispatchTask,
@@ -95,19 +91,17 @@ export function useCanvasNodeCommandDispatcher({
       patchTerminal,
       patchShape,
       recoverTerminal,
-      addAgentSkills,
       renameAgent,
       promoteAgentToTerminal,
       openSkill,
       applySkill,
       reenableSkill,
-      addTerminalSkills,
       spawnTerminalForWorktree,
       toggleBrowser,
       dispatchTask,
       launchTeam,
       focusNode,
     }),
-    [closeNode, changeNote, convertNote, patchNote, spawnAgentForNote, patchBrowser, patchContext, patchCritic, patchHumanGate, patchMusic, patchFile, patchPlan, patchRun, patchTask, patchTeam, patchTerminal, patchShape, recoverTerminal, addAgentSkills, renameAgent, promoteAgentToTerminal, openSkill, applySkill, reenableSkill, addTerminalSkills, spawnTerminalForWorktree, toggleBrowser, dispatchTask, launchTeam, focusNode],
+    [closeNode, changeNote, convertNote, patchNote, spawnAgentForNote, patchBrowser, patchContext, patchCritic, patchHumanGate, patchMusic, patchFile, patchPlan, patchRun, patchTask, patchTeam, patchTerminal, patchShape, recoverTerminal, renameAgent, promoteAgentToTerminal, openSkill, applySkill, reenableSkill, spawnTerminalForWorktree, toggleBrowser, dispatchTask, launchTeam, focusNode],
   );
 }

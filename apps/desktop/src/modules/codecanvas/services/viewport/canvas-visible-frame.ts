@@ -97,11 +97,11 @@ export function frameBoundsInVisibleArea(
 }
 
 /**
- * Screen insets of a Space in Focus (mockups/canvas-drag-to-topbar.html): the tool rail is hidden
- * there, so the panes run 24px from each side, start just under the Top Bar and stop clear of the
- * prompt island.
+ * Screen insets of a Space in Focus (mockups/canvas-pane-clean.html): the tool rail is hidden there and
+ * the prompt island floats over the panes until it is called, so the panes run edge to edge like Dia's
+ * splits: 8px from the window sides and bottom, starting right under the 44px Top Bar.
  */
-export const SPACE_FOCUS_INSETS = { side: 24, top: 60, bottom: 84 } as const;
+export const SPACE_FOCUS_INSETS = { side: 8, top: 44, bottom: 8 } as const;
 
 /**
  * The visible area for a Space in Focus. The Frame box carries a label band (`labelBand` flow px)

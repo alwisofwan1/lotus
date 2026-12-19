@@ -35,6 +35,8 @@ export interface UseCanvasTerminalNodeOptions {
   onWorktreeChange?: (branch: string | null, path: string | null) => void;
   terminalTheme?: TerminalTheme;
   allowTransparency?: boolean;
+  /** Set to run on WebGL (canvas policy surface); told which renderer holds the grid. */
+  onRendererChange?: (renderer: "webgl" | "dom") => void;
   /** When false the runtime pauses WebGL rendering and buffers output (zoomed-out glyph tier). */
   active?: boolean;
   /** When set, injects AGENT_CANVAS_* env vars into the PTY so agents can call canvas APIs. */
@@ -95,6 +97,7 @@ export function useCanvasTerminalNode({
   onWorktreeChange,
   terminalTheme,
   allowTransparency,
+  onRendererChange,
   active = true,
   canvasTerminalId,
   adoptedPaneId,
@@ -158,6 +161,8 @@ export function useCanvasTerminalNode({
     onCurrentDirectoryChange: handleCwdChange,
     terminalTheme,
     allowTransparency,
+    renderAccelerationEligible: Boolean(onRendererChange),
+    canvasWebgl: onRendererChange ? { onRendererChange } : undefined,
     onSearchReady: setSearchAPI,
     canvasTerminalId,
     // Shift+Enter → Meta+Enter (newline in zsh/Claude Code, no-op in bash) while the canvas

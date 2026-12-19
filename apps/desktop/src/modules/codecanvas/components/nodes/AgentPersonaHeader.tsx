@@ -1,6 +1,6 @@
 "use client";
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Sparkles, Terminal, X } from "lucide-react";
+import { Terminal, X } from "lucide-react";
 import { CanvasNodeFocusAction } from "./CanvasNodeFocusAction";
 import type { AgentRunnerType } from "@/lib/agent-runtime";
 import type { NameValidation } from "@/lib/agent-catalog";
@@ -84,23 +84,11 @@ export interface AgentPersonaHeaderProps {
   accountChip?: ReactNode;
   /** Toggles focus mode on this node (hero + right rail). Omitted = no focus action shown. */
   onFocusMode?: () => void;
-  /** Opens/focuses a Skills node wired to this agent (ADR-0027 Phase 6a: skills dispatch to terminal). */
-  onAddSkills?: () => void;
-  /** True when a Skills node is already wired to this agent. */
-  skillsActive?: boolean;
   /**
    * Commit a new handle (NP.5 rename). Returns the validation verdict so the header can surface an
    * inline error and stay in edit mode on rejection. Omitted = the name is read-only.
    */
   onRename?: (name: string) => NameValidation;
-  /**
-   * How many conversations this node has recorded. Omitted or zero = no chip
-   * (`plans/codecanvas-session-widget/`, Slice 03).
-   */
-  sessionCount?: number;
-  /** Opens this node's session list. Omitted = no chip, whatever the count says. */
-  onOpenSessions?: () => void;
-  sessionsOpen?: boolean;
   onClose: () => void;
 }
 
@@ -137,12 +125,7 @@ export const AgentPersonaHeader = memo(function AgentPersonaHeader({
   accountChip,
   conversationTitle,
   onFocusMode,
-  onAddSkills,
-  skillsActive,
   onRename,
-  sessionCount = 0,
-  onOpenSessions,
-  sessionsOpen = false,
   onClose,
 }: AgentPersonaHeaderProps) {
   const [editing, setEditing] = useState(false);
@@ -260,37 +243,11 @@ export const AgentPersonaHeader = memo(function AgentPersonaHeader({
         </span>
       )}
       {accountChip}
-      {onOpenSessions && sessionCount > 0 && (
-        <button
-          type="button"
-          className="canvas-persona-sessions"
-          aria-label={`This node's sessions (${sessionCount})`}
-          data-session-list-toggle=""
-          aria-expanded={sessionsOpen}
-          data-active={sessionsOpen ? "true" : undefined}
-          onClick={onOpenSessions}
-        >
-          {sessionCount} {sessionCount === 1 ? "session" : "sessions"}
-        </button>
-      )}
       {/* Said in words, not only by the badge's colour: a 12px violet glyph was easy to miss. */}
       {tone === "needs-you" && <span className="canvas-persona-ask">needs you</span>}
       {/* Always at the row's right end, whatever else the row holds (it used to sit right after
           the name whenever there was no title or account chip to push it over). */}
       <span className="canvas-persona-actions">
-        {onAddSkills && (
-          <button
-            type="button"
-            className="canvas-persona-action"
-            aria-label="Skills"
-            title="Skills"
-            aria-pressed={skillsActive}
-            data-active={skillsActive ? "true" : undefined}
-            onClick={onAddSkills}
-          >
-            <Sparkles size={ACTION_ICON} aria-hidden />
-          </button>
-        )}
         {onFocusMode && <CanvasNodeFocusAction onFocus={onFocusMode} iconSize={ACTION_ICON} />}
         <button type="button" className="canvas-persona-close" aria-label="Close agent" title="Close agent" onClick={onClose}>
           <X size={ACTION_ICON} aria-hidden />

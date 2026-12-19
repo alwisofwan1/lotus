@@ -334,26 +334,6 @@
 }
 .canvas-session-list-undo button:hover { background: color-mix(in oklab, var(--canvas-text) 9%, transparent); }
 
-/* ── The header chip that opens one node's list (Slice 03) ── */
-.canvas-persona-sessions {
-  flex: 0 0 auto;
-  padding: 0 0.3rem;
-  height: 1.05rem;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--canvas-text) 8%, transparent);
-  color: var(--canvas-text-muted);
-  font-size: var(--ds-t-micro);
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  transition: color 140ms var(--canvas-ease-out), background 140ms var(--canvas-ease-out);
-}
-.canvas-persona-sessions:hover,
-.canvas-persona-sessions[data-active="true"] {
-  color: var(--canvas-text);
-  background: color-mix(in oklab, var(--canvas-accent) 18%, transparent);
-}
-
 /* ── A node with a conversation but no process (Slice 04) ────────────────────────────────────────
    It covers the PTY viewport rather than sitting beside it, because there IS no terminal behind it:
    nothing has been spawned. The card must read as "not running", never as an agent gone quiet. */

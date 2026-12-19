@@ -11,6 +11,8 @@ export const FRAME_TAB_STRIP = 32;
  * 20px line + 10px air.
  */
 export const FRAME_LABEL_INSET = 44;
+/** The seam between a Space's panes (mockups/canvas-pane-clean.html): sheets almost touch, like Dia's splits. */
+export const SPACE_GAP = 6;
 
 export interface FrameBox {
   x: number;

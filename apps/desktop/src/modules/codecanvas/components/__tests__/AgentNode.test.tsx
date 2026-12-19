@@ -53,13 +53,11 @@ vi.mock("../nodes/CanvasAttachmentStrip", () => ({ CanvasAttachmentStrip: () => 
 // The live path owns a PTY/xterm runtime; this suite covers the headless dispatch only.
 vi.mock("../nodes/LiveAgentNode", () => ({ LiveAgentNode: () => <div data-testid="live-agent-node" /> }));
 vi.mock("../nodes/AgentNodeCard", () => ({
-  AgentNodeCard: ({ onClose, onToggleSkills, onPromoteToTerminal }: {
+  AgentNodeCard: ({ onClose, onPromoteToTerminal }: {
     onClose: () => void;
-    onToggleSkills?: () => void;
     onPromoteToTerminal?: () => void;
   }) => (
     <div data-testid="agent-node-card">
-      <button type="button" onClick={onToggleSkills}>Skills</button>
       <button type="button" onClick={onPromoteToTerminal}>Promote</button>
       <button type="button" onClick={onClose}>Kill agent</button>
     </div>
@@ -82,7 +80,6 @@ function makeProps(overrides?: Partial<CanvasAgentNodeData>) {
       effort: "medium",
       permissionMode: "full",
       onClose: vi.fn(),
-      onAddSkillsNode: vi.fn(),
       onPromoteToTerminal: vi.fn(),
       ...overrides,
     },
@@ -93,13 +90,11 @@ function makeProps(overrides?: Partial<CanvasAgentNodeData>) {
 describe("AgentNode", () => {
   it("emits agent commands through the node command seam", () => {
     const dispatchCommand = vi.fn();
-    render(<AgentNode {...makeProps({ dispatchCommand, onClose: undefined, onAddSkillsNode: undefined, onPromoteToTerminal: undefined })} />);
+    render(<AgentNode {...makeProps({ dispatchCommand, onClose: undefined, onPromoteToTerminal: undefined })} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Skills" }));
     fireEvent.click(screen.getByRole("button", { name: "Promote" }));
     fireEvent.click(screen.getByRole("button", { name: "Kill agent" }));
 
-    expect(dispatchCommand).toHaveBeenCalledWith({ kind: "agent-add-skills", agentId: "agent-1", cwd: "/repo" });
     expect(dispatchCommand).toHaveBeenCalledWith(expect.objectContaining({ kind: "agent-promote-to-terminal", agentId: "agent-1" }));
     expect(dispatchCommand).toHaveBeenCalledWith({ kind: "close-node", nodeId: "agent-1" });
   });

@@ -40,7 +40,7 @@ import type { AgentTerminalPromotionPayload } from "../../services/agent-termina
 export const HeadlessAgentNode = memo(function HeadlessAgentNode({ id, data, selected }: NodeProps) {
   const {
     name, model, cwd, prompt, appliedSkills, effort, permissionMode,
-    dispatchCommand, onClose, onAddSkillsNode, hasSkillsNode, onPromoteToTerminal,
+    dispatchCommand, onClose, onPromoteToTerminal,
   } = data as CanvasAgentNodeData;
   const governance = resolveGovernance({ effort: effort as never, permissionMode: permissionMode as never });
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -191,11 +191,6 @@ export const HeadlessAgentNode = memo(function HeadlessAgentNode({ id, data, sel
           onToggleDiff={actions.toggleDiff}
           diffActive={actions.activePanel === "diff"}
           onOpenIde={() => void openPathInEditor(actions.runCwd, actions.runCwd)}
-          onToggleSkills={dispatchCommand || onAddSkillsNode ? () => {
-            if (dispatchCommand) dispatchCommand({ kind: "agent-add-skills", agentId: id, cwd: actions.runCwd });
-            else onAddSkillsNode?.(id, actions.runCwd);
-          } : undefined}
-          skillsActive={hasSkillsNode}
           onPromoteToTerminal={dispatchCommand || onPromoteToTerminal ? handlePromoteToTerminal : undefined}
           deliveryTargetId={id}
         />

@@ -1,4 +1,5 @@
 "use client";
+import { canvasSpaceFocusStore } from "../services/canvas-space-focus-store";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
 import type { Node, ReactFlowInstance } from "@xyflow/react";
@@ -122,7 +123,8 @@ export function useCanvasFrameUi(deps: FrameUiDeps) {
   const goToFrame = useCallback((frameId: string) => {
     const frame = nodesLatestRef.current.find((n) => n.id === frameId && isFrameNode(n));
     if (!frame) return;
-    focusFrame(frameId);
+    // One mode (mockups/canvas-one-mode.html): every way to a Space enters it, like the Top Bar chips.
+    if (!canvasSpaceFocusStore.request(frameId)) focusFrame(frameId);
     const colorId = (frame.data as { colorId?: unknown }).colorId;
     canvasSpaceFlashStore.show(frameTitleOf(frame) || "Space", frameColorCss(typeof colorId === "string" ? colorId : undefined));
   }, [focusFrame, nodesLatestRef]);

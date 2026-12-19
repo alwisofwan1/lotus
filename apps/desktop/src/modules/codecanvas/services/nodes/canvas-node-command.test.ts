@@ -22,13 +22,11 @@ function handlers() {
     patchTerminal: vi.fn(),
     patchShape: vi.fn(),
     recoverTerminal: vi.fn(),
-    addAgentSkills: vi.fn(),
     renameAgent: vi.fn(),
     promoteAgentToTerminal: vi.fn(),
     openSkill: vi.fn(),
     applySkill: vi.fn(),
     reenableSkill: vi.fn(),
-    addTerminalSkills: vi.fn(),
     spawnTerminalForWorktree: vi.fn(),
     toggleBrowser: vi.fn(),
     dispatchTask: vi.fn(),
@@ -172,14 +170,6 @@ describe("handleCanvasNodeCommand", () => {
     expect(h.patchTeam).toHaveBeenCalledWith("team-1", { goal: "Ship" });
   });
 
-  it("routes agent skill commands", () => {
-    const h = handlers();
-
-    handleCanvasNodeCommand({ kind: "agent-add-skills", agentId: "agent-1", cwd: "/repo" }, h);
-
-    expect(h.addAgentSkills).toHaveBeenCalledWith("agent-1", "/repo");
-  });
-
   it("routes agent terminal promotion commands", () => {
     const h = handlers();
     const payload = { name: "Coder", model: "claude", rolePrompt: "Code", runCwd: "/repo", appliedSkills: [], context: [], roster: [] };
@@ -230,14 +220,6 @@ describe("handleCanvasNodeCommand", () => {
     handleCanvasNodeCommand({ kind: "recover-terminal", nodeId: "term-1" }, h);
 
     expect(h.recoverTerminal).toHaveBeenCalledWith("term-1");
-  });
-
-  it("routes terminal skill commands", () => {
-    const h = handlers();
-
-    handleCanvasNodeCommand({ kind: "terminal-add-skills", terminalId: "term-1", cwd: "/repo" }, h);
-
-    expect(h.addTerminalSkills).toHaveBeenCalledWith("term-1", "/repo");
   });
 
   it("routes terminal worktree spawn commands", () => {

@@ -103,39 +103,32 @@ describe("AgentPersonaHeader (CNVS-style, ADR-0027)", () => {
 
   it("shows a Focus action only when onFocusMode is provided, and fires it", () => {
     const { rerender } = render(<AgentPersonaHeader {...base} onClose={vi.fn()} />);
-    expect(screen.queryByRole("button", { name: "Focus" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Maximize" })).not.toBeInTheDocument();
 
     const onFocusMode = vi.fn();
-    rerender(<AgentPersonaHeader {...base} onFocusMode={onFocusMode} onAddSkills={vi.fn()} onClose={vi.fn()} />);
-    const btn = screen.getByRole("button", { name: "Focus" });
+    rerender(<AgentPersonaHeader {...base} onFocusMode={onFocusMode} onClose={vi.fn()} />);
+    const btn = screen.getByRole("button", { name: "Maximize" });
     fireEvent.click(btn);
     expect(onFocusMode).toHaveBeenCalledOnce();
-    // Sits with the other header actions, between Skills and Close.
+    // Sits with the other header actions, before Close.
     const buttons = screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"));
-    expect(buttons.indexOf("Focus")).toBeGreaterThan(buttons.indexOf("Skills"));
-    expect(buttons.indexOf("Focus")).toBeLessThan(buttons.indexOf("Close agent"));
+    expect(buttons.indexOf("Maximize")).toBeLessThan(buttons.indexOf("Close agent"));
   });
 
-  it("shows a Skills action only when onAddSkills is provided, and fires it (ADR-0027 Phase 6a)", () => {
-    const { rerender } = render(<AgentPersonaHeader {...base} onClose={vi.fn()} />);
-    expect(screen.queryByRole("button", { name: "Skills" })).not.toBeInTheDocument();
-
-    const onAddSkills = vi.fn();
-    rerender(<AgentPersonaHeader {...base} onAddSkills={onAddSkills} skillsActive onClose={vi.fn()} />);
-    const btn = screen.getByRole("button", { name: "Skills" });
-    expect(btn).toHaveAttribute("data-active", "true");
-    fireEvent.click(btn);
-    expect(onAddSkills).toHaveBeenCalledOnce();
+  it("has no Skills button and no session-count chip", () => {
+    render(<AgentPersonaHeader {...base} onFocusMode={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Skills" })).toBeNull();
+    expect(screen.queryByText(/sessions?$/)).toBeNull();
   });
 });
 
 // mockups/canvas-node-header-redesign.html
 describe("AgentPersonaHeader — actions and needs-you", () => {
-  it("groups Skills, Focus and Close at the row's end, after everything else", () => {
-    const { container } = render(<AgentPersonaHeader {...base} onClose={vi.fn()} onFocusMode={vi.fn()} onAddSkills={vi.fn()} />);
+  it("groups Focus and Close at the row's end, after everything else", () => {
+    const { container } = render(<AgentPersonaHeader {...base} onClose={vi.fn()} onFocusMode={vi.fn()} />);
     const actions = container.querySelector(".canvas-persona-actions") as HTMLElement;
     expect(actions.parentElement?.lastElementChild).toBe(actions);
-    expect([...actions.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"))).toEqual(["Skills", "Focus", "Close agent"]);
+    expect([...actions.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"))).toEqual(["Maximize", "Close agent"]);
   });
 
   it("says needs you in words, not only by the badge's colour", () => {

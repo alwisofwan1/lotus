@@ -33,17 +33,6 @@ describe("AgentNodeActionBar", () => {
     expect(onOpenIde).toHaveBeenCalledOnce();
   });
 
-  it("renders the Skills button only when wired and reflects an active skills node", () => {
-    const onToggleSkills = vi.fn();
-    const { rerender } = render(<AgentNodeActionBar onClose={() => {}} />);
-    expect(screen.queryByRole("button", { name: "Skills" })).toBeNull();
-    rerender(<AgentNodeActionBar onClose={() => {}} onToggleSkills={onToggleSkills} skillsActive />);
-    const btn = screen.getByRole("button", { name: "Skills" });
-    expect(btn).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(btn);
-    expect(onToggleSkills).toHaveBeenCalledOnce();
-  });
-
   it("renders Promote to Terminal only when wired and fires it", () => {
     const onPromoteToTerminal = vi.fn();
     const { rerender } = render(<AgentNodeActionBar onClose={() => {}} />);

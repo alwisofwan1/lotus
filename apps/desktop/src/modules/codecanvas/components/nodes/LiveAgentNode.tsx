@@ -16,8 +16,7 @@ import {
   type FrameSampler,
   resolveRendererKind,
 } from "@/modules/codecanvas/services/terminal-perf-probe";
-import { useCanvasTheme } from "@/modules/codecanvas/hooks/useCanvasTheme";
-import { resolveTerminalFloor } from "@/modules/codecanvas/services/theme/terminal-floor";
+import { useCanvasTerminalFloor } from "@/modules/codecanvas/hooks/useCanvasTerminalFloor";
 import {
   ansiPaletteOrder,
   resolveCanvasTerminalTheme,
@@ -78,11 +77,9 @@ import { agentSessionControlRegistry } from "../../services/session-control-regi
 import { canvasSessionStore } from "../../services/session-store";
 import { CanvasDormantAgentCard } from "../sessions/CanvasDormantAgentCard";
 import type { RelaunchIntent } from "../../services/session-relaunch";
-import { needsYouConfirmText } from "../../services/session-verdict-copy";
 import { createSessionControlHandle } from "../../services/session-control-handle";
 import { useNodeSessions } from "../../hooks/useNodeSessions";
 import { ChatAccountPicker, useClaudeAccountChoices } from "@/modules/chat/ui/ChatAccount";
-import { CanvasNodeSessionList } from "../sessions/CanvasNodeSessionList";
 import { runnerRegistryCache } from "@/lib/runner-registry-cache";
 import {
   createLiveAgentLaunchController,
@@ -139,7 +136,7 @@ const LIVE_AGENT_READY_QUIET_MS = 4_000;
  * surface is the shared `<CanvasPtyViewport>`; the header is the persona identity + coordination handle.
  */
 export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }: NodeProps) {
-  const { name, model, cwd, permissionMode, runner, color, initialTask, resumeSessionId, account, projectId, onPersistSession, onSwitchSession, onSwitchAccount, hasSkillsNode, dispatchCommand, onClose } =
+  const { name, model, cwd, permissionMode, runner, color, initialTask, resumeSessionId, account, projectId, onPersistSession, onSwitchSession, onSwitchAccount, dispatchCommand, onClose } =
     data as CanvasAgentNodeData;
   // Set only by a spawn that chose one (the phone's summon sheet); the blank draft carries none.
   const effort = (data as Record<string, unknown>).effort as string | undefined;
@@ -223,18 +220,21 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
 
   // The opaque floor xterm paints on, and the palette built around it. Both derive from the
   // active Artisan theme, so a theme switch moves the terminal ground with everything else.
-  const { theme: canvasTheme } = useCanvasTheme();
+  const [renderer, setRenderer] = useState<"webgl" | "dom">("dom");
+  // Codex keeps its own look: it paints solid prompt boxes and bars, so glass under it only shows
+  // through the gaps. It gets the opaque sheet floor, as a DOM terminal does (user decision).
+  const { theme: canvasTheme, floor: floorBg, glass, background: xtermBg } =
+    useCanvasTerminalFloor(runnerType === "codex" ? "dom" : renderer);
   const terminalTheme = useMemo(() => {
-    const floor = resolveTerminalFloor(canvasTheme);
-    return resolveCanvasTerminalTheme({ mode: canvasTheme.mode, background: floor.background });
-  }, [canvasTheme]);
+    return resolveCanvasTerminalTheme({ mode: canvasTheme.mode, background: xtermBg });
+  }, [canvasTheme, xtermBg]);
   // The same floor, handed to the ANSI normaliser so it can fold foregrounds an agent picked for
   // a black terminal. Read through a ref for the same reason terminalTheme is: `onOutput` is
   // installed once and must see the CURRENT theme, not the one that was active at mount.
   const ansiSurfaceRef = useRef<LiveAgentAnsiSurface>({ mode: "dark", floor: "" });
   ansiSurfaceRef.current = {
     mode: canvasTheme.mode,
-    floor: resolveTerminalFloor(canvasTheme).background,
+    floor: floorBg,
     // `foreground` is what dim is quietening: SGR 2 arrives with no colour of its own.
     foreground: terminalTheme.foreground,
     // The 16 slots xterm would paint, so the pale ones can be folded against the real ground
@@ -273,9 +273,6 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
   const capturedRef = useRef(false);
   /** Session ids a claim attempt reported as another node's, so later polls stop offering them. */
   const rejectedSessionIdsRef = useRef<Set<string>>(new Set());
-  const [sessionListOpen, setSessionListOpen] = useState(false);
-  /** A switch held by the handle because this node is waiting on a human; asked in the list. */
-  const [pendingSwitch, setPendingSwitch] = useState<{ intent: RelaunchIntent; sessionId: string | null } | null>(null);
   /**
    * True from the moment a relaunch is requested until the node's pointer has actually changed.
    *
@@ -869,14 +866,6 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
   );
   useEffect(() => agentSessionControlRegistry.register(id, sessionControl), [id, sessionControl]);
 
-  // The node list's press. `request` never kills a pane that is waiting on a human: it returns the
-  // question, which the list asks inline, and only "Switch anyway" commits (refusals close quietly).
-  const requestSwitch = (intent: RelaunchIntent, sessionId: string | null) => {
-    const verdict = sessionControl.request(intent);
-    if (verdict.allowed && "confirm" in verdict) setPendingSwitch({ intent, sessionId });
-    else setSessionListOpen(false);
-  };
-
   /**
    * Keep the session row's status honest about this node's process.
    *
@@ -1210,8 +1199,11 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
   // would drop the scrollback and re-run the reattach paint for every node on the board.
   useEffect(() => {
     const term = xtermRef.current;
-    if (term) term.options.theme = terminalTheme;
-  }, [terminalTheme]);
+    if (!term) return;
+    // Transparency first: a clear background on an opaque grid would paint black for a frame.
+    term.options.allowTransparency = glass;
+    term.options.theme = terminalTheme;
+  }, [terminalTheme, glass]);
 
   // GPU acceleration for EVERY node, asked once at mount and never revisited.
   //
@@ -1237,6 +1229,7 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
 
     const markRenderer = (renderer: "webgl" | "dom") => {
       if (containerRef.current) containerRef.current.dataset.renderer = renderer;
+      setRenderer(renderer);
     };
 
     void activateWebglRenderer(term, {
@@ -1485,12 +1478,6 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
     else onClose?.(id);
   }, [dispatchCommand, onClose, id]);
 
-  // Open/focus a Skills node wired to this live agent. Dropping a skill onto the agent then
-  // dispatches `/skill-name` into its terminal (ADR-0027 Phase 6a).
-  const handleAddSkills = useCallback(() => {
-    dispatchCommand?.({ kind: "agent-add-skills", agentId: id, cwd: runCwd });
-  }, [dispatchCommand, id, runCwd]);
-
   // Toggle focus mode on this agent — same command the NL bar's "fokus ke X" takes, so the
   // header button, double-click, and voice all land in useCanvasFocusMode.
   const handleFocusMode = useCallback(() => {
@@ -1533,8 +1520,6 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
           headline={headline}
           color={color}
           onFocusMode={dispatchCommand ? handleFocusMode : undefined}
-          onAddSkills={dispatchCommand ? handleAddSkills : undefined}
-          skillsActive={hasSkillsNode}
           onRename={dispatchCommand ? handleRename : undefined}
           conversationTitle={
             activeSession && dispatchCommand ? (
@@ -1572,14 +1557,6 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
               </span>
             ) : undefined
           }
-          sessionCount={nodeSessions.sessions.length}
-          sessionsOpen={sessionListOpen}
-          onOpenSessions={() => {
-            const next = !sessionListOpen;
-            setSessionListOpen(next);
-            setPendingSwitch(null);
-            if (next) void nodeSessions.refresh();
-          }}
           onClose={handleClose}
         />
       }
@@ -1589,6 +1566,7 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
         className={`canvas-node-body canvas-node-body--delivery-anchored nodrag nopan nowheel${isOver ? " canvas-node-body--drop-over" : ""}`}
         data-testid="live-agent-body"
         data-canvas-agent-delivery-surface={id}
+        data-terminal-glass={glass ? "on" : undefined}
         onMouseDown={(e) => {
           // ReactFlow's pan/zoom listener starts on native mousedown, not pointerdown. Claim it
           // before it can preventDefault() and leave xterm's scroll viewport without DOM focus.
@@ -1605,37 +1583,6 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
             loadingPreview={dormantPreview.loading}
             meta={nodeSessions.sessions.length > 1 ? `${nodeSessions.sessions.length} saved sessions` : null}
             onResume={() => setDormant(false)}
-          />
-        )}
-        {sessionListOpen && (
-          <CanvasNodeSessionList
-            sessions={nodeSessions.sessions}
-            agentName={name}
-            activeSessionId={nodeSessions.activeSessionId}
-            loading={nodeSessions.loading}
-            busy={relaunching}
-            onTogglePinned={(session, pinned) => void nodeSessions.setPinned(session, pinned)}
-            needsYou={presentation.status === "needs-you" ? { headline: headlineFor(agentPaneId) } : null}
-            confirm={
-              pendingSwitch
-                ? {
-                    sessionId: pendingSwitch.sessionId,
-                    text: needsYouConfirmText(name, headlineFor(agentPaneId)),
-                    onAnswer: (go) => {
-                      setPendingSwitch(null);
-                      if (!go) return;
-                      sessionControl.commit(pendingSwitch.intent);
-                      setSessionListOpen(false);
-                    },
-                  }
-                : null
-            }
-            onSelect={onSwitchSession ? (session) => requestSwitch({ kind: "resume", session }, session.id) : undefined}
-            onNewSession={onSwitchSession ? () => requestSwitch({ kind: "new" }, null) : undefined}
-            onClose={() => {
-              setPendingSwitch(null);
-              setSessionListOpen(false);
-            }}
           />
         )}
         <CanvasPtyViewport

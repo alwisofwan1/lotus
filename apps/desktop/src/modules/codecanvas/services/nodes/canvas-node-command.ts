@@ -22,14 +22,12 @@ export type CanvasNodeCommand =
   | { kind: "patch-terminal"; nodeId: string; patch: TerminalNodePatch }
   | { kind: "patch-shape"; nodeId: string; patch: ShapeNodePatch }
   | { kind: "recover-terminal"; nodeId: string }
-  | { kind: "agent-add-skills"; agentId: string; cwd: string }
   | { kind: "rename-agent"; agentId: string; name: string }
   | { kind: "agent-promote-to-terminal"; agentId: string; payload: AgentTerminalPromotionPayload }
   | { kind: "open-skill"; skillsNodeId: string; skill: CanvasSkillPreview }
   /** Apply a skill to the Skills node's parent WITHOUT dragging — the row's Apply button and ⏎. */
   | { kind: "apply-skill"; targetId: string; skill: CanvasSkillPreview }
   | { kind: "reenable-skill"; terminalId: string; skillName: string }
-  | { kind: "terminal-add-skills"; terminalId: string; cwd: string }
   | { kind: "terminal-spawn-for-worktree"; terminalId: string; branch: string; path: string }
   | { kind: "toggle-browser"; terminalId: string }
   | { kind: "dispatch-task"; nodeId: string; mode: TaskDispatchMode; runner?: AgentRunnerType; runnerCommand?: string }
@@ -57,13 +55,11 @@ export interface CanvasNodeCommandHandlers {
   patchTerminal: (nodeId: string, patch: TerminalNodePatch) => void;
   patchShape: (nodeId: string, patch: ShapeNodePatch) => void;
   recoverTerminal: (nodeId: string) => void;
-  addAgentSkills: (agentId: string, cwd: string) => void;
   renameAgent: (agentId: string, name: string) => void;
   promoteAgentToTerminal: (agentId: string, payload: AgentTerminalPromotionPayload) => void;
   openSkill: (skillsNodeId: string, skill: CanvasSkillPreview) => void;
   applySkill: (targetId: string, skill: CanvasSkillPreview) => void;
   reenableSkill: (terminalId: string, skillName: string) => void;
-  addTerminalSkills: (terminalId: string, cwd: string) => void;
   spawnTerminalForWorktree: (terminalId: string, branch: string, path: string) => void;
   toggleBrowser: (terminalId: string) => void;
   dispatchTask: (nodeId: string, mode: TaskDispatchMode, runner?: AgentRunnerType, runnerCommand?: string) => void;
@@ -150,10 +146,6 @@ export function handleCanvasNodeCommand(command: CanvasNodeCommand, handlers: Ca
     handlers.recoverTerminal(command.nodeId);
     return;
   }
-  if (command.kind === "agent-add-skills") {
-    handlers.addAgentSkills(command.agentId, command.cwd);
-    return;
-  }
   if (command.kind === "rename-agent") {
     handlers.renameAgent(command.agentId, command.name);
     return;
@@ -172,10 +164,6 @@ export function handleCanvasNodeCommand(command: CanvasNodeCommand, handlers: Ca
   }
   if (command.kind === "reenable-skill") {
     handlers.reenableSkill(command.terminalId, command.skillName);
-    return;
-  }
-  if (command.kind === "terminal-add-skills") {
-    handlers.addTerminalSkills(command.terminalId, command.cwd);
     return;
   }
   if (command.kind === "terminal-spawn-for-worktree") {

@@ -879,10 +879,6 @@ export interface CanvasAgentNodeData {
   onSwitchAccount?: (nodeId: string, account: string) => void;
   dispatchCommand?: DispatchCanvasNodeCommand;
   onClose?: (nodeId: string) => void;
-  /** Spawns/focuses a Canvas Skills Node wired to this agent (Skills action). */
-  onAddSkillsNode?: (agentId: string, cwd: string) => void;
-  /** True when a Canvas Skills Node is already wired to this agent. */
-  hasSkillsNode?: boolean;
   /** Creates a supervised Canvas Terminal Node from this agent's current run configuration. */
   onPromoteToTerminal?: (agentId: string, payload: AgentTerminalPromotionPayload) => void;
   [key: string]: unknown;

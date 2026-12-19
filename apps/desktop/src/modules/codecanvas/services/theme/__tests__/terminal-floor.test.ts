@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { flattenPaperBase, resolveTerminalFloor } from "../terminal-floor";
+import { flattenPaperBase, resolveSpaceSheetFloor, resolveTerminalFloor } from "../terminal-floor";
 import { BUILTIN_THEMES, defaultCanvasTheme } from "../builtin-themes";
 import type { CanvasTheme } from "../../../types/canvas-theme";
 
@@ -314,5 +314,23 @@ describe("resolveTerminalFloor — light mode inverts the rule", () => {
     const [r, g, b] = rgb(resolveTerminalFloor(withPhoto).background);
     expect(g).toBeGreaterThan(r);
     expect(g).toBeGreaterThan(b);
+  });
+});
+
+describe("resolveSpaceSheetFloor", () => {
+  const channels = (c: string) => c.match(/\d+(\.\d+)?/g)!.map(Number);
+
+  it("stays an opaque literal on every builtin, light and dark", () => {
+    for (const theme of BUILTIN_THEMES) {
+      expect(resolveSpaceSheetFloor(theme).background).toMatch(/^rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\)$/);
+    }
+  });
+
+  it("is the chrome glass (board floor at 72%) averaged over the board, so it stays near the board floor", () => {
+    for (const theme of BUILTIN_THEMES) {
+      const sheet = channels(resolveSpaceSheetFloor(theme).background);
+      const floor = channels(resolveTerminalFloor(theme).background);
+      sheet.forEach((c, i) => expect(Math.abs(c - floor[i])).toBeLessThan(40));
+    }
   });
 });

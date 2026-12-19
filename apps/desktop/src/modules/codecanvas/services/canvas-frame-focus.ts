@@ -1,6 +1,6 @@
 import type { Node } from "@xyflow/react";
 import { arrangeNodeSet, isTiledCanvasNode, type ArrangeBox } from "./canvas-arrange";
-import { FRAME_LABEL_INSET, frameOccupiedBox } from "./canvas-frame-geometry";
+import { FRAME_LABEL_INSET, SPACE_GAP, frameOccupiedBox } from "./canvas-frame-geometry";
 import { boxesOverlap, frameBoxOf, placeFrameInFreeSpace } from "./canvas-frame-space";
 import { focusCanvasLayout } from "./canvas-focus-layout";
 import { frameIdOf, frameMembers, framesInOrder, isFrameNode } from "./canvas-frames";
@@ -51,7 +51,7 @@ export function frameFocusLayout(
 
   const split = frameSplitOf(frame);
   const ordered = splitOrder(windows, split);
-  const grid = arrangeNodeSet(ordered, { fit: belowLabel(fit), keepOrder: true, ...(split ? { weights: split } : {}) });
+  const grid = arrangeNodeSet(ordered, { fit: belowLabel(fit), keepOrder: true, gap: SPACE_GAP, ...(split ? { weights: split } : {}) });
   return { boxes: hugFrame(nodes, frame, grid, []).boxes };
 }
 
