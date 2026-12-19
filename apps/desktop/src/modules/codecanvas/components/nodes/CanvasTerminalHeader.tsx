@@ -1,10 +1,10 @@
 "use client";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { GitBranch, Globe } from "lucide-react";
+import { GitBranch, Globe, Terminal } from "lucide-react";
 import type { TerminalRuntimeStatus } from "@/modules/codespace/services/terminal-session-registry";
 import type { TerminalActivity } from "@/modules/codespace/services/terminal-activity-registry";
 import { CanvasNodeFocusAction } from "./CanvasNodeFocusAction";
-import { PaneGrip } from "./PaneGrip";
+import { PaneHeader, PaneMark, type PaneStatus } from "./pane-header/PaneHeader";
 import {
   normalizeTerminalLabel,
   TERMINAL_LABEL_MAX_LENGTH,
@@ -29,10 +29,9 @@ export interface CanvasTerminalHeaderProps {
 }
 
 /**
- * Ultra-minimal single-row terminal header (ADR-0033), mirroring the live-agent persona
- * header: a status dot, a prompt glyph, the name, and the cwd/worktree inline — then the
- * action bar. No icon chip, no status word, no second path row, and no top accent strip:
- * liveness rides the dot, and the cwd is muted context that truncates before the actions.
+ * The terminal's row on the Pane Header kit (pane-header/PaneHeader): a neutral prompt mark, the
+ * name, the cwd or worktree as a quiet chip, a status pill only while something happens, then the
+ * actions. Right-click the name to rename.
  */
 export const CanvasTerminalHeader = memo(function CanvasTerminalHeader({
   terminalNumber,
@@ -87,70 +86,80 @@ export const CanvasTerminalHeader = memo(function CanvasTerminalHeader({
 
   const isLive = runtimeStatus === "live";
   const isRunning = isLive && activity === "running";
-
-  // Dot follows Terminal Activity while connected: muted gray at rest, green only while running.
-  const dotKey = isRunning ? "running" : isLive ? "idle" : runtimeStatus;
+  // The status speaks only when something happens: a command running, a start, a failure.
+  const status: PaneStatus | null = isRunning
+    ? { tone: "working", label: "Running" }
+    : runtimeStatus === "starting"
+      ? { tone: "starting", label: "Starting" }
+      : runtimeStatus === "failed"
+        ? { tone: "error", label: "Failed" }
+        : null;
 
   const cwdLabel = currentCwd.split("/").filter(Boolean).pop() ?? currentCwd;
 
-  return (
-    <div className="cth-root">
-      <div className="cth-row1">
-        <PaneGrip />
-        <div className="cth-identity">
-          <span className={`cth-dot cth-dot--${dotKey}`} aria-hidden />
-          <span className="cth-glyph" aria-hidden>❯</span>
-          {editing ? (
-            <input
-              ref={inputRef}
-              className="cth-name-input nodrag"
-              aria-label="Terminal name"
-              aria-invalid={renameError ? true : undefined}
-              title={renameError ?? undefined}
-              value={draft}
-              maxLength={TERMINAL_LABEL_MAX_LENGTH}
-              spellCheck={false}
-              onChange={(event) => {
-                setDraft(event.target.value);
-                setRenameError(null);
-              }}
-              onKeyDown={(event) => {
-                event.stopPropagation();
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  commitRename();
-                } else if (event.key === "Escape") {
-                  event.preventDefault();
-                  cancelRename();
-                }
-              }}
-              onBlur={commitRename}
-            />
-          ) : (
-            <span
-              className="cth-name"
-              title={onRename ? "Right-click to rename" : displayName}
-              onContextMenu={onRename ? (event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                beginRename();
-              } : undefined}
-            >
-              {displayName}
-            </span>
-          )}
-          <span className="cth-sep" aria-hidden>·</span>
-          {assignedWorktree ? (
-            <span className="cth-loc cth-loc--worktree" title={assignedWorktree}>
-              <GitBranch size={9} aria-hidden />
-              {assignedWorktree}
-            </span>
-          ) : (
-            <span className="cth-loc" title={currentCwd}>{cwdLabel}</span>
-          )}
-        </div>
+  const nameNode = editing ? (
+    <input
+      ref={inputRef}
+      className="cth-name-input ph-name-input nodrag"
+      aria-label="Terminal name"
+      aria-invalid={renameError ? true : undefined}
+      title={renameError ?? undefined}
+      value={draft}
+      maxLength={TERMINAL_LABEL_MAX_LENGTH}
+      spellCheck={false}
+      onChange={(event) => {
+        setDraft(event.target.value);
+        setRenameError(null);
+      }}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Enter") {
+          event.preventDefault();
+          commitRename();
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          cancelRename();
+        }
+      }}
+      onBlur={commitRename}
+    />
+  ) : (
+    <span
+      className="cth-name ph-name"
+      title={onRename ? "Right-click to rename" : displayName}
+      onContextMenu={onRename ? (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        beginRename();
+      } : undefined}
+    >
+      {displayName}
+    </span>
+  );
 
-        <div className="cth-actions" data-drag-handle="false">
+  return (
+    <PaneHeader
+      className="cth-root"
+      dataAttrs={{ "data-runtime": runtimeStatus }}
+      mark={
+        <PaneMark label="Terminal">
+          <Terminal size={12} strokeWidth={1.9} aria-hidden />
+        </PaneMark>
+      }
+      name={nameNode}
+      context={
+        assignedWorktree ? (
+          <span className="ph-chip ph-chip--mono cth-loc cth-loc--worktree" title={assignedWorktree}>
+            <GitBranch size={12} aria-hidden />
+            {assignedWorktree}
+          </span>
+        ) : (
+          <span className="ph-chip ph-chip--mono cth-loc" title={currentCwd}>{cwdLabel}</span>
+        )
+      }
+      status={status}
+      actions={
+        <span className="cth-actions">
           <button
             className={`cth-action${worktreeActive ? " cth-action--active" : ""}`}
             aria-label="Worktree"
@@ -167,7 +176,6 @@ export const CanvasTerminalHeader = memo(function CanvasTerminalHeader({
           >
             <Globe size={14} aria-hidden />
           </button>
-          <span className="cth-actions-sep" aria-hidden />
           {onFocus && <CanvasNodeFocusAction onFocus={onFocus} className="cth-action cth-action--focus" iconSize={14} />}
           <button
             className="cth-action cth-action--kill"
@@ -176,8 +184,8 @@ export const CanvasTerminalHeader = memo(function CanvasTerminalHeader({
           >
             ×
           </button>
-        </div>
-      </div>
-    </div>
+        </span>
+      }
+    />
   );
 });

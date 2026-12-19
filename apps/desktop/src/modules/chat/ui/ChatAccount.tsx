@@ -92,6 +92,11 @@ function fullReset(account: UsageAccount): string {
 }
 
 /** The permission chip's dither tile, lit by room left: a full account is dark. */
+/** A Canvas pane header's quota mark: a ring, filled by the room left (pane-header.css .ph-ring). */
+function CapacityRing({ room: left }: { room: number | null }) {
+  return <span className="ph-ring" data-tone={tone(left)} style={{ "--ph-ring-p": left ?? 0 } as React.CSSProperties} aria-hidden />;
+}
+
 function CapacityGlyph({ room: left }: { room: number | null }) {
   const lit = left ? Math.max(1, Math.round((left / 100) * 16)) : 0;
   return <DitherTile lit={lit} data-tone={tone(left)} />;
@@ -138,6 +143,7 @@ export function ChatAccountPicker({
   below = false,
   subject = "This chat",
   confirm,
+  variant = "chat",
 }: {
   accounts: readonly UsageAccount[];
   current: string | null;
@@ -153,6 +159,8 @@ export function ChatAccountPicker({
   subject?: string;
   /** A question to answer before a pick takes effect (a restart); null = none needed. */
   confirm?: (account: string) => string | null;
+  /** "pane": a Canvas pane header's chip — quota as a ring and a bar, styled by pane-header.css. */
+  variant?: "chat" | "pane";
 }) {
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState<{ account: string; text: string } | null>(null);
@@ -164,6 +172,7 @@ export function ChatAccountPicker({
   });
   if (accounts.length < 2) return null;
   const mine = accounts.find((a) => a.account === current);
+  const Glyph = variant === "pane" ? CapacityRing : CapacityGlyph;
 
   const pick = async (account: string, confirmed = false) => {
     if (account === current) return setOpen(false);
@@ -180,7 +189,7 @@ export function ChatAccountPicker({
   };
 
   return (
-    <div ref={ref} className="chat-model-anchor" data-placement={below ? "below" : undefined}>
+    <div ref={ref} className="chat-model-anchor" data-placement={below ? "below" : undefined} data-variant={variant === "pane" ? "pane" : undefined}>
       <button
         type="button"
         className="chat-model"
@@ -195,7 +204,7 @@ export function ChatAccountPicker({
           setAsking(null);
         }}
       >
-        {mine && <CapacityGlyph room={room(mine)} />}
+        {mine && <Glyph room={room(mine)} />}
         <span className="chat-model-label">{current ?? "Account"}</span>
         <ChevronDown size={12} aria-hidden />
       </button>
@@ -215,9 +224,14 @@ export function ChatAccountPicker({
                 title={a.error ?? a.windows.map((w) => `${windowLabel(w)} ${Math.round(w.usedPercent)}%`).join(" · ") + " used"}
                 onClick={() => void pick(a.account)}
               >
-                <CapacityGlyph room={left} />
+                <Glyph room={left} />
                 <span className="chat-perm-label">{a.account}</span>
-                <span className="chat-acct-left" data-tone={tone(left)}>{left ? `${left}% left` : ""}</span>
+                <span className="chat-acct-left" data-tone={tone(left)}>
+                  {variant === "pane" && left != null && (
+                    <span className="ph-meter" aria-hidden><span style={{ width: `${left}%` }} /></span>
+                  )}
+                  {left ? `${left}% left` : ""}
+                </span>
                 <Check className="chat-perm-check" size={14} aria-hidden />
                 {hint && <span className="chat-perm-hint">{hint}</span>}
               </button>

@@ -1,0 +1,263 @@
+/* ── Pane Header kit (mockups/canvas-pane-header.html; component: nodes/pane-header/PaneHeader.tsx) ──
+   One row anatomy for every pane: [grip] [mark + name] [context chips] ··· [status] [actions].
+
+   Its own tokens, derived from the CANVAS theme only (--canvas-text, the chrome glass). Nothing here
+   reads the app theme (--ds-*): that is how an account name became dark ink on dark glass and the account
+   menu a white sheet on a pane. A pane kind fills slots; it does not restyle the row. */
+.codecanvas-shell .canvas-node {
+  --ph-ink: color-mix(in oklab, var(--canvas-text) 92%, transparent);
+  --ph-ink-quiet: color-mix(in oklab, var(--canvas-text) 48%, transparent);
+  --ph-ink-faint: color-mix(in oklab, var(--canvas-text) 32%, transparent);
+  --ph-hover: color-mix(in oklab, var(--canvas-text) 9%, transparent);
+  --ph-line: color-mix(in oklab, var(--canvas-text) 14%, transparent);
+  /* Popovers sit over text, so they take the sheet's solid, not the see-through glass. */
+  --ph-pop: color-mix(in oklab, var(--space-sheet-solid, var(--node-floor-solid)) 94%, transparent);
+  --ph-ask: oklch(0.78 0.16 295); /* needs-you violet: agent-needs-you-badge.css.test.ts */
+  /* Compact row (round 2): 32px, 24px targets — the content gets the height, not the chrome. */
+  --ph-h: 32px;
+  --ph-btn: 24px;
+}
+
+.codecanvas-shell .pane-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--ph-h);
+  min-height: var(--ph-h);
+  padding: 0 4px 0 4px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--ph-ink-quiet);
+  font-family: var(--canvas-font-body, system-ui, sans-serif);
+  font-size: 13px;
+  user-select: none;
+  cursor: grab;
+}
+.codecanvas-shell .pane-header:active { cursor: grabbing; }
+/* A zoomed-out agent shows its headline on a second line (agent-node-persona-nl.css .canvas-persona-headline). */
+.codecanvas-shell .pane-header[data-headline] { height: auto; padding-bottom: 0.95rem; }
+.codecanvas-shell .pane-header .canvas-pane-grip { flex: none; width: 16px; height: var(--ph-btn); color: var(--ph-ink-faint); }
+
+/* ── identity: the mark is the only colour in the row ── */
+.codecanvas-shell .pane-header .ph-id { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 0 3px; }
+.codecanvas-shell .pane-header .ph-mark {
+  --ph-mark: var(--ph-ink);
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: color-mix(in oklab, var(--canvas-text) 9%, transparent);
+  color: var(--ph-mark);
+}
+.codecanvas-shell .pane-header .ph-mark[data-logo="mask"]::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: var(--ph-mark-fill, var(--ph-mark));
+  -webkit-mask: var(--ph-logo) center / contain no-repeat;
+  mask: var(--ph-logo) center / contain no-repeat;
+}
+.codecanvas-shell .pane-header .ph-mark > * { width: 11px; height: 11px; }
+/* A multi-colour logo (Pi) is drawn as itself on a neutral tile: tinting it would erase the brand. */
+.codecanvas-shell .pane-header .ph-mark[data-logo="full"]::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  background: var(--ph-logo) center / contain no-repeat;
+}
+
+/* Vendor brands. A brand with a hue wears it (and tints its tile); a monochrome brand — OpenAI/Codex,
+   Cursor, Grok, OpenCode — wears the canvas ink, so it flips with the theme like its real logo. The
+   hues are the vendor tokens of design-system.css (--ai-*-primary), not app-theme tokens. */
+.codecanvas-shell .pane-header [data-brand="claude"].ph-mark { --ph-mark: var(--ai-claude-primary, #d97757); }
+.codecanvas-shell .pane-header [data-brand="gemini"].ph-mark { --ph-mark: var(--ai-gemini-primary); --ph-mark-fill: var(--ai-gemini-gradient); }
+.codecanvas-shell .pane-header [data-brand="kimi"].ph-mark { --ph-mark: var(--ai-kimi-primary); }
+.codecanvas-shell .pane-header .ph-mark:is([data-brand="claude"], [data-brand="gemini"], [data-brand="kimi"]) {
+  background: color-mix(in oklab, var(--ph-mark) 16%, transparent);
+}
+
+.codecanvas-shell .pane-header .ph-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ph-ink);
+}
+.codecanvas-shell .pane-header .ph-name-input {
+  width: 12ch;
+  min-width: 0;
+  padding: 0 4px;
+  border: 1px solid var(--ph-line);
+  border-radius: 5px;
+  background: var(--ph-hover);
+  color: var(--ph-ink);
+  font: inherit;
+  font-weight: 550;
+  outline: none;
+}
+
+/* ── context: quiet chips after a hairline ── */
+.codecanvas-shell .pane-header .ph-ctx {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  flex: 0 1 auto;
+  margin-left: 4px;
+  padding-left: 6px;
+  border-left: 1px solid var(--ph-line);
+  height: 16px;
+}
+.codecanvas-shell .pane-header :is(.ph-chip, .ph-ctx .chat-model) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  max-width: 220px;
+  min-width: 0;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ph-ink-quiet);
+  font-size: 12px;
+  font-weight: 450;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.codecanvas-shell .pane-header .ph-chip--mono { font-family: var(--canvas-font-mono, ui-monospace, Menlo, monospace); font-size: 11.5px; }
+.codecanvas-shell .pane-header .ph-chip svg { flex: none; width: 12px; height: 12px; }
+.codecanvas-shell .pane-header :is(.ph-ctx .chat-model, .ph-ctx button.ph-chip):is(:hover:not(:disabled), [aria-expanded="true"]) {
+  background: var(--ph-hover);
+  color: var(--ph-ink);
+}
+.codecanvas-shell .pane-header .ph-ctx .chat-model > svg { color: inherit; }
+.codecanvas-shell .pane-header .ph-chip-slot { display: flex; align-items: center; min-width: 0; padding: 0 7px; color: var(--ph-ink-quiet); font-size: 12px; }
+
+.codecanvas-shell .pane-header .ph-space { flex: 1 1 0; min-width: 4px; }
+
+/* ── status: speaks only when something happens ── */
+.codecanvas-shell .pane-header .ph-status {
+  --ph-tone: var(--canvas-status-running, #34d399);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  margin-right: 4px;
+  padding: 0 7px;
+  border-radius: 999px;
+  color: var(--ph-tone);
+  background: color-mix(in oklab, var(--ph-tone) 14%, transparent);
+  font-size: 11.5px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.codecanvas-shell .pane-header .ph-status i { width: 6px; height: 6px; border-radius: 50%; background: var(--ph-tone); }
+.codecanvas-shell .pane-header .ph-status[data-tone="working"] i { animation: ph-breathe 1.4s ease-in-out infinite; }
+.codecanvas-shell .pane-header .ph-status[data-tone="starting"] { --ph-tone: var(--canvas-status-connecting, #fbbf24); }
+.codecanvas-shell .pane-header .ph-status[data-tone="needs-you"] { --ph-tone: var(--ph-ask); }
+.codecanvas-shell .pane-header .ph-status[data-tone="error"] { --ph-tone: var(--canvas-status-error, #f87171); }
+/* A brand with a hue tints its own Working pill, so you see WHO is busy. */
+.codecanvas-shell .pane-header[data-brand="claude"] .ph-status[data-tone="working"] { --ph-tone: var(--ai-claude-primary, #d97757); }
+@keyframes ph-breathe { 50% { opacity: 0.35; scale: 0.7; } }
+
+/* A hairline under the row: travelling light while working, a still line when it needs you. */
+.codecanvas-shell .pane-header::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--ph-sweep, var(--canvas-status-running, #34d399)), transparent) 0 0 / 40% 100% no-repeat;
+}
+.codecanvas-shell .pane-header[data-brand="claude"] { --ph-sweep: var(--ai-claude-primary, #d97757); }
+.codecanvas-shell .pane-header[data-status="working"]::after { opacity: 0.8; animation: ph-sweep 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
+.codecanvas-shell .pane-header[data-status="needs-you"]::after { opacity: 0.9; background: var(--ph-ask); }
+@keyframes ph-sweep { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .codecanvas-shell .pane-header .ph-status i,
+  .codecanvas-shell .pane-header::after { animation: none; }
+}
+
+/* ── actions: one 24px button, one ink ── */
+.codecanvas-shell .pane-header .ph-act { flex: none; display: flex; align-items: center; }
+.codecanvas-shell .pane-header .ph-act > span { display: inline-flex; align-items: center; gap: 0; opacity: 1; margin: 0; }
+.codecanvas-shell .pane-header .ph-act :is(button, .cth-action) {
+  display: grid;
+  place-items: center;
+  width: var(--ph-btn);
+  height: var(--ph-btn);
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ph-ink-quiet);
+  font: 600 11px/1 var(--canvas-font-body, system-ui, sans-serif);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, opacity 0.14s;
+}
+.codecanvas-shell .pane-header .ph-act :is(button, .cth-action):hover:not(:disabled) { background: var(--ph-hover); color: var(--ph-ink); }
+.codecanvas-shell .pane-header .ph-act :is(button, .cth-action) svg { width: 14px; height: 14px; }
+.codecanvas-shell .pane-header .ph-act .cth-action--kill { font-size: 16px; font-weight: 400; }
+.codecanvas-shell .pane-header .ph-act :is(.cth-action--active, [aria-pressed="true"]) { color: var(--ph-ink); background: var(--ph-hover); }
+/* Row tools wait for the pointer; − ⛶ × and a tool that is on always stay. */
+.codecanvas-shell .canvas-node:not(:hover):not(:focus-within) .pane-header .ph-act :is(button, .cth-action):not(
+  .cth-action--kill, .canvas-persona-close, .canvas-space-minimize-action, [data-space-maximize], [aria-pressed="true"], .cth-action--active
+) { opacity: 0; pointer-events: none; }
+
+/* ── the account chip and its menu: the pane's material, never the app's white sheet ──
+   ChatAccountPicker (variant "pane") keeps its own logic; here its --ds-* reads are pointed at the
+   pane's tokens, so the chat stylesheet needs no canvas branch. */
+.codecanvas-shell .pane-header .chat-model-anchor[data-variant="pane"] {
+  --ds-text: var(--ph-ink);
+  --ds-text-muted: var(--ph-ink-quiet);
+  --ds-text-quiet: var(--ph-ink-faint);
+  --ds-border: var(--ph-line);
+  --ds-border-subtle: var(--ph-line);
+  --ds-surface-raised: var(--ph-pop);
+  --ds-info: var(--ph-ink);
+  --ds-focus-ring: var(--ph-line);
+  --ds-t-meta: 12px;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.codecanvas-shell .pane-header [data-variant="pane"] .chat-model-pop {
+  width: 300px;
+  padding: 5px;
+  border-radius: 12px;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 18px 40px -12px rgb(0 0 0 / 0.45);
+  cursor: default;
+}
+.codecanvas-shell .pane-header [data-variant="pane"] .chat-acct-option { grid-template-columns: 12px 1fr auto 14px; border-radius: 8px; }
+.codecanvas-shell .pane-header [data-variant="pane"] .chat-acct-left { display: inline-flex; align-items: center; gap: 8px; font-family: var(--canvas-font-mono, ui-monospace, monospace); font-size: 11px; }
+.codecanvas-shell .pane-header .ph-ring {
+  --ph-ring-c: currentColor;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: conic-gradient(var(--ph-ring-c) calc(var(--ph-ring-p) * 1%), color-mix(in oklab, var(--ph-ring-c) 22%, transparent) 0);
+  -webkit-mask: radial-gradient(circle, transparent 3.4px, #000 3.6px);
+  mask: radial-gradient(circle, transparent 3.4px, #000 3.6px);
+}
+.codecanvas-shell .pane-header :is(.ph-ring, .ph-meter)[data-tone="warn"],
+.codecanvas-shell .pane-header [data-tone="warn"] .ph-meter { --ph-ring-c: var(--canvas-status-blocked, #fb923c); }
+.codecanvas-shell .pane-header .ph-meter { --ph-ring-c: var(--ph-ink-quiet); width: 56px; height: 4px; border-radius: 2px; background: var(--ph-line); overflow: hidden; }
+.codecanvas-shell .pane-header .ph-meter > span { display: block; height: 100%; border-radius: inherit; background: var(--ph-ring-c); }
+
+/* Open menus stack over the node body, which comes later in the DOM. */
+.codecanvas-shell .pane-header:has([aria-expanded="true"], .conversation-title-menu[open]) { z-index: 30; }

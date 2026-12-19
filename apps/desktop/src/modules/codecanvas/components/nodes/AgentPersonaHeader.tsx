@@ -4,7 +4,7 @@ import { Terminal, X } from "lucide-react";
 import { CanvasNodeFocusAction } from "./CanvasNodeFocusAction";
 import type { AgentRunnerType } from "@/lib/agent-runtime";
 import type { NameValidation } from "@/lib/agent-catalog";
-import { PaneGrip } from "./PaneGrip";
+import { PaneHeader, PaneMark, type PaneStatus } from "./pane-header/PaneHeader";
 import {
   resolveRunnerVisualIdentity,
   type RunnerVisualIdentity,
@@ -58,6 +58,15 @@ function toneToStatus(tone: LiveAgentPhaseTone): "boot" | "run" | "ask" | "fail"
   return "idle";
 }
 
+/** The pill the row shows: only a launch, a turn, a question or a failure speaks. */
+function toneToPaneStatus(tone: LiveAgentPhaseTone): PaneStatus | null {
+  if (tone === "running") return { tone: "working", label: "Working" };
+  if (tone === "starting") return { tone: "starting", label: "Starting" };
+  if (tone === "needs-you") return { tone: "needs-you", label: "Needs you" };
+  if (tone === "error") return { tone: "error", label: "Failed" };
+  return null;
+}
+
 export interface AgentPersonaHeaderProps {
   /** The agent's display name and cross-agent coordination handle (ADR-0024). */
   name: string;
@@ -76,8 +85,6 @@ export interface AgentPersonaHeaderProps {
    * then.
    */
   headline?: string;
-  /** Persona accent colour (Slice 6). When set it colours the dot; otherwise the dot shows phase. */
-  color?: string;
   /** The active conversation's title control, after the runner label. Omitted = none. */
   conversationTitle?: ReactNode;
   /** The account chip of a Claude node, after the runner label. */
@@ -91,18 +98,6 @@ export interface AgentPersonaHeaderProps {
   onRename?: (name: string) => NameValidation;
   onClose: () => void;
 }
-
-const NAME_INPUT_STYLE: React.CSSProperties = {
-  font: "inherit",
-  color: "inherit",
-  background: "rgba(255,255,255,0.08)",
-  border: "1px solid rgba(255,255,255,0.25)",
-  borderRadius: 4,
-  padding: "0 4px",
-  width: "10ch",
-  minWidth: 0,
-  outline: "none",
-};
 
 /**
  * CNVS-style live agent header (ADR-0027): a single status/identity badge (logo mask, coloured by
@@ -121,7 +116,6 @@ export const AgentPersonaHeader = memo(function AgentPersonaHeader({
   runnerIdentity,
   tone,
   headline,
-  color,
   accountChip,
   conversationTitle,
   onFocusMode,
@@ -170,96 +164,84 @@ export const AgentPersonaHeader = memo(function AgentPersonaHeader({
   }, [cancel, draft, name, onRename]);
 
   const identity = runnerIdentity ?? resolveRunnerVisualIdentity({ runner });
-  const badgeLogo = identity.mark.kind === "logo" ? identity.mark.src : null;
-  const badgeColor = color; // persona colour overrides status colour when set
-  return (
-    <div
-      className="canvas-persona-header"
-      data-testid="agent-persona-header"
-      data-tone={tone}
-      data-runner={runner}
-      data-headline={headline ? "true" : undefined}
+  const logo = identity.mark.kind === "logo" ? identity.mark.src : null;
+  const nameNode = editing ? (
+    <input
+      ref={inputRef}
+      className="canvas-persona-name-input ph-name-input"
+      value={draft}
+      aria-label="Agent name"
+      aria-invalid={error ? true : undefined}
+      title={error ?? undefined}
+      maxLength={32}
+      onChange={(e) => { setDraft(e.target.value); setError(null); }}
+      // Keep keystrokes from reaching the canvas keyboard shortcuts while renaming.
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") { e.preventDefault(); commit(); }
+        else if (e.key === "Escape") { e.preventDefault(); cancel(); }
+      }}
+      onBlur={commit}
+      onDoubleClick={(e) => e.stopPropagation()}
+    />
+  ) : (
+    <span
+      className="canvas-persona-name ph-name"
+      title={onRename ? "Double-click to rename" : name}
+      style={onRename ? { cursor: "text" } : undefined}
+      onDoubleClick={onRename ? beginEdit : undefined}
     >
-      <PaneGrip />
-      <span
-        className="canvas-persona-badge"
-        data-s={toneToStatus(tone)}
-        data-runner={runner}
-        data-mark={identity.mark.kind}
-        style={{
-          // Only set --badge-color if persona colour is actually defined.
-          // Otherwise CSS fallback chain (--badge-status → default) works correctly.
-          ...(badgeColor ? { "--badge-color": badgeColor } : {}),
-          ...(badgeLogo ? { "--badge-logo": `url("${badgeLogo}")` } : {}),
-        } as React.CSSProperties}
-        aria-label={`${identity.label} — ${tone}`}
-        // The logo names the runner; the label it replaced is one hover away.
-        title={identity.label}
-      >
-        {identity.mark.kind === "glyph" ? (
-          <span className="canvas-persona-badge-glyph" aria-hidden="true">
-            {identity.mark.value}
-          </span>
-        ) : identity.mark.kind === "terminal" ? (
-          <Terminal className="canvas-persona-badge-terminal" size={14} strokeWidth={1.8} aria-hidden="true" />
-        ) : null}
-      </span>
-      {editing ? (
-        <input
-          ref={inputRef}
-          className="canvas-persona-name-input"
-          style={NAME_INPUT_STYLE}
-          value={draft}
-          aria-label="Agent name"
-          aria-invalid={error ? true : undefined}
-          title={error ?? undefined}
-          maxLength={32}
-          onChange={(e) => { setDraft(e.target.value); setError(null); }}
-          // Keep keystrokes from reaching the canvas keyboard shortcuts while renaming.
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Enter") { e.preventDefault(); commit(); }
-            else if (e.key === "Escape") { e.preventDefault(); cancel(); }
-          }}
-          onBlur={commit}
-          onDoubleClick={(e) => e.stopPropagation()}
-        />
-      ) : (
-        <span
-          className="canvas-persona-name"
-          title={onRename ? "Double-click to rename" : name}
-          style={onRename ? { cursor: "text" } : undefined}
-          onDoubleClick={onRename ? beginEdit : undefined}
-        >
-          {name}
-        </span>
-      )}
-      {conversationTitle && (
-        <span className="canvas-persona-title">
-          <span className="canvas-persona-sep" aria-hidden>
-            ·
-          </span>
-          {conversationTitle}
-        </span>
-      )}
+      {name}
+    </span>
+  );
+  const context = conversationTitle || accountChip ? (
+    <>
+      {conversationTitle && <span className="canvas-persona-title ph-chip-slot">{conversationTitle}</span>}
       {accountChip}
-      {/* Said in words, not only by the badge's colour: a 12px violet glyph was easy to miss. */}
-      {tone === "needs-you" && <span className="canvas-persona-ask">needs you</span>}
-      {/* Always at the row's right end, whatever else the row holds (it used to sit right after
-          the name whenever there was no title or account chip to push it over). */}
-      <span className="canvas-persona-actions">
-        {onFocusMode && <CanvasNodeFocusAction onFocus={onFocusMode} iconSize={ACTION_ICON} />}
-        <button type="button" className="canvas-persona-close" aria-label="Close agent" title="Close agent" onClick={onClose}>
-          <X size={ACTION_ICON} aria-hidden />
-        </button>
-      </span>
-      {/* Last child, absolutely positioned by CSS on its own line — so the header's flex ROW is
-          untouched and nothing in it re-flows or truncates differently when a headline appears. */}
+    </>
+  ) : null;
+  return (
+    <PaneHeader
+      className="canvas-persona-header"
+      testId="agent-persona-header"
+      brand={identity.brand}
+      dataAttrs={{ "data-tone": tone, "data-runner": runner, "data-headline": headline ? "true" : undefined }}
+      mark={
+        <PaneMark
+          className="canvas-persona-badge"
+          brand={identity.brand}
+          logoSrc={logo}
+          fullColor={identity.mark.kind === "logo" && identity.mark.fullColor}
+          label={`${identity.label} — ${tone}`}
+          // The logo names the runner; the label it replaced is one hover away.
+          title={identity.label}
+          dataAttrs={{ "data-s": toneToStatus(tone), "data-runner": runner, "data-mark": identity.mark.kind }}
+        >
+          {identity.mark.kind === "glyph" ? (
+            <span className="canvas-persona-badge-glyph" aria-hidden="true">{identity.mark.value}</span>
+          ) : identity.mark.kind === "terminal" ? (
+            <Terminal className="canvas-persona-badge-terminal" size={12} strokeWidth={1.8} aria-hidden="true" />
+          ) : null}
+        </PaneMark>
+      }
+      name={nameNode}
+      context={context}
+      status={toneToPaneStatus(tone)}
+      actions={
+        <span className="canvas-persona-actions">
+          {onFocusMode && <CanvasNodeFocusAction onFocus={onFocusMode} iconSize={ACTION_ICON} />}
+          <button type="button" className="canvas-persona-close" aria-label="Close agent" title="Close agent" onClick={onClose}>
+            <X size={ACTION_ICON} aria-hidden />
+          </button>
+        </span>
+      }
+    >
+      {/* Absolutely positioned on its own line, so the row never re-flows when a headline appears. */}
       {headline && (
         <span className="canvas-persona-headline" data-testid="agent-headline">
           {headline}
         </span>
       )}
-    </div>
+    </PaneHeader>
   );
 });

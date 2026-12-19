@@ -2,6 +2,7 @@
 import { memo, useCallback, useEffect, useMemo } from "react";
 import { Music } from "lucide-react";
 import { CanvasNodeFocusAction } from "./CanvasNodeFocusAction";
+import { PaneHeader, PaneMark } from "./pane-header/PaneHeader";
 import { musicResolveTrack } from "@/lib/tauri-api";
 import { createMusicTrack, parseYoutubeVideoId } from "../../services/music/music-track";
 import { classifyYouTubePlayerError } from "../../services/music/youtube-playback-health";
@@ -29,7 +30,6 @@ import { MusicPasteBar } from "./MusicPasteBar";
 import { MusicNowPlaying } from "./MusicNowPlaying";
 import { MusicTransport } from "./MusicTransport";
 import { MusicTracklist } from "./MusicTracklist";
-import { PaneGrip } from "./PaneGrip";
 
 interface Props {
   activeTrackId?: string;
@@ -108,24 +108,21 @@ export const MusicNodeCard = memo(function MusicNodeCard({ activeTrackId, volume
 
   return (
     <div className="canvas-music">
-      <div className="cth-root canvas-node-header canvas-music-header">
-        <div className="cth-row1">
-          <PaneGrip />
-          <div className="cth-identity">
-            <span className={`cth-dot ${engine.playing ? "cth-dot--running" : "cth-dot--idle"}`} aria-hidden />
-            <span className="cth-glyph" aria-hidden>♪</span>
-            <span className="cth-name">Music</span>
-            <span className="cth-sep" aria-hidden>·</span>
-            <span className="cth-loc">YouTube</span>
-          </div>
-          <div className="cth-actions" data-drag-handle="false">
+      <PaneHeader
+        className="canvas-node-header canvas-music-header"
+        mark={<PaneMark label="Music"><Music size={12} strokeWidth={1.9} aria-hidden /></PaneMark>}
+        name={<span className="ph-name">Music</span>}
+        context={<span className="ph-chip">YouTube</span>}
+        status={engine.playing ? { tone: "working", label: "Playing" } : null}
+        actions={
+          <span className="cth-actions">
             {onFocus && <CanvasNodeFocusAction onFocus={onFocus} className="cth-action cth-action--focus" />}
             <button className="cth-action cth-action--kill" onClick={onClose} aria-label="Close music player">
               ×
             </button>
-          </div>
-        </div>
-      </div>
+          </span>
+        }
+      />
       <div className="canvas-music-body nodrag">
         <MusicPasteBar onSubmit={handleResolve} />
         {activeTrack ? (

@@ -34,13 +34,20 @@ describe("resolveRunnerVisualIdentity", () => {
     })).toEqual({
       label: "Pi",
       accessibleLabel: "Pi",
-      mark: {
-        kind: "glyph",
-        value: "π",
-      },
-      // No vendor logo, so no vendor colour to borrow: the Fleet row keeps its node-type colour.
-      brand: "generic",
+      // Pi's logo is three colours, so it is drawn as itself rather than as a brand-filled mask.
+      mark: { kind: "logo", src: "/assets/ai-logo/Pi.svg", fullColor: true },
+      brand: "pi",
     });
+  });
+
+  it("knows a CLI by its launch command when the registry has no entry for it", () => {
+    expect(resolveRunnerVisualIdentity({ runner: "custom", customRunner: null, command: "pi --model x" }))
+      .toMatchObject({ label: "Pi", brand: "pi", mark: { kind: "logo", src: "/assets/ai-logo/Pi.svg" } });
+    expect(resolveRunnerVisualIdentity({ runner: "custom", command: "env FOO=1 /opt/bin/gemini" }))
+      .toMatchObject({ brand: "gemini" });
+    // An unknown program stays a plain CLI, and a built-in runner never looks at the command.
+    expect(resolveRunnerVisualIdentity({ runner: "custom", command: "my-agent" }).mark.kind).toBe("terminal");
+    expect(resolveRunnerVisualIdentity({ runner: "codex", command: "pi" }).brand).toBe("chatgpt");
   });
 
   it("shows an unknown custom runner with a terminal CLI mark", () => {

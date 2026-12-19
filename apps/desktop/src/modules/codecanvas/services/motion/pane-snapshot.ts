@@ -10,7 +10,7 @@ import type { GenieRect } from "../canvas-genie";
 
 /** The pane header's share of the pane's height: the chip shows the body only. */
 export function headerFracOf(pane: HTMLElement, S: GenieRect): number {
-  const header = pane.querySelector(".canvas-node-header") ?? pane.querySelector("header");
+  const header = pane.querySelector(".pane-header, .canvas-node-header") ?? pane.querySelector("header");
   if (!header || S.height <= 0) return 0;
   return Math.min(0.3, Math.max(0, (header.getBoundingClientRect().bottom - S.top) / S.height));
 }

@@ -39,41 +39,23 @@ function cssRule(css: string, selector: string): string {
   return stripCssComments(match?.[0] ?? "");
 }
 
-const terminalCss = read("src/styles/canvas/terminal-node.css");
-const personaCss = read("src/styles/canvas/agent-node-persona-nl.css");
+const paneHeaderCss = read("src/styles/canvas/pane-header.css");
 const nodeShellCss = read("src/styles/canvas/node-shell.css");
 const globalsCss = read("src/app/globals.css");
 
-describe("terminal node chrome typography", () => {
-  const cthRoot = cssRule(terminalCss, ".cth-root");
+describe("pane header typography (agent, terminal, music)", () => {
+  const header = cssRule(paneHeaderCss, ".codecanvas-shell .pane-header");
 
-  it("takes the header face from the theme mono token", () => {
-    expect(cthRoot).toMatch(/font-family:\s*var\(--canvas-font-mono/);
+  it("takes the row's face from the theme body token, one sans face for every pane", () => {
+    expect(header).toMatch(/font-family:\s*var\(--canvas-font-body,/);
   });
 
-  it("does not use the whiteboard code token for terminal chrome", () => {
-    // Rule 1: `--canvas-code` is Comic Mono. A terminal header is not a whiteboard sticky.
-    expect(cthRoot).not.toMatch(/--canvas-code/);
+  it("does not use the whiteboard code token for pane chrome", () => {
+    expect(stripCssComments(paneHeaderCss)).not.toMatch(/--canvas-code/);
   });
 
-  it("keeps a monospace fallback for the frame before the theme vars land", () => {
-    expect(cthRoot).toMatch(/font-family:\s*var\(--canvas-font-mono,[^)]*monospace/);
-  });
-});
-
-describe("live agent persona header typography", () => {
-  const personaHeader = cssRule(personaCss, ".canvas-persona-header");
-
-  it("takes the header face from the theme mono token", () => {
-    expect(personaHeader).toMatch(/font-family:\s*var\(--canvas-font-mono/);
-  });
-
-  it("does not use the whiteboard code token for terminal chrome", () => {
-    expect(personaHeader).not.toMatch(/--canvas-code/);
-  });
-
-  it("keeps a monospace fallback for the frame before the theme vars land", () => {
-    expect(personaHeader).toMatch(/font-family:\s*var\(--canvas-font-mono,[^)]*monospace/);
+  it("keeps the theme mono token for path-like chips (cwd, branch)", () => {
+    expect(paneHeaderCss).toMatch(/\.ph-chip--mono \{ font-family: var\(--canvas-font-mono,/);
   });
 });
 

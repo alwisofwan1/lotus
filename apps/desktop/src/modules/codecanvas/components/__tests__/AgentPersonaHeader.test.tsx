@@ -40,10 +40,11 @@ describe("AgentPersonaHeader (CNVS-style, ADR-0027)", () => {
     expect(screen.getByLabelText(/HSS/)).toBeInTheDocument();
     const badge = container.querySelector(".canvas-persona-badge") as HTMLElement;
     expect(badge).toHaveAttribute("data-mark", "logo");
-    expect(badge.style.getPropertyValue("--badge-logo")).toBe('url("/assets/ai-logo/Claude.svg")');
+    expect(badge.style.getPropertyValue("--ph-logo")).toBe('url("/assets/ai-logo/Claude.svg")');
+    expect(badge).toHaveAttribute("data-brand", "claude");
   });
 
-  it("renders the Pi glyph without an empty CSS mask", () => {
+  it("draws the Pi logo in its own colours, not as a tinted mask", () => {
     const runnerIdentity = resolveRunnerVisualIdentity({
       runner: "custom",
       customRunner: { id: "custom-pi", name: "Pi", claudeFamily: false },
@@ -58,10 +59,10 @@ describe("AgentPersonaHeader (CNVS-style, ADR-0027)", () => {
       />,
     );
 
-    expect(screen.getByText("π")).toBeInTheDocument();
     const badge = container.querySelector(".canvas-persona-badge") as HTMLElement;
-    expect(badge).toHaveAttribute("data-mark", "glyph");
-    expect(badge.style.getPropertyValue("--badge-logo")).toBe("");
+    expect(badge).toHaveAttribute("data-mark", "logo");
+    expect(badge).toHaveAttribute("data-logo", "full");
+    expect(badge.style.getPropertyValue("--ph-logo")).toBe('url("/assets/ai-logo/Pi.svg")');
   });
 
   it("renders a terminal CLI icon for an unknown custom runner", () => {
@@ -95,10 +96,10 @@ describe("AgentPersonaHeader (CNVS-style, ADR-0027)", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("colours the badge from the persona colour when set (Slice 6)", () => {
-    const { container } = render(<AgentPersonaHeader {...base} color="#e879a6" onClose={vi.fn()} />);
-    const badge = container.querySelector(".canvas-persona-badge") as HTMLElement;
-    expect(badge.style.getPropertyValue("--badge-color")).toBe("#e879a6");
+  it("wears the runner's brand on the mark and the row (Pane Header kit)", () => {
+    const { container } = render(<AgentPersonaHeader {...base} runner="codex" onClose={vi.fn()} />);
+    expect(container.querySelector(".pane-header")).toHaveAttribute("data-brand", "chatgpt");
+    expect(container.querySelector(".ph-mark")).toHaveAttribute("data-brand", "chatgpt");
   });
 
   it("shows a Focus action only when onFocusMode is provided, and fires it", () => {
@@ -132,9 +133,10 @@ describe("AgentPersonaHeader — actions and needs-you", () => {
   });
 
   it("says needs you in words, not only by the badge's colour", () => {
-    const { rerender } = render(<AgentPersonaHeader {...base} onClose={vi.fn()} />);
-    expect(screen.queryByText("needs you")).toBeNull();
+    const { rerender } = render(<AgentPersonaHeader {...base} tone="ready" onClose={vi.fn()} />);
+    expect(screen.queryByRole("status")).toBeNull();
     rerender(<AgentPersonaHeader {...base} tone="needs-you" onClose={vi.fn()} />);
-    expect(screen.getByText("needs you")).toHaveClass("canvas-persona-ask");
+    expect(screen.getByRole("status")).toHaveTextContent("Needs you");
+    expect(screen.getByRole("status")).toHaveAttribute("data-tone", "needs-you");
   });
 });

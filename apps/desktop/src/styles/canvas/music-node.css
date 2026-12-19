@@ -78,32 +78,8 @@
   z-index: 1;
 }
 
-.canvas-music-header.canvas-node-header {
-  display: block;
-  height: auto;
-  padding: 0;
-  border-bottom: 0;
-  background: transparent;
-}
-.canvas-music-header .cth-row1 {
-  height: 2rem;
-  /* Alpha chain unchanged (0.88 then 82%); only the base moves from a fixed blue-black to the
-     theme's page, so the header bar stops being the one dark strip on a light board. */
-  background: color-mix(in oklab, color-mix(in oklab, var(--node-floor-solid) 88%, transparent) 82%, transparent);
-  border-bottom-color: color-mix(in oklab, var(--music-text) 7%, transparent);
-}
 .canvas-music-node::after {
   display: none;
-}
-.canvas-music-header .cth-glyph {
-  color: var(--node-accent);
-  font-size: 0.8rem;
-}
-.canvas-music-header .cth-loc {
-  color: color-mix(in oklab, var(--node-accent) 62%, var(--music-muted));
-  font-family: var(--canvas-code, ui-monospace, monospace);
-  letter-spacing: 0.04em;
-  text-transform: none;
 }
 .canvas-music-src {
   border: 1px solid color-mix(in oklab, var(--node-accent) 28%, transparent);

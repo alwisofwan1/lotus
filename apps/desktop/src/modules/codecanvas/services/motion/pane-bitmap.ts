@@ -23,7 +23,7 @@ export interface PaneColors {
 const MAX_LINES = 60;
 const BODY_FONT = 12.5;
 const LINE_HEIGHT = 20.6;
-const HEADER_H = 38;
+const HEADER_H = 32;
 const RADIUS = 14;
 
 /** The text a pane shows now, top first, trimmed of trailing blanks. */

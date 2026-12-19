@@ -30,9 +30,9 @@ describe("CanvasTerminalHeader", () => {
       expect(screen.getByText(/terminal 3/i)).toBeInTheDocument();
     });
 
-    it("marks the dot as starting when starting", () => {
+    it("says Starting while the runtime starts", () => {
       render(<CanvasTerminalHeader {...makeProps({ runtimeStatus: "starting" })} />);
-      expect(document.querySelector(".cth-dot--starting")).toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("Starting");
     });
 
     it("opens rename with a right-click and commits with Enter", () => {
@@ -57,23 +57,23 @@ describe("CanvasTerminalHeader", () => {
     });
   });
 
-  // Revamp (ADR-0033): no status word — liveness rides the dot only.
-  describe("status dot", () => {
-    it("marks the dot running when live and working", () => {
+  // Pane Header kit: the status speaks only when something happens.
+  describe("status pill", () => {
+    it("says Running while a command runs", () => {
       render(<CanvasTerminalHeader {...makeProps({ runtimeStatus: "live", activity: "running" })} />);
-      expect(document.querySelector(".cth-dot--running")).toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("Running");
     });
 
-    it("marks the dot idle when live but not working", () => {
+    it("stays quiet when live but not working", () => {
       render(<CanvasTerminalHeader {...makeProps({ runtimeStatus: "live", activity: "idle" })} />);
-      expect(screen.queryByText(/live/i)).not.toBeInTheDocument();
-      expect(document.querySelector(".cth-dot--idle")).toBeInTheDocument();
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
     });
 
-    it("ignores activity when not live; the dot reflects the runtime status", () => {
-      render(<CanvasTerminalHeader {...makeProps({ runtimeStatus: "exited", activity: "running" })} />);
-      expect(document.querySelector(".cth-dot--running")).not.toBeInTheDocument();
-      expect(document.querySelector(".cth-dot--exited")).toBeInTheDocument();
+    it("ignores activity when not live, and says Failed on a failure", () => {
+      const { rerender } = render(<CanvasTerminalHeader {...makeProps({ runtimeStatus: "exited", activity: "running" })} />);
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      rerender(<CanvasTerminalHeader {...makeProps({ runtimeStatus: "failed" })} />);
+      expect(screen.getByRole("status")).toHaveTextContent("Failed");
     });
   });
 

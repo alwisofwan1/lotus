@@ -286,50 +286,8 @@
   .canvas-node-sheen::before { animation: none; opacity: 0; }
 }
 
-/* ── CanvasTerminalHeader (.cth-*) ── */
-.cth-root {
-  flex-shrink: 0;
-  cursor: grab;
-  user-select: none;
-  border-radius: calc(var(--canvas-node-radius) - 1px) calc(var(--canvas-node-radius) - 1px) 0 0;
-  overflow: hidden;
-  position: relative;
-  z-index: 1;
-  /* Canvas Terminal idiom (ADR-0033): monospace chrome, no glass bevel. Reads the THEME mono
-     token (--canvas-font-mono, JetBrains Mono via resolve-canvas-theme.ts) — NOT --canvas-code,
-     which is the whiteboard shape font (Comic Mono, Excalidraw parity). An Artisan theme's
-     fonts.mono choice must reach this header. */
-  font-family: var(--canvas-font-mono, ui-monospace, "SF Mono", Menlo, monospace);
-}
-.cth-root:active { cursor: grabbing; }
-
-.cth-row1 {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 2rem;
-  padding: 0 0.25rem 0 0.5rem;
-  /* Canvas Terminal revamp — NO LINES INSIDE THE NODE. The header carries no fill of its own:
-     it is the node's bare glass, and the only thing separating it from the body is that the
-     body adds an ink floor on top of that same glass. Over a photo wallpaper a hairline reads
-     as a crack across the panel; a luminance step reads as depth. Both the accent-tinted
-     bottom border and the opaque --node-header-bg bar (a dark gradient with an accent glow
-     pooled top-left) are gone for exactly that reason. */
-  background: transparent;
-  position: relative;
-  z-index: 1;
-}
-
-.cth-identity {
-  display: flex;
-  align-items: center;
-  gap: 0.34rem;
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-}
-
-/* Status-aware dot — replaces the static white circle */
+/* ── Status dots (.cth-dot) — the Fleet panel and the agent card still draw them. The terminal
+   header itself is the Pane Header kit (pane-header.css). ── */
 .cth-dot {
   width: 5px;
   height: 5px;
@@ -342,63 +300,15 @@
 .cth-dot--starting { background: #fbbf24; animation: canvas-dot-pulse 1.2s ease-in-out infinite; }
 .cth-dot--exited   { background: color-mix(in oklab, var(--canvas-text) 16%, transparent); }
 .cth-dot--failed   { background: #f87171; box-shadow: 0 0 4px rgba(248,113,113,0.45); }
-/* Terminal Activity (ADR 0004): idle is quiet/muted, running glows green */
 .cth-dot--idle     { background: color-mix(in oklab, var(--canvas-text) 26%, transparent); box-shadow: none; }
 .cth-dot--running  {
   background: #34d399;
   animation: cth-run-pulse 1.6s ease-in-out infinite;
 }
-
-.cth-glyph { flex-shrink: 0; color: var(--node-accent); font-size: 0.72rem; line-height: 1; }
-.cth-name {
-  flex-shrink: 0;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  color: var(--canvas-text);
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  cursor: text;
-}
-.cth-name-input {
-  min-width: 0;
-  width: min(10rem, 42%);
-  padding: 0.16rem 0.32rem;
-  border: 1px solid color-mix(in oklab, var(--node-accent) 52%, transparent);
-  border-radius: 4px;
-  outline: none;
-  background: color-mix(in oklab, var(--node-floor-solid) 46%, transparent);
-  color: var(--canvas-text);
-  font: inherit;
-  font-size: 0.6875rem;
-  font-weight: 600;
-}
-.cth-name-input:focus-visible {
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--node-accent) 72%, transparent);
-}
-.cth-sep { flex-shrink: 0; color: color-mix(in oklab, var(--canvas-text) 26%, transparent); }
-/* cwd / worktree — muted inline context that truncates before the action bar. */
-.cth-loc {
-  min-width: 0;
-  font-size: 0.625rem;
-  color: color-mix(in oklab, var(--canvas-text) 44%, transparent);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.cth-loc--worktree {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.24rem;
-  color: color-mix(in oklab, var(--node-accent) 82%, var(--canvas-text));
-}
-.cth-loc--worktree svg { flex-shrink: 0; color: var(--node-accent); opacity: 0.85; }
-
-/* Breathing glow + label fade while a cell is actively working. */
 @keyframes cth-run-pulse {
   0%, 100% { box-shadow: 0 0 4px 0 rgba(52, 211, 153, 0.45); }
   50%      { box-shadow: 0 0 7px 1.5px rgba(52, 211, 153, 0.75); }
 }
-/* Opacity breathe for the headless agent's running status badge (agent-node.css). */
 @keyframes cth-run-fade {
   0%, 100% { opacity: 0.65; }
   50%      { opacity: 1; }
@@ -407,78 +317,3 @@
   .cth-dot--running,
   .codecanvas-shell .react-flow__edge.animated .react-flow__edge-path { animation: none; }
 }
-
-.cth-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.0625rem;
-  flex-shrink: 0;
-}
-
-/* Same 26px targets as the agent header's actions (mockups/canvas-node-header-redesign.html). */
-.cth-action {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 1.625rem;
-  min-width: 1.625rem;
-  padding: 0 0.4rem;
-  border-radius: 0.25rem;
-  border: none;
-  background: transparent;
-  color: color-mix(in oklab, var(--canvas-text) 60%, transparent);
-  font-size: 0.625rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  cursor: pointer;
-  transition: background 100ms ease, color 100ms ease, box-shadow 100ms ease;
-  white-space: nowrap;
-}
-.cth-action:hover         { background: color-mix(in oklab, var(--canvas-text) 8%, transparent); color: color-mix(in oklab, var(--canvas-text) 78%, transparent); }
-.cth-action--active {
-  background: color-mix(in oklab, var(--node-accent) 10%, transparent);
-  color: var(--node-accent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--node-accent) 24%, transparent);
-}
-.cth-action--active:hover {
-  background: color-mix(in oklab, var(--node-accent) 16%, transparent);
-  color: color-mix(in oklab, var(--node-accent) 78%, var(--canvas-text));
-}
-.cth-action--active::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: 0.15rem;
-  width: 0.35rem;
-  height: 1px;
-  border-radius: 999px;
-  background: currentColor;
-  opacity: 0.85;
-  transform: translateX(-50%);
-}
-
-/* × kill button — larger glyph, no bold weight so it reads as an icon */
-.cth-action--kill {
-  font-size: 0.875rem;
-  font-weight: 300;
-  letter-spacing: 0;
-  padding: 0 0.35rem;
-  color: color-mix(in oklab, var(--canvas-text) 24%, transparent);
-}
-.cth-action--kill:hover { background: rgba(239,68,68,0.14); color: #ef4444; }
-
-/* Focus action — icon button, quiet violet on hover (matches the agent persona focus action) */
-.cth-action--focus { padding: 0 0.35rem; }
-.cth-action--focus:hover { background: rgba(139, 124, 246, 0.16); color: #c4b5fd; }
-
-/* Divider between WT/SK and kill */
-.cth-actions-sep {
-  width: 1px;
-  height: 0.875rem;
-  background: var(--canvas-border);
-  margin: 0 0.125rem;
-  flex-shrink: 0;
-}
-
-/* (Row-2 path + worktree indicator removed — cwd/branch is now inline in .cth-loc.) */

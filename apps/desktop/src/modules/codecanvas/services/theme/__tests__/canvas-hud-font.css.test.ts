@@ -138,11 +138,9 @@ describe("hud font bucket — css consumers", () => {
     expect(rule).toMatch(new RegExp(`font-size:\\s*${px}px\\s*;`));
   });
 
-  it("never reaches the mono-chrome headers ADR-0033 reserves", () => {
-    const terminal = stripCssComments(read("src/styles/canvas/terminal-node.css"));
-    const persona = stripCssComments(read("src/styles/canvas/agent-node-persona-nl.css"));
-    expect(cssRule(terminal, ".cth-root")).not.toMatch(/--canvas-font-hud/);
-    expect(cssRule(persona, ".canvas-persona-header")).not.toMatch(/--canvas-font-hud/);
+  it("never reaches the pane headers (pane-header.css), which keep the theme's body face", () => {
+    const paneHeader = stripCssComments(read("src/styles/canvas/pane-header.css"));
+    expect(paneHeader).not.toMatch(/--canvas-font-hud/);
   });
 
   it.each(HUD_EXCLUDED)("%s stays on the mono token", (selector) => {

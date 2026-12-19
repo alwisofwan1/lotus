@@ -37,7 +37,7 @@ function stripCssComments(css: string): string {
 
 const nodeShell = read("node-shell.css");
 const terminalCss = read("terminal-node.css");
-const personaCss = read("agent-node-persona-nl.css");
+const paneHeaderCss = read("pane-header.css");
 const themeCss = read("theme.css");
 
 describe("canvas terminal frame — glass background and border", () => {
@@ -87,37 +87,18 @@ describe("canvas terminal frame — glass background and border", () => {
 });
 
 describe("canvas terminal frame — no lines inside the node", () => {
-  it("styles the inline terminal-name editor as compact header chrome", () => {
-    const input = stripCssComments(cssRule(terminalCss, ".cth-name-input"));
-    expect(input).toMatch(/font-size:\s*0\.6875rem/);
-    expect(input).toMatch(/border:\s*1px solid/);
+  it("styles the inline name editor as compact header chrome", () => {
+    const input = stripCssComments(cssRule(paneHeaderCss, ".codecanvas-shell .pane-header .ph-name-input"));
+    expect(input).toMatch(/border:\s*1px solid var\(--ph-line\)/);
     expect(input).toMatch(/min-width:\s*0/);
   });
 
-  it("gives the terminal header no fill and no bottom hairline", () => {
-    const row = stripCssComments(cssRule(terminalCss, ".cth-row1"));
+  it("gives every pane header (agent, terminal, music) no fill, no hairline and no literal colour", () => {
+    const row = stripCssComments(cssRule(paneHeaderCss, ".codecanvas-shell .pane-header"));
     expect(row).toMatch(/background:\s*transparent/);
+    expect(row).toMatch(/border:\s*0/);
     expect(row).not.toMatch(/--node-header-bg/);
-    expect(row).not.toMatch(/border-bottom:\s*1px/);
-  });
-
-  it("gives the live-agent persona header the same treatment", () => {
-    const header = stripCssComments(cssRule(personaCss, ".canvas-persona-header"));
-    // The "bare glass" half of this contract was RETIRED deliberately: the persona header now
-    // carries a gilded band and a bottom hairline. It dissolved into the node by design, which
-    // worked while every theme was dark and the body's ink floor supplied the separation — on a
-    // light theme header and body are both pale, so "no separation" became "no header".
-    //
-    // What still holds, and is what this test is really for: the band is derived from the node's
-    // OWN edge token, never from --node-header-bg (a token nothing consumes — see the comment in
-    // node-shell.css) and never from a literal colour. A hex here would be a per-theme decision
-    // smuggled into a shared rule, which is the bug class this file exists to catch.
-    // Solid since mockups/canvas-node-header-redesign.html: a translucent gradient let the
-    // wallpaper show through the drag handle. The ground is the node's own opaque floor.
-    expect(header).not.toMatch(/linear-gradient/);
-    expect(header).toMatch(/background-color:[^;]*--node-glass-border[^;]*--node-floor-solid/);
-    expect(header).not.toMatch(/--node-header-bg/);
-    expect(header).not.toMatch(/#[0-9a-fA-F]{3,8}/);
+    expect(row).not.toMatch(/#[0-9a-fA-F]{3,8}/);
   });
 
   it("drops the inset hairline that capped the top of the terminal viewport", () => {
@@ -199,15 +180,10 @@ describe("canvas terminal frame — spawn sheen", () => {
 });
 
 describe("node header actions (mockups/canvas-node-header-redesign.html)", () => {
-  it("pins the agent header's actions to the row's end and sizes them to hit", () => {
-    expect(cssRule(personaCss, ".canvas-persona-actions")).toMatch(/margin-left:\s*auto/);
-    // The account chip used to take the slack with margin-right:auto; two autos would split it.
-    expect(personaCss).not.toMatch(/\.canvas-persona-account \{[^}]*margin-right:\s*auto/);
-    expect(personaCss).toMatch(/\.canvas-persona-action \{[^}]*width:\s*1\.625rem/);
+  it("pins the actions to the row's end and gives every action one compact target", () => {
+    expect(cssRule(paneHeaderCss, ".codecanvas-shell .pane-header .ph-space")).toMatch(/flex:\s*1 1 0/);
+    expect(paneHeaderCss).toMatch(/\.ph-act :is\(button, \.cth-action\) \{[^}]*width:\s*var\(--ph-btn\);[^}]*height:\s*var\(--ph-btn\)/);
   });
 
-  it("gives terminal actions the same 26px target", () => {
-    expect(cssRule(terminalCss, ".cth-action")).toMatch(/height:\s*1\.625rem/);
-  });
 });
 

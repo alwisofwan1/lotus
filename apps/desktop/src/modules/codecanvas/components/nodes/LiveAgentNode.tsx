@@ -136,7 +136,7 @@ const LIVE_AGENT_READY_QUIET_MS = 4_000;
  * surface is the shared `<CanvasPtyViewport>`; the header is the persona identity + coordination handle.
  */
 export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }: NodeProps) {
-  const { name, model, cwd, permissionMode, runner, color, initialTask, resumeSessionId, account, projectId, onPersistSession, onSwitchSession, onSwitchAccount, dispatchCommand, onClose } =
+  const { name, model, cwd, permissionMode, runner, initialTask, resumeSessionId, account, projectId, onPersistSession, onSwitchSession, onSwitchAccount, dispatchCommand, onClose } =
     data as CanvasAgentNodeData;
   // Set only by a spawn that chose one (the phone's summon sheet); the blank draft carries none.
   const effort = (data as Record<string, unknown>).effort as string | undefined;
@@ -178,8 +178,9 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
             claudeFamily: Boolean(runnerConfig.claude_family),
           }
         : null,
+      command: runnerType === "custom" ? runnerCommand : null,
     }),
-    [runnerConfig, runnerType],
+    [runnerConfig, runnerType, runnerCommand],
   );
 
   // Resume-on-reopen (ADR-0027 Phase 5). Enabled when the runner supports it AND the user hasn't turned
@@ -1518,7 +1519,6 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
           runnerIdentity={runnerIdentity}
           tone={tone}
           headline={headline}
-          color={color}
           onFocusMode={dispatchCommand ? handleFocusMode : undefined}
           onRename={dispatchCommand ? handleRename : undefined}
           conversationTitle={
@@ -1553,6 +1553,7 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
                         : `Restart ${name || "this agent"} on ${to}? No conversation is saved yet, so it starts fresh.`
                   }
                   footer={dormant ? "Used when this agent starts." : "Restarts the agent; the conversation continues there."}
+                  variant="pane"
                 />
               </span>
             ) : undefined

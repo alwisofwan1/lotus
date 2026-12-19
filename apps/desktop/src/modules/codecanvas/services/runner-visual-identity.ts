@@ -1,7 +1,8 @@
 import type { AgentRunnerType } from "@/lib/agent-runtime";
 
 export type RunnerVisualMark =
-  | { kind: "logo"; src: string }
+  /** `fullColor`: a multi-colour logo drawn as-is (Pi), not a single-colour mask tinted by brand. */
+  | { kind: "logo"; src: string; fullColor?: boolean }
   | { kind: "glyph"; value: string }
   | { kind: "terminal" };
 
@@ -15,7 +16,7 @@ export type RunnerVisualMark =
  * `generic` is the honest answer for a custom CLI we know nothing about — it takes the node-type
  * colour instead of borrowing a vendor's.
  */
-export type RunnerBrand = "claude" | "chatgpt" | "cursor" | "generic";
+export type RunnerBrand = "claude" | "chatgpt" | "cursor" | "pi" | "gemini" | "kimi" | "opencode" | "grok" | "generic";
 
 export type RunnerVisualIdentity = {
   label: string;
@@ -31,7 +32,29 @@ export type ResolveRunnerVisualIdentityInput = {
     name: string;
     claudeFamily: boolean;
   } | null;
+  /** A custom runner's launch command, so a known CLI (`pi`, `gemini`, …) gets its logo without a registry entry. */
+  command?: string | null;
 };
+
+/**
+ * Agent CLIs known by their program name. A custom runner launched as `pi …` is Pi whether or not
+ * the Runner Registry has an entry for it — the node only stores `custom` plus the command.
+ */
+const KNOWN_CLIS: Record<string, { label: string; src: string; brand: RunnerBrand; fullColor?: boolean }> = {
+  pi: { label: "Pi", src: "/assets/ai-logo/Pi.svg", brand: "pi", fullColor: true },
+  gemini: { label: "Gemini", src: "/assets/ai-logo/Gemini.svg", brand: "gemini" },
+  kimi: { label: "Kimi", src: "/assets/ai-logo/Kimi.svg", brand: "kimi" },
+  opencode: { label: "OpenCode", src: "/assets/ai-logo/Opencode.svg", brand: "opencode" },
+  grok: { label: "Grok", src: "/assets/ai-logo/Grok.svg", brand: "grok" },
+};
+
+/** `pi --model x` → "pi"; `/usr/local/bin/gemini` → "gemini"; leading `env FOO=1` assignments skipped. */
+export function knownCliOf(command: string | null | undefined): string | null {
+  if (!command) return null;
+  const words = command.trim().split(/\s+/).filter((w) => w !== "env" && !/^[A-Z_][A-Z0-9_]*=/.test(w));
+  const program = words[0]?.split("/").pop()?.toLowerCase() ?? "";
+  return program in KNOWN_CLIS ? program : null;
+}
 
 const BUILT_IN_VISUALS: Record<
   Exclude<AgentRunnerType, "custom">,
@@ -47,6 +70,7 @@ const BUILT_IN_VISUALS: Record<
 export function resolveRunnerVisualIdentity({
   runner,
   customRunner,
+  command,
 }: ResolveRunnerVisualIdentityInput): RunnerVisualIdentity {
   if (runner === "custom" && customRunner?.claudeFamily) {
     return {
@@ -57,12 +81,17 @@ export function resolveRunnerVisualIdentity({
     };
   }
 
-  if (runner === "custom" && customRunner?.id === "custom-pi") {
+  const cli = runner === "custom"
+    ? (customRunner?.id === "custom-pi" ? "pi" : knownCliOf(command))
+    : null;
+  if (cli) {
+    const known = KNOWN_CLIS[cli];
+    const label = customRunner?.name || known.label;
     return {
-      label: customRunner.name,
-      accessibleLabel: customRunner.name,
-      mark: { kind: "glyph", value: "π" },
-      brand: "generic",
+      label,
+      accessibleLabel: label,
+      mark: { kind: "logo", src: known.src, ...(known.fullColor ? { fullColor: true } : {}) },
+      brand: known.brand,
     };
   }
 
