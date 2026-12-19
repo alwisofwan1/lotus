@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { S2sStreamEvent } from "@/lib/tauri-api";
 import { useTauriVoicePort } from "@/modules/voice-core/voice-port-context";
 import {
@@ -28,7 +28,7 @@ import { createS2sPlayback, type S2sPlayback } from "./s2s-playback";
 import { createPcmCapture, type PcmCapture } from "@/modules/voice-core/pcm-capture";
 import { s2sEndRefusal } from "./s2s-end-conversation";
 import { createChimePlayer, LIVE_VOICE_END_SOUND_SRC, type ChimePlayer } from "@/modules/voice-core/agent-done-chime";
-import { isS2sSpeechLikeMicChunk, shouldTriggerS2sLocalBargeIn } from "./s2s-local-barge-in";
+import { isS2sSpeechLikeMicChunk, s2sMicChunkRms, shouldTriggerS2sLocalBargeIn } from "./s2s-local-barge-in";
 import {
   recordS2sVoiceHealthDiagnostic,
   recordS2sVoiceLatencyDiagnostic,
@@ -248,9 +248,11 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
   const autoEndRuntimeRef = useRef<S2sAutoEndRuntime | null>(null);
 
   const updateHealth = useCallback((patch: Partial<S2sHealthSnapshot>, record = false) => {
-    const next = { ...healthRef.current, ...patch };
+    const prev = healthRef.current;
+    const next = { ...prev, ...patch };
     healthRef.current = next;
-    setHealth(next);
+    // `audioDeltas` ticks per audio chunk: alone it re-renders nothing (the returned health reads the ref).
+    if ((Object.keys(patch) as (keyof S2sHealthSnapshot)[]).some((k) => k !== "audioDeltas" && prev[k] !== next[k])) setHealth(next);
     if (record) {
       recordS2sVoiceHealthDiagnostic({
         socket: next.socket,
@@ -322,6 +324,8 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
   const assistantItemIdRef = useRef<string | null>(null);
   const pendingAssistantBytesRef = useRef(0);
   const playedSamplesBaselineRef = useRef(0);
+  /** The provider sent agentAudioEnd for the reply still playing: it finishes when the player drains. */
+  const agentAudioEndedRef = useRef(false);
 
   /**
    * Stop playback and, if the user heard only part of the assistant item, truncate it server-side.
@@ -350,11 +354,39 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
     if (sid) warnOnReject(portRef.current.s2s.truncate(sid, decision.itemId, decision.audioEndMs), "truncate");
   }, []);
 
+  /** Every barge-in: drop the old reply's late audio, mute the sink, cut playback, truncate. Only a
+   *  manual barge-in sends `cancel`; server VAD runs with interrupt_response and cancels by itself. */
+  const cutAgentAudio = useCallback((now: number, holdUntilUserEnd: boolean, cancel = false) => {
+    if (holdUntilUserEnd) dropReplyAudioUntilUserEndRef.current = true;
+    noResponseIdDropUntilMsRef.current = Math.max(noResponseIdDropUntilMsRef.current, now + NO_RESPONSE_ID_BARGE_IN_QUARANTINE_MS);
+    if (lastReplyResponseIdRef.current) cancelledResponseIdsRef.current.add(lastReplyResponseIdRef.current);
+    // Mute even when the scheduler cursor says inactive: WebKit/HTMLMedia can still have a short
+    // audible tail, and that tail re-enters the mic as stutter/echo.
+    playbackRef.current?.setMuted(true);
+    const sid = sessionIdRef.current;
+    if (cancel && sid) warnOnReject(portRef.current.s2s.interrupt(sid), "interrupt");
+    agentAudioEndedRef.current = false;
+    // Truncate AFTER cancel, per the realtime docs' ordering for an interrupted response.
+    interruptPlaybackAndTruncate();
+    setAgentSpeaking(false);
+  }, [interruptPlaybackAndTruncate]);
+
+  /** The reply's audio ended AND played out: the item is complete and the floor is free. */
+  const finishAgentReply = useCallback(() => {
+    agentAudioEndedRef.current = false;
+    truncateStateRef.current = markAssistantAudioItemComplete(truncateStateRef.current, assistantItemIdRef.current);
+    assistantItemIdRef.current = null;
+    pendingAssistantBytesRef.current = 0;
+    setAgentSpeaking(false);
+    flushSayRef.current(); // a `say` held back while the reply played goes now
+    // An `end_conversation` farewell just finished playing — close now instead of dangling.
+    if (autoEndRuntimeRef.current?.hasPendingGracefulEnd()) autoEndRuntimeRef.current.finalizeGracefulEnd();
+  }, []);
+
   const apply = useCallback((event: S2sEvent) => {
     const { session: next, effects } = reduceS2sSession(sessionRef.current, event);
     sessionRef.current = next;
     setSession(next);
-    const sid = sessionIdRef.current;
     for (const effect of effects) {
       switch (effect.type) {
         case "startCapture":
@@ -364,16 +396,7 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
           stopCapture();
           break;
         case "interruptPlayback":
-          dropReplyAudioUntilUserEndRef.current = true;
-          noResponseIdDropUntilMsRef.current = Date.now() + NO_RESPONSE_ID_BARGE_IN_QUARANTINE_MS;
-          if (lastReplyResponseIdRef.current) {
-            cancelledResponseIdsRef.current.add(lastReplyResponseIdRef.current);
-          }
-          playbackRef.current?.setMuted(true);
-          if (sid) warnOnReject(portRef.current.s2s.interrupt(sid), "interrupt");
-          // Truncate AFTER cancel, per the realtime docs' ordering for an interrupted response.
-          interruptPlaybackAndTruncate();
-          setAgentSpeaking(false);
+          cutAgentAudio(Date.now(), true, true);
           break;
         case "teardown":
           teardown();
@@ -412,7 +435,8 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
             return;
           }
           const now = Date.now();
-          if (isS2sSpeechLikeMicChunk(b64)) {
+          const level = s2sMicChunkRms(b64); // decoded once; both checks below read it
+          if (isS2sSpeechLikeMicChunk(level)) {
             // Mic audio is the earliest evidence that the user is taking a turn. Server VAD can lag
             // behind the first speechy chunks, so local speech must pause completed-turn auto-close
             // before the provider emits `input_audio_buffer.speech_started`.
@@ -422,6 +446,7 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
           if (
             shouldTriggerS2sLocalBargeIn({
               audioBase64: b64,
+              rms: level,
               agentAudioRecent: now < recentAgentAudioUntilMsRef.current || !!playerRef.current?.active,
               nowMs: now,
               lastTriggerMs: lastLocalBargeInAtMsRef.current,
@@ -429,16 +454,7 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
           ) {
             lastLocalBargeInAtMsRef.current = now;
             localBargeInDropUntilMsRef.current = now + LOCAL_BARGE_IN_DROP_MS;
-            noResponseIdDropUntilMsRef.current = Math.max(
-              noResponseIdDropUntilMsRef.current,
-              now + NO_RESPONSE_ID_BARGE_IN_QUARANTINE_MS,
-            );
-            if (lastReplyResponseIdRef.current) {
-              cancelledResponseIdsRef.current.add(lastReplyResponseIdRef.current);
-            }
-            playbackRef.current?.setMuted(true);
-            interruptPlaybackAndTruncate();
-            setAgentSpeaking(false);
+            cutAgentAudio(now, false);
           }
           const sid = sessionIdRef.current;
           if (sid) void portRef.current.s2s.send(sid, b64).catch(() => {});
@@ -462,7 +478,7 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
     }
     captureRef.current = capture;
     updateHealth({ mic: "active" }, true);
-  }, [interruptPlaybackAndTruncate, updateHealth]);
+  }, [cutAgentAudio, updateHealth]);
 
   const stopCapture = useCallback(() => {
     captureGenRef.current++; // invalidate any in-flight startCapture
@@ -519,6 +535,7 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
     assistantItemIdRef.current = null;
     pendingAssistantBytesRef.current = 0;
     playedSamplesBaselineRef.current = 0;
+    agentAudioEndedRef.current = false;
     latencyTrackerRef.current.reset();
     toolCallRuntimeRef.current?.reset();
   }, [stopNativeDiagnostics]);
@@ -566,19 +583,9 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
       // Talking over the goodbye means the user is not done yet.
       autoEndRuntimeRef.current?.cancelGracefulEnd();
       setEnding(false);
-      dropReplyAudioUntilUserEndRef.current = true;
-      noResponseIdDropUntilMsRef.current = Date.now() + NO_RESPONSE_ID_BARGE_IN_QUARANTINE_MS;
-      if (lastReplyResponseIdRef.current) {
-        cancelledResponseIdsRef.current.add(lastReplyResponseIdRef.current);
-      }
-      // Flush the local media sink even when the scheduler cursor says inactive: WebKit/HTMLMedia
-      // can still have a short audible tail, and that tail re-enters the mic as stutter/echo.
-      playbackRef.current?.setMuted(true);
-      interruptPlaybackAndTruncate();
-      setAgentSpeaking(false);
-      // This event comes from server VAD. The realtime session already has
-      // interrupt_response=true, so the server owns cancelling the response. Sending an explicit
+      // Server VAD: interrupt_response=true already cancels the response, and an explicit
       // response.cancel here can race that automatic cancellation and close some providers.
+      cutAgentAudio(Date.now(), true);
       apply({ type: "userSpeechStart" });
       latencyTrackerRef.current.beginTurn(sessionRef.current.turn);
       return;
@@ -640,6 +647,7 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
         console.info("[s2s] playAudio", { bytes: t.playAudio.length, active: playerRef.current?.active });
       }
       playerRef.current?.enqueue(t.playAudio);
+      agentAudioEndedRef.current = false;
       setAgentSpeaking(true);
     }
     if (t.transcript) {
@@ -692,22 +700,11 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
     if (ev.kind === "agentAudioEnd") {
       autoEndRuntimeRef.current?.markAgentAudioEnd();
       playerRef.current?.end?.(); // flush the reply's trailing audio segment immediately
-      // Only "complete" once the LOCAL queue has actually drained. agentAudioEnd means the
-      // provider stopped SENDING, not that the user heard it — the client is usually still
-      // playing buffered audio, and a barge-in in that window still has a tail to truncate.
-      if (!playerRef.current?.active) {
-        truncateStateRef.current = markAssistantAudioItemComplete(
-          truncateStateRef.current,
-          assistantItemIdRef.current,
-        );
-        assistantItemIdRef.current = null;
-        pendingAssistantBytesRef.current = 0;
-      }
-      setAgentSpeaking(false);
-      // A `end_conversation` farewell just finished playing — close now instead of dangling.
-      if (autoEndRuntimeRef.current?.hasPendingGracefulEnd()) {
-        autoEndRuntimeRef.current.finalizeGracefulEnd();
-      }
+      // agentAudioEnd means the provider stopped SENDING, not that the user heard it: buffered audio
+      // usually still plays, and a barge-in in that window still has a tail to truncate. The reply
+      // finishes now only if nothing is queued; otherwise when the player reports it drained.
+      agentAudioEndedRef.current = true;
+      if (!playerRef.current?.active) finishAgentReply();
     }
   };
   const handleStreamEventRef = useRef(handleStreamEvent);
@@ -813,14 +810,11 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
       latencyTrackerRef.current.reset();
       toolCallRuntimeRef.current?.reset();
 
-      // Streaming player backed by HTMLAudioElement, NOT AudioContext.destination: macOS WKWebView
-      // silently drops AudioContext output (WebKit bug 231105 / Apple dev-forum), which is why earlier
-      // resume()/unlock attempts still produced no sound even though audio deltas arrived. `new
-      // Audio(blobUrl)` is the sink that works here (same as the TTS path). The player wraps buffered
-      // PCM16 into gapless WAV segments — see `html-audio-pcm16-player`.
-      // Seamless gapless playback: Web Audio scheduling → MediaStream → HTMLMediaElement (see
-      // s2s-playback.ts). Zero segment boundaries, so no per-chunk stutter.
-      const playback = createS2sPlayback(S2S_SAMPLE_RATE, (msg) => void portRef.current.debugLog(msg));
+      // Gapless Web Audio scheduling → MediaStream → HTMLMediaElement, never AudioContext.destination,
+      // which macOS WKWebView silently drops (see s2s-playback.ts).
+      const playback = createS2sPlayback(S2S_SAMPLE_RATE, (msg) => void portRef.current.debugLog(msg), {
+        onDrained: () => agentAudioEndedRef.current && finishAgentReply(),
+      });
       playbackRef.current = playback;
       const player = playback.player;
       playerRef.current = player;
@@ -852,7 +846,7 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
     } finally {
       startingRef.current = false; // release the start latch on both success and failure
     }
-  }, [apply, openSocket, startNativeDiagnostics, updateHealth]);
+  }, [apply, finishAgentReply, openSocket, startNativeDiagnostics, updateHealth]);
 
   // Context refresh. Dragging or selecting nodes re-renders the caller many times a second; only a
   // change BY VALUE of the instructions or tool list, still there after a quiet moment, is sent.
@@ -900,7 +894,9 @@ export function useS2sSession(opts: UseS2sSessionOpts): S2sSessionHandle {
   const stop = useCallback(() => apply({ type: "close" }), [apply]);
   const interrupt = useCallback(() => apply({ type: "bargeIn" }), [apply]);
 
-  return { session, agentSpeaking, health, start, stop, interrupt, micMuted, setMicMuted, ending, say };
+  const audioDeltas = healthRef.current.audioDeltas;
+  const healthView = useMemo(() => (health.audioDeltas === audioDeltas ? health : { ...health, audioDeltas }), [health, audioDeltas]);
+  return { session, agentSpeaking, health: healthView, start, stop, interrupt, micMuted, setMicMuted, ending, say };
 }
 
 /** Base64 PCM16 silence the same length as `b64`: all-zero bytes encode as "A", padding unchanged. */

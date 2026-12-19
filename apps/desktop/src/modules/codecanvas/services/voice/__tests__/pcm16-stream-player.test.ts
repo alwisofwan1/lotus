@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createPcm16StreamPlayer,
   decodePcm16Base64,
@@ -85,11 +85,69 @@ describe("createPcm16StreamPlayer", () => {
     expect(player.active).toBe(false);
   });
 
+  // Barge-in truncate reads this: without it every `conversation.item.truncate` was dropped as "0 heard".
+  it("counts played samples from the audio clock and banks the partly played chunk on interrupt", () => {
+    const { sink, advance } = fakeSink(0);
+    const player = createPcm16StreamPlayer(sink, 24000);
+    expect(player.playedSamples).toBe(0);
+    player.enqueue(pcm16Base64(2400)); // 0.0–0.1
+    player.enqueue(pcm16Base64(2400)); // 0.1–0.2
+    advance(0.15);
+    expect(player.playedSamples).toBe(3600);
+    player.interrupt();
+    advance(1);
+    expect(player.playedSamples).toBe(3600); // the cut tail was never heard
+    player.enqueue(pcm16Base64(2400));
+    advance(1);
+    expect(player.playedSamples).toBe(6000); // monotonic across interrupts
+  });
+
+  it("drops played-out chunks: interrupt stops only the ones still scheduled", () => {
+    const { sink, scheduled, advance } = fakeSink(0);
+    const player = createPcm16StreamPlayer(sink, 24000);
+    player.enqueue(pcm16Base64(2400)); // 0.0–0.1
+    advance(0.15);
+    player.enqueue(pcm16Base64(2400)); // 0.15–0.25
+    player.interrupt();
+    expect(scheduled.map((s) => s.stopped)).toEqual([false, true]);
+  });
+
   it("ignores an empty delta", () => {
     const { sink, scheduled } = fakeSink(0);
     const player = createPcm16StreamPlayer(sink, 24000);
     player.enqueue("");
     expect(scheduled).toHaveLength(0);
+  });
+});
+
+describe("createPcm16StreamPlayer — drained", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("reports drained once the queued audio has played out, not when it was enqueued", () => {
+    vi.useFakeTimers();
+    const { sink, advance } = fakeSink(0);
+    const onDrained = vi.fn();
+    const player = createPcm16StreamPlayer(sink, 24000, { onDrained });
+    player.enqueue(pcm16Base64(2400)); // ends at 0.1
+    player.enqueue(pcm16Base64(2400)); // ends at 0.2
+    advance(0.1);
+    vi.advanceTimersByTime(150);
+    expect(onDrained).not.toHaveBeenCalled(); // the audio clock is only half way
+    advance(0.15);
+    vi.advanceTimersByTime(100);
+    expect(onDrained).toHaveBeenCalledTimes(1);
+  });
+
+  it("never reports drained after a barge-in", () => {
+    vi.useFakeTimers();
+    const { sink, advance } = fakeSink(0);
+    const onDrained = vi.fn();
+    const player = createPcm16StreamPlayer(sink, 24000, { onDrained });
+    player.enqueue(pcm16Base64(2400));
+    player.interrupt();
+    advance(1);
+    vi.advanceTimersByTime(1_000);
+    expect(onDrained).not.toHaveBeenCalled();
   });
 });
 

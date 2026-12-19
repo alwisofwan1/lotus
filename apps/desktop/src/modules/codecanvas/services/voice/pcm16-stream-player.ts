@@ -37,10 +37,10 @@ export interface Pcm16StreamPlayer {
   interrupt(): void;
   /** True while audio is scheduled at or beyond the current clock (i.e. the agent is still speaking). */
   readonly active: boolean;
-  /** Monotonic count of PCM16 samples the user has actually HEARD, for the lifetime of this player.
-   *  Never reset by {@link interrupt} — take a baseline per assistant item and subtract. Optional: a
-   *  sink that cannot report a playback position omits it, and callers must then treat the heard amount
-   *  as unknown (0) rather than assuming the audio played. Used to compute `audio_end_ms` for
+  /** Monotonic count of PCM16 samples played on the audio clock, for the lifetime of this player:
+   *  per chunk, `min(now, chunkEnd) - chunkStart`; {@link interrupt} banks the partly played chunk.
+   *  Never reset — take a baseline per assistant item and subtract. Optional only so a test double may
+   *  omit it; callers then treat the heard amount as unknown (0). Used to compute `audio_end_ms` for
    *  `conversation.item.truncate` on barge-in. */
   readonly playedSamples?: number;
 }
@@ -75,30 +75,91 @@ export function pcm16Base64ByteLength(base64: string): number {
 /** Default output sample rate for OpenAI-Realtime-compatible providers (Grok / OpenAI) is 24 kHz. */
 export const DEFAULT_S2S_OUTPUT_SAMPLE_RATE = 24000;
 
+export interface Pcm16StreamPlayerOptions {
+  /** Fires once the queued audio has actually played out (not when the provider stops sending). Never
+   *  after {@link Pcm16StreamPlayer.interrupt}: a barge-in already handles its own cut. */
+  onDrained?: () => void;
+}
+
+/** One scheduled chunk on the audio clock: kept only until it has played out. */
+interface ScheduledChunk {
+  source: ScheduledSource;
+  startAt: number;
+  endAt: number;
+  samples: number;
+}
+
+/** Slack added to the drain timer so the audio clock has passed the cursor when it fires. */
+const DRAIN_SLACK_MS = 20;
+
 export function createPcm16StreamPlayer(
   sink: Pcm16Sink,
   sampleRate: number = DEFAULT_S2S_OUTPUT_SAMPLE_RATE,
+  options: Pcm16StreamPlayerOptions = {},
 ): Pcm16StreamPlayer {
   /** End time of the last scheduled chunk on the audio clock — the gapless cursor. */
   let cursor = 0;
-  const sources: ScheduledSource[] = [];
+  /** Chunks not yet played out, in start order. Finished ones are dropped, so nothing grows per reply. */
+  const chunks: ScheduledChunk[] = [];
+  /** Samples heard from chunks already dropped from {@link chunks} (played out or cut by a barge-in). */
+  let bankedSamples = 0;
+  let drainTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Bank and drop every chunk that has fully played by `now`. */
+  const prune = (now: number) => {
+    while (chunks.length > 0 && chunks[0].endAt <= now) bankedSamples += chunks.shift()!.samples;
+  };
+  const heardSamples = (chunk: ScheduledChunk, now: number) =>
+    Math.min(chunk.samples, Math.max(0, Math.round((Math.min(now, chunk.endAt) - chunk.startAt) * sampleRate)));
+  const clearDrainTimer = () => {
+    if (drainTimer !== null) clearTimeout(drainTimer);
+    drainTimer = null;
+  };
+  const armDrainTimer = () => {
+    clearDrainTimer();
+    if (!options.onDrained) return;
+    const delayMs = Math.max(0, (cursor - sink.now()) * 1000) + DRAIN_SLACK_MS;
+    drainTimer = setTimeout(() => {
+      drainTimer = null;
+      const now = sink.now();
+      prune(now);
+      // The audio clock can lag the wall clock (or pause): wait again rather than report early.
+      if (cursor > now) return armDrainTimer();
+      options.onDrained?.();
+    }, delayMs);
+  };
 
   return {
     enqueue(base64Pcm16: string) {
       const samples = decodePcm16Base64(base64Pcm16);
       if (samples.length === 0) return;
+      const now = sink.now();
+      prune(now);
       // Start where the queue ends, but never in the past (recover from underrun/first chunk).
-      const startAt = Math.max(sink.now(), cursor);
-      sources.push(sink.play(samples, sampleRate, startAt));
-      cursor = startAt + samples.length / sampleRate;
+      const startAt = Math.max(now, cursor);
+      const endAt = startAt + samples.length / sampleRate;
+      chunks.push({ source: sink.play(samples, sampleRate, startAt), startAt, endAt, samples: samples.length });
+      cursor = endAt;
+      armDrainTimer();
     },
     interrupt() {
-      for (const s of sources) s.stop("fade");
-      sources.length = 0;
+      clearDrainTimer();
+      const now = sink.now();
+      // Bank what was heard of each chunk (the partly played one included) before stopping it.
+      for (const chunk of chunks) {
+        bankedSamples += heardSamples(chunk, now);
+        chunk.source.stop("fade");
+      }
+      chunks.length = 0;
       cursor = 0;
     },
     get active() {
       return cursor > sink.now();
+    },
+    get playedSamples() {
+      const now = sink.now();
+      prune(now);
+      return chunks.reduce((sum, chunk) => sum + heardSamples(chunk, now), bankedSamples);
     },
   };
 }

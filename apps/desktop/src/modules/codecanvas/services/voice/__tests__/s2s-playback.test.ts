@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const destTrack = vi.hoisted(() => ({ stop: vi.fn(), readyState: "live" }));
 const ctxClose = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const createdSources: Array<{ onended: null | (() => void); disconnect: ReturnType<typeof vi.fn> }> = [];
 
 class FakeAudioContext {
   state = "running";
@@ -28,7 +29,9 @@ class FakeAudioContext {
     return { getChannelData: () => new Float32Array(length) };
   }
   createBufferSource() {
-    return { buffer: null, connect: vi.fn(), start: vi.fn(), stop: vi.fn() };
+    const source = { buffer: null, onended: null as null | (() => void), connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), stop: vi.fn() };
+    createdSources.push(source);
+    return source;
   }
   close() {
     return ctxClose();
@@ -46,6 +49,7 @@ class FakeAudio {
 
 beforeEach(() => {
   destTrack.stop.mockClear();
+  createdSources.length = 0;
   ctxClose.mockClear();
   (globalThis as unknown as { AudioContext: unknown }).AudioContext = FakeAudioContext;
   (globalThis as unknown as { Audio: unknown }).Audio = FakeAudio;
@@ -70,5 +74,18 @@ describe("createS2sPlayback — dispose", () => {
     playback.dispose();
 
     expect(destTrack.stop).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("createS2sPlayback — finished chunks", () => {
+  it("disconnects a chunk's nodes once it has played, so a long reply does not pile them up", async () => {
+    const { createS2sPlayback } = await import("../s2s-playback");
+    const playback = createS2sPlayback(24000);
+    playback.player.enqueue(btoa(String.fromCharCode(...new Array(480).fill(1))));
+    expect(createdSources).toHaveLength(1);
+
+    createdSources[0].onended?.();
+
+    expect(createdSources[0].disconnect).toHaveBeenCalled();
   });
 });

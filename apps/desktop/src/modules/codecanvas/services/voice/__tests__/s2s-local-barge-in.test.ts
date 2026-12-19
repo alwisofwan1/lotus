@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isS2sSpeechLikeMicChunk, shouldTriggerS2sLocalBargeIn } from "../s2s-local-barge-in";
+import { isS2sSpeechLikeMicChunk, s2sMicChunkRms, shouldTriggerS2sLocalBargeIn } from "../s2s-local-barge-in";
 
 function pcm16Base64(samples: number[]): string {
   const bytes = new Uint8Array(samples.length * 2);
@@ -72,5 +72,16 @@ describe("shouldTriggerS2sLocalBargeIn", () => {
         lastTriggerMs: 1_000,
       }),
     ).toBe(false);
+  });
+
+  // The mic chunk is decoded once per 40 ms on the main thread; the level is passed in, not re-decoded.
+  it("uses a level the caller already measured instead of decoding the chunk again", () => {
+    const loud = pcm16Base64(new Array(64).fill(12_000));
+    const level = s2sMicChunkRms(loud);
+    expect(isS2sSpeechLikeMicChunk(level)).toBe(true);
+    expect(
+      shouldTriggerS2sLocalBargeIn({ audioBase64: "not-base64", rms: level, agentAudioRecent: true, nowMs: 1_000, lastTriggerMs: 0 }),
+    ).toBe(true);
+    expect(s2sMicChunkRms("not-base64")).toBe(0);
   });
 });

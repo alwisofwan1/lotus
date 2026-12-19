@@ -2,24 +2,19 @@
  * Barge-in truncation policy for Live Voice (S2S) — pure decision logic over an injected,
  * immutable per-response state.
  *
- * WHY: today a barge-in sends only `response.cancel`. OpenAI's realtime docs are explicit that a
- * client which buffers assistant audio locally (this app does — see `html-audio-pcm16-player.ts`)
- * must also send `conversation.item.truncate` with how much of that audio the user actually heard:
- * "Truncating audio will delete the server-side text transcript to ensure there is not text in the
- * context that hasn't been heard by the user." Without it, the model's context keeps sentences the
- * user never heard and later refers back to things it never actually said.
+ * WHY: a barge-in that sends only `response.cancel` leaves the model believing it said the whole
+ * reply. OpenAI's realtime docs are explicit that a client which buffers assistant audio locally (this
+ * app does — see `pcm16-stream-player.ts`) must also send `conversation.item.truncate` with how much
+ * of that audio the user actually heard: "Truncating audio will delete the server-side text
+ * transcript to ensure there is not text in the context that hasn't been heard by the user." Without
+ * it, the model's context keeps sentences the user never heard and later refers back to them.
  *
- * Played-duration model: modeled on `createHtmlAudioPcm16Player` (`html-audio-pcm16-player.ts`), the
- * player actually used in this app — a macOS WKWebView (Tauri) silently drops Web Audio
- * `AudioContext.destination` output, so playback goes through chained `HTMLAudioElement` WAV
- * segments instead (see that file's header comment and repo CLAUDE.md). That player already tracks,
- * per segment, when playback truly started/ended/was stopped, and an `HTMLAudioElement` exposes a
- * real `currentTime` playback-position signal even mid-segment. This module does not read the player
- * directly (it is pure and has no I/O) — the caller reports played bytes as they become known:
- * the full byte length of each segment on `onEnded`, and the partial byte length of the segment
- * that was still playing at the moment of barge-in (derived from `audio.currentTime` right before
- * `stop()`). Either source degrades gracefully to "0 bytes played" if unavailable, which this module
- * treats as "no truncation needed" rather than guessing.
+ * Played-duration model: the reply plays through `createPcm16StreamPlayer` (scheduled on the Web Audio
+ * clock, routed to an `HTMLMediaElement` by `s2s-playback.ts` — WKWebView drops
+ * `AudioContext.destination` output). The player counts `playedSamples` per chunk from the audio clock
+ * and banks the partly played chunk on `interrupt()`. This module does not read the player (it is pure
+ * and has no I/O) — the caller reports the played bytes at barge-in. An unknown amount degrades to
+ * "0 bytes played", which this module treats as "no truncation needed" rather than guessing.
  *
  * Immutable transitions, injected clock-free (audio duration only needs byte counts, never wall-clock
  * time), following the shape of `s2s-user-transcript-buffer.ts`.

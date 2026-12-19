@@ -1,7 +1,12 @@
 "use client";
 import { setAudioOutputMuted } from "./audio-output-mute";
 import { stopScheduledAudioSource } from "./audio-stop-envelope";
-import { createPcm16StreamPlayer, type Pcm16StreamPlayer, type ScheduledStopMode } from "./pcm16-stream-player";
+import {
+  createPcm16StreamPlayer,
+  type Pcm16StreamPlayer,
+  type Pcm16StreamPlayerOptions,
+  type ScheduledStopMode,
+} from "./pcm16-stream-player";
 
 /**
  * Seamless voice-to-voice playback = gapless Web Audio scheduling routed through an HTMLMediaElement.
@@ -40,7 +45,11 @@ function audioContextCtor(): typeof AudioContext {
  * provider's PCM rate (24 kHz for OpenAI/Grok). `onDiag` surfaces play/route outcomes for the
  * `LOTUS_S2S_DEBUG` trace.
  */
-export function createS2sPlayback(sampleRate: number, onDiag?: (msg: string) => void): S2sPlayback {
+export function createS2sPlayback(
+  sampleRate: number,
+  onDiag?: (msg: string) => void,
+  playerOptions?: Pcm16StreamPlayerOptions,
+): S2sPlayback {
   const ctx = new (audioContextCtor())();
   if (ctx.state === "suspended") void ctx.resume().catch(() => {});
 
@@ -73,6 +82,16 @@ export function createS2sPlayback(sampleRate: number, onDiag?: (msg: string) => 
         gain.connect(masterGain); // → MediaStream, NOT ctx.destination
         gain.gain.setValueAtTime(0, startAt);
         gain.gain.linearRampToValueAtTime(1, startAt + attackSeconds);
+        // A played-out (or stopped) chunk leaves the graph, so a long reply does not keep every
+        // source and gain node connected until the session ends.
+        src.onended = () => {
+          try {
+            src.disconnect();
+            gain.disconnect();
+          } catch {
+            /* already disconnected */
+          }
+        };
         src.start(startAt);
         return {
           stop: (mode?: ScheduledStopMode) => {
@@ -93,6 +112,7 @@ export function createS2sPlayback(sampleRate: number, onDiag?: (msg: string) => 
       },
     },
     sampleRate,
+    playerOptions,
   );
 
   let disposed = false;

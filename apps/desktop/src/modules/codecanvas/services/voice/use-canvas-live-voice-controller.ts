@@ -49,10 +49,7 @@ import { buildS2sVoiceContextKey } from "./s2s-voice-context-version";
 import { applyS2sVoiceDialogueMemory, recordS2sVoiceDialogueTurn, type S2sVoiceDialogueState } from "./s2s-voice-dialogue-state";
 import { S2S_CLARIFICATION_TTL_MS, recordS2sPendingClarification, resolveS2sClarificationCall, type S2sVoiceClarificationState } from "./s2s-voice-clarification";
 import { buildVoiceToolTraceEntry, isVoiceToolTraceEnabled, type VoiceToolTraceEntry } from "./s2s-voice-tool-trace";
-import {
-  createS2sTranscriptWaitQueue,
-  S2S_TRANSCRIPT_MAX_WAIT_MS,
-} from "./s2s-transcript-wait-queue";
+import { createS2sTranscriptWaitQueue } from "./s2s-transcript-wait-queue";
 import {
   appendFinalUserTranscript,
   authoritativeUserTranscript,
@@ -64,9 +61,6 @@ import {
 } from "./s2s-user-transcript-buffer";
 
 export type CanvasLiveVoiceTrace = { text: string; tone: "ok" | "error" };
-
-/** Compatibility export for tests/callers that need the adaptive wait's hard upper bound. */
-export const S2S_TRANSCRIPT_GRACE_MS = S2S_TRANSCRIPT_MAX_WAIT_MS;
 
 export interface CanvasLiveVoiceControllerOptions {
   nodes: Node[];
@@ -530,17 +524,27 @@ export function useCanvasLiveVoiceController({
     sayRef.current = session.say;
     noteSentRef.current = noteSent;
   });
-  // A new session starts with an empty strip; the last one's stays readable until then.
-  const live: CommandBarLiveVoice = {
-    ...session,
-    working: assistant.working,
-    start: () => {
-      resetStrip();
-      // The brain's thread and process start alongside the voice, not on the first request.
-      assistant.prepare();
-      return session.start();
-    },
-  };
+  // A new session starts with an empty strip; the last one's stays readable until then. Nothing the
+  // last session heard or held carries over: no transcript, no "Should I send it?", no clarification.
+  const { prepare: prepareAssistant, working } = assistant;
+  const { start: startSession } = session;
+  const start = useCallback(() => {
+    resetStrip();
+    bufferRef.current = initialS2sUserTranscriptBuffer();
+    pendingRiskyRef.current = null;
+    dialogueRef.current = {};
+    clarificationRef.current = {};
+    setHasPendingClarification(false);
+    // The brain's thread and process start alongside the voice, not on the first request.
+    prepareAssistant();
+    return startSession();
+  }, [prepareAssistant, resetStrip, startSession]);
+  // Stable while nothing in it changes: the bar's effects and window listeners key on it.
+  const { available, active, phase, turn, providerName, agentSpeaking, health, error, stop, interrupt, micMuted, setMicMuted, ending, say } = session;
+  const live = useMemo<CommandBarLiveVoice>(
+    () => ({ available, active, phase, turn, providerName, agentSpeaking, health, error, start, stop, interrupt, micMuted, setMicMuted, ending, say, working }),
+    [available, active, phase, turn, providerName, agentSpeaking, health, error, start, stop, interrupt, micMuted, setMicMuted, ending, say, working],
+  );
   // Barge-in turn boundary. `markAgentReplied` only fires for a reply that COMPLETES, but eager VAD
   // makes barge-in the normal case, so an interrupted reply used to leave the previous utterance fresh
   // in the buffer — which is how "Oke, thank you" from an earlier turn ended up inside a work packet.
