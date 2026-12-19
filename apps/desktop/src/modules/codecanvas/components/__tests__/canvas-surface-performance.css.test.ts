@@ -61,10 +61,10 @@ describe("canvas surface CSS performance policy", () => {
       /--canvas-sheet-ground:\s*var\(--node-floor-solid,\s*#[0-9a-fA-F]{6}\s*\)\s*;/,
     );
     expect(panel).toMatch(/background-color:\s*var\(--canvas-sheet-ground\)\s*;/);
-    // Theme-aware: the panel recolours with the active style via --canvas-surface-r (always a valid
-    // rgba) plus an accent wash. Both ride in the droppable background-image.
-    expect(panel).toMatch(/background-image:[\s\S]*?--canvas-surface-r/);
-    expect(panel).toMatch(/background-image:[\s\S]*?--canvas-accent/);
+    // One material with the bar (Option A, 2026-12-19): the floor plus the composer lift, and no
+    // accent wash or surface tint that would make it a second colour.
+    expect(panel).toMatch(/background-image:[^;]*--canvas-composer-lift/);
+    expect(stripCssComments(panel)).not.toMatch(/--canvas-surface-r|--canvas-accent/);
     // Never source the fill from a token that themes bleed to near-0 alpha / a non-colour: those are
     // exactly what made it transparent. Declarations only — cautionary comment mentions are fine.
     expect(stripCssComments(panel)).not.toMatch(/--canvas-bg/);
@@ -126,23 +126,21 @@ describe("canvas surface CSS performance policy", () => {
     expect(stripCssComments(backdrop)).not.toMatch(/--canvas-bg/);
   });
 
-  it("draws the NL command bar and Top Bar as desaturated glass on ::before — no wallpaper hue bleed (PLAN.md §F1)", () => {
-    // F1 made the bar solid because a translucent pill was tinted BY the photo (half near-black, half
-    // green). The glass that replaced it fixes that at the source: the backdrop is desaturated before
-    // the tint, so the wallpaper lends light, never hue.
+  it("draws the NL command bar on the sheet's solid ground, and the Top Bar as desaturated glass", () => {
+    // The bar was olive glass under a solid sheet: two materials. Option A (2026-12-19) gives it the
+    // sheet's ground — the opaque theme floor plus --canvas-composer-lift — and no blur at all.
     const row = cssRule(agentCss, ".canvas-nl-input-row");
-    // Never on the row itself: a backdrop root there starves the blur of the menus that open inside it.
     expect(stripCssComments(row)).not.toMatch(/backdrop-filter/);
-    // Both persistent bars draw the same --cc-glass-* recipe on a ::before.
-    expect(cssRule(agentCss, ".canvas-nl-input-row::before")).toMatch(/backdrop-filter:\s*var\(--cc-glass-filter\)/);
+    const ground = cssRule(agentCss, ".canvas-nl-input-row::before");
+    expect(stripCssComments(ground)).not.toMatch(/backdrop-filter/);
+    expect(ground).toMatch(/background-color:\s*var\(--node-floor-solid,\s*#[0-9a-fA-F]{6}\)/);
+    expect(ground).toMatch(/background-image:[^;]*--canvas-composer-lift/);
     expect(cssRule(layoutCss, ".canvas-topnav::before")).toMatch(/backdrop-filter:\s*var\(--cc-glass-filter\)/);
     for (const [, value] of themeCss.matchAll(/--cc-glass-filter:\s*([^;]+);/g)) {
       const saturate = /saturate\(([\d.]+)\)/.exec(value);
       expect(saturate, value).not.toBeNull();
       expect(Number(saturate![1])).toBeLessThanOrEqual(0.5);
     }
-    // Reduced transparency falls back to the old solid floor.
-    expect(agentCss).toMatch(/@media \(prefers-reduced-transparency: reduce\) \{\s*\.canvas-nl-input-row::before \{[\s\S]*?backdrop-filter:\s*none;[\s\S]*?background-color:\s*#[0-9a-fA-F]{6};/);
   });
 
   it("keeps route-level blur out of the old 22px+ range", () => {

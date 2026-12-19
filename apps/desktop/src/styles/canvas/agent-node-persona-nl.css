@@ -61,7 +61,11 @@
   box-shadow: var(--cc-glass-edge), 0 1px 2px rgb(0 0 0 / 0.22), var(--cc-chrome-shadow, 0 10px 30px -18px rgb(0 0 0 / 0.9));
   transition: border-color .25s var(--canvas-ease-out);
 }
-/* The glass: the shared --cc-glass-* recipe (theme.css), on a ::before for the reason above. */
+/* The ground (composer background, Option A — mockups/composer-background.html, 2026-12-19): the
+   theme floor lifted by --canvas-composer-lift, the SAME material as the ⌘K sheet above it, so the
+   two read as one object. Solid, no backdrop blur: the olive glass it replaced was a second material
+   under the sheet's solid one, and a blur on a persistent bar costs every frame of a video wallpaper.
+   Still on a ::before so a theme can layer over it without touching the row's edge and shadow. */
 .canvas-nl-input-row::before {
   content: "";
   position: absolute;
@@ -69,19 +73,8 @@
   z-index: -1;
   border-radius: inherit;
   pointer-events: none;
-  background-color: var(--cc-glass-tint);
-  background-image: var(--cc-glass-sheen);
-  -webkit-backdrop-filter: var(--cc-glass-filter);
-  backdrop-filter: var(--cc-glass-filter);
-}
-/* Reduced transparency: the solid floor the bar had before the glass. */
-@media (prefers-reduced-transparency: reduce) {
-  .canvas-nl-input-row::before {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    background-color: #121118;
-    background-image: linear-gradient(0deg, var(--canvas-surface-r, rgba(28, 25, 22, 0.82)), var(--canvas-surface-r, rgba(28, 25, 22, 0.82)));
-  }
+  background-color: var(--node-floor-solid, #121118);
+  background-image: linear-gradient(var(--canvas-composer-lift, transparent) 0 0);
 }
 .canvas-nl-input-row:focus-within {
   border-color:var(--cc-chrome-border-hi, color-mix(in oklab, var(--canvas-text) 22%, transparent));

@@ -25,30 +25,17 @@
   overflow: hidden;
   border: 1px solid color-mix(in oklab, var(--canvas-text) 8%, transparent);
   border-radius: 12px;
-  /* Bulletproof SOLID, theme-aware surface — the same recipe as .canvas-settings-surface and the
-     palette before it (learned the hard way). Opacity is GUARANTEED by a plain opaque hex on
-     `background-color`; nothing a theme does can make the sheet see-through. Theme colour rides
-     entirely in `background-image`:
-       1. top sheen          — a hairline white highlight,
-       2. accent wash        — a faint tint of the active theme accent,
-       3. theme surface tint — var(--canvas-surface-r), ALWAYS a valid rgba so the sheet recolours
-          with the style. --canvas-surface / --canvas-bg are AVOIDED: themes bleed them to near-0
-          alpha or to a non-colour gradient, which is what made the old panel transparent. */
-  /* Shared by the pinned send row, which must paint the same ground to hide rows scrolling under it.
-     THEME-DERIVED, and it has to be. This was a literal #16151d, which the PANEL got away with —
-     the surface tint below covers it at 88% alpha, so on a light theme only a 12% dark cast leaked
-     through and read as depth. The pinned send row paints this ground with NO tint over it, so it
-     took the literal at full strength: a near-black bar with dark-red text pinned under a cream
-     sheet, on the one surface that must never be hard to read.
-     --node-floor-solid is the resolver's opaque per-theme page (terminal-floor.ts) — near-black on
-     the dark builtins, warm paper on the light one — which is exactly the contract this needs. */
+  /* Bulletproof SOLID, theme-aware surface. Opacity is GUARANTEED by an opaque colour on
+     `background-color`: --node-floor-solid is the resolver's opaque per-theme page (terminal-floor.ts)
+     — near-black on the dark builtins, warm paper on the light one — and the pinned send row paints
+     the same ground to hide rows scrolling under it, hence the shared --canvas-sheet-ground.
+     ONE material with the bar below (Option A, mockups/composer-background.html, 2026-12-19): the
+     floor plus --canvas-composer-lift, exactly what the bar's ::before paints. The accent wash and
+     surface tint that used to ride here made the sheet a different colour from the bar. */
   --canvas-sheet-ground: var(--node-floor-solid, #16151d);
   background-color: var(--canvas-sheet-ground);
-  background-image:
-    linear-gradient(180deg, color-mix(in oklab, #ffffff 3%, transparent) 0%, transparent 38%),
-    radial-gradient(130% 88% at 50% -14%, color-mix(in oklab, var(--canvas-accent, #a78bfa) 9%, transparent) 0%, transparent 58%),
-    linear-gradient(0deg, var(--canvas-surface-r, rgba(28, 25, 22, 0.86)), var(--canvas-surface-r, rgba(28, 25, 22, 0.86)));
-  box-shadow: 0 12px 32px -22px rgb(0 0 0 / 0.55);
+  background-image: linear-gradient(var(--canvas-composer-lift, transparent) 0 0);
+  box-shadow: 0 18px 40px -24px rgb(0 0 0 / 0.7);
   color: var(--canvas-text);
   /* Follow the active theme's body face rather than inheriting whatever the bar happens to set —
      the bar's own voice is a serif italic, which is for the user's words, not for UI rows. */
@@ -164,7 +151,7 @@
 /* Softer than it was (11%): a shorter row needs less tint to read as selected, and the accent bar
    is doing the actual pointing. */
 .canvas-sheet-row[data-active="true"] {
-  background: color-mix(in oklab, var(--canvas-accent) 8%, transparent);
+  background: color-mix(in oklab, var(--canvas-text) 7%, transparent);
 }
 
 .canvas-sheet-row[data-active="true"]::before {
@@ -262,27 +249,20 @@
   padding-top: 0.4rem;
   border-top: 1px solid color-mix(in oklab, var(--canvas-text) 8%, transparent);
   border-radius: 0;
-  /* Its own opaque ground, so rows scrolling underneath do not read through it. The ink wash on
-     top is what keeps the row reading as a SHELF once the ground follows the theme: it used to be
-     separated from the list by being near-black, which stops being true on a light theme. A wash
-     lifts it away from the panel in whichever direction the theme runs — deeper on paper, lighter
-     on ink — where the old literal only worked in one of them. */
+  /* Its own opaque ground, so rows scrolling underneath do not read through it: the sheet's own
+     ground and lift, so the shelf is the same material, set apart only by its rule. */
   background-color: var(--canvas-sheet-ground, #16151d);
-  background-image: linear-gradient(
-    color-mix(in oklab, var(--canvas-text) 5%, transparent) 0 0
-  );
+  background-image: linear-gradient(var(--canvas-composer-lift, transparent) 0 0);
 }
 
 /* An active/hovered pinned row must LAYER its tint over that ground, not replace it — the shared
    `background` shorthand above would drop the opaque colour and let the list show through. */
 .canvas-sheet-row[data-group="send"]:hover,
 .canvas-sheet-row[data-group="send"][data-active="true"] {
-  /* Both layers, not just the accent: this shorthand replaces the resting wash above rather than
-     adding to it, so the shelf lift has to be restated or the active row reads FLATTER than the
-     resting one. */
+  /* Both layers: this replaces the resting image, so the lift has to be restated under the tint. */
   background-image:
-    linear-gradient(color-mix(in oklab, var(--canvas-accent) 11%, transparent) 0 0),
-    linear-gradient(color-mix(in oklab, var(--canvas-text) 5%, transparent) 0 0);
+    linear-gradient(color-mix(in oklab, var(--canvas-text) 7%, transparent) 0 0),
+    linear-gradient(var(--canvas-composer-lift, transparent) 0 0);
 }
 
 /* The accent position bar is drawn ::before at the row's vertical centre; the extra padding-top
