@@ -47,7 +47,7 @@ export const CanvasNodeFocusAction = memo(function CanvasNodeFocusAction({
   const focusButton = (
     <button
       type="button"
-      className={className}
+      className={`${className} pane-ctl pane-ctl--max`}
       aria-label={label}
       aria-pressed={role === "none" ? undefined : role === "restore"}
       data-space-maximize={role === "none" ? undefined : role}
@@ -65,7 +65,7 @@ export const CanvasNodeFocusAction = memo(function CanvasNodeFocusAction({
     <>
       <button
         type="button"
-        className={`${className} canvas-space-minimize-action`}
+        className={`${className} canvas-space-minimize-action pane-ctl`}
         aria-label="Minimize"
         title="Minimize to the Top Bar"
         onClick={(e) => {

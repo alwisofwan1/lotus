@@ -227,7 +227,7 @@ export const TaskNode = memo(function TaskNode({ id, data, selected }: NodeProps
                 className="canvas-node-close canvas-node-focus"
               />
             )}
-            <button className="canvas-node-close" aria-label="Close task" onClick={closeTask}>
+            <button className="canvas-node-close pane-ctl" aria-label="Close task" onClick={closeTask}>
               <X size={11} aria-hidden />
             </button>
           </div>

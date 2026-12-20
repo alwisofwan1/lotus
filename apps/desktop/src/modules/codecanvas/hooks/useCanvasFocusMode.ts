@@ -8,11 +8,15 @@ import { beginSpaceMaximizeMotion } from "../services/motion/space-maximize-moti
 import {
   frameBoundsInVisibleArea,
   canvasDockInset,
+  measureSpaceFocusArea,
   measureVisibleCanvasArea,
   type LayoutBounds,
   type VisibleCanvasArea,
 } from "../services/viewport/canvas-visible-frame";
 import { markEscapeHandled } from "../services/canvas-escape-layer";
+import { canvasSpaceFocusStore } from "../services/canvas-space-focus-store";
+import { frameIdOf } from "../services/canvas-frames";
+import { FRAME_LABEL_INSET } from "../services/canvas-frame-geometry";
 import { getCanvasBehaviorSettings } from "./useCanvasBehaviorSettings";
 
 /** Headless/test fallback when the canvas pane can't be measured. */
@@ -95,17 +99,26 @@ export function useCanvasFocusMode({
     }
   }, [captureLayoutSnapshot]);
 
-  const measureArea = useCallback((): VisibleCanvasArea | null => {
+  const measureArea = useCallback((heroId?: string | null): VisibleCanvasArea | null => {
     const pane = typeof document !== "undefined" ? document.querySelector(".react-flow") : null;
     if (!pane) return null;
+    const paneRect = pane.getBoundingClientRect();
+    const dockInset = readDock ? canvasDockInset(readDock(), paneRect.width) : 0;
+    // A member of the Space in Focus is maximized (canvas-space-maximize.ts): it takes the same edges
+    // as the Space's split (8px sides and bottom, under the Top Bar), not the board's chrome insets,
+    // which left ~100px of wallpaper above and below the full-screen pane.
+    const hero = heroId ? nodesRef.current.find((n) => n.id === heroId) : undefined;
+    const spaceFrameId = canvasSpaceFocusStore.get().frameId;
+    if (hero && spaceFrameId && frameIdOf(hero) === spaceFrameId) {
+      return measureSpaceFocusArea(paneRect, FRAME_LABEL_INSET, { dockInset });
+    }
     // Same chrome-aware rule as handleArrange: a hidden rail / docked top pill
     // hands its strip back to the hero + rail layout.
     const chromeFlags = getCanvasBehaviorSettings();
-    const paneRect = pane.getBoundingClientRect();
     return measureVisibleCanvasArea(paneRect, {
       showToolRail: chromeFlags.showToolRail,
       // The hero is sized to what the open Dock leaves, not stretched underneath it.
-      dockInset: readDock ? canvasDockInset(readDock(), paneRect.width) : 0,
+      dockInset,
     });
   }, [readDock]);
 
@@ -156,7 +169,7 @@ export function useCanvasFocusMode({
       const play = holdMorph(heroId);
       const bounds = restoreLayoutSnapshot(snapshot, heroId);
       play();
-      if (opts?.camera !== false) frameCamera(bounds, measureArea());
+      if (opts?.camera !== false) frameCamera(bounds, measureArea(heroId));
     },
     [frameCamera, holdMorph, measureArea, onLeaveFocus, restoreLayoutSnapshot],
   );
@@ -171,7 +184,7 @@ export function useCanvasFocusMode({
       const firstEntry = focusedRef.current === null;
       if (firstEntry) snapshotRef.current = captureLayoutSnapshot();
       else captureNewNodes();
-      const area = measureArea();
+      const area = measureArea(nodeId);
       const fit = area ? { width: area.width, height: area.height } : FALLBACK_FIT;
       const play = holdMorph(nodeId);
       const bounds = applyFocusLayout(nodeId, fit);
@@ -232,7 +245,7 @@ export function useCanvasFocusMode({
       exitFocus();
       return;
     }
-    const area = measureArea();
+    const area = measureArea(heroId);
     const fit = area ? { width: area.width, height: area.height } : FALLBACK_FIT;
     holdCanvasArrangeGlide(morphDuration());
     // Re-asserted on a re-tile too: a create or close can leave the selection on a cell that is no

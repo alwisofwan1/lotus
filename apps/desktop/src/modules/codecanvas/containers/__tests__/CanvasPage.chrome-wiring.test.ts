@@ -19,8 +19,10 @@ describe("chrome-aware visible-area wiring", () => {
   it("focus mode measures the visible area with the current chrome state", () => {
     const source = read("src/modules/codecanvas/hooks/useCanvasFocusMode.ts");
     expect(source).toMatch(
-      /const paneRect = pane\.getBoundingClientRect\(\);\s*return measureVisibleCanvasArea\(paneRect,\s*\{\s*showToolRail:[\s\S]*?dockInset:[\s\S]*?\}\)/,
+      /return measureVisibleCanvasArea\(paneRect,\s*\{\s*showToolRail:[\s\S]*?dockInset,?[\s\S]*?\}\)/,
     );
+    // A pane maximized inside the Space in Focus takes the Space's edges, not the board's chrome insets.
+    expect(source).toMatch(/return measureSpaceFocusArea\(paneRect, FRAME_LABEL_INSET, \{ dockInset \}\)/);
     expect(source).toMatch(/getCanvasBehaviorSettings\(\)/);
   });
 });

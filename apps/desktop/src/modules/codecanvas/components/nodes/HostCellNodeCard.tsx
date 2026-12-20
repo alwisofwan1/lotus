@@ -61,7 +61,7 @@ export const HostCellNodeCard = memo(function HostCellNodeCard({
           {busy ? <span className="canvas-hostcell-live" aria-label="working" /> : null}
         </span>
         {onFocus && <CanvasNodeFocusAction onFocus={onFocus} className="canvas-hostcell-close canvas-node-focus" iconSize={12} />}
-        <button className="canvas-hostcell-close" onClick={onClose} aria-label="Close host cell node">
+        <button className="canvas-hostcell-close pane-ctl" onClick={onClose} aria-label="Close host cell node">
           <X size={12} aria-hidden />
         </button>
       </div>

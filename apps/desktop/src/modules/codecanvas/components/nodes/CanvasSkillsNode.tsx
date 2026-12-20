@@ -159,7 +159,7 @@ export const CanvasSkillsNode = memo(function CanvasSkillsNode({ id, data, selec
                 className="canvas-panel-icon-btn canvas-node-focus"
               />
             )}
-            <button className="canvas-panel-icon-btn" aria-label="Close panel" onClick={closeNode}>
+            <button className="canvas-panel-icon-btn pane-ctl" aria-label="Close panel" onClick={closeNode}>
               <X size={11} />
             </button>
           </div>

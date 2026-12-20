@@ -1,6 +1,6 @@
 "use client";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { GitBranch, Globe, Terminal } from "lucide-react";
+import { GitBranch, Terminal, X } from "lucide-react";
 import type { TerminalRuntimeStatus } from "@/modules/codespace/services/terminal-session-registry";
 import type { TerminalActivity } from "@/modules/codespace/services/terminal-activity-registry";
 import { CanvasNodeFocusAction } from "./CanvasNodeFocusAction";
@@ -19,11 +19,7 @@ export interface CanvasTerminalHeaderProps {
   activity: TerminalActivity;
   currentCwd: string;
   assignedWorktree: string | null;
-  worktreeActive?: boolean;
-  browserActive?: boolean;
   onKill: () => void;
-  onToggleWT: () => void;
-  onToggleBrowser?: () => void;
   onFocus?: () => void;
   onRename?: (label: string) => void;
 }
@@ -40,11 +36,7 @@ export const CanvasTerminalHeader = memo(function CanvasTerminalHeader({
   activity,
   currentCwd,
   assignedWorktree,
-  worktreeActive = false,
-  browserActive = false,
   onKill,
-  onToggleWT,
-  onToggleBrowser,
   onFocus,
   onRename,
 }: CanvasTerminalHeaderProps) {
@@ -160,29 +152,13 @@ export const CanvasTerminalHeader = memo(function CanvasTerminalHeader({
       status={status}
       actions={
         <span className="cth-actions">
-          <button
-            className={`cth-action${worktreeActive ? " cth-action--active" : ""}`}
-            aria-label="Worktree"
-            aria-pressed={worktreeActive}
-            onClick={(e) => { e.stopPropagation(); onToggleWT(); }}
-          >
-            WT
-          </button>
-          <button
-            className={`cth-action${browserActive ? " cth-action--active" : ""}`}
-            aria-label="Open browser preview"
-            aria-pressed={browserActive}
-            onClick={(e) => { e.stopPropagation(); onToggleBrowser?.(); }}
-          >
-            <Globe size={14} aria-hidden />
-          </button>
           {onFocus && <CanvasNodeFocusAction onFocus={onFocus} className="cth-action cth-action--focus" iconSize={14} />}
           <button
-            className="cth-action cth-action--kill"
+            className="cth-action cth-action--kill pane-ctl"
             aria-label="Kill terminal"
             onClick={(e) => { e.stopPropagation(); onKill(); }}
           >
-            ×
+            <X size={14} aria-hidden />
           </button>
         </span>
       }

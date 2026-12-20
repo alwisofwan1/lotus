@@ -1,7 +1,7 @@
 "use client";
 import { memo, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Ellipsis, FileText } from "lucide-react";
+import { Ellipsis, FileText, X } from "lucide-react";
 import { CanvasNodeFocusAction } from "./CanvasNodeFocusAction";
 import { useCanvasOcclusionLock } from "../../hooks/useCanvasOcclusionLock";
 import { PaneGrip } from "./PaneGrip";
@@ -98,14 +98,14 @@ export const NoteNodeHeader = memo(function NoteNodeHeader({
         {onFocus && <CanvasNodeFocusAction onFocus={onFocus} className="cnh-act cnh-act--focus" iconSize={13} />}
         <button
           type="button"
-          className="cnh-act cnh-act--close"
+          className="cnh-act cnh-act--close pane-ctl"
           aria-label="Close note"
           onClick={(event) => {
             event.stopPropagation();
             onClose();
           }}
         >
-          ×
+          <X size={14} aria-hidden />
         </button>
       </div>
       {menuOpen && (

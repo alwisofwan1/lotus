@@ -59,17 +59,15 @@ vi.mock("@/modules/codecanvas/hooks/useCanvasLodTier", () => ({
 
 // ── Mock CanvasTerminalHeader (renders a minimal stub) ───────────────────────
 vi.mock("../nodes/CanvasTerminalHeader", () => ({
-  CanvasTerminalHeader: ({ terminalNumber, label, runtimeStatus, worktreeActive, onKill, onToggleWT, onToggleBrowser, onRename }: {
-    terminalNumber: number; label?: string; runtimeStatus: string; worktreeActive: boolean;
-    onKill: () => void; onToggleWT: () => void; onToggleBrowser: () => void;
+  CanvasTerminalHeader: ({ terminalNumber, label, runtimeStatus, onKill, onRename }: {
+    terminalNumber: number; label?: string; runtimeStatus: string;
+    onKill: () => void;
     onRename?: (label: string) => void;
   }) => (
     <div data-testid="canvas-terminal-header">
       <span>{label || `Terminal ${terminalNumber}`}</span>
       {onRename ? <button aria-label="Rename terminal" onClick={() => onRename("Test runner")}>Rename</button> : null}
       <span className={`cth-status--${runtimeStatus}`}>{runtimeStatus}</span>
-      <button aria-label="Worktree" data-active={worktreeActive ? "true" : "false"} onClick={onToggleWT}>WT</button>
-      <button aria-label="Browser" onClick={onToggleBrowser}>BR</button>
       <button aria-label="Kill terminal" onClick={onKill}>Kill</button>
     </div>
   ),
@@ -281,12 +279,10 @@ describe("TerminalNode", () => {
       };
       runtimeOptions.onCwdChange("/repo/new");
       runtimeOptions.onWorktreeChange("feature/demo", "/repo/worktrees/demo");
-      fireEvent.click(screen.getByRole("button", { name: "Browser" }));
       fireEvent.click(screen.getByRole("button", { name: "Kill terminal" }));
 
       expect(dispatchCommand).toHaveBeenCalledWith({ kind: "patch-terminal", nodeId: "term-1", patch: { cwd: "/repo/new" } });
       expect(dispatchCommand).toHaveBeenCalledWith({ kind: "patch-terminal", nodeId: "term-1", patch: { assignedWorktree: "feature/demo", assignedWorktreePath: "/repo/worktrees/demo" } });
-      expect(dispatchCommand).toHaveBeenCalledWith({ kind: "toggle-browser", terminalId: "term-1" });
       expect(dispatchCommand).toHaveBeenCalledWith({ kind: "close-node", nodeId: "term-1" });
     });
 
@@ -322,12 +318,6 @@ describe("TerminalNode", () => {
   });
 
   describe("action bar wiring", () => {
-    it("clicking the WT button delegates to the hook's toggleWT", () => {
-      render(<TerminalNode {...makeProps()} />);
-      fireEvent.click(screen.getByRole("button", { name: "Worktree" }));
-      expect(mockToggleWT).toHaveBeenCalledOnce();
-    });
-
     it("renders the worktree panel when the hook reports activePanel 'wt'", () => {
       mockActivePanel = "wt";
       render(<TerminalNode {...makeProps()} />);

@@ -62,7 +62,7 @@ export const HumanGateNode = memo(function HumanGateNode({ id, data, selected }:
               iconSize={12}
             />
           )}
-          <button type="button" className="canvas-critic-close" onClick={closeGate} aria-label="Close human gate">
+          <button type="button" className="canvas-critic-close pane-ctl" onClick={closeGate} aria-label="Close human gate">
             <X size={12} aria-hidden />
           </button>
         </div>

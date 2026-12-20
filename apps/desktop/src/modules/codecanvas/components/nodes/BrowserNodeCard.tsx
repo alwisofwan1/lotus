@@ -232,7 +232,7 @@ export const BrowserNodeCard = memo(function BrowserNodeCard({
         <div className="cbk-header-gap" />
         <div className="cbk-actions nodrag">
           {onFocus && <CanvasNodeFocusAction onFocus={onFocus} className="cbk-btn cbk-btn--focus" />}
-          <button className="cbk-btn cbk-btn--close" title="Close browser" aria-label="Close browser node" onClick={onClose}>
+          <button className="cbk-btn cbk-btn--close pane-ctl" title="Close browser" aria-label="Close browser node" onClick={onClose}>
             <X size={13} />
           </button>
         </div>

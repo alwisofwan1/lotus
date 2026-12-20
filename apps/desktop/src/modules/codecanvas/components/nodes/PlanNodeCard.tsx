@@ -91,7 +91,7 @@ export const PlanNodeCard = memo(function PlanNodeCard({
           {onFocus && (
             <CanvasNodeFocusAction onFocus={onFocus} className="canvas-node-close canvas-node-focus" />
           )}
-          <button className="canvas-node-close" aria-label={`Close ${title}`} onClick={onClose}>
+          <button className="canvas-node-close pane-ctl" aria-label={`Close ${title}`} onClick={onClose}>
             <X size={11} aria-hidden />
           </button>
         </div>

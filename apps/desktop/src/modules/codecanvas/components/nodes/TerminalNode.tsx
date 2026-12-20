@@ -48,7 +48,7 @@ export const TerminalNode = memo(function TerminalNode({ id, data, selected }: N
   const {
     cwd, terminalNumber, label, assignedWorktree, runtimeScope, runtimePaneId, dispatchCommand,
     onClose, onCwdChange, onLabelChange, onWorktreeChange, onSpawnTerminalForWorktree,
-    hasBrowserNode = false, onToggleBrowser, adoptedPaneId, launchCommand,
+    adoptedPaneId, launchCommand,
     claudeAccount,
   } = data as TerminalNodeData;
   const effectivePaneId = runtimePaneId ?? id;
@@ -100,7 +100,6 @@ export const TerminalNode = memo(function TerminalNode({ id, data, selected }: N
     currentCwd: runtimeCwd,
     searchAPI,
     activePanel,
-    toggleWT,
     closePanel,
     assignWorktree,
     unassignWorktree,
@@ -178,14 +177,6 @@ export const TerminalNode = memo(function TerminalNode({ id, data, selected }: N
     }
   }, [openSearch]);
 
-  const handleToggleBrowser = useCallback(
-    () => {
-      if (dispatchCommand) dispatchCommand({ kind: "toggle-browser", terminalId: id });
-      else onToggleBrowser?.(id);
-    },
-    [dispatchCommand, onToggleBrowser, id],
-  );
-
   const overlay =
     activePanel === "wt" ? (
       <CanvasWorktreePanel
@@ -217,14 +208,10 @@ export const TerminalNode = memo(function TerminalNode({ id, data, selected }: N
           activity={activity}
           currentCwd={currentCwd}
           assignedWorktree={assignedWorktree ?? null}
-          worktreeActive={activePanel === "wt"}
-          browserActive={hasBrowserNode}
           onKill={() => {
             if (dispatchCommand) dispatchCommand({ kind: "close-node", nodeId: id });
             else onClose?.(id);
           }}
-          onToggleWT={toggleWT}
-          onToggleBrowser={handleToggleBrowser}
           onRename={dispatchCommand || onLabelChange ? handleLabelChange : undefined}
           onFocus={dispatchCommand ? () => dispatchCommand({ kind: "focus-node", nodeId: id }) : undefined}
         />

@@ -31,7 +31,7 @@ export const CriticNodeCard = memo(function CriticNodeCard({ title, status, verd
           aria-label="Critic name"
         />
         {onFocus && <CanvasNodeFocusAction onFocus={onFocus} className="canvas-critic-close canvas-node-focus" iconSize={12} />}
-        <button className="canvas-critic-close" onClick={onClose} aria-label="Close critic node">
+        <button className="canvas-critic-close pane-ctl" onClick={onClose} aria-label="Close critic node">
           <X size={12} aria-hidden />
         </button>
       </div>

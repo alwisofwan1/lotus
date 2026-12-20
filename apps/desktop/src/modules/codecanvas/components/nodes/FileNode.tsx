@@ -75,12 +75,12 @@ export const FileNode = memo(function FileNode({ id, data, selected }: NodeProps
           </button>
         ) : null}
         {focus ? (
-          <button type="button" className="canvas-node-close" aria-label="Focus file node" title="Focus" onClick={focus}>
+          <button type="button" className="canvas-node-close pane-ctl" aria-label="Focus file node" title="Focus" onClick={focus}>
             <Scan size={11} aria-hidden />
           </button>
         ) : null}
         {dispatchCommand ? (
-          <button type="button" className="canvas-node-close" aria-label="Close file node" title="Close" onClick={close}>
+          <button type="button" className="canvas-node-close pane-ctl" aria-label="Close file node" title="Close" onClick={close}>
             <X size={12} aria-hidden />
           </button>
         ) : null}

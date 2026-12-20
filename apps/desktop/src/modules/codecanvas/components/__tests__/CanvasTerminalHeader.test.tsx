@@ -16,9 +16,7 @@ function makeProps(overrides?: Partial<CanvasTerminalHeaderProps>): CanvasTermin
     activity: "idle",
     currentCwd: "/projects/app",
     assignedWorktree: null,
-    worktreeActive: false,
     onKill: vi.fn(),
-    onToggleWT: vi.fn(),
     ...overrides,
   };
 }
@@ -100,17 +98,13 @@ describe("CanvasTerminalHeader", () => {
   });
 
   describe("action bar", () => {
-    it("renders WT and Kill buttons", () => {
+    it("keeps only the window controls: no WT or browser button", () => {
       render(<CanvasTerminalHeader {...makeProps()} />);
-      expect(screen.getByRole("button", { name: "Worktree" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Kill terminal" })).toBeInTheDocument();
-    });
-
-    it("calls onToggleWT when WT is clicked", () => {
-      const onToggleWT = vi.fn();
-      render(<CanvasTerminalHeader {...makeProps({ onToggleWT })} />);
-      fireEvent.click(screen.getByRole("button", { name: "Worktree" }));
-      expect(onToggleWT).toHaveBeenCalledOnce();
+      expect(screen.queryByRole("button", { name: "Worktree" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Open browser preview" })).toBeNull();
+      const kill = screen.getByRole("button", { name: "Kill terminal" });
+      expect(kill).toHaveClass("pane-ctl");
+      expect(kill.querySelector("svg")).not.toBeNull();
     });
 
     it("has no SK (Skill) button", () => {
@@ -123,11 +117,6 @@ describe("CanvasTerminalHeader", () => {
       render(<CanvasTerminalHeader {...makeProps({ onKill })} />);
       fireEvent.click(screen.getByRole("button", { name: "Kill terminal" }));
       expect(onKill).toHaveBeenCalledOnce();
-    });
-
-    it("marks the WT button active when worktreeActive is true", () => {
-      render(<CanvasTerminalHeader {...makeProps({ worktreeActive: true })} />);
-      expect(screen.getByRole("button", { name: "Worktree" })).toHaveClass("cth-action--active");
     });
   });
 });

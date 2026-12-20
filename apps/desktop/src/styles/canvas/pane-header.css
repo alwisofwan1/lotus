@@ -217,6 +217,44 @@
   .cth-action--kill, .canvas-persona-close, .canvas-space-minimize-action, [data-space-maximize], [aria-pressed="true"], .cth-action--active
 ) { opacity: 0; pointer-events: none; }
 
+/* ── Window controls (− ⛶ ×): one size on every pane ──
+   `pane-ctl` sits on the minimize / maximize pair (CanvasNodeFocusAction) and on every pane's close
+   button, whatever its local class. Each kind used to size these on its own (11–14px icons, a text
+   ×), so the three read as different weights side by side. One class above every per-kind rule. */
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .pane-ctl.pane-ctl {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ph-ink-quiet, color-mix(in oklab, var(--canvas-text) 55%, transparent));
+  font-size: 0;
+  opacity: 1;
+  pointer-events: auto;
+  transition: background 0.15s, color 0.15s;
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .pane-ctl.pane-ctl:hover {
+  color: var(--canvas-text);
+  background: var(--ph-hover, color-mix(in oklab, var(--canvas-text) 8%, transparent));
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .pane-ctl.pane-ctl svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.75;
+}
+/* The diagonal arrows fill their whole box, so at 14px they read a size above − and ×. */
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node .pane-ctl.pane-ctl--max svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 1.9;
+}
+
 /* ── the account chip and its menu: the pane's material, never the app's white sheet ──
    ChatAccountPicker (variant "pane") keeps its own logic; here its --ds-* reads are pointed at the
    pane's tokens, so the chat stylesheet needs no canvas branch. */

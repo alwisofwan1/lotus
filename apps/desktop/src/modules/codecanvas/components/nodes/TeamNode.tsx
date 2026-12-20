@@ -80,7 +80,7 @@ export const TeamNode = memo(function TeamNode({ id, data, selected }: NodeProps
               iconSize={12}
             />
           )}
-          <button type="button" className="canvas-critic-close" onClick={handleClose} aria-label="Close team node">
+          <button type="button" className="canvas-critic-close pane-ctl" onClick={handleClose} aria-label="Close team node">
             <X size={12} aria-hidden />
           </button>
         </div>

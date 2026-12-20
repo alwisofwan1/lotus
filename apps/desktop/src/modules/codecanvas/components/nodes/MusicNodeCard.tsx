@@ -1,6 +1,6 @@
 "use client";
 import { memo, useCallback, useEffect, useMemo } from "react";
-import { Music } from "lucide-react";
+import { Music, X } from "lucide-react";
 import { CanvasNodeFocusAction } from "./CanvasNodeFocusAction";
 import { PaneHeader, PaneMark } from "./pane-header/PaneHeader";
 import { musicResolveTrack } from "@/lib/tauri-api";
@@ -117,8 +117,8 @@ export const MusicNodeCard = memo(function MusicNodeCard({ activeTrackId, volume
         actions={
           <span className="cth-actions">
             {onFocus && <CanvasNodeFocusAction onFocus={onFocus} className="cth-action cth-action--focus" />}
-            <button className="cth-action cth-action--kill" onClick={onClose} aria-label="Close music player">
-              ×
+            <button className="cth-action cth-action--kill pane-ctl" onClick={onClose} aria-label="Close music player">
+              <X size={14} aria-hidden />
             </button>
           </span>
         }

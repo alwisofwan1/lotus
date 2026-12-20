@@ -230,7 +230,7 @@ export const AgentPersonaHeader = memo(function AgentPersonaHeader({
       actions={
         <span className="canvas-persona-actions">
           {onFocusMode && <CanvasNodeFocusAction onFocus={onFocusMode} iconSize={ACTION_ICON} />}
-          <button type="button" className="canvas-persona-close" aria-label="Close agent" title="Close agent" onClick={onClose}>
+          <button type="button" className="canvas-persona-close pane-ctl" aria-label="Close agent" title="Close agent" onClick={onClose}>
             <X size={ACTION_ICON} aria-hidden />
           </button>
         </span>

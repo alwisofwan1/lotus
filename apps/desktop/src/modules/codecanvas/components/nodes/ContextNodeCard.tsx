@@ -24,7 +24,7 @@ export const ContextNodeCard = memo(function ContextNodeCard({ title, artifacts,
           aria-label="Context bus name"
         />
         {onFocus && <CanvasNodeFocusAction onFocus={onFocus} className="canvas-context-close canvas-node-focus" iconSize={12} />}
-        <button className="canvas-context-close" onClick={onClose} aria-label="Close context node">
+        <button className="canvas-context-close pane-ctl" onClick={onClose} aria-label="Close context node">
           <X size={12} aria-hidden />
         </button>
       </div>

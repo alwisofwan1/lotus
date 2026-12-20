@@ -37,7 +37,7 @@ export const CanvasSkillNode = memo(function CanvasSkillNode({ id, data, selecte
               />
             )}
             <button
-              className="canvas-node-close"
+              className="canvas-node-close pane-ctl"
               aria-label={`Close /${skillName}`}
               onClick={() => {
                 if (dispatchCommand) dispatchCommand({ kind: "close-node", nodeId: id });

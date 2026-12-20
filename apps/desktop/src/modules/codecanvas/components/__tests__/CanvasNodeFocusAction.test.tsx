@@ -24,7 +24,7 @@ describe("CanvasNodeFocusAction", () => {
     const { rerender } = render(<CanvasNodeFocusAction onFocus={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Maximize" }).className).toContain("canvas-persona-action--focus");
     rerender(<CanvasNodeFocusAction onFocus={vi.fn()} className="cth-action cth-action--focus" />);
-    expect(screen.getByRole("button", { name: "Maximize" }).className).toBe("cth-action cth-action--focus");
+    expect(screen.getByRole("button", { name: "Maximize" }).className).toBe("cth-action cth-action--focus pane-ctl pane-ctl--max");
   });
 
   it("stops propagation so the click never drags the node or reaches the canvas", () => {
