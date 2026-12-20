@@ -22,6 +22,10 @@ interface Props {
   label: string;
   /** True while the note is in edit mode — the label then carries the sage "live" ink. */
   editing?: boolean;
+  /** Short status after the label ("Saved", "Editing · Esc to finish"), quiet ink. */
+  status?: string;
+  /** Header tools before the ··· button (NoteNodeToolbar). */
+  tools?: ReactNode;
   /** Actions behind the ··· button (Smart Convert, cover, …). */
   menuItems: NoteHeaderMenuItem[];
   onFocus?: () => void;
@@ -41,6 +45,8 @@ export const NoteNodeHeader = memo(function NoteNodeHeader({
   title,
   label,
   editing,
+  status,
+  tools,
   menuItems,
   onFocus,
   onClose,
@@ -72,8 +78,10 @@ export const NoteNodeHeader = memo(function NoteNodeHeader({
       <div className="cnh-id" title={title}>
         <Sprout className="cnh-glyph" size={14} aria-hidden />
         <span className="cnh-label" data-editing={editing || undefined}>{label}</span>
+        {status && <span className="cnh-status" data-editing={editing || undefined}>{status}</span>}
       </div>
       <div className="cnh-actions nodrag">
+        {tools}
         <button
           type="button"
           className="cnh-act"

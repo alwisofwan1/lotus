@@ -1,6 +1,5 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bot, Image as ImageIcon, ImagePlus, ListChecks } from "lucide-react";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -12,6 +11,9 @@ import { dataUrlToNoteAssetUri, imageFileToNoteAssetUri } from "../../services/n
 import { NoteImage } from "./note-editor/NoteImageView";
 import { NoteBubbleMenu } from "./note-editor/NoteBubbleMenu";
 import { SlashCommand } from "./note-editor/note-slash-command";
+import { noteTableExtensions } from "./note-editor/note-table";
+import { NoteTableControls } from "./note-editor/NoteTableControls";
+import { NoteMetaLine, setNoteMetaLine, type NoteMetaParts } from "./note-editor/note-meta-line";
 
 interface Props {
   content: string;
@@ -22,13 +24,17 @@ interface Props {
   editable?: boolean;
   /** Allowed to take the caret on the very first mount (a note created a moment ago). */
   autoFocus?: boolean;
-  /** Show the quick-add row (Checklist, Image) — a brand-new, still empty note (ADR-0046). */
-  showQuickAdd?: boolean;
-  /** Quick-add "Cover" chip; absent when the note already has a cover or cannot store one. */
-  onAddCover?: () => void;
-  /** Quick-add "Agent" chip: a new agent beside the note, wired to it. */
-  onAddAgent?: () => void;
+  /** The quiet line under the title: tag, edited time, progress, linked agent. */
+  meta?: NoteMetaParts;
+  /** The editor and its image insert, for the header tools; null when the editor goes away. */
+  onReady?: (handle: NoteEditorHandle | null) => void;
   onChange: (markdown: string) => void;
+}
+
+export interface NoteEditorHandle {
+  editor: Editor;
+  /** Stores the file in the project's note assets and embeds it at the caret. */
+  insertImage: (file: File) => Promise<boolean>;
 }
 
 const DEBOUNCE_MS = 300;
@@ -88,7 +94,7 @@ function nonImageFileLabels(files: FileList | File[]): string[] {
   return [...files].filter((file) => !file.type.startsWith("image/")).map((file) => file.name).filter(Boolean);
 }
 
-export function RichMarkdownNoteEditor({ content, nodeId, projectId, editable = true, autoFocus, showQuickAdd, onAddCover, onAddAgent, onChange }: Props) {
+export function RichMarkdownNoteEditor({ content, nodeId, projectId, editable = true, autoFocus, meta, onReady, onChange }: Props) {
   const lastCommitted = useRef(content);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editorRef = useRef<Editor | null>(null);
@@ -124,6 +130,7 @@ export function RichMarkdownNoteEditor({ content, nodeId, projectId, editable = 
         underline: false,
       }),
       NoteImage,
+      NoteMetaLine,
       TaskList.configure({ HTMLAttributes: { class: "canvas-note-task-list" } }),
       TaskItem.configure({
         nested: false,
@@ -132,6 +139,9 @@ export function RichMarkdownNoteEditor({ content, nodeId, projectId, editable = 
         // editor is read-only, which is what makes read mode the DEFAULT mode instead of a dead end.
         onReadOnlyChecked: () => true,
       }),
+      // GFM tables (note-markdown-table.ts): header row, resizable columns (widths are not saved),
+      // Tab / Shift-Tab between cells, Tab in the last cell adds a row.
+      ...noteTableExtensions(),
       Placeholder.configure({ placeholder: notePlaceholder, showOnlyCurrent: false }),
       SlashCommand,
     ],
@@ -256,6 +266,14 @@ export function RichMarkdownNoteEditor({ content, nodeId, projectId, editable = 
     commit(editor, onChangeRef.current, lastCommitted);
   }, [editor, insertImage]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); flush(); }, [flush]);
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) setNoteMetaLine(editor, meta ?? null);
+  }, [editor, meta]);
+  useEffect(() => {
+    if (!editor || !onReady) return;
+    onReady({ editor, insertImage });
+    return () => onReady(null);
+  }, [editor, insertImage, onReady]);
 
   return (
     <>
@@ -269,63 +287,7 @@ export function RichMarkdownNoteEditor({ content, nodeId, projectId, editable = 
         onDragLeave={() => setDraggingImage(false)}
         onDrop={onDrop}
       />
-      {showQuickAdd && editor && (
-        <div className="canvas-note-quickadd nodrag" role="toolbar" aria-label="Add to note">
-          {onAddCover && (
-            <button
-              type="button"
-              className="canvas-note-chip"
-              onClick={(event) => {
-                event.stopPropagation();
-                onAddCover();
-              }}
-            >
-              <ImageIcon size={12} aria-hidden />
-              Cover
-            </button>
-          )}
-          <button
-            type="button"
-            className="canvas-note-chip"
-            onClick={(event) => {
-              event.stopPropagation();
-              editor.chain().focus("end").toggleTaskList().run();
-            }}
-          >
-            <ListChecks size={12} aria-hidden />
-            Checklist
-          </button>
-          {projectId && (
-            <label className="canvas-note-chip" onClick={(event) => event.stopPropagation()}>
-              <ImagePlus size={12} aria-hidden />
-              Image
-              <input
-                type="file"
-                accept="image/*"
-                hidden
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  if (file) void insertImage(file);
-                }}
-              />
-            </label>
-          )}
-          {onAddAgent && (
-            <button
-              type="button"
-              className="canvas-note-chip"
-              onClick={(event) => {
-                event.stopPropagation();
-                onAddAgent();
-              }}
-            >
-              <Bot size={12} aria-hidden />
-              Agent
-            </button>
-          )}
-        </div>
-      )}
+      <NoteTableControls editor={editor} editable={editable} />
       {draggingImage && (
         <div className="canvas-note-drop-overlay nodrag" role="status">
           Drop image to embed

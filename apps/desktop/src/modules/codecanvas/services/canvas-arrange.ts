@@ -35,6 +35,16 @@ const SMALL_NODE_TYPES = new Set(["note", "task", "plan", "run", "context", "cri
 /** A solo small node keeps a card-like height instead of inflating to the hero cell. */
 export const SOLO_SMALL_HEIGHT_RATIO = 0.55;
 
+/** Small kinds that are documents: alone in a slot they take the whole cell, like a page. A note at 55%
+ *  opened as a screen-wide strip with the wallpaper above and below (mockups/note-dia-table.html). */
+const SOLO_FULL_HEIGHT_TYPES = new Set(["note"]);
+
+/** The share of its slot's height a node takes when it sits in the slot alone. */
+export function soloHeightRatio(node: Node): number {
+  if (!isSmallNode(node)) return 1;
+  return SOLO_FULL_HEIGHT_TYPES.has(node.type ?? "") ? 1 : SOLO_SMALL_HEIGHT_RATIO;
+}
+
 /** A short final row stretches into the slack, but never into fullscreen-wide cells (headless fallback only). */
 const LAST_ROW_STRETCH_CAP = 1.5;
 
@@ -249,8 +259,8 @@ function gridBoxes(tiles: Node[], opts: ArrangeOptions): Map<string, ArrangeBox>
       const half = (slotH - gap) / 2;
       result.set(slot[0].id, { x, y, width: slotW, height: half });
       result.set(slot[1].id, { x, y: y + half + gap, width: slotW, height: half });
-    } else if (isSmallNode(slot[0])) {
-      result.set(slot[0].id, { x, y, width: slotW, height: Math.round(slotH * SOLO_SMALL_HEIGHT_RATIO) });
+    } else if (soloHeightRatio(slot[0]) < 1) {
+      result.set(slot[0].id, { x, y, width: slotW, height: Math.round(slotH * soloHeightRatio(slot[0])) });
     } else {
       result.set(slot[0].id, { x, y, width: slotW, height: slotH });
     }

@@ -74,8 +74,8 @@ describe("Rich Markdown Note codec", () => {
       await expect(htmlToMarkdown("<pre><code>const a = 1;\nconst b = 2;</code></pre>")).resolves.toBe("const a = 1;\nconst b = 2;");
     });
 
-    it("degrades a table to one row per line instead of gluing every cell together", async () => {
-      await expect(htmlToMarkdown("<table><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>")).resolves.toBe("a b\nc d");
+    it("keeps a pasted table as a GFM pipe table instead of gluing every cell together", async () => {
+      await expect(htmlToMarkdown("<table><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>")).resolves.toBe("| a | b |\n| --- | --- |\n| c | d |");
     });
 
     it("keeps a link's URL as Markdown link syntax instead of dropping it", async () => {
@@ -99,11 +99,11 @@ describe("Rich Markdown Note codec", () => {
     });
 
     it("joins sibling paragraphs inside one table cell with a space instead of gluing them", async () => {
-      await expect(htmlToMarkdown("<table><tr><td><p>x</p><p>y</p></td></tr></table>")).resolves.toBe("x y");
+      await expect(htmlToMarkdown("<table><tr><td><p>x</p><p>y</p></td></tr></table>")).resolves.toBe("| x y |\n| --- |");
     });
 
     it("resolves a table nested inside a cell without duplicating the inner row", async () => {
-      await expect(htmlToMarkdown("<table><tr><td>outer</td><td><table><tr><td>inner</td></tr></table></td></tr></table>")).resolves.toBe("outer inner");
+      await expect(htmlToMarkdown("<table><tr><td>outer</td><td><table><tr><td>inner</td></tr></table></td></tr></table>")).resolves.toBe("| outer | inner |\n| --- | --- |");
     });
 
     it("keeps multi-paragraph blocks (div, blockquote) as separate lines — control, must not regress", async () => {

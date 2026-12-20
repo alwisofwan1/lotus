@@ -463,8 +463,6 @@
   }
   .canvas-note-editor h1 { font-size: 2em; }
   /* (0,2,0): these two blocks are declared later in the file at (0,1,0). */
-  .canvas-note-node .canvas-note-footer { margin: 0 2rem; }
-  .canvas-note-node .canvas-note-quickadd { padding: 0.875rem 2rem 1.5rem; }
 }
 
 /* ── Cover — an optional photo across the top of the page (ADR-0046, mockup 01) ── */
@@ -520,76 +518,6 @@
   outline: none;
   box-shadow: 0 0 0 2px var(--nv-sage);
 }
-
-/* ── Footer — linked agent, edited time, checklist progress (ADR-0046) ──
-   A hairline inset from the edges (the mockup's "Rule wrap"), then one row. Never scrolls with
-   the text: it sits under the editor shell, outside the scroller. */
-.canvas-note-footer {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  flex-shrink: 0;
-  margin: 0 1.25rem;
-  padding: 0.75rem 0;
-  border-top: 1px solid var(--nv-rule);
-  font-family: var(--nv-font-body);
-  cursor: default;
-}
-.cnf-avatar {
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  flex-shrink: 0;
-  border-radius: 999px;
-  background: var(--nv-forest);
-  color: var(--nv-paper);
-}
-.cnf-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.cnf-linked {
-  font-size: 0.78rem;
-  font-weight: 500;
-  color: var(--nv-ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.cnf-edited {
-  font-size: 0.72rem;
-  color: var(--nv-ink-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.cnf-progress {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3125rem;
-  flex-shrink: 0;
-  height: 1.5rem;
-  padding: 0 0.5625rem;
-  border-radius: 999px;
-  background: var(--nv-sage-wash);
-  color: var(--nv-forest);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.cnf-progress svg { color: var(--nv-sage); }
-/* All done: the chip fills in forest (paper ink on it is 9.2:1; white on sage would be 3.4:1). */
-.cnf-progress[data-complete] {
-  background: var(--nv-forest);
-  color: var(--nv-paper);
-}
-.cnf-progress[data-complete] svg { color: var(--nv-sage-soft); }
 
 /* ── Embedded images ── */
 .canvas-note-image {
@@ -671,42 +599,6 @@
   pointer-events: none;
   font-size: 0.76rem;
   font-weight: 500;
-}
-
-/* ── Quick add — a new, empty note's chips (ADR-0046, mockup 03) ── */
-.canvas-note-quickadd {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  flex-shrink: 0;
-  padding: 0.875rem 1.25rem 1.25rem;
-  font-family: var(--nv-font-body);
-}
-.canvas-note-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3125rem;
-  height: 1.75rem;
-  padding: 0 0.625rem;
-  border: 1px solid var(--nv-rule);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--nv-ink-body);
-  font-size: 0.72rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 100ms ease, border-color 100ms ease;
-}
-.canvas-note-chip svg { color: var(--nv-sage); }
-.canvas-note-chip:hover {
-  background: var(--nv-sage-wash);
-  border-color: var(--nv-sage-soft);
-}
-.canvas-note-chip:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--nv-sage);
 }
 
 /* ── Selection BubbleMenu — inline formatting on selection (mockup 02: a forest pill) ──

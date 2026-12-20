@@ -107,9 +107,10 @@ describe("NoteNode", () => {
   });
 
   describe("header", () => {
-    it("shows a quiet 'Note' label and keeps the derived title as its tooltip", () => {
+    it("names the note with its title and a quiet 'Saved' status", () => {
       const { container } = render(<NoteNode {...makeProps({ content: "# Design spec\n\nbody", noteNumber: 4 })} />);
-      expect(screen.getByText("Note")).toBeInTheDocument();
+      expect(container.querySelector(".cnh-label")).toHaveTextContent("Design spec");
+      expect(container.querySelector(".cnh-status")).toHaveTextContent("Saved");
       expect(container.querySelector(".cnh-id")).toHaveAttribute("title", "Design spec");
       // The filename slug is gone — the name lives in the body as the serif title.
       expect(screen.queryByText("design-spec")).not.toBeInTheDocument();
@@ -288,36 +289,78 @@ describe("NoteNode", () => {
     });
   });
 
-  describe("footer", () => {
-    it("is absent when there is nothing to say", () => {
+  describe("meta line under the title", () => {
+    const metaOf = (container: HTMLElement) => waitFor(() => {
+      const meta = container.querySelector(".canvas-note-meta");
+      expect(meta).not.toBeNull();
+      return meta as HTMLElement;
+    });
+
+    it("is absent when the note has no title", async () => {
       const { container } = render(<NoteNode {...makeProps({ content: "just words" })} />);
-      expect(container.querySelector(".canvas-note-footer")).not.toBeInTheDocument();
+      await editorOf();
+      expect(container.querySelector(".canvas-note-meta")).not.toBeInTheDocument();
     });
 
-    it("shows checklist progress and the edited time", () => {
-      const editedAt = Date.now();
-      render(<NoteNode {...makeProps({ content: "# Plan\n\n- [x] one\n- [ ] two", editedAt })} />);
-      expect(screen.getByLabelText("1 of 2 tasks done")).toHaveTextContent("1 of 2");
-      expect(screen.getByText(/^Edited today at /)).toBeInTheDocument();
+    it("shows the tag, checklist progress and the edited time", async () => {
+      const { container } = render(<NoteNode {...makeProps({ content: "# Plan\n\n- [x] one\n- [ ] two", editedAt: Date.now() })} />);
+      const meta = await metaOf(container);
+      expect(meta).toHaveTextContent(/^Note/);
+      expect(meta).toHaveTextContent("1 of 2 done");
+      expect(meta).toHaveTextContent(/Edited today at /);
     });
 
-    it("names the agent that wrote the last change", () => {
-      render(<NoteNode {...makeProps({ content: "hello", editedAt: Date.now(), editedBy: "Ivo" })} />);
-      expect(screen.getByText(/^Edited by Ivo · today at /)).toBeInTheDocument();
+    it("names the agent that wrote the last change", async () => {
+      const { container } = render(<NoteNode {...makeProps({ content: "# Plan\n\nhello", editedAt: Date.now(), editedBy: "Ivo" })} />);
+      expect(await metaOf(container)).toHaveTextContent(/Edited by Ivo · today at /);
     });
 
-    it("names the agent wired to the note", () => {
+    it("names the agent wired to the note", async () => {
       mockConnections = [{ source: "note-1", target: "agent-7" }];
       mockPeers = [{ id: "agent-7", type: "agent", data: { name: "reviewer" } }];
-      render(<NoteNode {...makeProps({ content: "hello" })} />);
-      expect(screen.getByText("Linked to reviewer")).toBeInTheDocument();
+      const { container } = render(<NoteNode {...makeProps({ content: "# Plan\n\nhello" })} />);
+      expect(await metaOf(container)).toHaveTextContent("Linked to reviewer");
     });
 
-    it("does not start editing when the footer is clicked", async () => {
-      const { container } = render(<NoteNode {...makeProps({ content: "- [ ] one", editedAt: Date.now() })} />);
-      await editorOf();
-      fireEvent.click(container.querySelector(".canvas-note-footer")!);
+    it("never reaches the saved Markdown", async () => {
+      const onNoteChange = vi.fn();
+      const { container } = render(<NoteNode {...makeProps({ content: "# Plan\n\nhello", editedAt: Date.now(), onNoteChange })} />);
+      await metaOf(container);
+      fireEvent.blur(await editorOf());
+      for (const [, markdown] of onNoteChange.mock.calls) expect(markdown).not.toMatch(/Edited|Note/);
+    });
+
+    it("does not start editing when the meta line is clicked", async () => {
+      const { container } = render(<NoteNode {...makeProps({ content: "# Plan\n\n- [ ] one", editedAt: Date.now() })} />);
+      fireEvent.click(await metaOf(container));
       expect(bodyOf(container)).toHaveAttribute("data-note-mode", "read");
+    });
+  });
+
+  describe("header tools", () => {
+    it("inserts a table of the picked size and starts editing", async () => {
+      const { container } = render(<NoteNode {...makeProps({ content: "# Plan\n\nhello" })} />);
+      await editorOf();
+      fireEvent.click(screen.getByRole("button", { name: "Table" }));
+      fireEvent.click(screen.getByRole("button", { name: "2 by 4" }));
+      await waitFor(() => expect(container.querySelector(".canvas-note-editor table")).not.toBeNull());
+      const table = container.querySelector(".canvas-note-editor table")!;
+      expect(table.querySelectorAll("tr")).toHaveLength(2);
+      expect(table.querySelector("tr")!.children).toHaveLength(4);
+      expect(bodyOf(container)).toHaveAttribute("data-note-mode", "edit");
+    });
+
+    it("turns the current line into a checklist", async () => {
+      const { container } = render(<NoteNode {...makeProps({ content: "# Plan\n\nhello" })} />);
+      await editorOf();
+      fireEvent.click(screen.getByRole("button", { name: "Checklist" }));
+      await waitFor(() => expect(container.querySelector('.canvas-note-editor ul[data-type="taskList"]')).not.toBeNull());
+    });
+
+    it("has no quick-add chips under an empty note any more", async () => {
+      const { container } = render(<NoteNode {...makeProps({ content: "" })} />);
+      await editorOf();
+      expect(container.querySelector(".canvas-note-quickadd")).not.toBeInTheDocument();
     });
   });
 
@@ -347,7 +390,7 @@ describe("NoteNode", () => {
   });
 
   describe("add agent", () => {
-    it("spawns a wired agent from the ··· menu and from the new-note chip", async () => {
+    it("spawns a wired agent from the ··· menu and from the header tool", async () => {
       const dispatchCommand = vi.fn();
       const { unmount } = render(<NoteNode {...makeProps({ content: "# plan", dispatchCommand })} />);
       await editorOf();
@@ -359,7 +402,7 @@ describe("NoteNode", () => {
       dispatchCommand.mockClear();
       render(<NoteNode {...makeProps({ content: "", dispatchCommand })} />);
       await editorOf();
-      fireEvent.click(screen.getByRole("button", { name: "Agent" }));
+      fireEvent.click(screen.getByRole("button", { name: "Send to agent" }));
       expect(dispatchCommand).toHaveBeenCalledWith({ kind: "note-spawn-agent", nodeId: "note-1" });
     });
   });

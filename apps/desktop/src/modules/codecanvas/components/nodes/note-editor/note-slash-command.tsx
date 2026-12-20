@@ -6,8 +6,9 @@ import type { Editor } from "@tiptap/core";
 import { ReactRenderer } from "@tiptap/react";
 import Suggestion, { type SuggestionProps, type SuggestionKeyDownProps } from "@tiptap/suggestion";
 import { computePosition, flip, offset, shift } from "@floating-ui/dom";
-import { Heading1, Heading2, List, ListChecks, Text } from "lucide-react";
+import { Heading1, Heading2, List, ListChecks, Table, Text } from "lucide-react";
 import { acquireCanvasOcclusion } from "../../../services/canvas-occlusion-store";
+import { insertNoteTable } from "./note-table";
 
 /** One block-insertion command surfaced in the `/` menu. */
 export interface SlashItem {
@@ -59,6 +60,17 @@ export const SLASH_ITEMS: SlashItem[] = [
     keywords: ["task", "todo", "check", "checklist", "checkbox"],
     icon: <ListChecks size={15} aria-hidden />,
     run: (editor, range) => editor.chain().focus().deleteRange(range).toggleTaskList().run(),
+  },
+  {
+    id: "table",
+    title: "Table",
+    subtitle: "3 × 3 grid with a header row",
+    keywords: ["table", "grid", "columns", "rows", "tabel"],
+    icon: <Table size={15} aria-hidden />,
+    run: (editor, range) => {
+      editor.chain().focus().deleteRange(range).run();
+      insertNoteTable(editor, { rows: 3, cols: 3 });
+    },
   },
 ];
 

@@ -10,6 +10,8 @@
 @import "./terminal-node.css";
 @import "./node-resize.css";
 @import "./note-node.css";
+@import "./note-table.css";
+@import "./note-dia.css";
 @import "./skills-node.css";
 @import "./workflow-nodes.css";
 @import "./panels.css";

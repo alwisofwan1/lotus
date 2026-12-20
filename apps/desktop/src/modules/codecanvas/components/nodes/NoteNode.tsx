@@ -1,5 +1,5 @@
 "use client";
-import { memo, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 // NoteNode follows the same drag contract as every other Canvas node (TaskNode, PlanNode, …):
 // the body content is `nodrag nowheel` and the node is dragged by its header.
@@ -14,12 +14,14 @@ import type { NodeProps } from "@xyflow/react";
 import { Bot, ImageMinus, ImagePlus, PencilLine, Zap } from "lucide-react";
 import { CanvasNodeFrame } from "./CanvasNodeFrame";
 import { NoteNodeHeader, type NoteHeaderMenuItem } from "./NoteNodeHeader";
-import { NoteNodeFooter } from "./NoteNodeFooter";
+import { NoteNodeToolbar } from "./NoteNodeToolbar";
+import { useNoteMeta } from "./note-editor/use-note-meta";
+import { insertNoteTable } from "./note-editor/note-table";
 import { NoteNodeGlyph } from "./NoteNodeGlyph";
 import { NoteNodeCover } from "./NoteNodeCover";
 import { imageFileToNoteAssetUri } from "../../services/note-assets";
 import { useCanvasProjectId } from "../CanvasGraphRunProvider";
-import { RichMarkdownNoteEditor } from "./RichMarkdownNoteEditor";
+import { RichMarkdownNoteEditor, type NoteEditorHandle } from "./RichMarkdownNoteEditor";
 import { useCanvasLodTier } from "../../hooks/useCanvasLodTier";
 import { SmartConvertModal } from "../SmartConvertModal";
 import { deriveNoteTitle, noteTaskProgress } from "../../services/nodes/note-title";
@@ -35,7 +37,7 @@ type NoteMode = "read" | "edit";
  */
 function isReadModeInteraction(event: MouseEvent<HTMLElement>): boolean {
   const target = event.target as HTMLElement;
-  if (target.closest("label, input, button, a, .canvas-note-image-controls, .canvas-note-footer, .canvas-note-quickadd, .canvas-note-cover")) return true;
+  if (target.closest("label, input, button, a, .canvas-note-image-controls, .canvas-note-meta, .canvas-note-cover")) return true;
   const selection = typeof window === "undefined" ? null : window.getSelection();
   return Boolean(selection && !selection.isCollapsed);
 }
@@ -74,8 +76,20 @@ export const NoteNode = memo(function NoteNode({ id, data, selected }: NodeProps
   // the TTL registry is idempotent, so StrictMode's double-invoked initializer agrees with itself.
   const [caretOnMount] = useState(() => wasNoteJustSpawned(id));
   const editing = mode === "edit";
-  // An empty note shows the quick-add row where the footer would be — there is nothing to report yet.
-  const isEmpty = !content.trim();
+  const meta = useNoteMeta(id, progress, editedAt, editedBy);
+
+  // The header tools act on the editor; a tool used while reading starts editing first, then runs
+  // on the next frame, once Tiptap has applied the new editability.
+  const editorRef = useRef<NoteEditorHandle | null>(null);
+  const onEditorReady = useCallback((handle: NoteEditorHandle | null) => { editorRef.current = handle; }, []);
+  const withEditor = (run: (handle: NoteEditorHandle) => void) => {
+    setMode("edit");
+    requestAnimationFrame(() => {
+      const handle = editorRef.current;
+      if (handle && !handle.editor.isDestroyed) run(handle);
+    });
+  };
+  const imageInputRef = useRef<HTMLInputElement>(null);
 
   const coverInputRef = useRef<HTMLInputElement>(null);
   const patchNote = (patch: NoteNodePatch) => {
@@ -123,8 +137,18 @@ export const NoteNode = memo(function NoteNode({ id, data, selected }: NodeProps
         header={
           <NoteNodeHeader
             title={title}
-            label={editing ? "Editing · Esc to finish" : "Note"}
+            label={title}
+            status={editing ? "Editing · Esc to finish" : "Saved"}
             editing={editing}
+            tools={
+              <NoteNodeToolbar
+                onTextStyle={() => withEditor(({ editor }) => editor.chain().focus().toggleHeading({ level: 2 }).run())}
+                onChecklist={() => withEditor(({ editor }) => editor.chain().focus().toggleTaskList().run())}
+                onInsertTable={(size) => withEditor(({ editor }) => insertNoteTable(editor, size))}
+                onImage={projectId ? () => imageInputRef.current?.click() : undefined}
+                onAgent={spawnAgent}
+              />
+            }
             menuItems={menuItems}
             onFocus={dispatchCommand ? () => dispatchCommand({ kind: "focus-node", nodeId: id }) : undefined}
             onClose={() => {
@@ -166,9 +190,8 @@ export const NoteNode = memo(function NoteNode({ id, data, selected }: NodeProps
             projectId={projectId}
             editable={editing}
             autoFocus={caretOnMount}
-            showQuickAdd={isEmpty}
-            onAddCover={coverUri || !canStoreCover ? undefined : pickCover}
-            onAddAgent={spawnAgent}
+            meta={meta}
+            onReady={onEditorReady}
             onChange={(next) => {
               if (dispatchCommand) dispatchCommand({ kind: "note-change", nodeId: id, content: next });
               else onNoteChange?.(id, next);
@@ -188,7 +211,19 @@ export const NoteNode = memo(function NoteNode({ id, data, selected }: NodeProps
               }}
             />
           )}
-          {!isEmpty && <NoteNodeFooter nodeId={id} progress={progress} editedAt={editedAt} editedBy={editedBy} />}
+          {projectId && (
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) withEditor((handle) => void handle.insertImage(file));
+              }}
+            />
+          )}
         </div>
       </CanvasNodeFrame>
 

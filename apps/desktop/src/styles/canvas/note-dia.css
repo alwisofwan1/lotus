@@ -1,0 +1,120 @@
+/* Canvas Note, page edition (mockups/note-dia-table.html): the header names the note and carries
+   its tools, the text sits in a 720px reading column, and the facts about the note sit in one
+   quiet line under the title. Loaded after note-node.css; selectors are node-scoped (0,2,0) or
+   higher where they override it. */
+
+/* ── Header: title + status on the left, tools before ··· on the right ── */
+.canvas-note-node .canvas-note-header {
+  height: 2.5rem;
+  padding: 0 0.5rem 0 0.625rem;
+}
+.canvas-note-node .cnh-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--nv-ink);
+}
+.canvas-note-node .cnh-label[data-editing] { color: var(--nv-ink); }
+.cnh-status {
+  flex-shrink: 0;
+  margin-left: 0.25rem;
+  font-size: 0.71875rem;
+  font-weight: 500;
+  color: var(--nv-ink-quiet);
+  white-space: nowrap;
+}
+.cnh-status[data-editing] { color: var(--nv-sage-ink); }
+
+/* The tools are part of the page, so they stay shown; only a tiny note hides them (below). */
+.canvas-note-node .cnh-actions {
+  opacity: 1;
+  pointer-events: auto;
+  gap: 0.125rem;
+}
+.canvas-note-node .cnh-act {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.4375rem;
+}
+.cnh-tools {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+.cnh-vsep {
+  width: 1px;
+  height: 1rem;
+  margin: 0 0.25rem;
+  background: var(--note-ink-18);
+}
+/* A narrow note keeps ··· / focus / close; the tools come back once there is room. */
+@container note-header (max-width: 26rem) {
+  .cnh-tools { display: none; }
+}
+.canvas-note-node .canvas-note-header { container-type: inline-size; container-name: note-header; }
+
+/* Table size picker — a raised card under the Table tool. Opaque, no blur. */
+.cnh-table-picker {
+  position: absolute;
+  top: calc(100% + 0.375rem);
+  right: 0;
+  z-index: 20;
+  padding: 0.5rem 0.5rem 0.375rem;
+  border: 1px solid var(--note-ink-18);
+  border-radius: 0.625rem;
+  background: #fffaf3;
+  box-shadow: 0 12px 30px -12px rgba(58, 74, 104, 0.45);
+  outline: none;
+}
+.cnh-table-grid {
+  display: grid;
+  gap: 3px;
+}
+.cnh-table-grid button {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--note-ink-18);
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+}
+.cnh-table-grid button[data-on] {
+  background: color-mix(in oklab, var(--note-table-accent) 22%, transparent);
+  border-color: color-mix(in oklab, var(--note-table-accent) 55%, transparent);
+}
+.cnh-table-size {
+  padding-top: 0.375rem;
+  font: 500 0.6875rem var(--nv-font-body);
+  color: var(--nv-ink-muted);
+}
+
+/* ── Reading column: at most 720px of text, centred, however wide the note opens ── */
+@container note-page (min-width: 26rem) {
+  .canvas-note-node .canvas-note-editor {
+    padding: 2.25rem max(2rem, calc((100cqi - 720px) / 2 + 2rem)) 5rem;
+  }
+  .canvas-note-node .canvas-note-editor > h1:first-child { font-size: 2.4em; font-weight: 600; }
+}
+
+/* ── Meta line under the title (note-meta-line.ts) replaces the sage bar ── */
+.canvas-note-node .canvas-note-editor > h1:first-child { margin-bottom: 0; }
+.canvas-note-node .canvas-note-editor > h1:first-child::after { content: none; }
+.canvas-note-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  margin: 0.625rem 0 1.625rem;
+  font: 500 0.75rem var(--nv-font-body);
+  color: var(--nv-ink-quiet);
+  user-select: none;
+  cursor: default;
+}
+.cnm-tag {
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--canvas-node-note, #915e17) 10%, transparent);
+  color: var(--canvas-node-note, #915e17);
+}
+.cnm-progress[data-complete] { color: var(--nv-sage-ink); }

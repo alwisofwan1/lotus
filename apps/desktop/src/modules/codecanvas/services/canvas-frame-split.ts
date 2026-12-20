@@ -1,5 +1,5 @@
 import type { Node } from "@xyflow/react";
-import { GRID_GAP, SOLO_SMALL_HEIGHT_RATIO, isSmallNode, isTiledCanvasNode, splitIntoSlots } from "./canvas-arrange";
+import { GRID_GAP, isTiledCanvasNode, soloHeightRatio, splitIntoSlots } from "./canvas-arrange";
 import { frameBoxOf } from "./canvas-frame-space";
 import { frameMembers, isFrameNode } from "./canvas-frames";
 import { normalizeFrameSplit, type FrameSplit } from "./canvas-frame-split-data";
@@ -87,7 +87,7 @@ export function liveSplitRows(nodes: readonly Node[], frameId: string): SplitRow
     const first = frameBoxOf(slot[0]);
     const last = frameBoxOf(slot[slot.length - 1]);
     const height =
-      slot.length === 2 ? last.y + last.h - first.y : isSmallNode(slot[0]) ? first.h / SOLO_SMALL_HEIGHT_RATIO : first.h;
+      slot.length === 2 ? last.y + last.h - first.y : first.h / soloHeightRatio(slot[0]);
     const row = rows[rows.length - 1];
     if (!row || Math.abs(first.y - row.top) > 1 || first.x <= prevX) {
       rows.push({ top: first.y, height, slots: [] });

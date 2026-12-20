@@ -103,20 +103,25 @@ describe("arrangeCanvasNodes (adaptive packing)", () => {
   it("does not pair small nodes that are not consecutive in reading order", () => {
     const nodes = [note("s1", 0), agent("hero", 1), note("s2", 2)];
     const boxes = arrangeCanvasNodes(nodes, { fit: { width: 1600, height: 900 } });
-    // 3 slots — each small sits in its own cell column, right-sized (shorter than the hero).
+    // 3 slots — each small sits in its own cell column; a solo note fills its cell like a page.
     const hero = boxes.get("hero")!;
     expect(boxes.get("s1")!.x).not.toBe(boxes.get("s2")!.x);
-    expect(boxes.get("s1")!.height).toBeLessThan(hero.height);
-    expect(boxes.get("s2")!.height).toBeLessThan(hero.height);
+    expect(boxes.get("s1")!.height).toBe(hero.height);
+    expect(boxes.get("s2")!.height).toBe(hero.height);
   });
 
   it("right-sizes a solo small node instead of inflating it to hero height", () => {
-    const nodes = [agent("hero", 0), note("solo", 1)];
-    const boxes = arrangeCanvasNodes(nodes, { fit: { width: 1600, height: 900 } });
+    const task = node("solo", { type: "task", width: 380, height: 260, position: { x: 10, y: 0 } });
+    const boxes = arrangeCanvasNodes([agent("hero", 0), task], { fit: { width: 1600, height: 900 } });
     const hero = boxes.get("hero")!;
     const solo = boxes.get("solo")!;
     expect(solo.width).toBe(hero.width);
     expect(solo.height).toBeLessThan(hero.height * 0.7);
+  });
+
+  it("lets a solo note fill its whole cell, like a page", () => {
+    const boxes = arrangeCanvasNodes([agent("hero", 0), note("solo", 1)], { fit: { width: 1600, height: 900 } });
+    expect(boxes.get("solo")!.height).toBe(boxes.get("hero")!.height);
   });
 
   it("ignores node natural sizes in fit mode — an oversized small node cannot inflate the grid", () => {
