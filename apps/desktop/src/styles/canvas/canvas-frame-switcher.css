@@ -160,11 +160,11 @@
   gap: 0.25rem;
   box-sizing: border-box;
   width: auto;
-  height: 1.625rem;
+  height: var(--cc-bar-h, 1.875rem);
   padding-block: 0;
-  padding-inline: 0.5rem 0.625rem;
+  padding-inline: 0.625rem 0.75rem;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--canvas-accent);
   color: var(--canvas-accent-fg);
   font-size: var(--ds-t-meta);
@@ -177,16 +177,17 @@
 .canvas-cc .canvas-cc-btn.canvas-space-focus-add[data-active="true"] { filter: brightness(0.92); }
 /* In the Overview it stays in place, dimmed: the Overview adds nothing (mockups/canvas-space-overview-merge.html). */
 .canvas-cc .canvas-cc-btn.canvas-space-focus-add:disabled { opacity: 0.35; filter: none; cursor: default; pointer-events: none; }
-/* The Dock sits in its own glass tile at the end, exactly as tall as Add (26px), so the two line up
-   top and bottom; thumbs and Add stand on their own beside it. */
+/* The Dock sits in its own glass tile at the end. Add, the Dock and every pill share one height
+   (--cc-bar-h, 30px): Add and the Dock used to be 26px beside 30px pills (mockups/canvas-header-dawn.html). */
 .canvas-topbar .canvas-topnav.canvas-cc-dock-group {
   flex: none;
   box-sizing: border-box;
-  height: 1.625rem;
+  width: var(--cc-bar-h, 1.875rem);
+  height: var(--cc-bar-h, 1.875rem);
   padding: 0;
-  border-radius: 8px;
+  border-radius: 10px;
 }
-.canvas-topbar .canvas-cc-dock-group .canvas-cc-btn { width: calc(1.625rem - 2px); height: calc(1.625rem - 2px); border-radius: 7px; }
+.canvas-topbar .canvas-cc-dock-group .canvas-cc-btn { width: calc(var(--cc-bar-h, 1.875rem) - 2px); height: calc(var(--cc-bar-h, 1.875rem) - 2px); border-radius: 9px; }
 
 /* Space popover (Space Focus 7/7, mockup canvas-smart-split-full.html #spacepop): the focused pill opens
    it. Rename, the six Space colours, and what is inside. Fixed, so it stays readable at any zoom. */
@@ -295,3 +296,42 @@
 }
 .canvas-level-flash[data-on="true"] { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .canvas-level-flash { transition: none; } }
+
+/* ══ Dawn paper header (mockups/canvas-header-dawn.html, option B), light themes ══
+   The bar wears the panes' paper: the same opaque sheet (--space-sheet-solid) and the theme's gilt edge
+   at half strength, where it wore grey chrome glass beside cream panes. The active Space is a white
+   paper tab lit from below by its own colour; Add is paper with accent ink and fills on hover. */
+.codecanvas-shell[data-canvas-mode="light"] .canvas-topbar :is(.canvas-topnav, .canvas-cc-btn.canvas-space-focus-add) {
+  border: 1px solid color-mix(in oklab, var(--node-glass-border) 50%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, white 70%, transparent), 0 6px 16px -10px color-mix(in oklab, var(--canvas-text) 40%, transparent);
+}
+.codecanvas-shell[data-canvas-mode="light"] .canvas-topbar .canvas-topnav::before {
+  background: var(--space-sheet-solid);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.codecanvas-shell[data-canvas-mode="light"] .canvas-topbar :is(.canvas-frame-chip[aria-current="true"], .canvas-frame-chip[aria-pressed="true"], .canvas-frame-chip[data-space-focus="true"]) {
+  background: color-mix(in oklab, white 65%, var(--space-sheet-solid));
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--node-glass-border) 45%, transparent);
+}
+.codecanvas-shell[data-canvas-mode="light"] .canvas-topbar .canvas-frame-chip[aria-current="true"]::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 1px;
+  height: 2px;
+  border-radius: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--space-color, var(--canvas-accent)) 80%, white), transparent);
+}
+.codecanvas-shell[data-canvas-mode="light"] .canvas-topbar .canvas-cc-btn.canvas-space-focus-add {
+  background: var(--space-sheet-solid);
+  color: var(--canvas-accent);
+}
+.codecanvas-shell[data-canvas-mode="light"] .canvas-topbar .canvas-cc-btn.canvas-space-focus-add:is(:hover, [data-active="true"]) {
+  background: var(--canvas-accent);
+  border-color: var(--canvas-accent);
+  color: var(--canvas-accent-fg);
+  filter: none;
+}

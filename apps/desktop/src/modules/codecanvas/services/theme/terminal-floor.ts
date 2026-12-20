@@ -230,6 +230,11 @@ export function resolveTerminalFloor(theme: CanvasTheme): TerminalFloor {
  */
 export function resolveSpaceSheetFloor(theme: CanvasTheme): TerminalFloor {
   const tint = extractColors(resolveTerminalFloor(theme).background)[0]?.rgb ?? FALLBACK_PAPER;
+  // A light theme's pane is opaque paper (Dawn paper, mockups/pane-surface-revamp.html): the theme's own
+  // glass panel colour laid on its floor, which every pane, its header and its terminal share.
+  if (theme.mode === "light" && theme.material === "glass" && theme.glass) {
+    return { allowTransparency: false, background: format(composite(parseLayer(theme.glass.bg, { rgb: tint, alpha: 0 }), tint)) };
+  }
   return { allowTransparency: false, background: format(composite({ rgb: tint, alpha: CHROME_GLASS_ALPHA }, boardBehindGlass(theme))) };
 }
 

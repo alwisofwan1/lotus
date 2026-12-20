@@ -318,6 +318,11 @@ describe("resolveTerminalFloor — light mode inverts the rule", () => {
 });
 
 describe("resolveSpaceSheetFloor", () => {
+  it("is the theme's glass panel laid on its floor on a light glass theme (one opaque paper)", () => {
+    const dawn = BUILTIN_THEMES.find((t) => t.id === "garden-of-dawn")!;
+    expect(resolveSpaceSheetFloor(dawn).background).toBe("rgb(252, 244, 234)");
+  });
+
   const channels = (c: string) => c.match(/\d+(\.\d+)?/g)!.map(Number);
 
   it("stays an opaque literal on every builtin, light and dark", () => {

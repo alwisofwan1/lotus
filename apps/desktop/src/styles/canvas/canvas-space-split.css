@@ -380,3 +380,49 @@ body[data-space-pane-drag] .canvas-frame-chip[data-frame-id]:not([data-space-foc
 .codecanvas-shell .react-flow [data-terminal-glass="on"] :is(.canvas-terminal-viewport, .canvas-terminal-host, .xterm, .xterm-viewport, .xterm-screen) {
   background: transparent !important;
 }
+
+/* ══ Dawn paper (mockups/pane-surface-revamp.html, option B) ══
+   Each pane gains light from its own kind: a soft wash at the top in that hue and, on the pane you
+   are in, a 2px lip that is brightest in the middle, like light on water. Colour and a line only:
+   no drop shadow (the panes stay shadowless by decision). Every hue is a theme token. */
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node {
+  --pane-hue: var(--canvas-node-task);
+  --pane-lip: transparent;
+  --pane-wash: 14%;
+  --pane-paper: var(--cc-glass-tint, var(--node-floor-solid, rgb(14, 13, 18)));
+  background:
+    linear-gradient(90deg, transparent 4%, var(--pane-lip) 50%, transparent 96%) top / 100% 2px no-repeat,
+    radial-gradient(120% 100% at 50% 0%, color-mix(in oklab, var(--pane-hue) var(--pane-wash), transparent), transparent 100%) top / 100% 120px no-repeat,
+    var(--pane-paper);
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-note-node { --pane-hue: var(--canvas-node-note); }
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-agent-node { --pane-hue: var(--canvas-accent); }
+.codecanvas-shell .react-flow .react-flow__nodes :is(.canvas-terminal-node, .canvas-browser-node) { --pane-hue: var(--canvas-node-info); }
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node:is(.selected, :focus-within) {
+  --pane-lip: color-mix(in oklab, var(--pane-hue) 70%, white);
+}
+
+/* Light themes: one opaque paper for every pane. Glass made two papers in one pane: the frosted
+   wallpaper read grey in the header and the terminal's solid floor peach below it, and the note laid
+   its own fixed cream on top. --space-sheet-solid is now the theme's panel colour on its floor
+   (resolveSpaceSheetFloor), the literal xterm paints too, so header, body and terminal are one sheet.
+   No grain: it darkened the note's paper beside the terminal's, which paints over it. Dark themes keep
+   their glass and the note its own paper. */
+.codecanvas-shell[data-canvas-mode="light"] { --pane-gilt: var(--node-glass-border); }
+.codecanvas-shell[data-canvas-mode="light"] .react-flow .react-flow__nodes .canvas-node {
+  --pane-paper: var(--space-sheet-solid);
+  /* A light paper darkens under any hue: measured, 14% made the note and agent headers read dull
+     (231,221,205 over a 252,244,234 sheet). A trace of colour is all a light theme takes. */
+  --pane-wash: 4%;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  /* The theme's gilt edge (read on the shell: the note re-points --node-glass-border), half
+     strength at rest and full on the pane you are in. */
+  border-color: color-mix(in oklab, var(--pane-gilt) 50%, transparent);
+}
+.codecanvas-shell[data-canvas-mode="light"] .react-flow .react-flow__nodes .canvas-node:is(.selected, :focus-within) {
+  border-color: var(--pane-gilt);
+}
+.codecanvas-shell[data-canvas-mode="light"] .react-flow .react-flow__nodes .canvas-note-node .canvas-note-node-body {
+  background: transparent;
+}
