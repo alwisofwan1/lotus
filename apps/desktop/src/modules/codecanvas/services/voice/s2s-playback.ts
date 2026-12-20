@@ -120,6 +120,11 @@ export function createS2sPlayback(
     player,
     setMuted: (muted: boolean) => {
       setAudioOutputMuted({ gain: masterGain.gain, now: ctx.currentTime, muted });
+      // The master gain silences only what the graph renders NEXT. Measured live: the graph read
+      // 0.0000 RMS within 100 ms of a barge-in, yet the user still heard the cut reply stutter and
+      // loop — audio already handed to the <audio> element's MediaStream pipeline. Muting the
+      // element silences that buffered tail at the output itself.
+      audio.muted = muted;
     },
     dispose: () => {
       if (disposed) return;

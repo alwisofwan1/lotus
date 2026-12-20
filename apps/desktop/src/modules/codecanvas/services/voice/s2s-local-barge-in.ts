@@ -64,3 +64,37 @@ export function shouldTriggerS2sLocalBargeIn({
   if (nowMs - lastTriggerMs < minTriggerGapMs) return false;
   return isS2sSpeechLikeMicChunk(level ?? audioBase64, rmsThreshold);
 }
+
+/** Loud mic chunks in a row (~40 ms each) before a local barge-in fires. One chunk is not enough:
+ *  measured live, a single 0.0835-RMS echo chunk cut the agent's reply 0.9 s in while server VAD
+ *  heard no speech at all. Three chunks (~120 ms) is still faster than server VAD. */
+export const S2S_LOCAL_BARGE_IN_MIN_LOUD_CHUNKS = 3;
+
+export interface S2sLocalBargeInDetector {
+  /** Feed one mic chunk's level; true when this chunk completes a barge-in. */
+  feed(input: { rms: number; agentAudioRecent: boolean; nowMs: number }): boolean;
+  reset(): void;
+}
+
+/** Stateful wrapper over {@link shouldTriggerS2sLocalBargeIn}: requires a run of loud chunks. */
+export function createS2sLocalBargeInDetector(
+  minLoudChunks: number = S2S_LOCAL_BARGE_IN_MIN_LOUD_CHUNKS,
+  rmsThreshold: number = DEFAULT_RMS_THRESHOLD,
+): S2sLocalBargeInDetector {
+  let streak = 0;
+  let lastTriggerMs = 0;
+  return {
+    feed({ rms, agentAudioRecent, nowMs }) {
+      streak = agentAudioRecent && rms >= rmsThreshold ? streak + 1 : 0;
+      if (streak < minLoudChunks) return false;
+      if (!shouldTriggerS2sLocalBargeIn({ audioBase64: "", rms, agentAudioRecent, nowMs, lastTriggerMs, rmsThreshold })) return false;
+      streak = 0;
+      lastTriggerMs = nowMs;
+      return true;
+    },
+    reset() {
+      streak = 0;
+      lastTriggerMs = 0;
+    },
+  };
+}

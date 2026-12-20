@@ -607,7 +607,7 @@ describe("useS2sSession — lifecycle hardening", () => {
     player.interrupt.mockClear();
     player.enqueue.mockClear();
 
-    act(() => capture.onChunk!(pcm16Base64(new Array(64).fill(12_000))));
+    for (let i = 0; i < 3; i++) act(() => capture.onChunk!(pcm16Base64(new Array(64).fill(12_000)))); // a run, not one echo spike
     expect(player.interrupt).toHaveBeenCalled();
     expect(player.setMuted).toHaveBeenCalledWith(true);
     expect(tauri.interrupt).not.toHaveBeenCalled();

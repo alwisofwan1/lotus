@@ -9,7 +9,7 @@ import {
   recordPlayedAudioBytes,
   PCM16_BYTES_PER_SAMPLE,
 } from "./s2s-truncate-policy";
-import { shouldTriggerS2sLocalBargeIn } from "./s2s-local-barge-in";
+import { createS2sLocalBargeInDetector } from "./s2s-local-barge-in";
 import { warnOnReject } from "./s2s-warn-on-reject";
 import type { S2sSessionRefs } from "./s2s-session-types";
 
@@ -50,7 +50,7 @@ export interface S2sAgentAudio {
    *  manual barge-in sends `cancel`; server VAD runs with interrupt_response and cancels by itself. */
   cut: (now: number, holdUntilUserEnd: boolean, cancel?: boolean) => void;
   /** Mic speech over audible agent audio: cut playback locally, before server VAD notices. */
-  maybeLocalBargeIn: (audioBase64: string, rms: number, now: number) => void;
+  maybeLocalBargeIn: (rms: number, now: number) => void;
   /** Server VAD says the user stopped: unmute and keep only a short no-response-id quarantine. */
   onUserSpeechEnd: () => void;
   /** False when this delta belongs to a talked-over or cancelled reply and must not play. */
@@ -78,7 +78,7 @@ export function createS2sAgentAudio(deps: S2sAgentAudioDeps): S2sAgentAudio {
   let noResponseIdDropUntilMs = 0;
   let localBargeInDropUntilMs = 0;
   let recentAgentAudioUntilMs = 0;
-  let lastLocalBargeInAtMs = 0;
+  const localBargeIn = createS2sLocalBargeInDetector();
   let lastReplyResponseId: string | null = null;
   const cancelledResponseIds = new Set<string>();
   // Barge-in truncation accounting. `response.cancel` alone leaves the provider believing it said the
@@ -142,17 +142,9 @@ export function createS2sAgentAudio(deps: S2sAgentAudioDeps): S2sAgentAudio {
     if (autoEndRuntimeRef.current?.hasPendingGracefulEnd()) autoEndRuntimeRef.current.finalizeGracefulEnd();
   };
 
-  const maybeLocalBargeIn = (audioBase64: string, rms: number, now: number) => {
-    if (
-      shouldTriggerS2sLocalBargeIn({
-        audioBase64,
-        rms,
-        agentAudioRecent: now < recentAgentAudioUntilMs || !!playerRef.current?.active,
-        nowMs: now,
-        lastTriggerMs: lastLocalBargeInAtMs,
-      })
-    ) {
-      lastLocalBargeInAtMs = now;
+  const maybeLocalBargeIn = (rms: number, now: number) => {
+    const agentAudioRecent = now < recentAgentAudioUntilMs || !!playerRef.current?.active;
+    if (localBargeIn.feed({ rms, agentAudioRecent, nowMs: now })) {
       localBargeInDropUntilMs = now + LOCAL_BARGE_IN_DROP_MS;
       cut(now, false);
     }
@@ -234,7 +226,7 @@ export function createS2sAgentAudio(deps: S2sAgentAudioDeps): S2sAgentAudio {
     noResponseIdDropUntilMs = 0;
     localBargeInDropUntilMs = 0;
     recentAgentAudioUntilMs = 0;
-    lastLocalBargeInAtMs = 0;
+    localBargeIn.reset();
     lastReplyResponseId = null;
     cancelledResponseIds.clear();
     // A new socket (and a new player) makes the old item and played-sample baseline meaningless.

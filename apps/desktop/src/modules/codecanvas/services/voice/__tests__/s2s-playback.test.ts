@@ -20,7 +20,7 @@ class FakeAudioContext {
   }
   createGain() {
     return {
-      gain: { value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), cancelScheduledValues: vi.fn() },
+      gain: { value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), cancelScheduledValues: vi.fn(), setTargetAtTime: vi.fn() },
       connect: vi.fn(),
       disconnect: vi.fn(),
     };
@@ -41,6 +41,7 @@ class FakeAudioContext {
 class FakeAudio {
   srcObject: unknown = null;
   autoplay = false;
+  muted = false;
   play() {
     return Promise.resolve();
   }
@@ -74,6 +75,25 @@ describe("createS2sPlayback — dispose", () => {
     playback.dispose();
 
     expect(destTrack.stop).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("createS2sPlayback — mute", () => {
+  it("mutes the <audio> element too, so audio already in its pipeline cannot play after a barge-in", async () => {
+    const { createS2sPlayback } = await import("../s2s-playback");
+    const audios: FakeAudio[] = [];
+    (globalThis as unknown as { Audio: unknown }).Audio = class extends FakeAudio {
+      constructor() {
+        super();
+        audios.push(this);
+      }
+    };
+    const playback = createS2sPlayback(24000);
+
+    playback.setMuted(true);
+    expect(audios[0].muted).toBe(true);
+    playback.setMuted(false);
+    expect(audios[0].muted).toBe(false);
   });
 });
 

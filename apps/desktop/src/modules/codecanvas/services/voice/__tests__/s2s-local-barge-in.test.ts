@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isS2sSpeechLikeMicChunk, s2sMicChunkRms, shouldTriggerS2sLocalBargeIn } from "../s2s-local-barge-in";
+import {
+  createS2sLocalBargeInDetector,
+  isS2sSpeechLikeMicChunk,
+  s2sMicChunkRms,
+  shouldTriggerS2sLocalBargeIn,
+} from "../s2s-local-barge-in";
 
 function pcm16Base64(samples: number[]): string {
   const bytes = new Uint8Array(samples.length * 2);
@@ -83,5 +88,30 @@ describe("shouldTriggerS2sLocalBargeIn", () => {
       shouldTriggerS2sLocalBargeIn({ audioBase64: "not-base64", rms: level, agentAudioRecent: true, nowMs: 1_000, lastTriggerMs: 0 }),
     ).toBe(true);
     expect(s2sMicChunkRms("not-base64")).toBe(0);
+  });
+});
+
+describe("createS2sLocalBargeInDetector", () => {
+  const loud = { rms: 0.0835, agentAudioRecent: true };
+
+  it("ignores one loud chunk: a single echo spike must not cut the reply", () => {
+    const detector = createS2sLocalBargeInDetector();
+    expect(detector.feed({ ...loud, nowMs: 1_000 })).toBe(false);
+    expect(detector.feed({ rms: 0.01, agentAudioRecent: true, nowMs: 1_040 })).toBe(false);
+    expect(detector.feed({ ...loud, nowMs: 1_080 })).toBe(false);
+  });
+
+  it("fires on the third loud chunk in a row", () => {
+    const detector = createS2sLocalBargeInDetector();
+    expect(detector.feed({ ...loud, nowMs: 1_000 })).toBe(false);
+    expect(detector.feed({ ...loud, nowMs: 1_040 })).toBe(false);
+    expect(detector.feed({ ...loud, nowMs: 1_080 })).toBe(true);
+  });
+
+  it("never fires without recent agent audio, and keeps the rate limit after a trigger", () => {
+    const detector = createS2sLocalBargeInDetector();
+    for (let t = 0; t < 5; t++) expect(detector.feed({ rms: 0.5, agentAudioRecent: false, nowMs: 1_000 + t * 40 })).toBe(false);
+    [1_000, 1_040, 1_080].forEach((nowMs, i) => expect(detector.feed({ ...loud, nowMs })).toBe(i === 2));
+    [1_120, 1_160, 1_200].forEach((nowMs) => expect(detector.feed({ ...loud, nowMs })).toBe(false));
   });
 });

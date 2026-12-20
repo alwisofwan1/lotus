@@ -69,7 +69,7 @@ export function createS2sMicCapture(deps: S2sMicCaptureDeps): S2sMicCapture {
             autoEndRuntimeRef.current?.markActivity(now);
             autoEndRuntimeRef.current?.markTurnActive();
           }
-          agentAudio.maybeLocalBargeIn(b64, level, now);
+          agentAudio.maybeLocalBargeIn(level, now);
           const sid = sessionIdRef.current;
           if (sid) void portRef.current.s2s.send(sid, b64).catch(() => {});
         },
