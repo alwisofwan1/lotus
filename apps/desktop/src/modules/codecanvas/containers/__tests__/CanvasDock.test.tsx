@@ -3,11 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { Node } from "@xyflow/react";
 import type { CanvasDock as CanvasDockState } from "../../hooks/useCanvasDock";
 
-vi.mock("@/modules/automation", () => ({
-  AutomationPanel: ({ onClose, waitingElsewhere = [] }: { onClose: () => void; waitingElsewhere?: { id: string; source: string; title: string; onOpen: () => void }[] }) => (
+vi.mock("../../components/dock/apps/DockAutomationView", () => ({
+  DockAutomationView: ({ waitingElsewhere = [] }: { waitingElsewhere?: { id: string; source: string; title: string; onOpen: () => void }[] }) => (
     <div data-testid="automation-panel">
       <input aria-label="Draft" />
-      <button type="button" onClick={onClose}>panel close</button>
       {waitingElsewhere.map((item) => (
         <button key={item.id} type="button" onClick={item.onOpen}>
           {`elsewhere ${item.source} ${item.title}`}
@@ -17,9 +16,9 @@ vi.mock("@/modules/automation", () => ({
   ),
 }));
 
-vi.mock("@/modules/factory", () => ({
-  createTauriFactoryRunActions: () => ({}),
-  FactorySurface: ({ focusKey, newRun, agents, onOpenTasks }: { focusKey: string | null; newRun?: { repos: unknown[] }; agents?: { repos: unknown[] }; onOpenTasks?: () => void }) => (
+vi.mock("@/modules/factory", () => ({ createTauriFactoryRunActions: () => ({}) }));
+vi.mock("../../components/dock/apps/DockFactoryAppView", () => ({
+  DockFactoryAppView: ({ focusKey, newRun, agents, onOpenTasks }: { focusKey: string | null; newRun?: { repos: unknown[] }; agents?: { repos: unknown[] }; onOpenTasks?: () => void }) => (
     <div data-testid="factory-surface" data-new-run-repos={newRun?.repos.length ?? "none"} data-agent-repos={agents?.repos.length ?? "none"}>
       {focusKey ?? "list"}
       {onOpenTasks ? <button type="button" onClick={onOpenTasks}>factory open tasks</button> : null}
@@ -36,8 +35,8 @@ vi.mock("@/modules/workspace-shell/hooks/useFactorySources", () => ({ useFactory
 
 const sharedBoard = { setViewing: vi.fn(), board: { tasks: [] }, activities: new Map(), vault: {}, githubSources: [{ id: "gh-1", repo: "o/r" }] };
 vi.mock("@/modules/workspace-shell/hooks/TrackerBoardProvider", () => ({ useOptionalSharedTrackerBoard: () => sharedBoard }));
-vi.mock("@/modules/tasks/containers/TasksSurface", () => ({
-  TasksSurface: (props: { initialSelectedTaskId: string | null; spawner: unknown; delegateUnavailable?: string; defaultTargetFolder?: string | null; canvasTasks?: { ids: ReadonlySet<string>; reveal: (taskId: string) => void }; agentJump?: { has: (cellId: string) => boolean; show: (task: { cellId?: string }) => void }; onOpenFactoryRun: (repo: string, issue: number) => void }) => (
+vi.mock("../../components/dock/apps/DockTasksView", () => ({
+  DockTasksView: (props: { initialSelectedTaskId: string | null; spawner: unknown; delegateUnavailable?: string; defaultTargetFolder?: string | null; canvasTasks?: { ids: ReadonlySet<string>; reveal: (taskId: string) => void }; agentJump?: { has: (cellId: string) => boolean; show: (task: { cellId?: string }) => void }; onOpenFactoryRun: (repo: string, issue: number) => void }) => (
     <div data-testid="tasks-surface" data-open={props.initialSelectedTaskId ?? "list"} data-spawner={String(props.spawner)} data-folder={props.defaultTargetFolder ?? ""}>
       {props.delegateUnavailable}
       {[...(props.canvasTasks?.ids ?? [])].map((id) => (
@@ -51,8 +50,8 @@ vi.mock("@/modules/tasks/containers/TasksSurface", () => ({
   ),
 }));
 
-vi.mock("../../components/CodeDockApp", () => ({
-  CodeDockApp: ({ rootDir, request }: { rootDir: string | null; request: { path: string } | null }) => (
+vi.mock("../../components/dock/apps/DockCodeView", () => ({
+  DockCodeView: ({ rootDir, request }: { rootDir: string | null; request: { path: string } | null }) => (
     <div data-testid="code-app" data-root={rootDir ?? ""} data-open={request?.path ?? ""}>
       <div className="monaco-editor">
         <textarea aria-label="Editor input" />
@@ -97,23 +96,23 @@ describe("CanvasDock", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("is a tabbed sheet: tabs on top, no side rail, Automation as a fifth tab while it shows", () => {
+  it("is a tabbed sheet: all six apps as tabs on top, no side rail", () => {
     const { container } = render(<CanvasDock {...base} dock={dockState()} />);
     const aside = screen.getByRole("complementary", { name: "Dock" });
     expect(aside).toHaveClass("nodrag", "nopan", "nowheel");
     expect(container.querySelector(".canvas-dock-rail")).toBeNull();
     expect(aside.firstElementChild).toHaveClass("canvas-dock-head");
     expect(screen.getByTestId("automation-panel")).toBeInTheDocument();
-    const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent);
-    expect(tabs).toEqual(["Inbox", "Agents", "Tasks", "Code", "Automation"]);
+    const tabs = screen.getAllByRole("tab").map((tab) => tab.getAttribute("aria-label"));
+    expect(tabs).toEqual(["Inbox", "Agents", "Tasks", "Code", "Automation", "Factory"]);
     expect(screen.getByRole("tab", { name: "Automation" })).toHaveAttribute("aria-selected", "true");
     // The body is the selected tab's panel.
     expect(screen.getByRole("tabpanel")).toHaveAccessibleName("Automation");
   });
 
-  it("shows four tabs when an always-there app is showing", () => {
+  it("shows the same six tabs whichever app is showing", () => {
     render(<CanvasDock {...base} dock={dockState({ app: "fleet" })} />);
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Inbox", "Agents", "Tasks", "Code"]);
+    expect(screen.getAllByRole("tab")).toHaveLength(6);
   });
 
   it("closes on Escape from inside, and on its Close button", () => {
@@ -152,21 +151,17 @@ describe("CanvasDock", () => {
     });
   });
 
-  it("says in the ⋯ menu what waits in Automation", () => {
+  it("marks Automation's tab when something waits in it, with no ⋯ menu any more", () => {
     render(<CanvasDock {...base} dock={dockState({ app: "fleet", waiting: [{ app: "automation", label: "Automation", count: 4 }], waitingTotal: 4 })} />);
-    fireEvent.click(screen.getByRole("button", { name: "More Dock apps" }));
-    expect(screen.getByRole("menuitem", { name: /^Automation/ })).toHaveTextContent("4 waiting");
+    expect(screen.queryByRole("button", { name: "More Dock apps" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Automation, 4 waiting" })).toBeInTheDocument();
   });
 
-  it("hosts Factory from the ⋯ menu, which says how many runs need you", () => {
-    const dock = dockState({ app: "fleet", waiting: [{ app: "factory", label: "Factory", count: 2 }], waitingTotal: 2 });
+  it("hosts Factory from its own tab and opens the run it was asked to show", () => {
+    const dock = dockState({ app: "fleet" });
     const { rerender } = render(<CanvasDock {...base} dock={dock} />);
-    fireEvent.click(screen.getByRole("button", { name: "More Dock apps" }));
-    const item = screen.getByRole("menuitem", { name: /^Factory/ });
-    expect(item).toHaveTextContent("2 waiting");
-    fireEvent.click(item);
+    fireEvent.click(screen.getByRole("tab", { name: "Factory" }));
     expect(dock.show).toHaveBeenCalledWith("factory");
-    expect(screen.queryByRole("menu")).toBeNull();
     rerender(<CanvasDock {...base} dock={dockState({ app: "factory", factory: { ...dock.factory, focusKey: "o/r#6" } })} />);
     expect(screen.getByTestId("factory-surface")).toHaveTextContent("o/r#6");
   });
@@ -199,8 +194,8 @@ describe("CanvasDock", () => {
     const { container } = render(<CanvasDock {...base} fleet={{ ...fleet, nodes, onFocusNode }} dock={dockState({ app: "fleet" })} />);
     expect(screen.queryByTestId("automation-panel")).toBeNull();
     expect(screen.getByRole("tab", { name: "Agents" })).toHaveAttribute("aria-selected", "true");
-    expect(container.querySelector(".canvas-dock-fleet")).toHaveTextContent("build-server");
-    const row = container.querySelector<HTMLElement>(".canvas-dock-fleet .canvas-fleet-focus");
+    expect(container.querySelector(".dock-agents")).toHaveTextContent("build-server");
+    const row = container.querySelector<HTMLElement>(".dock-agents .dock-row-main");
     expect(row).not.toBeNull();
     fireEvent.click(row!);
     expect(onFocusNode).toHaveBeenCalledWith("t1", expect.anything());
@@ -268,9 +263,9 @@ describe("CanvasDock", () => {
 
     it("puts the Dock apps' asks in Fleet's lane, each opening where it is answered", () => {
       render(<CanvasDock {...base} fleet={{ ...fleet, registry: createAgentStatusRegistry() }} dock={dockState({ app: "fleet", asks: [automationAsk] })} />);
-      const lane = screen.getByTestId("needs-you-lane");
-      expect(lane).toHaveAccessibleName("Needs you — 1 waiting");
-      fireEvent.click(screen.getByRole("button", { name: /^Open PR #7 in Automation/ }));
+      const lane = screen.getByRole("region", { name: "Needs you" });
+      expect(lane).toHaveTextContent("PR #7");
+      fireEvent.click(screen.getByRole("button", { name: /^PR #7/ }));
       expect(automationAsk.onOpen).toHaveBeenCalled();
     });
   });
@@ -279,7 +274,7 @@ describe("CanvasDock", () => {
     it("hosts the shared board's Tasks, polled while it shows, with Delegate saying it is not ready", () => {
       const showFactoryRun = vi.fn();
       const { unmount } = render(<CanvasDock {...base} dock={dockState({ app: "tasks", showFactoryRun, tasks: { focus: { id: "t1", seq: 1 } }, waiting: [{ app: "tasks", label: "Tasks", count: 2 }] })} />);
-      expect(screen.getByRole("tab", { name: "Tasks" })).toHaveAttribute("aria-selected", "true");
+      expect(screen.getByRole("tab", { name: /^Tasks/ })).toHaveAttribute("aria-selected", "true");
       const surface = screen.getByTestId("tasks-surface");
       expect(surface).toHaveAttribute("data-open", "t1");
       expect(surface).toHaveAttribute("data-spawner", "null");

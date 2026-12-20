@@ -28,18 +28,21 @@ describe("Canvas Dock grounds", () => {
     expect(au).toMatch(/\[data-variant="dock"\] \.au-form-foot \{[^}]*background-color: var\(--au-float-ground/);
   });
 
-  it("is opaque: a solid ground, no backdrop blur, no glass token", () => {
+  it("is opaque: the panes' paper sheet, no backdrop blur, no glass token", () => {
     const dock = css("canvas/canvas-dock.css");
     const shell = dock.match(/\.canvas-dock \{[^}]*\}/)?.[0] ?? "";
-    expect(shell).toMatch(/background: var\(--dock-ground\);/);
-    expect(shell).toMatch(/backdrop-filter: none;/);
+    // The ground is the same opaque sheet every Space pane wears, so the Dock follows the canvas style.
+    expect(shell).toMatch(/--dock-ground: var\(--space-sheet-solid, var\(--node-floor-solid/);
+    expect(shell).toMatch(/var\(--dock-ground\);\s*backdrop-filter: none;/);
     expect(shell).not.toMatch(/--cc-chrome-bg|--cc-chrome-blur/);
-    // Every ground starts from the opaque floor, and the surface tint loses its alpha first.
-    expect(shell).toMatch(/--dock-tint: rgb\(from var\(--canvas-surface-r[^;]*r g b \/ 1\)/);
-    for (const name of ["ground", "sunk"]) {
-      expect(shell).toMatch(new RegExp(`--dock-${name}: color-mix\\(in oklab, var\\(--dock-tint\\) \\d+%, var\\(--node-floor-solid`));
-    }
+    expect(shell).toMatch(/--dock-sunk: color-mix\(in oklab, var\(--canvas-text[^)]*\) \d+%, var\(--dock-ground\)\)/);
     expect(shell).toMatch(/--dock-raised: color-mix\(in oklab, #ffffff \d+%, var\(--dock-ground\)\)/);
+  });
+
+  it("keeps the window's global glass ground off the Dock body, so the paper shows (0,3,0 beats 0,2,0)", () => {
+    const body = css("canvas/canvas-dock.css").match(/\.canvas-dock \.ws-shell\.canvas-dock-body \{[^}]*\}/)?.[0] ?? "";
+    expect(body).toMatch(/background: transparent;/);
+    expect(css("workspace-shell.css")).toMatch(/\[data-window-glass="true"\] \.ws-shell \{\s*background: var\(--ds-glass-ground\);/);
   });
 
   it("turns the hosted app's tints into grounds, beating .ws-shell's own block", () => {
@@ -54,8 +57,8 @@ describe("Canvas Dock grounds", () => {
     expect(dock).toMatch(/\.canvas-dock \.tk-modal-backdrop \{ background: var\(--dock-scrim\); \}/);
     expect(dock).toMatch(/\.canvas-dock \.tk-modal \{[^}]*background: var\(--dock-raised\)/);
     expect(dock).toMatch(/\.canvas-dock \.tk-nav \{ background: var\(--dock-sunk\); \}/);
-    // The ⋯ menu is a popup too: raised, never the tinted chrome glass.
-    expect(dock).toMatch(/\.canvas-dock-menu \{[^}]*background: var\(--dock-raised\)/);
+    // The scope menu is a popup too: raised, never the tinted chrome glass.
+    expect(css("canvas/dock-frame.css")).toMatch(/\.dock-scope-menu \{[^}]*background: var\(--dock-raised\)/);
   });
 
   it("puts Factory's New run sheet on a raised card over a scrim", () => {

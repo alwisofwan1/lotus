@@ -168,7 +168,8 @@ function doer(action: FactoryChiefAction, item: FactoryChiefItem, h: FactoryChie
   }
 }
 
-function ChiefDetail({ item, handlers, now }: { item: FactoryChiefItem; handlers: FactoryChiefHandlers; now: number }) {
+/** One Chief of Staff item in full: its reason, actions and log. Hosts with their own list (the Dock) mount it alone. */
+export function ChiefDetail({ item, handlers, now }: { item: FactoryChiefItem; handlers: FactoryChiefHandlers; now: number }) {
   const [busy, setBusy] = useState<FactoryChiefAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const offered = item.actions.flatMap((action) => {

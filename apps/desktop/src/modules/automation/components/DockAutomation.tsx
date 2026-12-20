@@ -2,6 +2,7 @@
 
 import { ChevronLeft, Play, Settings2, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { EmptyState, MenuItem, MenuSeparator, OverflowMenu, Switch } from "@/components/resource/resource-kit";
 
@@ -32,6 +33,7 @@ export function DockAutomation({
   slackConnected = false,
   onBack,
   onDeleted,
+  menuTarget,
 }: {
   automation: Automation;
   runs: AutomationRun[];
@@ -45,6 +47,11 @@ export function DockAutomation({
   slackConnected?: boolean;
   onBack: () => void;
   onDeleted: () => void;
+  /**
+   * A host with its own back bar (the Canvas Dock's app frame) passes where the ⋯ menu goes; this
+   * page then draws no header of its own. Null is a slot not mounted yet. Absent: its own header.
+   */
+  menuTarget?: HTMLElement | null;
 }) {
   const [notice, setNotice] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -90,28 +97,36 @@ export function DockAutomation({
           ? { tone: "plain" as const, text: `Next run ${formatWhen(a.nextRunMs)}` }
           : next;
 
+  const menu = (
+    <OverflowMenu label="More actions">
+      {isPrompt ? (
+        <MenuItem icon={<Play size={14} />} onSelect={runNow}>
+          Run now
+        </MenuItem>
+      ) : null}
+      <MenuItem icon={<Settings2 size={14} />} onSelect={onEdit}>
+        All settings
+      </MenuItem>
+      <MenuSeparator />
+      <MenuItem icon={<Trash2 size={14} />} tone="danger" onSelect={() => setConfirmDelete(true)}>
+        Delete
+      </MenuItem>
+    </OverflowMenu>
+  );
+
   return (
     <>
-      <header className="au-dhead au-dhead--back">
-        <button type="button" className="au-dock-backlink" aria-label="Back to automations" onClick={onBack}>
-          <ChevronLeft size={15} strokeWidth={1.75} aria-hidden />
-          Automations
-        </button>
-        <OverflowMenu label="More actions">
-          {isPrompt ? (
-            <MenuItem icon={<Play size={14} />} onSelect={runNow}>
-              Run now
-            </MenuItem>
-          ) : null}
-          <MenuItem icon={<Settings2 size={14} />} onSelect={onEdit}>
-            All settings
-          </MenuItem>
-          <MenuSeparator />
-          <MenuItem icon={<Trash2 size={14} />} tone="danger" onSelect={() => setConfirmDelete(true)}>
-            Delete
-          </MenuItem>
-        </OverflowMenu>
-      </header>
+      {menuTarget === undefined ? (
+        <header className="au-dhead au-dhead--back">
+          <button type="button" className="au-dock-backlink" aria-label="Back to automations" onClick={onBack}>
+            <ChevronLeft size={15} strokeWidth={1.75} aria-hidden />
+            Automations
+          </button>
+          {menu}
+        </header>
+      ) : menuTarget ? (
+        createPortal(menu, menuTarget)
+      ) : null}
 
       <div className="au-main-scroll">
         <div className="au-main-inner au-dauto">

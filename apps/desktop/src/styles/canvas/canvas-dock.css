@@ -20,16 +20,29 @@
      Each ground is the theme's opaque floor with the raised surface's colour laid over it; the
      rgb(from …) strips that surface's own alpha, so no theme can make these see-through.
      sunk = sidebars, ground = the Dock and its lists, raised = popups and menus. */
-  --dock-tint: rgb(from var(--canvas-surface-r, rgba(28, 25, 22, 0.86)) r g b / 1);
-  --dock-ground: color-mix(in oklab, var(--dock-tint) 82%, var(--node-floor-solid, #16151d));
-  --dock-sunk: color-mix(in oklab, var(--dock-tint) 41%, var(--node-floor-solid, #16151d));
+  /* 2026-12-20 (mockups/dock-redesign.html): the Dock wears the panes' paper — the same opaque
+     sheet every Space pane and the top bar use (--space-sheet-solid), so it follows the active
+     canvas style instead of carrying a chrome tint of its own. Ink is the theme's canvas text. */
+  --dock-ground: var(--space-sheet-solid, var(--node-floor-solid, #16151d));
+  --dock-sunk: color-mix(in oklab, var(--canvas-text, #f7f2ea) 5%, var(--dock-ground));
   --dock-raised: color-mix(in oklab, #ffffff 5%, var(--dock-ground));
   --dock-scrim: color-mix(in oklab, var(--node-floor-solid, #16151d) 72%, transparent);
-  background: var(--dock-ground);
+  --dock-ink: var(--canvas-text, #f7f2ea);
+  --dock-muted: color-mix(in oklab, var(--dock-ink) 66%, transparent);
+  --dock-quiet: color-mix(in oklab, var(--dock-ink) 46%, transparent);
+  --dock-line: color-mix(in oklab, var(--dock-ink) 10%, transparent);
+  --dock-line-2: color-mix(in oklab, var(--dock-ink) 17%, transparent);
+  --dock-fill: color-mix(in oklab, var(--dock-ink) 5%, transparent);
+  --dock-accent: var(--canvas-accent, #e8663d);
+  color: var(--dock-ink);
+  /* A 2px lip in the accent along the top edge (the panes' focus lip), then the paper. */
+  background:
+    linear-gradient(90deg, transparent 4%, color-mix(in oklab, var(--dock-accent) 60%, white) 50%, transparent 96%) top / 100% 2px no-repeat,
+    var(--dock-ground);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border: 1px solid var(--cc-chrome-border, rgba(255, 255, 255, 0.09));
-  border-radius: 18px;
+  border-radius: 14px;
   box-shadow: var(--cc-chrome-shadow, 0 14px 34px -10px rgb(0 0 0 / 0.3));
   animation: canvas-dock-in var(--canvas-motion-overlay, 220ms) var(--canvas-ease-out-expo, ease-out);
   transition:
@@ -67,6 +80,16 @@
   --au-float-ground: var(--node-floor-solid, #16151d);
   --au-float-tint: linear-gradient(var(--canvas-surface-r, rgba(28, 25, 22, 0.86)), var(--canvas-surface-r, rgba(28, 25, 22, 0.86)));
   --rs-on-fg: var(--node-floor-solid, #16151d);
+}
+
+/* The workspace shell paints the window's glass ground on every .ws-shell
+   ([data-window-glass="true"] .ws-shell, 0,2,0) — the GLOBAL theme's colour, light grey or near
+   black, laid over the Dock's paper. Measured 2026-12-20: body rgba(232,230,227,0.9) over an
+   rgb(24,20,13) Lakeside sheet. In the Dock the paper is the ground, so the body stays clear (0,3,0). */
+.canvas-dock .ws-shell.canvas-dock-body {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 /* Fleet in the Dock: the focus rail's rows and needs-you lane, on the Dock's ground instead of their own glass. */
@@ -132,37 +155,71 @@
   box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.7);
 }
 .canvas-dock .fa-issue-list { background: var(--dock-sunk); }
-/* The sheet's header (mockup .dhead): tabs, then ⋯, Widen and Close. */
+/* The sheet's app row (mockups/dock-redesign.html): six apps as tabs, then Widen and Close. An
+   inactive tab is its icon; the active one is a raised tile with its name, which slides open. */
 .canvas-dock-head {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 10px 10px 8px 12px;
+  gap: 2px;
+  padding: 10px 10px 6px;
 }
-.canvas-dock-tabs { display: flex; flex: 1 1 auto; gap: 2px; min-width: 0; overflow: hidden; }
+.canvas-dock-tabs { position: relative; display: flex; flex: 1 1 auto; gap: 2px; min-width: 0; overflow: hidden; }
+/* One raised tile that slides to the selected tab (useDockTabThumb). Same duration and curve as the
+   label opening, so the tile and the tab grow together; transform + width only. */
+.canvas-dock-tab-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 30px;
+  width: 0;
+  opacity: 0;
+  border-radius: 9px;
+  background: var(--dock-raised);
+  box-shadow: 0 0 0 1px var(--dock-line-2), 0 1px 2px rgb(0 0 0 / 0.06);
+  pointer-events: none;
+  transition:
+    transform var(--dock-tab-motion, 300ms) var(--dock-tab-ease, cubic-bezier(0.2, 0.8, 0.2, 1)),
+    width var(--dock-tab-motion, 300ms) var(--dock-tab-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
 .canvas-dock-tab {
-  display: flex;
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 11px;
+  height: 30px;
+  padding: 0 9px;
   border: 0;
   border-radius: 9px;
   background: transparent;
-  color: var(--cc-chrome-ink-muted, #97939f);
-  font: 500 12.5px/1 var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+  color: var(--dock-muted);
+  font: 600 12.5px/1 var(--font-sans, ui-sans-serif, system-ui, sans-serif);
   white-space: nowrap;
   cursor: pointer;
   transition: background var(--canvas-motion-fast, 130ms) var(--canvas-ease-out), color var(--canvas-motion-fast, 130ms) var(--canvas-ease-out);
 }
-.canvas-dock-tab:hover { color: var(--cc-chrome-ink, #eae8f0); }
-/* Same selected tile as the Tool Rail: a soft raised fill, never a loud pill. */
-.canvas-dock-tab[aria-selected="true"] {
-  background: var(--cc-chrome-fill-on, color-mix(in srgb, var(--canvas-text, #fff) 13%, transparent));
-  color: var(--cc-chrome-ink, #fff);
+.canvas-dock-tab:not([aria-selected="true"]):hover { background: var(--dock-fill); color: var(--dock-ink); }
+/* The label opens and fades in with the thumb; the gap before it closes with it, so an icon-only
+   tab is exactly square. */
+.canvas-dock-tab-label {
+  max-width: 0;
+  margin-left: -6px;
+  opacity: 0;
+  overflow: hidden;
+  transition:
+    max-width var(--dock-tab-motion, 300ms) var(--dock-tab-ease, cubic-bezier(0.2, 0.8, 0.2, 1)),
+    margin-left var(--dock-tab-motion, 300ms) var(--dock-tab-ease, cubic-bezier(0.2, 0.8, 0.2, 1)),
+    opacity 160ms ease;
 }
-/* The Inbox count — the attention colour, as on the Dock button's badge (.canvas-dock-badge). */
+.canvas-dock-tab[aria-selected="true"] { color: var(--dock-ink); }
+.canvas-dock-tab[aria-selected="true"] .canvas-dock-tab-label {
+  max-width: 96px;
+  margin-left: 0;
+  opacity: 1;
+  transition-delay: 0s, 0s, 90ms;
+}
+/* What waits: a count on the active tab, a dot on the others — the attention colour. */
 .canvas-dock-tab-count {
   min-width: 16px;
   padding: 1px 6px;
@@ -173,52 +230,32 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+.canvas-dock-tab-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: oklch(0.7 0.17 295);
+  box-shadow: 0 0 0 2px var(--dock-ground);
+}
 .canvas-dock-icon-btn {
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 8px;
   background: transparent;
-  color: var(--cc-chrome-ink-muted, #97939f);
+  color: var(--dock-muted);
   cursor: pointer;
   transition: background var(--canvas-motion-fast, 130ms) var(--canvas-ease-out), color var(--canvas-motion-fast, 130ms) var(--canvas-ease-out);
 }
 .canvas-dock-icon-btn:hover,
-.canvas-dock-icon-btn[aria-expanded="true"] { background: var(--cc-chrome-fill, color-mix(in srgb, var(--canvas-text, #fff) 8%, transparent)); color: var(--cc-chrome-ink, #eae8f0); }
-:is(.canvas-dock-tab, .canvas-dock-icon-btn, .canvas-dock-menu-item, .canvas-dock-card):focus-visible { outline: 2px solid var(--canvas-accent, #e8663d); outline-offset: 1px; }
-
-/* ⋯: Automation and Factory, on a raised card. */
-.canvas-dock-more { position: relative; }
-.canvas-dock-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  min-width: 180px;
-  padding: 5px;
-  border-radius: 12px;
-  background: var(--dock-raised);
-  border: 1px solid var(--cc-chrome-border-hi, rgba(255, 255, 255, 0.15));
-  box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.7);
-}
-.canvas-dock-menu-item {
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  padding: 8px 10px;
-  text-align: left;
-  color: var(--cc-chrome-ink, #eae8f0);
-  font: 500 12.5px/1.3 var(--font-sans, ui-sans-serif, system-ui, sans-serif);
-  cursor: pointer;
-}
-.canvas-dock-menu-item:hover,
-.canvas-dock-menu-item:focus-visible { background: var(--cc-chrome-fill, color-mix(in srgb, var(--canvas-text, #fff) 8%, transparent)); }
-.canvas-dock-menu-item small { display: block; margin-top: 2px; font-size: 11px; font-weight: 400; color: var(--cc-chrome-ink-muted, #97939f); }
+.canvas-dock-icon-btn[aria-expanded="true"] { background: var(--dock-fill); color: var(--dock-ink); }
+:is(.canvas-dock-tab, .canvas-dock-icon-btn, .canvas-dock-card):focus-visible { outline: 2px solid var(--dock-accent); outline-offset: 1px; }
 
 /* Inbox: one calm list of what waits (mockup .card). One quiet "Open", no inline approve. */
 .canvas-dock-inbox { height: 100%; overflow: auto; padding: 4px 12px 12px; color: var(--canvas-text, #f7f2ea); }
@@ -285,4 +322,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .canvas-dock { animation: none; transition: none; }
+  .canvas-dock-tab-thumb, .canvas-dock-tab-label { transition: none; }
 }

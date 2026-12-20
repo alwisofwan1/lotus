@@ -31,7 +31,7 @@ describe("CanvasDockHeader", () => {
     renderHeader("tasks");
     expect(screen.getByRole("tablist", { name: "Dock apps" })).toBeInTheDocument();
     const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((tab) => tab.tabIndex)).toEqual([-1, -1, 0, -1]);
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([-1, -1, 0, -1, -1, -1]);
   });
 
   it("moves and selects with the arrow keys, wrapping at the ends, and Home/End", () => {
@@ -41,9 +41,9 @@ describe("CanvasDockHeader", () => {
     expect(props.onShow).toHaveBeenLastCalledWith("fleet");
     expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Agents" }));
     fireEvent.keyDown(inbox, { key: "ArrowLeft" });
-    expect(props.onShow).toHaveBeenLastCalledWith("code");
+    expect(props.onShow).toHaveBeenLastCalledWith("factory");
     fireEvent.keyDown(inbox, { key: "End" });
-    expect(props.onShow).toHaveBeenLastCalledWith("code");
+    expect(props.onShow).toHaveBeenLastCalledWith("factory");
     fireEvent.keyDown(inbox, { key: "Home" });
     expect(props.onShow).toHaveBeenLastCalledWith("inbox");
   });
@@ -53,31 +53,21 @@ describe("CanvasDockHeader", () => {
     expect(screen.getByRole("tab", { name: "Inbox, 5 waiting" })).toHaveTextContent("5");
   });
 
-  it("puts Automation and Factory behind ⋯; Escape closes only the menu, an outside press closes it too", () => {
-    const { props, parentKeyDown } = renderHeader("inbox");
-    const more = screen.getByRole("button", { name: "More Dock apps" });
-    fireEvent.click(more);
-    expect(more).toHaveAttribute("aria-expanded", "true");
-    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: /^Automation/ }));
-    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
-    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: /^Factory/ }));
-    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-    expect(screen.queryByRole("menu")).toBeNull();
-    // The Dock's own Escape (close) never sees it.
-    expect(parentKeyDown.mock.calls.some(([event]) => event.key === "Escape")).toBe(false);
-    fireEvent.click(more);
-    fireEvent.pointerDown(document.body);
-    expect(screen.queryByRole("menu")).toBeNull();
-    fireEvent.click(more);
-    fireEvent.click(screen.getByRole("menuitem", { name: /^Automation/ }));
-    expect(props.onShow).toHaveBeenCalledWith("automation");
+  it("shows all six apps as tabs; only the selected one shows its name", () => {
+    renderHeader("factory");
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.map((tab) => tab.getAttribute("aria-label"))).toEqual(["Inbox", "Agents", "Tasks", "Code", "Automation", "Factory"]);
+    expect(screen.getByRole("tab", { name: "Factory" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Tasks" })).toHaveAttribute("title", "Tasks");
+    expect(screen.getByRole("tab", { name: "Factory" })).not.toHaveAttribute("title");
+    expect(screen.queryByRole("button", { name: "More Dock apps" })).toBeNull();
   });
 
-  it("shows Factory as a fifth, selected tab while it is the shown app", () => {
-    renderHeader("factory");
-    const tab = screen.getByRole("tab", { name: "Factory" });
-    expect(tab).toHaveAttribute("aria-selected", "true");
-    expect(screen.getAllByRole("tab")).toHaveLength(5);
+  it("marks an inactive app where something waits with a dot, and counts it on the active one", () => {
+    const waiting = [{ app: "automation" as const, label: "Automation", count: 4 }];
+    renderHeader("inbox", { waiting });
+    const automation = screen.getByRole("tab", { name: "Automation, 4 waiting" });
+    expect(automation.querySelector(".canvas-dock-tab-dot")).not.toBeNull();
   });
 
   it("has Widen and Close with their chords in the tooltips", () => {

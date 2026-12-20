@@ -1,24 +1,25 @@
 "use client";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useId, useMemo, useRef, type KeyboardEvent, type RefObject } from "react";
 import type { Node } from "@xyflow/react";
-import { AutomationPanel, type AutomationProject, type WaitingElsewhere } from "@/modules/automation";
-import { createTauriFactoryRunActions, FactorySurface, type FactoryAgentsSource, type FactoryNewRunSource, type FactoryRunActions, type FactoryTab } from "@/modules/factory";
+import type { AutomationProject, WaitingElsewhere } from "@/modules/automation";
+import { createTauriFactoryRunActions, type FactoryAgentsSource, type FactoryNewRunSource, type FactoryRunActions } from "@/modules/factory";
 import { createTauriAutomationClient } from "@/modules/automation/services/automation-api";
 import type { SelectionSendResult } from "@/modules/codespace/services/selection-send";
 import type { CanvasDock as CanvasDockState } from "../hooks/useCanvasDock";
 import { CanvasDockHeader, dockTabId } from "../components/CanvasDockHeader";
-import { CanvasDockInbox } from "../components/CanvasDockInbox";
-import { CanvasFleetPanel } from "../components/CanvasFleetPanel";
-import { CanvasNeedsYouLane } from "../components/CanvasNeedsYouLane";
-import { CodeDockApp } from "../components/CodeDockApp";
+import { DockInboxView } from "../components/dock/apps/DockInboxView";
+import { DockAgentsView } from "../components/dock/apps/DockAgentsView";
+import { DockCodeView } from "../components/dock/apps/DockCodeView";
+import { DockTasksView } from "../components/dock/apps/DockTasksView";
+import { DockAutomationView } from "../components/dock/apps/DockAutomationView";
+import { DockFactoryAppView } from "../components/dock/apps/DockFactoryAppView";
 import { getActiveProjectLocation } from "../services/canvas-active-project";
 import { isCodeEditorKeyTarget, isEditorWidgetOpen } from "../services/canvas-keyboard-guard";
 import { useNeedsYouQueue } from "../hooks/useNeedsYouQueue";
 import { useAgentStatusSnapshots } from "../hooks/useAgentStatusSnapshots";
 import type { AgentStatusRegistry } from "../services/agent-status-registry";
-import { NEEDS_YOU_SOURCE_LABEL, type NeedsYouAsk } from "../services/needs-you-queue";
+import { NEEDS_YOU_SOURCE_LABEL } from "../services/needs-you-queue";
 // The hosted surfaces read the shell's tokens (--ws-*), which live on .ws-shell.
-import { TasksSurface } from "@/modules/tasks/containers/TasksSurface";
 import { useOptionalSharedTrackerBoard, type SharedTrackerBoard } from "@/modules/workspace-shell/hooks/TrackerBoardProvider";
 import { useFactorySources } from "@/modules/workspace-shell/hooks/useFactorySources";
 import { useShellLayout } from "@/modules/workspace-shell/hooks/useShellLayout";
@@ -136,7 +137,7 @@ function DockSheet({ dock, projects, onCreateWithAgent, factoryActions, factoryB
       />
       <div className="ws-shell canvas-dock-body" id={`${baseId}-panel`} role="tabpanel" aria-labelledby={dockTabId(baseId, dock.app)}>
         {dock.app === "inbox" ? (
-          <CanvasDockInbox
+          <DockInboxView
             entries={inbox}
             onFocusAgent={(nodeId) => {
               // An agent's terminal can sit behind the Dock: step aside first, then fly to it.
@@ -150,9 +151,20 @@ function DockSheet({ dock, projects, onCreateWithAgent, factoryActions, factoryB
         ) : null}
         {dock.app === "factory" ? <DockFactoryApp dock={dock} actions={factoryActions} brainstorm={factoryBrainstorm} /> : null}
         {dock.app === "tasks" ? <DockTasksApp dock={dock} spawner={taskSpawner} boardFolder={boardFolder} canvasTasks={canvasTasks} /> : null}
-        {dock.app === "fleet" ? <DockFleetApp fleet={fleet} asks={dock.asks} /> : null}
+        {dock.app === "fleet" ? (
+          <DockAgentsView
+            nodes={fleet.nodes}
+            heroId={fleet.heroId}
+            onFocusNode={fleet.onFocusNode}
+            onCloseNode={fleet.onCloseNode}
+            onRenameNode={fleet.onRenameNode}
+            onAddTerminal={fleet.onAddTerminal}
+            registry={fleet.registry}
+            needsYou={inbox}
+          />
+        ) : null}
         {dock.app === "code" ? (
-          <CodeDockApp
+          <DockCodeView
             rootDir={boardFolder}
             location={getActiveProjectLocation()}
             request={dock.code.request}
@@ -202,36 +214,14 @@ function DockAutomationApp({
     };
   });
   return (
-    <AutomationPanel
+    <DockAutomationView
       client={dock.automation.client}
       subscribe={dock.automation.subscribe}
-      onClose={dock.close}
       projects={projects}
       onCreateWithAgent={onCreateWithAgent}
       openAsk={dock.automation.openAsk}
       waitingElsewhere={elsewhere}
-      variant="dock"
     />
-  );
-}
-
-function DockFleetApp({ fleet, asks }: { fleet: DockFleet; asks: readonly NeedsYouAsk[] }) {
-  // Same lane as the focus rail: a blocked agent must not be able to scroll out of sight. One queue
-  // (S5): Factory runs and Automation rows that wait sit in it too, and open in their Dock app.
-  const needsYou = useNeedsYouQueue(useAgentStatusSnapshots(fleet.registry), undefined, undefined, asks);
-  return (
-    <div className="canvas-dock-fleet">
-      {needsYou.length > 0 ? <CanvasNeedsYouLane entries={needsYou} onFocusNode={fleet.onFocusNode} /> : null}
-      <CanvasFleetPanel
-        nodes={fleet.nodes}
-        heroId={fleet.heroId}
-        onFocusNode={fleet.onFocusNode}
-        onCloseNode={fleet.onCloseNode}
-        onRenameNode={fleet.onRenameNode}
-        onAddTerminal={fleet.onAddTerminal}
-        registry={fleet.registry}
-      />
-    </div>
   );
 }
 
@@ -303,7 +293,7 @@ function DockTasksApp({
   const focus = dock.tasks.focus;
   return (
     <div className="canvas-dock-tasks">
-      <TasksSurface
+      <DockTasksView
         key={focus?.seq ?? 0}
         initialSelectedTaskId={focus?.id ?? null}
         canvasTasks={onCanvas}
@@ -377,15 +367,11 @@ function DockFactoryView({
   newRun?: FactoryNewRunSource;
   agents?: FactoryAgentsSource;
 }) {
-  const [tab, setTab] = useState<FactoryTab>("runs");
   return (
     <div className="canvas-dock-factory">
-      <FactorySurface
+      <DockFactoryAppView
         runs={dock.factory.runs}
-        onClose={dock.close}
         actions={actions}
-        tab={tab}
-        onTabChange={setTab}
         focusKey={dock.factory.focusKey}
         newRun={newRun}
         newRunRequest={dock.factory.newRunRequest}

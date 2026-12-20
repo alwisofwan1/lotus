@@ -1,21 +1,20 @@
 "use client";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { MoreHorizontal, PanelRightClose, X } from "lucide-react";
+import { useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "react";
+import { Bot, CircleCheck, Code2, Factory, Inbox, PanelRightClose, X, Zap, type LucideIcon } from "lucide-react";
 import type { CanvasDockApp, CanvasDockWaiting } from "../hooks/useCanvasDock";
-import { useDockedOccluder } from "../hooks/useDockedOccluder";
 
-/** The four tabs that are always there; `fleet` keeps its id so saved state and callers still work. */
-const TABS: readonly { app: CanvasDockApp; label: string }[] = [
-  { app: "inbox", label: "Inbox" },
-  { app: "fleet", label: "Agents" },
-  { app: "tasks", label: "Tasks" },
-  { app: "code", label: "Code" },
-];
-
-/** The ⋯ menu's apps. While one shows, it joins the tab row as a fifth, active tab. */
-const MORE: readonly { app: CanvasDockApp; label: string; hint: string }[] = [
-  { app: "automation", label: "Automation", hint: "Schedules and triggers" },
-  { app: "factory", label: "Factory", hint: "Runs from tickets" },
+/**
+ * Every Dock app, in one row (mockups/dock-redesign.html, option A). `fleet` keeps its id so saved
+ * state and callers still work. Automation and Factory used to hide behind ⋯; a hidden app is an
+ * app nobody finds, and six icons fit in 460px when only the active one carries its label.
+ */
+export const DOCK_APPS: readonly { app: CanvasDockApp; label: string; icon: LucideIcon }[] = [
+  { app: "inbox", label: "Inbox", icon: Inbox },
+  { app: "fleet", label: "Agents", icon: Bot },
+  { app: "tasks", label: "Tasks", icon: CircleCheck },
+  { app: "code", label: "Code", icon: Code2 },
+  { app: "automation", label: "Automation", icon: Zap },
+  { app: "factory", label: "Factory", icon: Factory },
 ];
 
 export function dockTabId(baseId: string, app: CanvasDockApp): string {
@@ -26,8 +25,9 @@ interface Props {
   /** A prefix for the tab ids, so the body can name the tab that labels it. */
   baseId: string;
   app: CanvasDockApp;
-  /** What the Inbox holds: the count pill shows when it is above 0. */
+  /** What the Inbox holds. */
   inboxCount: number;
+  /** What waits in the other apps (Automation, Factory): their tab carries a dot. */
   waiting: readonly CanvasDockWaiting[];
   wide: boolean;
   onShow: (app: CanvasDockApp) => void;
@@ -38,17 +38,20 @@ interface Props {
 }
 
 /**
- * The Dock sheet's header (mockup `canvas-frames-dock-redesign`, `.dhead`): the app tabs on the
- * left, then ⋯ (Automation, Factory), Widen and Close. Tabs follow the WAI-ARIA tabs pattern: one
- * tab stop, arrows move and select.
+ * The Dock sheet's app row: the six apps as tabs, then Widen and Close. Tabs follow the WAI-ARIA
+ * tabs pattern: one tab stop, arrows move and select. An inactive tab is its icon only (its name is
+ * the tooltip and the accessible name). The Inbox always shows its count — it is where waiting
+ * things gather; another app shows a dot until it is the active one.
  */
 export function CanvasDockHeader({ baseId, app, inboxCount, waiting, wide, onShow, onToggleWide, onClose, toggleChord, widenChord }: Props) {
-  const extra = MORE.find((item) => item.app === app);
-  const tabs = extra ? [...TABS, { app: extra.app, label: extra.label }] : TABS;
   const tabListRef = useRef<HTMLDivElement | null>(null);
+  const thumbRef = useRef<HTMLSpanElement | null>(null);
+  useDockTabThumb(tabListRef, thumbRef, app);
+  const countOf = (tab: CanvasDockApp) =>
+    tab === "inbox" ? inboxCount : waiting.filter((item) => item.app === tab).reduce((sum, item) => sum + item.count, 0);
 
   const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const last = tabs.length - 1;
+    const last = DOCK_APPS.length - 1;
     const next =
       event.key === "ArrowRight" ? (index === last ? 0 : index + 1)
       : event.key === "ArrowLeft" ? (index === 0 ? last : index - 1)
@@ -57,7 +60,7 @@ export function CanvasDockHeader({ baseId, app, inboxCount, waiting, wide, onSho
       : null;
     if (next === null) return;
     event.preventDefault();
-    const target = tabs[next];
+    const target = DOCK_APPS[next];
     onShow(target.app);
     const id = dockTabId(baseId, target.app);
     [...(tabListRef.current?.children ?? [])].find((el): el is HTMLElement => el.id === id)?.focus();
@@ -66,9 +69,11 @@ export function CanvasDockHeader({ baseId, app, inboxCount, waiting, wide, onSho
   return (
     <div className="canvas-dock-head">
       <div ref={tabListRef} className="canvas-dock-tabs" role="tablist" aria-label="Dock apps">
-        {tabs.map((tab, index) => {
+        <span ref={thumbRef} className="canvas-dock-tab-thumb" aria-hidden />
+        {DOCK_APPS.map((tab, index) => {
           const selected = tab.app === app;
-          const count = tab.app === "inbox" ? inboxCount : 0;
+          const count = countOf(tab.app);
+          const Icon = tab.icon;
           return (
             <button
               key={tab.app}
@@ -79,21 +84,26 @@ export function CanvasDockHeader({ baseId, app, inboxCount, waiting, wide, onSho
               aria-selected={selected}
               aria-controls={`${baseId}-panel`}
               aria-label={count > 0 ? `${tab.label}, ${count} waiting` : tab.label}
+              title={selected ? undefined : tab.label}
               tabIndex={selected ? 0 : -1}
               onClick={() => onShow(tab.app)}
               onKeyDown={(event) => onTabKeyDown(event, index)}
             >
-              {tab.label}
+              <Icon size={15} strokeWidth={1.75} aria-hidden />
+              <span className="canvas-dock-tab-label">{tab.label}</span>
               {count > 0 ? (
-                <span className="canvas-dock-tab-count" aria-hidden>
-                  {count > 99 ? "99+" : count}
-                </span>
+                selected || tab.app === "inbox" ? (
+                  <span className="canvas-dock-tab-count" aria-hidden>
+                    {count > 99 ? "99+" : count}
+                  </span>
+                ) : (
+                  <span className="canvas-dock-tab-dot" aria-hidden />
+                )
               ) : null}
             </button>
           );
         })}
       </div>
-      <DockMoreMenu waiting={waiting} onShow={onShow} />
       <button
         type="button"
         className="canvas-dock-icon-btn"
@@ -117,77 +127,57 @@ export function CanvasDockHeader({ baseId, app, inboxCount, waiting, wide, onSho
   );
 }
 
-/** ⋯: Automation and Factory, each with what waits in it or a short hint. */
-function DockMoreMenu({ waiting, onShow }: { waiting: readonly CanvasDockWaiting[]; onShow: (app: CanvasDockApp) => void }) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
-  // A native browser WebView paints over the DOM: while open, Browser Nodes clip away from the menu.
-  useDockedOccluder(menuRef, open, { force: true, edge: "top" });
+/**
+ * The raised tile behind the selected tab, as ONE element that slides between tabs. The selected
+ * tab's label opens while the last one's closes (both CSS, same duration and curve), so the thumb
+ * aims at where the tab WILL be: each tab's icon-only width plus, for the selected one, its label's
+ * full width. Measuring the tab itself would aim at the half-open start and then jump.
+ */
+/** The icon–label gap (.canvas-dock-tab gap); a closed label pulls it shut with a negative margin. */
+const LABEL_GAP = 6;
 
-  useEffect(() => {
-    if (!open) return;
-    menuRef.current?.querySelector<HTMLElement>("[role='menuitem']")?.focus();
-    const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as globalThis.Node)) setOpen(false);
+function useDockTabThumb(listRef: RefObject<HTMLDivElement | null>, thumbRef: RefObject<HTMLSpanElement | null>, app: CanvasDockApp) {
+  const placedRef = useRef(false);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const thumb = thumbRef.current;
+    if (!list || !thumb) return;
+    const place = (animate: boolean) => {
+      const tabs = [...list.querySelectorAll<HTMLElement>(".canvas-dock-tab")];
+      const gap = parseFloat(getComputedStyle(list).columnGap) || 0;
+      let left = 0;
+      for (const tab of tabs) {
+        const label = tab.querySelector<HTMLElement>(".canvas-dock-tab-label");
+        // Now (maybe mid-transition): the label's width and its margin, which closes the icon gap.
+        const labelNow = label ? label.offsetWidth + (parseFloat(getComputedStyle(label).marginLeft) || 0) : 0;
+        const selected = tab.getAttribute("aria-selected") === "true";
+        // Final: open = the label's full width at margin 0; closed = no width, margin -LABEL_GAP.
+        const labelEnd = label ? (selected ? label.scrollWidth : -LABEL_GAP) : 0;
+        const width = tab.offsetWidth - labelNow + labelEnd;
+        if (selected) {
+          thumb.style.transition = animate ? "" : "none";
+          thumb.style.width = `${width}px`;
+          thumb.style.transform = `translateX(${left}px)`;
+          thumb.style.opacity = "1";
+          return;
+        }
+        left += width + gap;
+      }
     };
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, [open]);
-
-  const onMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape") {
-      // The menu closes; the Dock stays.
-      event.stopPropagation();
-      setOpen(false);
-      buttonRef.current?.focus();
-      return;
-    }
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    event.preventDefault();
-    const items = [...(menuRef.current?.querySelectorAll<HTMLElement>("[role='menuitem']") ?? [])];
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    const step = event.key === "ArrowDown" ? 1 : -1;
-    items[(at + step + items.length) % items.length]?.focus();
-  };
-
-  return (
-    <div ref={rootRef} className="canvas-dock-more">
-      <button
-        ref={buttonRef}
-        type="button"
-        className="canvas-dock-icon-btn"
-        aria-label="More Dock apps"
-        title="Automation, Factory"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((was) => !was)}
-      >
-        <MoreHorizontal size={15} strokeWidth={1.75} />
-      </button>
-      {open ? (
-        <div ref={menuRef} className="canvas-dock-menu" role="menu" aria-label="More Dock apps" onKeyDown={onMenuKeyDown}>
-          {MORE.map((item) => {
-            const count = waiting.find((entry) => entry.app === item.app)?.count ?? 0;
-            return (
-              <button
-                key={item.app}
-                type="button"
-                role="menuitem"
-                className="canvas-dock-menu-item"
-                onClick={() => {
-                  setOpen(false);
-                  onShow(item.app);
-                }}
-              >
-                {item.label}
-                <small>{count > 0 ? `${count} waiting` : item.hint}</small>
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
-    </div>
-  );
+    // First placement lands without a slide; later ones animate.
+    place(placedRef.current);
+    placedRef.current = true;
+    // A ResizeObserver reports once as soon as it observes; that first report must not cancel the
+    // slide that just started. Later reports (the Dock widening) re-place without animating.
+    let first = true;
+    const observer = new ResizeObserver(() => {
+      if (first) {
+        first = false;
+        return;
+      }
+      place(false);
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [listRef, thumbRef, app]);
 }

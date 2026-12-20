@@ -70,3 +70,12 @@ export type { FactoryRunsSnapshot, FactoryRunsStore } from "./hooks/useSharedFac
 export { FactoryRunNodeCard } from "./components/FactoryRunNodeCard";
 export { brainstormWorkspace, factoryBrainstormPrompt } from "./services/factory-brainstorm";
 export type { FactoryAgentsSource } from "./services/factory-agents";
+// The Dock's own Factory frame (dock-redesign 2026-12-20) lists runs and Chief items itself.
+export { factoryRepoCounts, factoryRowKey } from "./services/factory-run-list";
+export { factoryPrChip, factoryRowAction } from "./services/factory-board";
+export { FACTORY_WAITING_LINE } from "./services/factory-progress";
+export { FactoryAgentsView } from "./components/FactoryAgentsView";
+export { ChiefDetail as FactoryChiefDetail, useFactoryChiefLine } from "./components/FactoryChiefOfStaff";
+export type { FactoryChiefHandlers } from "./components/FactoryChiefOfStaff";
+export { factoryChiefInbox, factoryPrsInReview } from "./services/factory-chief";
+export type { FactoryChiefInbox, FactoryChiefItem } from "./services/factory-chief";

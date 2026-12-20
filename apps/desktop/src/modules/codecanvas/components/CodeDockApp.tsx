@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
 import { Search, SquareArrowOutUpRight } from "lucide-react";
 import type { CodespaceGitFileDiffContent } from "@/lib/tauri-api";
 import { editorIndexFilesFor, type CodeSpaceStoredWorkspaceLocation } from "@/lib/tauri/codespace";
@@ -35,7 +35,7 @@ import type { CodeOpenRequest } from "../hooks/useCanvasDock";
 import { useAgentStatusSnapshots } from "../hooks/useAgentStatusSnapshots";
 import type { AgentStatusRegistry } from "../services/agent-status-registry";
 import { machineKey, type Machine } from "../services/machine";
-import { changedByBoard } from "../services/changed-by-board";
+import { changedByBoard, type ChangedByBoardRow } from "../services/changed-by-board";
 import { agentStateRegistry } from "../services/narration/agent-state-registry";
 import { useFormatShortcut } from "@/lib/hooks/useShortcutLabel";
 
@@ -79,6 +79,35 @@ export interface CodeDockAppProps {
   onOpenFileFromAgent?: (path: string, agentNodeId: string) => void;
   /** Where "Send to thread" goes. Absent: the selection cannot be handed to an agent from here yet. */
   onSendToAgent?: (text: string) => SelectionSendResult;
+  /**
+   * Lays the app out in another frame (the Dock's one frame): it gets the parts and places them.
+   * Absent: the app draws its own header, side list and editor, as before.
+   */
+  frame?: ComponentType<{ parts: CodeDockFrameParts }>;
+}
+
+/** What a {@link CodeDockAppProps.frame} gets: the session's lists and actions, and the editor as is. */
+export interface CodeDockFrameParts {
+  projectName: string;
+  rootDir: string;
+  changed: readonly ChangedByBoardRow[];
+  tabs: readonly WorkbenchTab[];
+  activeTabId: string | null;
+  selectTab: (tabId: string) => void;
+  recent: readonly RecentFile[];
+  openAt: (path: string, line?: number) => void;
+  /** Counts every open (a row, ⌘P, the board's request), so a frame can show the editor again. */
+  openSeq: number;
+  /** The project-wide quick open (⌘P), optionally starting from a query. */
+  openGoToFile: (query?: string) => void;
+  showBoardTarget: string | null;
+  openedFrom: string | null;
+  /** A tab is open, so the editor has something to show. */
+  hasEditor: boolean;
+  /** Tab bar, banners, editor or diff, and the status bar: CodeSpace's Workbench, untouched. */
+  editor: ReactNode;
+  onShowOnBoard?: (path: string) => void;
+  onOpenFileFromAgent?: (path: string, agentNodeId: string) => void;
 }
 
 /**
@@ -107,6 +136,7 @@ function CodeWorkbench({
   onShowOnBoard,
   onOpenFileFromAgent,
   onSendToAgent,
+  frame: Frame,
 }: CodeDockAppProps & { rootDir: string }) {
   const location = useMemo(() => editorLocationOf(boardLocation), [boardLocation?.host, boardLocation?.user, boardLocation?.port, boardLocation?.label]); // eslint-disable-line react-hooks/exhaustive-deps
   const rootKey = rootKeyOf(boardLocation, rootDir);
@@ -153,7 +183,9 @@ function CodeWorkbench({
   } = session;
 
   // ---- opening files: the board's request, and a place to land at a line
+  const [openSeq, setOpenSeq] = useState(0);
   const openAt = useCallback((path: string, line?: number) => {
+    setOpenSeq((n) => n + 1);
     openFileTabRef.current(path);
     if (line) setRevealRequest({ path, startLine: line, endLine: line, nonce: Date.now() });
   }, [openFileTabRef]);
@@ -167,6 +199,7 @@ function CodeWorkbench({
 
   // ---- ⌘P over the whole project
   const [goToFileOpen, setGoToFileOpen] = useState(false);
+  const [goToFileQuery, setGoToFileQuery] = useState("");
   const [fileIndex, setFileIndex] = useState<{ key: string; files: string[]; truncated: boolean; at: number; error: string | null } | null>(null);
   const focusBeforePaletteRef = useRef<HTMLElement | null>(null);
   const ensureFileIndex = useCallback(() => {
@@ -175,8 +208,9 @@ function CodeWorkbench({
       .then((index) => setFileIndex({ key: rootKey, files: index.files, truncated: index.truncated, at: Date.now(), error: null }))
       .catch((err) => setFileIndex({ key: rootKey, files: [], truncated: false, at: 0, error: describeError(err) }));
   }, [fileIndex, location, rootDir, rootKey]);
-  const openGoToFile = useCallback(() => {
+  const openGoToFile = useCallback((query = "") => {
     if (document.activeElement instanceof HTMLElement) focusBeforePaletteRef.current = document.activeElement;
+    setGoToFileQuery(query);
     setGoToFileOpen(true);
     ensureFileIndex();
   }, [ensureFileIndex]);
@@ -299,6 +333,161 @@ function CodeWorkbench({
   const showBoardTarget = activeFilePath ?? diffPath;
   const files = fileIndex && fileIndex.key === rootKey ? fileIndex : null;
 
+  const editorPane = (
+    <main className="flex min-w-0 flex-1 flex-col">
+      {tabs.length > 0 ? (
+        <WorkbenchTabBar
+          tabs={tabs}
+          activeTabId={activeTabId}
+          onSelectTab={(tabId) => commitTabs(tabs, tabId)}
+          onCloseTab={closeTab}
+          onCloseTabs={closeTabsInScope}
+          onKeepTab={keepPreviewTab}
+          onPinTab={pinTab}
+          onMoveTab={reorderTab}
+          deletedPaths={deletedFiles}
+        />
+      ) : null}
+      {conflictPath ? (
+        <WorkbenchConflictBanner
+          fileName={fileName(conflictPath)}
+          onCompare={() => openDiffTab(conflictPath, "disk")}
+          onReload={() => void reloadFromDisk(conflictPath)}
+          onOverwrite={() => void overwriteDisk(conflictPath)}
+        />
+      ) : null}
+      {lspStatus?.kind === "untrusted" && !trustAsked ? (
+        <WorkbenchTrustBanner
+          serverLabel={lspStatus.label}
+          folderName={projectName}
+          onTrust={trustFolder}
+          onDismiss={() => setTrustAsked(true)}
+        />
+      ) : null}
+      {activeTab?.kind === "diff" && diffPath ? (
+        <WorkbenchDiffTab
+          filePath={diffPath}
+          displayPath={relativeTo(rootDir, diffPath)}
+          target="disk"
+          sides={[]}
+          onTargetChange={() => {}}
+          manualLayout={manualDiffLayout}
+          onLayoutChange={setManualDiffLayout}
+          onOpenFile={() => openAt(diffPath)}
+          content=""
+          fileContent={diskDiff.key === `disk:${diffPath}` && diskDiff.content
+            ? diskDiff.content
+            : { original: "", modified: "", originalPath: "original://empty", modifiedPath: "modified://empty" }}
+          loading={diskDiff.key !== `disk:${diffPath}`}
+          error={diskDiff.key === `disk:${diffPath}` ? diskDiff.error : null}
+          fontSize={fontSize}
+        />
+      ) : !activeTab ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 text-[12px] text-[color:var(--codespace-panel-text-muted)]">
+          <p className="m-0">Pick a file from the list, or press {shortcut("⌘P")}.</p>
+          <button
+            type="button"
+            onClick={() => openGoToFile()}
+            className="rounded-[6px] border border-[color:var(--codespace-panel-border)] px-2 py-1 hover:bg-[color:var(--codespace-panel-surface-hover)]"
+          >
+            Go to file
+          </button>
+        </div>
+      ) : (
+        <WorkbenchEditor
+          filePath={activeFilePath}
+          content={shownContent}
+          loading={loading}
+          binary={binary}
+          tooLarge={activeTooLarge}
+          error={error}
+          dirty={activeDirty}
+          onChange={handleEditorChange}
+          onSave={() => void handleSave()}
+          contentPath={loadedPath}
+          wordWrap={wordWrap}
+          fontSize={fontSize}
+          onStatusChange={setEditorStatus}
+          rootDir={rootDir}
+          onSelectionAction={handleEditorSelection}
+          onBlur={handleEditorBlur}
+          onEditorReady={(api) => {
+            editorApiRef.current = api;
+          }}
+          lsp={lspOptions}
+          onOpenLocation={(path, range) => openAt(path, range.startLine)}
+          minimap={editorPreferences.minimap}
+          stickyScroll={editorPreferences.stickyScroll}
+          editorConfig={activeEditorConfig}
+          gitBaseline={gitAvailable ? activeGitBaseline : null}
+          revealRange={revealRequest && revealRequest.path === activeFilePath && loadedPath === activeFilePath && !loading ? revealRequest : null}
+        />
+      )}
+      {diskNotice ? <div aria-live="polite" className="codespace-disk-notice">{diskNotice}</div> : null}
+      {activeTab || saveError || gitError ? (
+        <WorkbenchStatusBar
+          dirty={activeDirty}
+          status={activeFilePath ? editorStatus : null}
+          git={gitSummary}
+          language={activeFilePath ? activeLanguage : null}
+          encoding={activeBuffer?.encoding ?? null}
+          notice={saveError ? `Save failed: ${saveError}` : gitError}
+          languageServer={activeFilePath && !binary ? lspStatus : null}
+          problems={lspProblems}
+          onLanguageServerClick={onLanguageServerClick}
+          onProblemsClick={() => editorApiRef.current?.showNextProblem()}
+          onEndOfLineClick={() => editorApiRef.current?.setEndOfLine(editorStatus?.eol === "CRLF" ? "LF" : "CRLF")}
+        />
+      ) : null}
+    </main>
+  );
+  const overlays = (
+    <>
+      {goToFileOpen ? (
+        <GoToFilePalette
+          rootDir={rootDir}
+          files={files && !files.error ? files.files : null}
+          truncated={Boolean(files?.truncated)}
+          error={files?.error ?? null}
+          recent={recentFiles}
+          initialQuery={goToFileQuery || undefined}
+          onClose={closeGoToFile}
+          onOpen={(path, line) => {
+            closeGoToFile();
+            openAt(path, line);
+          }}
+        />
+      ) : null}
+      {pendingClose ? (
+        <UnsavedChangesDialog
+          paths={pendingClose.paths}
+          rootDir={rootDir}
+          busy={pendingClose.busy}
+          error={pendingClose.error}
+          onSave={() => void savePendingClose()}
+          onDiscard={() => {
+            setPendingClose(null);
+            closeTabsNow(pendingClose.tabIds, pendingClose.preferredActiveId);
+          }}
+          onCancel={() => setPendingClose(null)}
+        />
+      ) : null}
+    </>
+  );
+
+  if (Frame) {
+    const parts: CodeDockFrameParts = {
+      projectName, rootDir, changed, tabs, activeTabId, selectTab: (tabId) => commitTabs(tabs, tabId), recent: recentFiles, openAt, openSeq,
+      openGoToFile, showBoardTarget, openedFrom, hasEditor: Boolean(activeTab), editor: editorPane, onShowOnBoard, onOpenFileFromAgent,
+    };
+    return (
+      <div ref={rootRef} tabIndex={-1} onKeyDown={onRootKeyDown} className="canvas-dock-code codespace-panel-surface dock-code-root outline-none relative flex h-full min-h-0 flex-col overflow-hidden">
+        <Frame parts={parts} />
+        {overlays}
+      </div>
+    );
+  }
+
   return (
     <div
       ref={rootRef}
@@ -332,7 +521,7 @@ function CodeWorkbench({
         <aside className="canvas-dock-code-side flex w-[196px] shrink-0 flex-col gap-1 overflow-y-auto border-r border-[color:var(--codespace-panel-border)] p-2" aria-label="Changed by this board">
           <button
             type="button"
-            onClick={openGoToFile}
+            onClick={() => openGoToFile()}
             className="flex items-center gap-2 rounded-[6px] border border-[color:var(--codespace-panel-border)] px-2 py-1 text-[11.5px] text-[color:var(--codespace-panel-text-muted)] hover:bg-[color:var(--codespace-panel-surface-hover)]"
             title={`Go to file (${shortcut("⌘P")})`}
           >
@@ -376,141 +565,9 @@ function CodeWorkbench({
             </ul>
           )}
         </aside>
-        <main className="flex min-w-0 flex-1 flex-col">
-          {tabs.length > 0 ? (
-            <WorkbenchTabBar
-              tabs={tabs}
-              activeTabId={activeTabId}
-              onSelectTab={(tabId) => commitTabs(tabs, tabId)}
-              onCloseTab={closeTab}
-              onCloseTabs={closeTabsInScope}
-              onKeepTab={keepPreviewTab}
-              onPinTab={pinTab}
-              onMoveTab={reorderTab}
-              deletedPaths={deletedFiles}
-            />
-          ) : null}
-          {conflictPath ? (
-            <WorkbenchConflictBanner
-              fileName={fileName(conflictPath)}
-              onCompare={() => openDiffTab(conflictPath, "disk")}
-              onReload={() => void reloadFromDisk(conflictPath)}
-              onOverwrite={() => void overwriteDisk(conflictPath)}
-            />
-          ) : null}
-          {lspStatus?.kind === "untrusted" && !trustAsked ? (
-            <WorkbenchTrustBanner
-              serverLabel={lspStatus.label}
-              folderName={projectName}
-              onTrust={trustFolder}
-              onDismiss={() => setTrustAsked(true)}
-            />
-          ) : null}
-          {activeTab?.kind === "diff" && diffPath ? (
-            <WorkbenchDiffTab
-              filePath={diffPath}
-              displayPath={relativeTo(rootDir, diffPath)}
-              target="disk"
-              sides={[]}
-              onTargetChange={() => {}}
-              manualLayout={manualDiffLayout}
-              onLayoutChange={setManualDiffLayout}
-              onOpenFile={() => openAt(diffPath)}
-              content=""
-              fileContent={diskDiff.key === `disk:${diffPath}` && diskDiff.content
-                ? diskDiff.content
-                : { original: "", modified: "", originalPath: "original://empty", modifiedPath: "modified://empty" }}
-              loading={diskDiff.key !== `disk:${diffPath}`}
-              error={diskDiff.key === `disk:${diffPath}` ? diskDiff.error : null}
-              fontSize={fontSize}
-            />
-          ) : !activeTab ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-2 text-[12px] text-[color:var(--codespace-panel-text-muted)]">
-              <p className="m-0">Pick a file from the list, or press {shortcut("⌘P")}.</p>
-              <button
-                type="button"
-                onClick={openGoToFile}
-                className="rounded-[6px] border border-[color:var(--codespace-panel-border)] px-2 py-1 hover:bg-[color:var(--codespace-panel-surface-hover)]"
-              >
-                Go to file
-              </button>
-            </div>
-          ) : (
-            <WorkbenchEditor
-              filePath={activeFilePath}
-              content={shownContent}
-              loading={loading}
-              binary={binary}
-              tooLarge={activeTooLarge}
-              error={error}
-              dirty={activeDirty}
-              onChange={handleEditorChange}
-              onSave={() => void handleSave()}
-              contentPath={loadedPath}
-              wordWrap={wordWrap}
-              fontSize={fontSize}
-              onStatusChange={setEditorStatus}
-              rootDir={rootDir}
-              onSelectionAction={handleEditorSelection}
-              onBlur={handleEditorBlur}
-              onEditorReady={(api) => {
-                editorApiRef.current = api;
-              }}
-              lsp={lspOptions}
-              onOpenLocation={(path, range) => openAt(path, range.startLine)}
-              minimap={editorPreferences.minimap}
-              stickyScroll={editorPreferences.stickyScroll}
-              editorConfig={activeEditorConfig}
-              gitBaseline={gitAvailable ? activeGitBaseline : null}
-              revealRange={revealRequest && revealRequest.path === activeFilePath && loadedPath === activeFilePath && !loading ? revealRequest : null}
-            />
-          )}
-          {diskNotice ? <div aria-live="polite" className="codespace-disk-notice">{diskNotice}</div> : null}
-          {activeTab || saveError || gitError ? (
-            <WorkbenchStatusBar
-              dirty={activeDirty}
-              status={activeFilePath ? editorStatus : null}
-              git={gitSummary}
-              language={activeFilePath ? activeLanguage : null}
-              encoding={activeBuffer?.encoding ?? null}
-              notice={saveError ? `Save failed: ${saveError}` : gitError}
-              languageServer={activeFilePath && !binary ? lspStatus : null}
-              problems={lspProblems}
-              onLanguageServerClick={onLanguageServerClick}
-              onProblemsClick={() => editorApiRef.current?.showNextProblem()}
-              onEndOfLineClick={() => editorApiRef.current?.setEndOfLine(editorStatus?.eol === "CRLF" ? "LF" : "CRLF")}
-            />
-          ) : null}
-        </main>
+        {editorPane}
       </div>
-      {goToFileOpen ? (
-        <GoToFilePalette
-          rootDir={rootDir}
-          files={files && !files.error ? files.files : null}
-          truncated={Boolean(files?.truncated)}
-          error={files?.error ?? null}
-          recent={recentFiles}
-          onClose={closeGoToFile}
-          onOpen={(path, line) => {
-            closeGoToFile();
-            openAt(path, line);
-          }}
-        />
-      ) : null}
-      {pendingClose ? (
-        <UnsavedChangesDialog
-          paths={pendingClose.paths}
-          rootDir={rootDir}
-          busy={pendingClose.busy}
-          error={pendingClose.error}
-          onSave={() => void savePendingClose()}
-          onDiscard={() => {
-            setPendingClose(null);
-            closeTabsNow(pendingClose.tabIds, pendingClose.preferredActiveId);
-          }}
-          onCancel={() => setPendingClose(null)}
-        />
-      ) : null}
+      {overlays}
     </div>
   );
 }

@@ -1,0 +1,118 @@
+/* Factory in the Dock frame (components/dock/apps/DockFactoryAppView, mockups/dock-redesign.html).
+   Colours are the Dock tokens (canvas-dock.css); only the status hues below are fixed, and they are
+   the same four the frame's live dot uses. The module's own panels (run detail, Chief of Staff,
+   Agents, New run) are restyled here only under .dock-factory, so the full Factory page is untouched. */
+
+.dock-factory {
+  --dock-fa-amber: oklch(0.72 0.14 70);
+  --dock-fa-sage: oklch(0.62 0.11 145);
+  --dock-fa-violet: oklch(0.6 0.14 295);
+  --dock-fa-red: oklch(0.6 0.17 25);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.dock-factory > .dock-frame { flex: 1 1 auto; min-height: 0; }
+
+/* ── Rows ── */
+.dock-fa-lead { display: grid; place-items: center; color: var(--dock-quiet); }
+.dock-fa-lead[data-group="needs-you"] { color: var(--dock-fa-amber); }
+.dock-fa-lead[data-group="working"] { color: var(--dock-fa-sage); }
+.dock-fa-lead[data-group="ready"] { color: var(--dock-fa-violet); }
+.dock-fa-meta-part { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dock-fa-meta-part + .dock-fa-meta-part::before { content: "·"; margin-right: 6px; color: var(--dock-quiet); }
+.dock-fa-meta-part:first-child { flex: 0 1 auto; }
+.dock-fa-meta-part:not(:first-child) { flex: 0 0 auto; }
+
+/* The thin stage strip: one segment per stage. */
+.dock-fa-stages { display: flex; gap: 3px; margin-top: 4px; }
+.dock-fa-stages i { flex: 1 1 0; height: 4px; border-radius: 2px; background: var(--dock-line-2); }
+.dock-fa-stages i[data-status="done"] { background: var(--dock-fa-sage); }
+.dock-fa-stages i[data-status="active"] { background: var(--dock-fa-amber); animation: dock-fa-pulse 1.4s ease-in-out infinite; }
+.dock-fa-stages i[data-status="needs-you"] { background: var(--dock-fa-amber); }
+.dock-fa-stages i[data-status="failed"] { background: var(--dock-fa-red); }
+@keyframes dock-fa-pulse { 50% { opacity: 0.45; } }
+
+.dock-fa-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--dock-fill);
+  color: var(--dock-muted);
+  font: 600 11px/1 var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+  white-space: nowrap;
+}
+.dock-fa-pill[data-tone="attention"] { background: color-mix(in oklab, var(--dock-fa-amber) 16%, transparent); color: color-mix(in oklab, var(--dock-fa-amber) 70%, var(--dock-ink)); }
+.dock-fa-pill[data-tone="working"],
+.dock-fa-pill[data-tone="done"] { background: color-mix(in oklab, var(--dock-fa-sage) 16%, transparent); color: color-mix(in oklab, var(--dock-fa-sage) 70%, var(--dock-ink)); }
+.dock-fa-pill[data-tone="review"] { background: color-mix(in oklab, var(--dock-fa-violet) 15%, transparent); color: color-mix(in oklab, var(--dock-fa-violet) 70%, var(--dock-ink)); }
+
+.dock-fa-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dock-muted);
+  cursor: pointer;
+}
+.dock-fa-icon:hover,
+.dock-fa-icon[aria-expanded="true"] { background: var(--dock-fill); color: var(--dock-ink); }
+.dock-fa-icon:focus-visible { outline: 2px solid color-mix(in oklab, var(--dock-accent) 60%, transparent); outline-offset: -2px; }
+
+/* ── Find row's filter menu: opens under its button, from the right edge ── */
+.dock-fa-filter-root { position: relative; }
+.dock-fa-filter-menu { left: auto; right: -6px; width: 200px; }
+
+/* ── Notes and buttons in the list ── */
+.dock-fa-alert { margin: 8px 8px 4px; padding: 8px 10px; border-radius: 8px; background: color-mix(in oklab, var(--dock-fa-red) 12%, transparent); color: var(--dock-ink); font-size: 12px; }
+.dock-fa-quiet { margin: 0; padding: 6px 8px 10px; color: var(--dock-quiet); font-size: 12px; }
+.dock-fa-button {
+  height: 28px;
+  margin-top: 6px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--dock-raised);
+  box-shadow: 0 0 0 1px var(--dock-line-2);
+  color: var(--dock-ink);
+  font: 600 12.5px/1 var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+  cursor: pointer;
+}
+.dock-fa-button:hover { background: var(--dock-fill); }
+.dock-fa-button[data-primary] { background: var(--dock-accent); box-shadow: none; color: var(--dock-ground); }
+
+/* ── Agents: the module's settings view fills the list area ── */
+.dock-fa-agents { display: flex; flex-direction: column; height: 100%; min-height: 0; margin: 0 -8px -20px; }
+.dock-fa-agents > .fa-agents { flex: 1 1 auto; min-height: 0; }
+.dock-factory .dock-fa-agents :is(.fa-agents-bar) { flex-wrap: wrap; row-gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--dock-line); background: var(--dock-ground); }
+.dock-factory .dock-fa-agents .rs-band { padding-inline: 14px; }
+
+/* ── Detail: the run pane and the Chief of Staff item, on the Dock's paper ── */
+.dock-factory .dock-detail .fa-detail { padding: 12px 18px 24px; }
+.dock-factory .dock-detail .fa-detail :is(.fa-next, .fa-well, .fa-pr, .fa-round) { border-color: var(--dock-line-2); }
+.dock-factory .dock-detail .fa-detail .fa-next { background: var(--dock-raised); }
+.dock-factory .dock-detail .fa-detail .fa-next[data-tone="needs-you"] { background: color-mix(in oklab, var(--dock-fa-amber) 9%, var(--dock-raised)); }
+.dock-factory .dock-detail .fa-detail .fa-well { background: var(--dock-sunk); }
+.dock-fa-chief-detail { padding: 14px 18px 24px; }
+.dock-fa-chief-detail .fa-chief-detail-title { margin-top: 0; }
+
+/* ── New run: today's sheet, as a raised card over the Dock's scrim ── */
+.dock-factory .fa-modal-backdrop { z-index: 40; padding: 16px 12px; background: var(--dock-scrim, color-mix(in oklab, var(--dock-ground) 72%, transparent)); }
+.dock-factory .fa-modal {
+  max-height: 100%;
+  background: var(--dock-raised);
+  border-color: var(--dock-line-2);
+  color: var(--dock-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-fa-stages i[data-status="active"] { animation: none; }
+}

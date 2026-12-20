@@ -1,0 +1,247 @@
+/* Tasks in the Canvas Dock (components/dock/apps/DockTasksView, mockups/dock-redesign.html option A).
+   Only the Dock's tokens (canvas-dock.css) and the tracker's status hues (--tk-status-*, tasks.css,
+   carried by .tk-body on the root). Everything that restyles a module panel is scoped under
+   .canvas-dock .dock-tasks, so the full Tasks surface is untouched. */
+
+.dock-tasks {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.dock-tasks > .dock-frame { flex: 1 1 auto; }
+
+/* ── Icon buttons and the find row's trailing tools ── */
+.dock-tasks .dock-tk-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dock-muted);
+  cursor: pointer;
+  list-style: none;
+}
+.dock-tasks .dock-tk-icon::-webkit-details-marker { display: none; }
+.dock-tasks .dock-tk-icon:hover,
+.dock-tasks details[open] > .dock-tk-icon { background: var(--dock-fill); color: var(--dock-ink); }
+.dock-tasks .dock-tk-icon:focus-visible { outline: 2px solid color-mix(in oklab, var(--dock-accent) 60%, transparent); outline-offset: -2px; }
+.dock-tk-badge {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--dock-accent);
+  color: var(--dock-ground);
+  font: 600 9px/13px var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+}
+.dock-tk-filters { display: flex; align-items: center; }
+
+/* The "+ Filter" picker with no rule yet: the tracker's chip, drawn as the row's icon button. */
+.dock-tasks .dock-tk-add-filter > summary {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  justify-content: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dock-muted);
+}
+.dock-tasks .dock-tk-add-filter > summary:hover,
+.dock-tasks .dock-tk-add-filter[open] > summary { background: var(--dock-fill); color: var(--dock-ink); }
+.dock-tasks .dock-find .tk-chip-menu { left: auto; right: 0; }
+
+/* ── Menus (row ⋯, View, Filters) ── */
+.dock-tk-menu { position: relative; }
+.dock-tk-menu-pop {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  max-height: 360px;
+  overflow: auto;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--dock-raised);
+  box-shadow: 0 0 0 1px var(--dock-line-2), 0 18px 40px -16px rgb(0 0 0 / 0.45);
+  color: var(--dock-ink);
+  font-size: 12.5px;
+  text-align: left;
+}
+.dock-tk-menu-pop > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dock-tk-menu-pop > button:hover,
+.dock-tk-menu-pop > button:focus-visible { background: var(--dock-fill); outline: none; }
+.dock-tk-menu-pop > button[aria-checked="true"] { font-weight: 600; }
+.dock-tk-menu-pop hr { width: 100%; height: 1px; margin: 4px 0; border: 0; background: var(--dock-line); }
+.dock-tk-menu-head {
+  margin: 6px 8px 2px;
+  color: var(--dock-quiet);
+  font: 600 10.5px/1.2 var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.dock-tk-check { margin-left: auto; color: var(--dock-accent); }
+.dock-tk-filter-pop { flex-flow: row wrap; gap: 6px; min-width: 280px; max-width: 360px; padding: 8px; overflow: visible; }
+.dock-tk-filter-foot { display: flex; align-items: center; gap: 6px; }
+
+/* ── Groups: the frame's head, with a fold ── */
+.dock-tk-fold {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-left: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dock-quiet);
+  cursor: pointer;
+}
+.dock-tk-fold:hover { background: var(--dock-fill); color: var(--dock-ink); }
+.dock-tk-fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
+
+/* ── Rows ── */
+.dock-tk-row { display: block; }
+/* An open ⋯ keeps the row's actions up when the pointer leaves for the menu. */
+.dock-tasks .dock-row:has(details[open]) .dock-row-actions { display: flex; }
+.dock-tasks .dock-row:has(details[open]) .dock-row-side { visibility: hidden; }
+.dock-tk-key { font: 500 11.5px/1 var(--font-mono, ui-monospace, monospace); color: var(--dock-muted); }
+.dock-tk-source { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dock-tk-dot { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 2px; }
+.dock-tk-priority { display: inline-flex; align-items: center; }
+.dock-tk-notes,
+.dock-tk-oncanvas {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--dock-fill);
+  color: var(--dock-muted);
+  font-size: 11px;
+  line-height: 16px;
+}
+.dock-tk-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--dock-tk-tone, var(--dock-quiet)) 16%, transparent);
+  color: color-mix(in oklab, var(--dock-tk-tone, var(--dock-muted)) 80%, var(--dock-ink));
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.dock-tk-pill[data-tone="progress"] { --dock-tk-tone: var(--tk-status-progress); }
+.dock-tk-pill[data-tone="review"] { --dock-tk-tone: var(--tk-status-review); }
+.dock-tk-pill[data-tone="blocked"] { --dock-tk-tone: var(--tk-status-blocked); }
+.dock-tk-pill[data-tone="done"] { --dock-tk-tone: var(--tk-status-done); }
+.dock-tk-pill[data-tone="open"],
+.dock-tk-pill[data-tone="dropped"] { background: var(--dock-fill); color: var(--dock-muted); }
+.dock-tk-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--dock-fill);
+  box-shadow: inset 0 0 0 1px var(--dock-line-2);
+  color: var(--dock-ink);
+  font: 600 9px/1 var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+}
+.dock-tk-live { display: inline-flex; align-items: center; }
+.dock-tk-tick {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1.5px var(--dock-line-2);
+  color: var(--dock-ground);
+}
+.dock-tk-tick[data-on] { background: var(--dock-accent); box-shadow: none; }
+.dock-tk-tick[data-off] { opacity: 0.35; }
+
+/* ── Notices, empty and loading ── */
+.dock-tasks .dock-list > .tk-error { margin: 6px 8px; }
+.dock-tasks .dock-list > .tk-source-banner,
+.dock-tasks .dock-list > [role="status"] { margin: 6px 0; }
+.dock-tk-loading { margin: 40px 0; color: var(--dock-quiet); text-align: center; }
+.dock-tk-text-button {
+  margin-top: 4px;
+  padding: 5px 10px;
+  border: 1px solid var(--dock-line-2);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dock-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.dock-tk-text-button:hover { background: var(--dock-fill); }
+
+/* The bulk bar rides the bottom of the list instead of the full surface's floating spot. */
+.dock-tasks .dock-list > .tk-bulk {
+  position: sticky;
+  bottom: 10px;
+  left: auto;
+  width: max-content;
+  max-width: 100%;
+  margin: 10px auto 0;
+  transform: none;
+  border-color: var(--dock-line-2);
+  background: var(--dock-raised);
+}
+
+/* ── The open task: the module's panel, fitted to the Dock ── */
+/* The frame's bar already goes back; the panel's own chevron would be a second Back. Its crumb
+   (project › key) and ↑ ↓ steppers stay. */
+.canvas-dock .dock-tasks .dock-detail .tk-dbar > .tk-icon-button:first-child { display: none; }
+.canvas-dock .dock-tasks .dock-detail .tk-dbar { height: 38px; padding: 0 12px; }
+.canvas-dock .dock-tasks .dock-detail .tk-detail { height: auto; }
+.canvas-dock .dock-tasks .dock-detail .tk-detail-scroll { overflow: visible; }
+.canvas-dock .dock-tasks .dock-detail .tk-detail-page { padding: 16px 16px 40px; gap: 20px; }
+.canvas-dock .dock-tasks .dock-detail .tk-detail-title { font-size: 18px; }
+.canvas-dock .dock-tasks .dock-detail .tk-skel-detail { padding: 16px; }
+.canvas-dock .dock-tasks .dock-detail .tk-error { margin: 16px; }
+
+/* ── The vault and closed-workspaces page ── */
+.dock-tk-page { display: flex; flex-direction: column; gap: 18px; padding: 14px 14px 40px; }
+.dock-tk-page-section h3 {
+  margin: 0 0 8px;
+  color: var(--dock-quiet);
+  font: 600 10.5px/1 var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.canvas-dock .dock-tasks .dock-tk-page-nav { padding: 6px; border-radius: 10px; background: var(--dock-sunk); }
+.dock-tk-recovery:empty::after {
+  content: "No tasks were left behind by closed workspaces.";
+  display: block;
+  padding: 6px 8px;
+  color: var(--dock-quiet);
+  font-size: 12px;
+}

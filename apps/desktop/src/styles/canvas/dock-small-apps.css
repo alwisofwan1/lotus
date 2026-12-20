@@ -1,0 +1,175 @@
+/* The Dock's Inbox, Agents and Code apps (components/dock/apps/Dock{Inbox,Agents,Code}View.tsx) on
+   the one Dock frame (dock-frame.css). Dock tokens only; status hues are the one exception. */
+
+.canvas-dock .dock-small { display: contents; }
+.canvas-dock .dock-small {
+  --dock-hue-wait: oklch(0.72 0.14 75);
+  --dock-hue-work: oklch(0.62 0.11 145);
+  --dock-hue-fail: oklch(0.6 0.17 25);
+  --dock-hue-add: oklch(0.62 0.11 145);
+}
+
+/* A small square icon button: a row's hover actions. */
+.canvas-dock .dock-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dock-muted);
+  cursor: pointer;
+}
+.canvas-dock .dock-icon-btn:hover { background: var(--dock-fill); color: var(--dock-ink); }
+.canvas-dock .dock-icon-btn:focus-visible { outline: 2px solid color-mix(in oklab, var(--dock-accent) 60%, transparent); outline-offset: -2px; }
+
+/* ── Inbox: needs-you cards ── */
+.canvas-dock .dock-ask {
+  margin: 4px 4px 8px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--dock-raised);
+  box-shadow: 0 0 0 1px var(--dock-line-2);
+}
+.canvas-dock .dock-ask-src {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-bottom: 5px;
+  color: var(--dock-quiet);
+  font-size: 11.5px;
+}
+.canvas-dock .dock-ask-src svg { flex: 0 0 auto; }
+.canvas-dock .dock-ask-from { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-dock .dock-ask-age { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.canvas-dock .dock-ask-q { margin: 0; font-weight: 550; line-height: 1.4; color: var(--dock-ink); overflow-wrap: anywhere; }
+.canvas-dock .dock-ask-acts { display: flex; gap: 6px; margin-top: 10px; }
+.canvas-dock .dock-ask-open {
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--dock-ink);
+  color: var(--dock-ground);
+  font: 600 12px/1 var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+  cursor: pointer;
+}
+.canvas-dock .dock-ask-open:hover { filter: brightness(1.1); }
+.canvas-dock .dock-ask-open:focus-visible { outline: 2px solid color-mix(in oklab, var(--dock-accent) 60%, transparent); outline-offset: 2px; }
+
+/* ── Agents: status dot, pill, inline rename ── */
+.canvas-dock .dock-agents-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--dock-line-2);
+}
+.canvas-dock .dock-agents-dot:is([data-status="running"], [data-status="connecting"]) {
+  background: var(--dock-hue-work);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--dock-hue-work) 22%, transparent);
+}
+.canvas-dock .dock-agents-dot[data-status="needs-you"] {
+  background: var(--dock-hue-wait);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--dock-hue-wait) 22%, transparent);
+}
+.canvas-dock .dock-agents-dot[data-status="error"] { background: var(--dock-hue-fail); }
+.canvas-dock .dock-agents-dot[data-status="completed"] { background: color-mix(in oklab, var(--dock-hue-work) 55%, var(--dock-line-2)); }
+.canvas-dock .dock-agents-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--dock-fill);
+  color: var(--dock-muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.canvas-dock .dock-agents-pill[data-status="needs-you"] {
+  background: color-mix(in oklab, var(--dock-hue-wait) 16%, transparent);
+  color: color-mix(in oklab, var(--dock-hue-wait) 70%, var(--dock-ink));
+}
+.canvas-dock .dock-agents-pill[data-status="error"] {
+  background: color-mix(in oklab, var(--dock-hue-fail) 14%, transparent);
+  color: color-mix(in oklab, var(--dock-hue-fail) 75%, var(--dock-ink));
+}
+.canvas-dock .dock-agents-rename { display: flex; align-items: center; gap: 10px; padding: 7px 8px; }
+.canvas-dock .dock-agents-rename input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in oklab, var(--dock-accent) 45%, transparent);
+  border-radius: 7px;
+  background: var(--dock-raised);
+  color: var(--dock-ink);
+  font: inherit;
+  outline: none;
+}
+.canvas-dock .dock-agents-rename input[aria-invalid="true"] { border-color: var(--dock-hue-fail); }
+
+/* ── Code: list marks, find row button, the editor as the detail ── */
+.canvas-dock .dock-code-find { display: contents; }
+.canvas-dock .dock-code-goto {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 6px 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dock-muted);
+  font: 500 12px/1 var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.canvas-dock .dock-code-goto:hover { background: var(--dock-fill); color: var(--dock-ink); }
+.canvas-dock .dock-code-goto kbd {
+  padding: 1px 4px;
+  border: 1px solid var(--dock-line-2);
+  border-radius: 4px;
+  font: 500 10.5px/1.3 var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+  color: var(--dock-quiet);
+}
+.canvas-dock .dock-code-mark {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--dock-hue-wait) 16%, transparent);
+  color: color-mix(in oklab, var(--dock-hue-wait) 70%, var(--dock-ink));
+  font: 600 10.5px/1 var(--font-mono, ui-monospace, monospace);
+}
+.canvas-dock .dock-code-mark[data-status="A"] {
+  background: color-mix(in oklab, var(--dock-hue-add) 16%, transparent);
+  color: color-mix(in oklab, var(--dock-hue-add) 70%, var(--dock-ink));
+}
+.canvas-dock .dock-code-none { margin: 0; padding: 4px 8px 8px; color: var(--dock-quiet); font-size: 12px; }
+.canvas-dock .dock-code-board {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  box-shadow: 0 0 0 1px var(--dock-line-2);
+  color: var(--dock-muted);
+  font: 500 12px/1 var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+  cursor: pointer;
+}
+.canvas-dock .dock-code-board:hover:not(:disabled) { background: var(--dock-fill); color: var(--dock-ink); }
+.canvas-dock .dock-code-board:disabled { opacity: 0.45; cursor: default; }
+
+/* The Workbench root keeps its CodeSpace tokens for the editor, on the Dock's ground. */
+.canvas-dock .dock-code-root { background: var(--dock-ground); }
+/* The editor fills the detail instead of scrolling inside it: Monaco scrolls itself. */
+.canvas-dock .dock-code .dock-detail:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+.canvas-dock .dock-code .dock-detail-body { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+.canvas-dock .dock-code-editor { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }

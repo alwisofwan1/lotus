@@ -1,0 +1,147 @@
+/* Automation in the Dock (components/dock/apps/DockAutomationView, mockups/dock-redesign.html,
+   option A). The frame is dock-frame.css; this file adds only what Automation has on top — the
+   waiting cards in Today's list, always-visible switches in All — and fits the module's own cards
+   into the detail. Colours are the Dock's tokens; the only literal hues are the status hues. */
+
+.dock-au {
+  --dock-au-ask: oklch(0.58 0.14 300);
+  --dock-au-changes: oklch(0.68 0.14 70);
+  --dock-au-fail: oklch(0.6 0.17 25);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.dock-au > .dock-frame { flex: 1 1 auto; min-height: 0; }
+/* The filter and sort menus open down over the list. */
+.dock-au .dock-find { position: relative; z-index: 4; }
+.dock-au-find-tools { display: inline-flex; gap: 2px; }
+.dock-au-find-tools .rs-menu-trigger { width: 24px; height: 24px; color: var(--dock-quiet); }
+
+/* ── Buttons, notes ── */
+.dock-au-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--dock-ground);
+  box-shadow: 0 0 0 1px var(--dock-line-2);
+  color: var(--dock-ink);
+  font: 600 12px/1 var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dock-au-btn:hover { background: var(--dock-raised); }
+.dock-au-btn[data-go] { background: var(--dock-ink); color: var(--dock-ground); box-shadow: none; }
+.dock-au-btn[data-go]:hover { filter: brightness(1.1); }
+.dock-au-btn[data-quiet] { background: transparent; box-shadow: none; color: var(--dock-muted); }
+.dock-au-btn[data-quiet]:hover { background: var(--dock-fill); color: var(--dock-ink); }
+.dock-au-btn:disabled { opacity: 0.5; cursor: default; filter: none; }
+.dock-au-btn:focus-visible,
+.dock-au-icon:focus-visible { outline: 2px solid color-mix(in oklab, var(--dock-accent) 60%, transparent); outline-offset: 1px; }
+.dock-au-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dock-muted);
+  cursor: pointer;
+}
+.dock-au-icon:hover { background: var(--dock-fill); color: var(--dock-ink); }
+.dock-au-menu-slot { display: inline-flex; }
+.dock-au-link { padding: 0; border: 0; background: none; color: var(--dock-accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.dock-au-error { margin: 8px; padding: 8px 10px; border-radius: 8px; background: color-mix(in oklab, var(--dock-au-fail) 10%, transparent); color: var(--dock-ink); font-size: 12.5px; }
+.dock-au-note { margin: 16px 20px; color: var(--dock-quiet); }
+
+/* ── Today: the live line and Needs attention sit above the groups ── */
+.dock-au-live:empty,
+.dock-au-attention:empty { display: none; }
+.dock-au-live { padding: 8px 4px 0; }
+.dock-au-live .au-live { margin-bottom: 0; }
+.dock-au-attention { padding: 4px 4px 0; }
+.dock-au-attention .au-inbox-group { margin: 0; }
+.dock-au-attention .au-group-head { padding: 8px 4px 6px; }
+.dock-au-attention .au-group-title {
+  margin: 0;
+  font: 600 10.5px/1 var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--dock-quiet);
+}
+.dock-au-source { color: var(--dock-muted); font-weight: 550; }
+
+/* ── A waiting item: the mockup's Inbox card ── */
+.dock-au-card {
+  --dock-au-tone: var(--dock-quiet);
+  margin: 4px 4px 8px;
+  padding: 3px 4px 11px;
+  border-radius: 12px;
+  background: var(--dock-raised);
+  box-shadow: 0 0 0 1px var(--dock-line-2);
+}
+.dock-au-card[data-tone="ask"] { --dock-au-tone: var(--dock-au-ask); }
+.dock-au-card[data-tone="changes"] { --dock-au-tone: var(--dock-au-changes); }
+.dock-au-card[data-selected] { box-shadow: 0 0 0 1px color-mix(in oklab, var(--dock-accent) 45%, transparent); }
+.dock-row-main.dock-au-card-open { flex-direction: column; align-items: stretch; gap: 0; padding: 8px 8px 0; }
+.dock-row-main.dock-au-card-open:hover { background: transparent; }
+.dock-au-card-src { display: flex; align-items: center; gap: 6px; min-width: 0; margin-bottom: 5px; color: var(--dock-quiet); font-size: 11.5px; }
+.dock-au-card-src svg { flex: 0 0 auto; color: var(--dock-au-tone); }
+.dock-au-card-source { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-au-card-src time { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.dock-au-card-q {
+  font-weight: 550;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.dock-au-card-status { margin-top: 4px; color: var(--dock-quiet); font-size: 12px; }
+.dock-au-card:not([data-tone="waiting"]) .dock-au-card-status { color: var(--dock-au-tone); }
+.dock-au-card-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding: 0 8px; }
+.dock-au-card-error { margin: 8px 8px 0; color: var(--dock-au-fail); font-size: 12px; }
+
+/* ── All: the switch is always in reach, not only on hover ── */
+.dock-au-all .dock-row-main { padding-right: 52px; }
+.dock-au-all .dock-row-actions { display: flex; background: transparent; box-shadow: none; }
+.dock-au-pending { color: var(--dock-ink); font-weight: 550; }
+.dock-au-next[data-tone="error"] { color: var(--dock-au-fail); }
+.dock-au-next[data-tone="busy"] { color: var(--dock-au-changes); }
+.dock-au-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--dock-fill);
+  color: var(--dock-muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The outbox toast (Undo after Send) sits above the status line. */
+.dock-au > .au-toasts { bottom: 40px; left: 12px; width: calc(100% - 24px); }
+
+/* ── Detail: the module's pages on the Dock's ground ── */
+.canvas-dock .dock-detail .dock-au-page { display: flex; flex-direction: column; min-height: calc(100% - 45px); }
+/* The detail scrolls as one; DockAutomation's own scroller and composer follow it. */
+.canvas-dock .dock-detail .dock-au-page .au-main-scroll { flex: 1 0 auto; overflow: visible; }
+.canvas-dock .dock-detail .dock-au-page .au-composer {
+  position: sticky;
+  bottom: 0;
+  border-top-color: var(--dock-line);
+  background: var(--dock-ground);
+}
+.canvas-dock .dock-detail .dock-au-reader { display: flex; flex-direction: column; gap: 12px; padding: 12px 14px 24px; }
+.canvas-dock .dock-detail .dock-au-page .au-main-inner--page,
+.canvas-dock .dock-detail .dock-au-page .au-main-inner--form { max-width: none; padding: 16px 18px 24px; }
+.canvas-dock .dock-detail .dock-au-page .au-draft { border-color: var(--dock-line-2); background: var(--dock-raised); }
+.canvas-dock .dock-detail .dock-au-page .au-form-foot { background: var(--dock-ground); }

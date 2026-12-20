@@ -419,7 +419,8 @@ function SectionRows({
  */
 const MENTIONED: ReadonlySet<PaneActivity> = new Set(["starting", "working", "needs-you", "failed", "idle"]);
 
-function liveOf(
+/** What the pane on this task is doing, when a row should say so (also the Dock's Tasks rows). */
+export function liveOf(
   task: TrackerTask,
   activities: ReadonlyMap<string, PaneActivityState> | undefined,
 ): PaneActivityState | null {
