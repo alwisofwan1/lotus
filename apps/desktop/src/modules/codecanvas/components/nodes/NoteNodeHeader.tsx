@@ -1,7 +1,7 @@
 "use client";
 import { memo, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Ellipsis, Sprout } from "lucide-react";
+import { Ellipsis, FileText } from "lucide-react";
 import { CanvasNodeFocusAction } from "./CanvasNodeFocusAction";
 import { useCanvasOcclusionLock } from "../../hooks/useCanvasOcclusionLock";
 import { PaneGrip } from "./PaneGrip";
@@ -76,7 +76,7 @@ export const NoteNodeHeader = memo(function NoteNodeHeader({
     >
       <PaneGrip />
       <div className="cnh-id" title={title}>
-        <Sprout className="cnh-glyph" size={14} aria-hidden />
+        <FileText className="cnh-glyph" size={12} aria-hidden />
         <span className="cnh-label" data-editing={editing || undefined}>{label}</span>
         {status && <span className="cnh-status" data-editing={editing || undefined}>{status}</span>}
       </div>

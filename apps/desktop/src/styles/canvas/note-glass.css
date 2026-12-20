@@ -1,0 +1,225 @@
+/* Canvas Note, glass edition (mockups/note-glass.html, "Baru").
+   The note stops being a fixed cream page. It is one dense macOS-style glass tinted by the active
+   canvas style: the wallpaper's colour comes through, its detail does not. Text, rules and the
+   accent come from the theme, and body text runs at 90% ink so it stays easy to read over any
+   wallpaper. Loaded after canvas-space-split.css; the pane selectors below are one class above the
+   Space sheet rules, so the order is a second guard, not the only one. */
+
+/* ── Tokens: the --nv-* names stay, their values now come from the canvas style ──
+   The slash menu mounts on the shell, outside the node, so it is listed too. */
+.codecanvas-shell .canvas-note-node,
+.codecanvas-shell .canvas-note-slash-menu {
+  --nv-paper: var(--space-sheet-solid, var(--node-floor-solid, #16151d));
+  --nv-paper-sunk: color-mix(in oklab, var(--canvas-text) 6%, var(--nv-paper));
+  --nv-rule: color-mix(in oklab, var(--canvas-text) 12%, transparent);
+  --nv-ink: var(--canvas-text);
+  --nv-ink-body: color-mix(in oklab, var(--canvas-text) 90%, transparent);
+  --nv-ink-muted: color-mix(in oklab, var(--canvas-text) 66%, transparent);
+  --nv-ink-quiet: color-mix(in oklab, var(--canvas-text) 46%, transparent);
+  --nv-sage: var(--canvas-accent);
+  --nv-sage-ink: var(--canvas-accent);
+  --nv-sage-soft: color-mix(in oklab, var(--canvas-accent) 45%, var(--nv-paper));
+  --nv-sage-wash: color-mix(in oklab, var(--canvas-accent) 16%, transparent);
+  --nv-forest: color-mix(in oklab, var(--canvas-accent) 55%, var(--canvas-text));
+  /* One sans face for the whole page: the serif title read soft on glass. */
+  --nv-font-serif: var(--nv-font-body);
+  --note-raise: color-mix(in oklab, white 7%, var(--nv-paper));
+}
+.codecanvas-shell[data-canvas-mode="light"] :is(.canvas-note-node, .canvas-note-slash-menu) {
+  --note-raise: color-mix(in oklab, white 60%, var(--nv-paper));
+}
+
+/* ── The glass ──
+   Heavy blur and high saturation keep colour and drop detail; a dense tint of the theme's own
+   sheet colour carries the text, and a faint light falls from the top. Light themes keep their
+   glass too (other panes there are opaque paper), a little denser. No shadow, no grain. */
+.codecanvas-shell[data-canvas-mode] .react-flow .react-flow__nodes .canvas-note-node.canvas-node {
+  --note-glass-alpha: 74%;
+  background:
+    linear-gradient(90deg, transparent 4%, var(--pane-lip) 50%, transparent 96%) top / 100% 2px no-repeat,
+    linear-gradient(180deg, color-mix(in oklab, white 7%, transparent), transparent 38%),
+    color-mix(in oklab, var(--nv-paper) var(--note-glass-alpha), transparent);
+  backdrop-filter: blur(48px) saturate(1.7);
+  -webkit-backdrop-filter: blur(48px) saturate(1.7);
+}
+.codecanvas-shell[data-canvas-mode="light"] .react-flow .react-flow__nodes .canvas-note-node.canvas-node {
+  --note-glass-alpha: 80%;
+}
+.codecanvas-shell .canvas-note-node .canvas-note-node-body { background: transparent; }
+
+/* ── Header: document mark, title, Saved, tools; one hairline under it ── */
+.codecanvas-shell[data-canvas-mode] .react-flow .react-flow__nodes .canvas-note-node.canvas-node .canvas-note-header.canvas-node-header {
+  height: 46px;
+  min-height: 46px;
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid var(--nv-rule);
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-note-node.canvas-node .cnh-glyph {
+  display: block;
+  box-sizing: content-box;
+  width: 12px;
+  height: 12px;
+  padding: 4px;
+  border: 1px solid var(--nv-rule);
+  border-radius: 6px;
+  color: var(--nv-ink-muted);
+}
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-note-node.canvas-node .cnh-label {
+  font-weight: 600;
+  color: var(--nv-ink);
+}
+
+/* ── Type: body at 90% ink, roomy lines, one sans face ── */
+.codecanvas-shell .canvas-note-node .canvas-note-editor {
+  /* --note-face / --note-fs / --note-lh / --note-measure come from the Aa panel
+     (note-reading-prefs.ts), set inline on the body only when they differ from these defaults. */
+  font-family: var(--note-face, var(--nv-font-body));
+  font-weight: 450;
+  line-height: var(--note-lh, 1.78);
+  letter-spacing: 0.003em;
+}
+@container note-page (min-width: 26rem) {
+  .codecanvas-shell .canvas-note-node .canvas-note-editor {
+    font-size: var(--note-fs, max(calc(var(--canvas-node-text-size, 0.84375rem) * 1.1), 0.96875rem));
+    padding-top: 1.875rem;
+  }
+  .codecanvas-shell .canvas-note-node .canvas-note-editor > h1:first-child { font-size: 1.94em; }
+}
+.codecanvas-shell .canvas-note-node .canvas-note-editor :is(h1, h2, h3) { font-family: inherit; }
+.codecanvas-shell .canvas-note-node .canvas-note-editor h1 {
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.022em;
+}
+.codecanvas-shell .canvas-note-node .canvas-note-editor h2 {
+  margin: 1.9rem 0 0.625rem;
+  font-size: 1.16em;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.codecanvas-shell .canvas-note-node .canvas-note-editor p { margin-bottom: 1em; text-wrap: pretty; }
+/* A cell keeps its own tight rhythm: the page's 1em paragraph gap made every row twice as tall. */
+.codecanvas-shell .canvas-note-node .canvas-note-editor :is(th, td) p { margin: 0; }
+.codecanvas-shell .canvas-note-node .canvas-note-meta { margin: 0.5rem 0 1.375rem; }
+.codecanvas-shell .canvas-note-node .canvas-note-editor :is(.canvas-note-task-list, ul[data-type="taskList"]) > li { margin: 0.3rem 0; }
+.codecanvas-shell .canvas-note-node .canvas-note-editor :is(.canvas-note-task-list, ul[data-type="taskList"]) > li > div { color: var(--nv-ink-body); }
+.codecanvas-shell .canvas-note-node .canvas-note-editor :is(.canvas-note-task-list, ul[data-type="taskList"]) > li[data-checked="true"] > div {
+  color: var(--nv-ink-muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--nv-ink-quiet);
+}
+/* The tick takes the sheet colour, so it reads on a pale accent as well as a deep one. */
+.codecanvas-shell .canvas-note-node .canvas-note-editor :is(.canvas-note-task-list, ul[data-type="taskList"]) > li > label input:checked::after {
+  border-color: var(--nv-paper);
+}
+
+/* ── Surfaces on the glass: a faint well, not a slab ── */
+/* Table (mockups/note-glass.html): one hairline grid, a faint header row, body ink in cells. */
+.codecanvas-shell .canvas-note-node .canvas-note-editor table {
+  border-color: var(--nv-rule);
+  background: color-mix(in oklab, white 3%, transparent);
+  font-size: 0.9em;
+  line-height: 1.45;
+}
+.codecanvas-shell .canvas-note-node .canvas-note-editor :is(th, td) {
+  padding: 0.64em 0.86em;
+  border-color: var(--nv-rule);
+  color: var(--nv-ink-body);
+}
+.codecanvas-shell .canvas-note-node .canvas-note-editor th {
+  color: var(--nv-ink);
+  background: color-mix(in oklab, var(--canvas-text) 5%, transparent);
+}
+.codecanvas-shell .canvas-note-slash-menu,
+.codecanvas-shell .canvas-note-node .cnh-table-picker { background: var(--note-raise); }
+.codecanvas-shell .canvas-note-node .canvas-note-bubble button:is(:hover, :focus-visible) {
+  background: color-mix(in oklab, var(--nv-paper) 12%, transparent);
+}
+.codecanvas-shell .canvas-note-node .canvas-note-bubble button[data-active] {
+  background: color-mix(in oklab, var(--nv-paper) 18%, transparent);
+}
+
+/* ── Reading measure: about 70 characters a line, centred ──
+   In ch, so the column grows and shrinks with the text size instead of a fixed 720px. */
+.codecanvas-shell .canvas-note-node .canvas-note-node-body { --note-measure: min(660px, 70ch); }
+@container note-page (min-width: 26rem) {
+  .codecanvas-shell .canvas-note-node .canvas-note-editor {
+    padding-left: max(2rem, calc((100cqi - var(--note-measure)) / 2));
+    padding-right: max(2rem, calc((100cqi - var(--note-measure)) / 2));
+  }
+}
+
+/* ── Selection: the theme accent, ink kept ──
+   With no rule, WebKit painted selected text white on a pale wash, so it vanished on light glass. */
+.codecanvas-shell .canvas-note-node .canvas-note-editor ::selection,
+.codecanvas-shell .canvas-note-node .canvas-note-editor::selection {
+  background: color-mix(in oklab, var(--canvas-accent) 26%, transparent);
+  color: var(--nv-ink);
+}
+/* A cell drag shows its own wash (note-table.css); the text highlight stays off there. */
+.codecanvas-shell .canvas-note-node .canvas-note-editor .selectedCell::selection,
+.codecanvas-shell .canvas-note-node .canvas-note-editor .selectedCell *::selection { background: transparent; }
+
+/* ── Aa panel (NoteReadingMenu.tsx): a small raised card under the header tools ── */
+.cnr-root { position: relative; display: flex; }
+.codecanvas-shell .canvas-note-node .cnr-trigger { width: auto; padding: 0 7px; font: 600 13px var(--nv-font-body); letter-spacing: -0.01em; }
+.codecanvas-shell .canvas-note-node .cnr-trigger[aria-expanded="true"] { color: var(--nv-ink); background: var(--note-ink-10); }
+.cnr-panel {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 20;
+  width: 264px;
+  padding: 12px;
+  border: 1px solid var(--nv-rule);
+  border-radius: 14px;
+  background: var(--note-raise);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, white 12%, transparent), 0 14px 34px -14px rgba(0, 0, 0, 0.45);
+  color: var(--nv-ink);
+  font: 500 12px var(--nv-font-body);
+  outline: none;
+  animation: cnr-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes cnr-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+.cnr-row + .cnr-row { margin-top: 12px; }
+.cnr-label { display: flex; justify-content: space-between; margin: 0 2px 6px; font-size: 11px; color: var(--nv-ink-quiet); }
+.cnr-label b { font-weight: 500; color: var(--nv-ink-muted); }
+.cnr-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border-radius: 9px; background: var(--note-ink-06); }
+.cnr-seg button {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  border-radius: 7px;
+  color: var(--nv-ink-muted);
+  font: 500 12px var(--nv-font-body);
+  transition: background 140ms ease, color 140ms ease;
+}
+.cnr-seg button:hover { color: var(--nv-ink); }
+.cnr-seg button[aria-checked="true"] { color: var(--nv-ink); background: var(--note-ink-10); box-shadow: inset 0 1px 0 color-mix(in oklab, white 10%, transparent); }
+.cnr-seg button:focus-visible { outline: 2px solid var(--nv-sage); outline-offset: -2px; }
+.cnr-seg button:has(.cnr-face) { height: 46px; }
+.cnr-face { display: grid; justify-items: center; line-height: 1.1; }
+.cnr-face > span { font-size: 17px; color: var(--nv-ink); }
+.cnr-face small { font-size: 10.5px; color: var(--nv-ink-quiet); }
+.cnr-size { display: flex; align-items: center; gap: 10px; color: var(--nv-ink-muted); }
+.cnr-size small { font-size: 11px; }
+.cnr-size big { font-size: 16px; }
+.cnr-size input {
+  flex: 1;
+  height: 4px;
+  border-radius: 4px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: linear-gradient(90deg, var(--nv-sage) var(--cnr-fill, 50%), var(--note-ink-18) var(--cnr-fill, 50%));
+}
+.cnr-size input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.2), 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+.cnr-foot { display: flex; justify-content: flex-end; margin-top: 10px; }
+.cnr-foot button { padding: 4px 6px; border-radius: 6px; font: 500 11.5px var(--nv-font-body); color: var(--nv-ink-quiet); }
+.cnr-foot button:hover { color: var(--nv-ink); background: var(--note-ink-06); }

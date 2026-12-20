@@ -142,7 +142,9 @@ export function RichMarkdownNoteEditor({ content, nodeId, projectId, editable = 
       // GFM tables (note-markdown-table.ts): header row, resizable columns (widths are not saved),
       // Tab / Shift-Tab between cells, Tab in the last cell adds a row.
       ...noteTableExtensions(),
-      Placeholder.configure({ placeholder: notePlaceholder, showOnlyCurrent: false }),
+      // Read mode is the default and Tiptap is not editable there, so the stock "only when
+      // editable" rule left an empty note with no title at all — just its meta line.
+      Placeholder.configure({ placeholder: notePlaceholder, showOnlyCurrent: false, showOnlyWhenEditable: false }),
       SlashCommand,
     ],
     content: initialHtml(content),

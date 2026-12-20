@@ -16,6 +16,7 @@ import { CanvasNodeFrame } from "./CanvasNodeFrame";
 import { NoteNodeHeader, type NoteHeaderMenuItem } from "./NoteNodeHeader";
 import { NoteNodeToolbar } from "./NoteNodeToolbar";
 import { useNoteMeta } from "./note-editor/use-note-meta";
+import { noteReadingStyle, useNoteReadingPrefs } from "./note-editor/note-reading-prefs";
 import { insertNoteTable } from "./note-editor/note-table";
 import { NoteNodeGlyph } from "./NoteNodeGlyph";
 import { NoteNodeCover } from "./NoteNodeCover";
@@ -77,6 +78,8 @@ export const NoteNode = memo(function NoteNode({ id, data, selected }: NodeProps
   const [caretOnMount] = useState(() => wasNoteJustSpawned(id));
   const editing = mode === "edit";
   const meta = useNoteMeta(id, progress, editedAt, editedBy);
+  const readingPrefs = useNoteReadingPrefs();
+  const readingStyle = useMemo(() => noteReadingStyle(readingPrefs), [readingPrefs]);
 
   // The header tools act on the editor; a tool used while reading starts editing first, then runs
   // on the next frame, once Tiptap has applied the new editability.
@@ -162,6 +165,7 @@ export const NoteNode = memo(function NoteNode({ id, data, selected }: NodeProps
             "Edit note" is the keyboard-reachable way in, and Esc is the way out. */}
         <div
           className="canvas-node-body canvas-note-node-body nodrag nowheel"
+          style={readingStyle}
           data-note-mode={mode}
           onClick={(event) => {
             if (mode === "read" && !isReadModeInteraction(event)) setMode("edit");

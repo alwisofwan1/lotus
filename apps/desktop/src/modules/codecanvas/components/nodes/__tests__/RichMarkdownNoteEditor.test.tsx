@@ -19,6 +19,12 @@ describe("RichMarkdownNoteEditor image controls", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("# Title\n\n**Bold**"));
   });
 
+  it("names an empty note Untitled in read mode too", async () => {
+    render(<RichMarkdownNoteEditor content="" editable={false} onChange={vi.fn()} />);
+    const editor = await screen.findByRole("textbox", { name: "Note content" });
+    await waitFor(() => expect(editor.querySelector("h1")).toHaveAttribute("data-placeholder", "Untitled"));
+  });
+
   it("renders an empty manual checklist marker as a usable checkbox", async () => {
     render(<RichMarkdownNoteEditor content="- [ ]" onChange={vi.fn()} />);
     const checkbox = await screen.findByRole("checkbox");

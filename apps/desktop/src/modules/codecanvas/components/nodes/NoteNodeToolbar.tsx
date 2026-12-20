@@ -3,6 +3,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Bot, Heading, ImagePlus, ListChecks, Table2 } from "lucide-react";
 import { useCanvasOcclusionLock } from "../../hooks/useCanvasOcclusionLock";
+import { NoteReadingMenu } from "./note-editor/NoteReadingMenu";
 
 /** The largest table the header's size picker offers; bigger tables grow with the + strips. */
 export const NOTE_TABLE_PICKER_MAX = { rows: 6, cols: 6 } as const;
@@ -116,6 +117,8 @@ export const NoteNodeToolbar = memo(function NoteNodeToolbar({ onTextStyle, onCh
 
   return (
     <div ref={rootRef} className="cnh-tools" role="toolbar" aria-label="Note tools">
+      <NoteReadingMenu />
+      <span className="cnh-vsep" aria-hidden />
       <ToolButton label="Heading" onPress={onTextStyle}>
         <Heading size={15} aria-hidden />
       </ToolButton>
