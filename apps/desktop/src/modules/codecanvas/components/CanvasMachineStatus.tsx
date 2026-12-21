@@ -12,16 +12,16 @@ import { machineStatusView, type MachineStatusRow } from "../services/machine-st
  */
 export interface CanvasMachineStatusProps {
   label: string;
-  /** The ssh alias, used to find a Cloudflare Access sign-in for "Login lagi". */
+  /** The ssh alias, used to find a Cloudflare Access sign-in for "Sign in again". */
   host: string;
   tunnel: TunnelStatus | null;
   hooks: MachineHooks | null;
   disconnected?: boolean;
-  /** Coba lagi, and reconnecting after Putuskan. */
+  /** Try again, and reconnecting after Disconnect. */
   onRetry: () => void;
-  /** Cek ulang mesin: drop the cached probe and ask the machine again. */
+  /** Recheck machine: drop the cached probe and ask the machine again. */
   onRecheck: () => Promise<unknown>;
-  /** Putuskan (screen 09). */
+  /** Disconnect (screen 09). */
   onDisconnect: () => void;
 }
 
@@ -101,7 +101,7 @@ export function CanvasMachineStatus({ placement, onRetry, onRecheck, onDisconnec
           ref={popRef}
           className={`canvas-project-dropdown canvas-machine-pop${placement === "up" ? " canvas-project-dropdown--up" : ""}`}
           role="dialog"
-          aria-label={`Mesin ${input.label}`}
+          aria-label={`Machine ${input.label}`}
         >
           {view.failure ? (
             <div className="canvas-machine-failure">
@@ -109,8 +109,8 @@ export function CanvasMachineStatus({ placement, onRetry, onRecheck, onDisconnec
               <span>{view.failure.action}</span>
             </div>
           ) : null}
-          <Row name="Sambungan" row={view.connection} />
-          <Row name="Jalan pulang" row={view.wayHome} />
+          <Row name="Connection" row={view.connection} />
+          <Row name="Way home" row={view.wayHome} />
           <div className="canvas-project-sep" role="separator" />
           <div className="canvas-machine-actions">
             {failed && accessHostname ? (
@@ -119,29 +119,29 @@ export function CanvasMachineStatus({ placement, onRetry, onRecheck, onDisconnec
                 className="canvas-project-action"
                 onClick={() => void machineAccessLogin(accessHostname).catch(() => {})}
               >
-                Login lagi
+                Sign in again
               </button>
             ) : null}
             {view.primary === "reconnect" ? (
               <button type="button" className="canvas-project-action" data-primary onClick={onRetry}>
-                Sambung lagi
+                Reconnect
               </button>
             ) : (
               <>
                 {failed ? null : (
                 <button type="button" className="canvas-project-action" disabled={rechecking === "busy"} onClick={recheck}>
                   {rechecking === "busy"
-                    ? "Memeriksa…"
+                    ? "Checking…"
                     : rechecking === "done"
-                      ? "Cek ulang mesin · selesai"
+                      ? "Recheck machine · done"
                       : rechecking === "failed"
-                        ? "Cek ulang mesin · gagal"
-                        : "Cek ulang mesin"}
+                        ? "Recheck machine · failed"
+                        : "Recheck machine"}
                 </button>
                 )}
                 {view.primary === "retry" ? (
                   <button type="button" className="canvas-project-action" data-primary onClick={onRetry}>
-                    Coba lagi
+                    Try again
                   </button>
                 ) : (
                   <button
@@ -152,7 +152,7 @@ export function CanvasMachineStatus({ placement, onRetry, onRecheck, onDisconnec
                       onDisconnect();
                     }}
                   >
-                    Putuskan
+                    Disconnect
                   </button>
                 )}
               </>

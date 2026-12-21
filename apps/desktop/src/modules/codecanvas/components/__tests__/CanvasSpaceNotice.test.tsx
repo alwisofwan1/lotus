@@ -10,8 +10,8 @@ describe("CanvasSpaceNotice", () => {
 
   it("announces a status with its action", () => {
     const run = vi.fn();
-    render(<CanvasSpaceNotice notice={{ key: "t", kind: "status", text: "Space dibuat", action: { label: "Undo", run } }} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Space dibuat");
+    render(<CanvasSpaceNotice notice={{ key: "t", kind: "status", text: "Space created", action: { label: "Undo", run } }} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Space created");
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(run).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button", { name: "Dismiss suggestion" })).toBeNull();
@@ -21,7 +21,7 @@ describe("CanvasSpaceNotice", () => {
     const onDismiss = vi.fn();
     render(
       <CanvasSpaceNotice
-        notice={{ key: "s", kind: "suggestion", text: "2 node di feat/x → Jadikan Space?", action: { label: "Jadikan Space", run: vi.fn() }, onDismiss }}
+        notice={{ key: "s", kind: "suggestion", text: "2 nodes in feat/x → make a Space?", action: { label: "Make a Space", run: vi.fn() }, onDismiss }}
       />,
     );
     expect(screen.getByRole("note", { name: "Space suggestion" })).toBeInTheDocument();

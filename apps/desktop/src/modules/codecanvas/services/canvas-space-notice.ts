@@ -41,7 +41,7 @@ export function pickSpaceNotice({ toast, onUndo, suggestion, onAcceptSuggestion,
       key: `suggestion:${suggestion.key}`,
       text: suggestionText(suggestion),
       kind: "suggestion",
-      action: { label: "Jadikan Space", run: onAcceptSuggestion },
+      action: { label: "Make a Space", run: onAcceptSuggestion },
       onDismiss: () => onDismissSuggestion(suggestion.key),
     };
   }

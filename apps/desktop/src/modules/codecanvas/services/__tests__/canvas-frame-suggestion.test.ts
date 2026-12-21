@@ -77,6 +77,6 @@ describe("pickFrameSuggestion", () => {
 describe("suggestionText", () => {
   it("reads in Indonesian", () => {
     const s = pickFrameSuggestion([branch("a", "feat/x"), branch("b", "feat/x")])!;
-    expect(suggestionText(s)).toBe("2 node di feat/x → Jadikan Space?");
+    expect(suggestionText(s)).toBe("2 nodes in feat/x → make a Space?");
   });
 });

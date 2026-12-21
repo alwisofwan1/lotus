@@ -91,7 +91,7 @@ export interface FrameSeed {
 /** Decision 33: the most Frames one canvas gets. Every create path asks `frameCreateBlock` first. */
 export const MAX_FRAMES = 4;
 /** The small notice (Frame toast) shown when a create is refused for the limit. */
-export const FRAME_LIMIT_NOTICE = `Maksimal ${MAX_FRAMES} Space`;
+export const FRAME_LIMIT_NOTICE = `Up to ${MAX_FRAMES} Spaces`;
 
 /** True while the canvas has room for another Frame. */
 export const canAddFrame = (nodes: readonly Node[]): boolean => framesInOrder(nodes).length < MAX_FRAMES;
@@ -101,10 +101,10 @@ export function frameCreateBlock(nodes: readonly Node[]): string | null {
   return canAddFrame(nodes) ? null : FRAME_LIMIT_NOTICE;
 }
 
-/** "Space bertumpuk dengan <name>" when `box` overlaps an existing Frame (decision 34), else null. */
+/** "Space overlaps <name>" when `box` overlaps an existing Frame (decision 34), else null. */
 export function frameOverlapNotice(nodes: readonly Node[], box: { x: number; y: number; w: number; h: number }): string | null {
   const hit = framesInOrder(nodes).find((f) => boxesOverlap(frameOccupiedBox(box), frameOccupiedBox(frameBoxOf(f))));
-  return hit ? `Space bertumpuk dengan ${frameTitleOf(hit) || "Space"}` : null;
+  return hit ? `Space overlaps ${frameTitleOf(hit) || "Space"}` : null;
 }
 
 export type FrameCreateResult =
@@ -141,7 +141,7 @@ export function tryCreateFrameFromSelection(nodes: Node[], selectedIds: Iterable
     shift = { dx: spot.x - wanted.x, dy: spot.y - wanted.y };
     fit = { ok: true, box: { ...wanted, x: spot.x, y: spot.y } };
   }
-  if (!fit.ok) return { ok: false, reason: "overlap", message: `Space bertumpuk dengan ${fit.overlapWith}` };
+  if (!fit.ok) return { ok: false, reason: "overlap", message: `Space overlaps ${fit.overlapWith}` };
   const box = fit.box;
   const frame = frameNode({
     id: newFrameId,

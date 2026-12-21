@@ -218,7 +218,7 @@ export const FrameNode = memo(function FrameNode({ id, data, selected, width, he
             className="canvas-frame-add nodrag nopan"
             aria-label={`Add to ${name}`}
             aria-haspopup="menu"
-            title="Add a terminal or agent here"
+            title="Add to this Space"
             onClick={(e) => {
               e.stopPropagation();
               openMenu("add", e.currentTarget.getBoundingClientRect());

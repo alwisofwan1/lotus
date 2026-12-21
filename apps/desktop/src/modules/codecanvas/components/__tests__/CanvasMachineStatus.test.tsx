@@ -38,48 +38,48 @@ describe("the machine popover (board 22)", () => {
 
   it("shows both promises and lets the operator recheck or let go of a healthy machine", async () => {
     const props = setup();
-    const pop = screen.getByRole("dialog", { name: "Mesin devbox-vps" });
-    expect(pop.textContent).toMatch(/Sambungan.*Terhubung/);
-    expect(pop.textContent).toMatch(/Jalan pulang.*Terbuka/);
+    const pop = screen.getByRole("dialog", { name: "Machine devbox-vps" });
+    expect(pop.textContent).toMatch(/Connection.*Connected/);
+    expect(pop.textContent).toMatch(/Way home.*Open/);
 
-    fireEvent.click(screen.getByRole("button", { name: "Cek ulang mesin" }));
+    fireEvent.click(screen.getByRole("button", { name: "Recheck machine" }));
     expect(props.onRecheck).toHaveBeenCalledOnce();
-    await screen.findByRole("button", { name: "Cek ulang mesin · selesai" });
+    await screen.findByRole("button", { name: "Recheck machine · done" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Putuskan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
     expect(props.onDisconnect).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("offers a retry, not a disconnect, when the way home dropped", () => {
     const props = setup({ tunnel: { state: "failed", ports: [], detail: "remote port forwarding failed for listen port 9877" } });
-    expect(screen.queryByRole("button", { name: "Putuskan" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+    expect(screen.queryByRole("button", { name: "Disconnect" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(props.onRetry).toHaveBeenCalledOnce();
   });
 
-  /// Login lagi is only real for a machine behind Cloudflare Access; elsewhere it would do nothing.
-  it("offers Login lagi on a failed connection only when the host has an Access sign-in", async () => {
+  /// Sign in again is only real for a machine behind Cloudflare Access; elsewhere it would do nothing.
+  it("offers Sign in again on a failed connection only when the host has an Access sign-in", async () => {
     listSshHosts.mockResolvedValue([{ alias: "devbox-vps", accessHostname: "ssh.example.dev" }]);
     setup({ tunnel: { state: "failed", ports: [], detail: "SSH connection timed out after 35 s" } });
     expect(screen.getByRole("dialog").textContent).toMatch(/did not answer in time/);
-    expect(screen.queryByRole("button", { name: "Cek ulang mesin" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Recheck machine" })).toBeNull();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Login lagi" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in again" }));
     expect(machineAccessLogin).toHaveBeenCalledWith("ssh.example.dev");
   });
 
-  it("has no Login lagi for a plain ssh host", async () => {
+  it("has no Sign in again for a plain ssh host", async () => {
     listSshHosts.mockResolvedValue([{ alias: "devbox-vps" }]);
     setup({ tunnel: { state: "failed", ports: [], detail: "Permission denied (publickey)." } });
     await waitFor(() => expect(listSshHosts).toHaveBeenCalled());
-    expect(screen.queryByRole("button", { name: "Login lagi" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Coba lagi" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sign in again" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
   it("reconnects a machine the operator let go of", () => {
     const props = setup({ disconnected: true });
-    fireEvent.click(screen.getByRole("button", { name: "Sambung lagi" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
     expect(props.onRetry).toHaveBeenCalledOnce();
   });
 });

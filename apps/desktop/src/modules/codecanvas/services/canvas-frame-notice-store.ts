@@ -1,5 +1,5 @@
 /**
- * One-line Frame notices ("Maksimal 4 Frame", "Frame bertumpuk dengan Auth") raised by the Frame
+ * One-line Frame notices ("Up to 4 Spaces", "Space overlaps Auth") raised by the Frame
  * operations, which live far from the toast. Module-level like canvasFrameDropStore: a refusal in
  * useCanvasFrameOps reaches the Frame toast without threading a callback through every create path.
  */

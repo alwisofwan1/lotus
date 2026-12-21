@@ -93,7 +93,7 @@ export function useCanvasFrameFocus(deps: Deps) {
     const frame = d.nodesRef.current.find((n) => n.id === frameId && isFrameNode(n));
     if (!flow || !pane || !frame) return;
     const duration = glideMs();
-    // The tool rail is hidden in Space Focus: the Space takes the window edge to edge (mockup insets).
+    // The Space takes the window edge to edge (mockup insets); the tool rail stays and floats over it.
     const area = measureSpaceFocusArea(pane.getBoundingClientRect(), FRAME_LABEL_INSET);
     holdCanvasArrangeGlide(duration);
     const token = ++focusTokenRef.current;

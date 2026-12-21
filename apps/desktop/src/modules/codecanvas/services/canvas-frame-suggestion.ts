@@ -55,7 +55,7 @@ export function pickFrameSuggestion(nodes: readonly Node[], dismissed?: Readonly
 }
 
 export function suggestionText(s: FrameSuggestion): string {
-  return `${s.memberIds.length} node di ${s.context} → Jadikan Space?`;
+  return `${s.memberIds.length} nodes in ${s.context} → make a Space?`;
 }
 
 export function readDismissedSuggestions(): Set<string> {

@@ -146,7 +146,7 @@ describe("the machine a remote project lives on", () => {
 
   it("says nothing at all for a project on this machine", () => {
     render(<CanvasTopBar projectName="/Users/me/proj" onOpenSettings={() => {}} />);
-    expect(screen.queryByTitle(/melapor balik|jalan pulang/)).toBeNull();
+    expect(screen.queryByTitle(/report back|way home/)).toBeNull();
   });
 
   /// The status rules themselves are pinned in `services/__tests__/machine-status.test.ts`.
@@ -155,7 +155,7 @@ describe("the machine a remote project lives on", () => {
 
     const chip = screen.getByRole("button", { name: "devbox-vps" });
     expect(chip.getAttribute("data-tone")).toBe("ok");
-    expect(chip.getAttribute("title")).toMatch(/bisa melapor balik/);
+    expect(chip.getAttribute("title")).toMatch(/can report back/);
   });
 });
 

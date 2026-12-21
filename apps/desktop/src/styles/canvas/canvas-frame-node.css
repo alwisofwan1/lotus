@@ -771,9 +771,9 @@
 /* ── Space Focus (smart split) ──
    One Space fills the window. Nothing else restyles (mockups/canvas-one-mode.html): the tool rail, the
    corner controls and the board stay as they are, so a Space is a place, not a mode. CanvasSpaceFocusMarker sets
-   data-space-focus / data-space-color; the camera move itself is the Frame focus. The chrome slides with
-   the `translate` property, so each element's own centring transform stays untouched. Visibility flips
-   after the fade, so nothing hidden can take a click or a Tab stop. */
+   data-space-focus / data-space-color; the camera move itself is the Frame focus. The transitions below
+   only soften the rail and corner controls when another surface moves or fades them; Focus itself
+   leaves them in place. */
 .canvas-space-focus-marker { width: 0; height: 0; overflow: hidden; pointer-events: none; opacity: 0; }
 
 .codecanvas-shell :is(.canvas-tool-rail, .canvas-corner-panel) {

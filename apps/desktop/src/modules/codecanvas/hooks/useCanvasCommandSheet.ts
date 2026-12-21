@@ -188,7 +188,7 @@ export function useCanvasCommandSheet({
     let live = true;
     const target = wireTarget(machine);
     // Cached in Rust per machine for five minutes, so a reopen of the sheet costs nothing — and asked
-    // again on each ⌘K open, so "Cek ulang mesin" shows up the next time the sheet is opened.
+    // again on each ⌘K open, so "Recheck machine" shows up the next time the sheet is opened.
     void sshProbeWorkspace(target)
       .then((profile) => { if (live) setMachineProfile(profile); })
       .catch(() => { if (live) setMachineProfile(null); });

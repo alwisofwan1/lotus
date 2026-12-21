@@ -192,7 +192,7 @@ export function useCanvasFrameUi(deps: FrameUiDeps) {
         .filter((n) => !isFrameNode(n))
         .map((n) => ({ nodeId: n.id, from: frameIdOf(n), to: frameId }));
       offerMembershipToast(changes, {
-        text: command.title ? `Space ${command.title} dibuat` : "Space dibuat",
+        text: command.title ? `Space ${command.title} created` : "Space created",
         undo: () => {
           dissolveFrame([frameId]);
           applyFrameMembership(changes.filter((c) => c.from), "reverse");

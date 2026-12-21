@@ -7,7 +7,7 @@ import { frameOccupiedBox } from "../canvas-frame-geometry";
 /**
  * Every canvas always has a Frame (decision 37), so a new Frame is almost always made from nodes that
  * already sit in one. Before 2026-10-15 the overlap check counted the members' own Frame and refused
- * every such create ("Frame bertumpuk dengan Frame 1"): ⌘G, NL "frame these", Frame Suggestion, task Frames.
+ * every such create ("Space overlaps Frame 1"): ⌘G, NL "frame these", Frame Suggestion, task Frames.
  */
 const win = (id: string, x: number, y: number, frameId?: string): Node => ({
   id, type: "terminal", position: { x, y }, width: 400, height: 300, data: frameId ? { frameId } : {},

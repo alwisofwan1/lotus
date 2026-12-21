@@ -31,8 +31,8 @@ describe("the way home", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  /// Screen 09: Putuskan is the operator's choice, so the poll must not quietly undo it.
-  it("stays let go of after Putuskan, until the operator asks to reconnect", async () => {
+  /// Screen 09: Disconnect is the operator's choice, so the poll must not quietly undo it.
+  it("stays let go of after Disconnect, until the operator asks to reconnect", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { result } = renderHook(() => useMachineTunnel(SSH));
     await waitFor(() => expect(result.current.status?.state).toBe("open"));

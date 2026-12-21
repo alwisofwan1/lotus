@@ -12,8 +12,8 @@ describe("pickSpaceNotice — one line in the Notice Lane", () => {
 
   it("offers Undo on a membership toast", () => {
     const onUndo = vi.fn();
-    const notice = pickSpaceNotice({ ...base, onUndo, toast: { text: "Space Auth dibuat" }, suggestion: null });
-    expect(notice).toMatchObject({ kind: "status", text: "Space Auth dibuat", action: { label: "Undo" } });
+    const notice = pickSpaceNotice({ ...base, onUndo, toast: { text: "Space Auth created" }, suggestion: null });
+    expect(notice).toMatchObject({ kind: "status", text: "Space Auth created", action: { label: "Undo" } });
     notice!.action!.run();
     expect(onUndo).toHaveBeenCalledOnce();
     expect(notice!.onDismiss).toBeUndefined();
@@ -29,13 +29,13 @@ describe("pickSpaceNotice — one line in the Notice Lane", () => {
   });
 
   it("gives a plain notice (a refused create) no Undo", () => {
-    const notice = pickSpaceNotice({ ...base, toast: { text: "Maksimal 4 Space", notice: true }, suggestion: null });
-    expect(notice).toMatchObject({ kind: "status", text: "Maksimal 4 Space" });
+    const notice = pickSpaceNotice({ ...base, toast: { text: "Up to 4 Spaces", notice: true }, suggestion: null });
+    expect(notice).toMatchObject({ kind: "status", text: "Up to 4 Spaces" });
     expect(notice!.action).toBeUndefined();
   });
 
   it("lets feedback on what the user just did win over a suggestion", () => {
-    const notice = pickSpaceNotice({ ...base, toast: { text: "Space dibuat" }, suggestion });
+    const notice = pickSpaceNotice({ ...base, toast: { text: "Space created" }, suggestion });
     expect(notice!.kind).toBe("status");
   });
 
@@ -43,7 +43,7 @@ describe("pickSpaceNotice — one line in the Notice Lane", () => {
     const onAcceptSuggestion = vi.fn();
     const onDismissSuggestion = vi.fn();
     const notice = pickSpaceNotice({ ...base, onAcceptSuggestion, onDismissSuggestion, toast: null, suggestion });
-    expect(notice).toMatchObject({ kind: "suggestion", text: "2 node di feat/x → Jadikan Space?", action: { label: "Jadikan Space" } });
+    expect(notice).toMatchObject({ kind: "suggestion", text: "2 nodes in feat/x → make a Space?", action: { label: "Make a Space" } });
     notice!.action!.run();
     notice!.onDismiss!();
     expect(onAcceptSuggestion).toHaveBeenCalledOnce();

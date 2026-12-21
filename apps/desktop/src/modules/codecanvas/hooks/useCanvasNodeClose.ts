@@ -61,7 +61,7 @@ export function useCanvasNodeClose({ nodesRef, edgesRef, projectIdRef, autosaveR
       } catch (error) {
         console.warn("[canvas] node close failed:", error);
         if (projectIdRef.current === projectId) {
-          setCloseError("Agent belum berhasil ditutup. Node tetap disimpan; coba Close lagi.");
+          setCloseError("The agent did not close. The node is kept; try Close again.");
           setNodes((nds) => nds.map((n) => n.id === nodeId
             ? { ...n, className: (n.className ?? "").split(" ").filter((c) => c !== "canvas-node-leaving").join(" ") }
             : n));

@@ -5,8 +5,8 @@ import { describeRemoteFailure, isConnectFailure, type RemoteFailure } from "./r
 /**
  * What a remote board says about its machine, in the chip and in the popover behind it (board 22).
  *
- * Two rows, because there are two promises: **Sambungan** is whether ssh gets in at all, and **Jalan
- * pulang** is whether an agent there can report its turn back. Screen 10 is the contract that keeps
+ * Two rows, because there are two promises: **Connection** is whether ssh gets in at all, and **Way
+ * home** is whether an agent there can report its turn back. Screen 10 is the contract that keeps
  * them apart — a dead tunnel stops the reporting, not the terminal — so the chip never turns green on
  * "ssh works" alone, and never turns red on a forward that failed over a connection that did not.
  */
@@ -14,7 +14,7 @@ export interface MachineStatusInput {
   label: string;
   tunnel: TunnelStatus | null;
   hooks: MachineHooks | null;
-  /** The operator pressed Putuskan; nothing reconnects until they ask. */
+  /** The operator pressed Disconnect; nothing reconnects until they ask. */
   disconnected?: boolean;
 }
 
@@ -42,20 +42,20 @@ export interface MachineStatusView {
   primary: "retry" | "reconnect" | null;
 }
 
-const CONNECTED: MachineStatusRow = { tone: "ok", title: "Terhubung", sub: "ssh masuk, terminal bisa dibuka" };
+const CONNECTED: MachineStatusRow = { tone: "ok", title: "Connected", sub: "ssh is in, terminals can open" };
 
 export function machineStatusView({ label, tunnel, hooks, disconnected }: MachineStatusInput): MachineStatusView {
   if (disconnected) {
     return {
       tone: "off",
-      chip: `${label} · terputus`,
-      title: `${label} · diputus — terminal yang sudah jalan tetap hidup`,
+      chip: `${label} · disconnected`,
+      title: `${label} · disconnected — running terminals stay alive`,
       connection: {
         tone: "off",
-        title: "Diputus",
-        sub: "Terminal yang sudah jalan tetap hidup; agen berhenti melapor sampai disambung lagi",
+        title: "Disconnected",
+        sub: "Running terminals stay alive; agents stop reporting until you reconnect",
       },
-      wayHome: { tone: "off", title: "Tertutup", sub: "Dibuka lagi saat disambung" },
+      wayHome: { tone: "off", title: "Closed", sub: "Opens again when you reconnect" },
       failure: null,
       primary: "reconnect",
     };
@@ -63,8 +63,8 @@ export function machineStatusView({ label, tunnel, hooks, disconnected }: Machin
 
   const preparing = (connection: MachineStatusRow, wayHome: MachineStatusRow): MachineStatusView => ({
     tone: "warn",
-    chip: `${label} · menyiapkan…`,
-    title: `${label} · menyiapkan jalan pulang…`,
+    chip: `${label} · preparing…`,
+    title: `${label} · opening the way home…`,
     connection,
     wayHome,
     failure: null,
@@ -73,8 +73,8 @@ export function machineStatusView({ label, tunnel, hooks, disconnected }: Machin
 
   if (!tunnel || (tunnel.state === "closed" && !tunnel.detail)) {
     return preparing(
-      { tone: "warn", title: "Menyambung…", sub: "Membuka ssh ke mesin ini" },
-      { tone: "warn", title: "Menunggu sambungan", sub: "Dibuka setelah ssh masuk" },
+      { tone: "warn", title: "Connecting…", sub: "Opening ssh to this machine" },
+      { tone: "warn", title: "Waiting to connect", sub: "Opens once ssh is in" },
     );
   }
 
@@ -82,10 +82,10 @@ export function machineStatusView({ label, tunnel, hooks, disconnected }: Machin
     const failure = describeRemoteFailure(tunnel.detail, label);
     return {
       tone: "bad",
-      chip: `${label} · gagal`,
+      chip: `${label} · failed`,
       title: `${failure.title}\n${failure.detail}`,
-      connection: { tone: "bad", title: "Gagal", sub: failure.title, detail: failure.detail },
-      wayHome: { tone: "off", title: "Menunggu sambungan", sub: "Dibuka setelah ssh masuk" },
+      connection: { tone: "bad", title: "Failed", sub: failure.title, detail: failure.detail },
+      wayHome: { tone: "off", title: "Waiting to connect", sub: "Opens once ssh is in" },
       failure,
       primary: "retry",
     };
@@ -94,13 +94,13 @@ export function machineStatusView({ label, tunnel, hooks, disconnected }: Machin
   if (tunnel.state !== "open") {
     return {
       tone: "warn",
-      chip: `${label} · tak melapor`,
-      title: `${label} · jalan pulang terputus — terminal tetap jalan, agen berhenti melapor${tunnel.detail ? `\n${tunnel.detail}` : ""}`,
+      chip: `${label} · not reporting`,
+      title: `${label} · way home lost — terminals keep running, agents stop reporting${tunnel.detail ? `\n${tunnel.detail}` : ""}`,
       connection: CONNECTED,
       wayHome: {
         tone: "warn",
-        title: "Terputus",
-        sub: "Terminal tetap jalan, agen berhenti melapor",
+        title: "Lost",
+        sub: "Terminals keep running, agents stop reporting",
         detail: tunnel.detail,
       },
       failure: null,
@@ -109,19 +109,19 @@ export function machineStatusView({ label, tunnel, hooks, disconnected }: Machin
   }
 
   if (hooks?.state === "pending") {
-    return preparing(CONNECTED, { tone: "warn", title: "Memasang hook…", sub: "Agar agen bisa melapor selesai" });
+    return preparing(CONNECTED, { tone: "warn", title: "Installing hooks…", sub: "So agents can report when they finish" });
   }
 
   if (hooks?.state === "failed") {
     return {
       tone: "warn",
-      chip: `${label} · tak melapor`,
-      title: `${label} · jalan pulang terbuka, tapi hook gagal dipasang — agen tidak akan melapor selesai${hooks.detail ? `\n${hooks.detail}` : ""}`,
+      chip: `${label} · not reporting`,
+      title: `${label} · way home open, but hooks did not install — agents will not report when they finish${hooks.detail ? `\n${hooks.detail}` : ""}`,
       connection: CONNECTED,
       wayHome: {
         tone: "warn",
-        title: "Hook gagal dipasang",
-        sub: "Agen tidak akan melapor selesai",
+        title: "Hooks did not install",
+        sub: "Agents will not report when they finish",
         detail: hooks.detail,
       },
       failure: null,
@@ -132,9 +132,9 @@ export function machineStatusView({ label, tunnel, hooks, disconnected }: Machin
   return {
     tone: "ok",
     chip: label,
-    title: `${label} · agen di mesin ini bisa melapor balik`,
+    title: `${label} · agents on this machine can report back`,
     connection: CONNECTED,
-    wayHome: { tone: "ok", title: "Terbuka", sub: `Agen bisa melapor balik · port ${tunnel.ports.join(", ") || "—"}` },
+    wayHome: { tone: "ok", title: "Open", sub: `Agents can report back · port ${tunnel.ports.join(", ") || "—"}` },
     failure: null,
     primary: null,
   };

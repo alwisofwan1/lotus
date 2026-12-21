@@ -75,7 +75,7 @@ export function FrameSelectionPill({ frameId, title, colorId, targetRef, layoutK
         className="canvas-frame-pill-btn"
         aria-haspopup="menu"
         aria-expanded={openMenu === "add"}
-        title="Add a terminal or agent here"
+        title="Add to this Space"
         onClick={open("add")}
       >
         <Plus size={13} aria-hidden="true" />

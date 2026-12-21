@@ -161,14 +161,15 @@ export function CanvasFrameSwitcher({ chips, overflow, onGoToFrame, onCreateFram
         <>
           <span className="canvas-frame-switcher-sep" aria-hidden="true" />
           {/* One button, two levels: from a Space (or the board) it opens the Overview; in the Overview
-              it goes back into the Space you came from. Esc and ⌃0 do the same. */}
+              it goes back into the Space you came from. ⌃0 does the same; Esc too, but only from a
+              focused Space or the Overview, so the tooltip names Esc only there. */}
           <button
             type="button"
             className="canvas-frame-chip canvas-frame-chip--icon"
             data-frame-chip
             aria-pressed={overview.open}
             aria-label={overview.open ? "Leave overview" : "Overview of all Spaces"}
-            title={`${overview.open ? "Leave overview" : "Overview"}${chord ? ` · ${chord}` : ""}`}
+            title={[overview.open ? "Leave overview" : "Overview", [chord, overview.open || focusedId ? "Esc" : null].filter(Boolean).join(" or ")].filter(Boolean).join(" · ")}
             onClick={overview.onToggle}
           >
             <LayoutGrid size={14} strokeWidth={1.75} aria-hidden="true" />

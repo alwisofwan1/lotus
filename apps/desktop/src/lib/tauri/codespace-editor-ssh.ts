@@ -222,7 +222,7 @@ export async function sshProbeWorkspace(
   return tauriInvoke<RemoteCapabilityProfile>("ssh_probe_workspace", { target });
 }
 
-/** The same probe, with the five-minute cache dropped first — for "Cek ulang mesin". */
+/** The same probe, with the five-minute cache dropped first — for "Recheck machine". */
 export async function machineRecheck(
   target: SshToolTarget,
 ): Promise<RemoteCapabilityProfile> {
