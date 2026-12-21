@@ -155,7 +155,8 @@ describe("NoteNode", () => {
       const fresh = render(<NoteNode {...makeProps({ content: "" })} />);
       await editorOf();
       expect(bodyOf(fresh.container)).toHaveAttribute("data-note-mode", "edit");
-      expect(screen.getByText("Editing · Esc to finish")).toBeInTheDocument();
+      // Auto-save: the header never asks for Esc; an untouched note says "Saved".
+      expect(fresh.container.querySelector(".cnh-status")).toHaveTextContent("Saved");
     });
 
     it("has no read|edit pill any more", async () => {

@@ -77,6 +77,10 @@ export const NoteNode = memo(function NoteNode({ id, data, selected }: NodeProps
   // the TTL registry is idempotent, so StrictMode's double-invoked initializer agrees with itself.
   const [caretOnMount] = useState(() => wasNoteJustSpawned(id));
   const editing = mode === "edit";
+  // Auto-save: every edit is written a moment after typing pauses. The header always says
+  // "Saved"; each real write bumps this so its tick shows once, quietly.
+  const [savedTick, setSavedTick] = useState(0);
+  const markSaved = useCallback(() => setSavedTick((tick) => tick + 1), []);
   const meta = useNoteMeta(id, progress, editedAt, editedBy);
   const readingPrefs = useNoteReadingPrefs();
   const readingStyle = useMemo(() => noteReadingStyle(readingPrefs), [readingPrefs]);
@@ -141,7 +145,8 @@ export const NoteNode = memo(function NoteNode({ id, data, selected }: NodeProps
           <NoteNodeHeader
             title={title}
             label={title}
-            status={editing ? "Editing · Esc to finish" : "Saved"}
+            status="Saved"
+            statusPulse={savedTick}
             editing={editing}
             tools={
               <NoteNodeToolbar
@@ -196,6 +201,7 @@ export const NoteNode = memo(function NoteNode({ id, data, selected }: NodeProps
             autoFocus={caretOnMount}
             meta={meta}
             onReady={onEditorReady}
+            onSaved={markSaved}
             onChange={(next) => {
               if (dispatchCommand) dispatchCommand({ kind: "note-change", nodeId: id, content: next });
               else onNoteChange?.(id, next);

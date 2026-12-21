@@ -19,6 +19,18 @@ describe("RichMarkdownNoteEditor image controls", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("# Title\n\n**Bold**"));
   });
 
+  it("reports each real save, and none for a note that was only opened", async () => {
+    const onSaved = vi.fn();
+    const onChange = vi.fn();
+    render(<RichMarkdownNoteEditor content="# Title" onChange={onChange} onSaved={onSaved} />);
+    const editor = await screen.findByRole("textbox", { name: "Note content" });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(onSaved).not.toHaveBeenCalled();
+    fireEvent.paste(editor, { clipboardData: { files: [], getData: (type: string) => type === "text/html" ? "<p>More</p>" : "" } });
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
   it("names an empty note Untitled in read mode too", async () => {
     render(<RichMarkdownNoteEditor content="" editable={false} onChange={vi.fn()} />);
     const editor = await screen.findByRole("textbox", { name: "Note content" });

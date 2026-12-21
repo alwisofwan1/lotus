@@ -2,6 +2,7 @@ import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCanvasHotkeys } from "../useCanvasHotkeys";
 import { resetCanvasHotkeyStoreForTests, setCanvasHotkeyOverride } from "../useCanvasHotkeySettings";
+import { escapeWasHandled } from "../../services/canvas-escape-layer";
 
 afterEach(() => {
   resetCanvasHotkeyStoreForTests();
@@ -193,6 +194,18 @@ describe("useCanvasHotkeys", () => {
 
     note.remove();
     xterm.remove();
+  });
+
+  it("marks an Escape that leaves a text control as handled, so the Space stays open", () => {
+    renderHook(() => useCanvasHotkeys({ "exit-layer": vi.fn() }));
+    const note = document.createElement("div");
+    note.setAttribute("contenteditable", "true");
+    document.body.appendChild(note);
+    // Leaving the note's text is the one layer this Escape closes; Space Focus must not also go to the Overview.
+    expect(escapeWasHandled(press({ key: "Escape" }, note))).toBe(true);
+    // On the bare canvas the same key is still free for the outer layers.
+    expect(escapeWasHandled(press({ key: "Escape" }))).toBe(false);
+    note.remove();
   });
 
   it("does not close a node when Cmd/Ctrl+Backspace is used for terminal or editor text deletion", () => {

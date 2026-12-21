@@ -13,6 +13,7 @@ import {
   type CanvasHotkeyCommandId,
 } from "../services/canvas-hotkeys";
 import { getCanvasHotkeyOverrides } from "./useCanvasHotkeySettings";
+import { markEscapeHandled } from "../services/canvas-escape-layer";
 
 export type CanvasHotkeyHandlers = Partial<Record<CanvasHotkeyCommandId, () => void>>;
 
@@ -45,6 +46,10 @@ export function useCanvasHotkeys(handlers: CanvasHotkeyHandlers): void {
       if (!shouldDispatchCanvasHotkeyCommand(command, chord, target)) return;
       event.preventDefault();
       if (isGlobalCanvasHotkeyCommand(command)) event.stopPropagation();
+      // Leaving a text control (a note being edited, a rename field) is the one layer this Escape
+      // closes. Without the mark the same key went on to Space Focus, which took the user out to
+      // the Overview while they only meant to stop typing.
+      if (command === "exit-layer" && target.editable && !target.terminal) markEscapeHandled(event);
       handler();
     };
     const onKeyDown = (event: KeyboardEvent) => {

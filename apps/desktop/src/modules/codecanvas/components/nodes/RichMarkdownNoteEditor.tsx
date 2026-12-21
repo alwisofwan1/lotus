@@ -28,6 +28,8 @@ interface Props {
   meta?: NoteMetaParts;
   /** The editor and its image insert, for the header tools; null when the editor goes away. */
   onReady?: (handle: NoteEditorHandle | null) => void;
+  /** Called each time a change is actually written (the header's quiet "Saved" tick). */
+  onSaved?: () => void;
   onChange: (markdown: string) => void;
 }
 
@@ -38,6 +40,8 @@ export interface NoteEditorHandle {
 }
 
 const DEBOUNCE_MS = 300;
+/** Typing without a pause still saves this often, so a long burst is never only in memory. */
+const MAX_WAIT_MS = 2000;
 
 /**
  * An empty note starts as an empty title (H1) plus an empty line, so the caret lands in the title
@@ -81,9 +85,13 @@ function typingElsewhere(): boolean {
   return active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable === true;
 }
 
-function commit(editor: Editor, onChange: (markdown: string) => void, last: { current: string }) {
+/** Writes the note when it changed; true when something was written. */
+function commit(editor: Editor, onChange: (markdown: string) => void, last: { current: string }): boolean {
   const markdown = withoutEmptyLeadingHeading(tiptapJsonToMarkdown(editor.getJSON()));
-  if (markdown !== last.current) { last.current = markdown; onChange(markdown); }
+  if (markdown === last.current) return false;
+  last.current = markdown;
+  onChange(markdown);
+  return true;
 }
 
 function firstImage(files: FileList | File[]): File | null {
@@ -94,7 +102,7 @@ function nonImageFileLabels(files: FileList | File[]): string[] {
   return [...files].filter((file) => !file.type.startsWith("image/")).map((file) => file.name).filter(Boolean);
 }
 
-export function RichMarkdownNoteEditor({ content, nodeId, projectId, editable = true, autoFocus, meta, onReady, onChange }: Props) {
+export function RichMarkdownNoteEditor({ content, nodeId, projectId, editable = true, autoFocus, meta, onReady, onSaved, onChange }: Props) {
   const lastCommitted = useRef(content);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editorRef = useRef<Editor | null>(null);
@@ -102,10 +110,24 @@ export function RichMarkdownNoteEditor({ content, nodeId, projectId, editable = 
   const onChangeRef = useRef(onChange);
   useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
 
+  const onSavedRef = useRef(onSaved);
+  useEffect(() => { onSavedRef.current = onSaved; }, [onSaved]);
+  // When the oldest unsaved change was made; null while everything is written.
+  const pendingSince = useRef<number | null>(null);
+  // Every save point goes through here.
+  const commitNow = useCallback((editor: Editor) => {
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    pendingSince.current = null;
+    if (commit(editor, onChangeRef.current, lastCommitted)) onSavedRef.current?.();
+  }, []);
+  // Debounced auto-save: 300ms after typing pauses, and at least every 2s while it does not.
   const scheduleCommit = useCallback((editor: Editor) => {
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => commit(editor, onChangeRef.current, lastCommitted), DEBOUNCE_MS);
-  }, []);
+    const now = Date.now();
+    pendingSince.current ??= now;
+    const wait = Math.max(0, Math.min(DEBOUNCE_MS, pendingSince.current + MAX_WAIT_MS - now));
+    timer.current = setTimeout(() => commitNow(editor), wait);
+  }, [commitNow]);
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -165,7 +187,7 @@ export function RichMarkdownNoteEditor({ content, nodeId, projectId, editable = 
           event.preventDefault();
           void imageFileToNoteAssetUri(projectId, image).then((src) => {
             active.chain().focus().setImage({ src, alt: image.name || "image" }).run();
-            commit(active, onChangeRef.current, lastCommitted);
+            commitNow(active);
           });
           return true;
         }
@@ -177,7 +199,7 @@ export function RichMarkdownNoteEditor({ content, nodeId, projectId, editable = 
         }).then((markdown) => {
           if (!markdown) return;
           active.chain().focus().insertContent(markdownToHtml(markdown)).run();
-          commit(active, onChangeRef.current, lastCommitted);
+          commitNow(active);
         });
         return true;
       },
@@ -201,8 +223,8 @@ export function RichMarkdownNoteEditor({ content, nodeId, projectId, editable = 
       if ((!firstRun || autoFocus) && !typingElsewhere()) editor.commands.focus();
       return;
     }
-    if (!firstRun) commit(editor, onChangeRef.current, lastCommitted);
-  }, [editor, editable, autoFocus]);
+    if (!firstRun) commitNow(editor);
+  }, [editor, editable, autoFocus, commitNow]);
 
   // Register a selection handle so the NL command bar can read + rewrite the current selection for a
   // voice/typed selected-text transform (ADR-0034, Option D). The selection persists in ProseMirror
@@ -219,10 +241,10 @@ export function RichMarkdownNoteEditor({ content, nodeId, projectId, editable = 
         if (editor.isDestroyed) return;
         const { from, to } = editor.state.selection;
         editor.chain().focus().insertContentAt({ from, to }, markdownToHtml(markdown)).run();
-        commit(editor, onChangeRef.current, lastCommitted);
+        commitNow(editor);
       },
     });
-  }, [editor, nodeId]);
+  }, [editor, nodeId, commitNow]);
   useEffect(() => {
     if (!editor || content === lastCommitted.current) return;
     const currentMarkdown = withoutEmptyLeadingHeading(tiptapJsonToMarkdown(editor.getJSON()));
@@ -240,14 +262,14 @@ export function RichMarkdownNoteEditor({ content, nodeId, projectId, editable = 
     });
     return () => { cancelled = true; };
   }, [content, editor]);
-  const flush = useCallback(() => { if (editor) commit(editor, onChangeRef.current, lastCommitted); }, [editor]);
+  const flush = useCallback(() => { if (editor) commitNow(editor); }, [editor, commitNow]);
   const insertImage = useCallback(async (file: File) => {
     if (!editor || !projectId) return false;
     const src = await imageFileToNoteAssetUri(projectId, file);
     editor.chain().focus().setImage({ src, alt: file.name || "image" }).run();
-    commit(editor, onChangeRef.current, lastCommitted);
+    commitNow(editor);
     return true;
-  }, [editor, projectId]);
+  }, [editor, projectId, commitNow]);
   const onDragOver = useCallback((event: React.DragEvent) => {
     if (!firstImage(event.dataTransfer.files)) return;
     event.preventDefault();
@@ -265,8 +287,8 @@ export function RichMarkdownNoteEditor({ content, nodeId, projectId, editable = 
     if (labels.length === 0 || !editor) return;
     event.preventDefault();
     editor.chain().focus().insertContent(labels.join("\n")).run();
-    commit(editor, onChangeRef.current, lastCommitted);
-  }, [editor, insertImage]);
+    commitNow(editor);
+  }, [editor, insertImage, commitNow]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); flush(); }, [flush]);
   useEffect(() => {
     if (editor && !editor.isDestroyed) setNoteMetaLine(editor, meta ?? null);

@@ -18,12 +18,14 @@ export interface NoteHeaderMenuItem {
 interface Props {
   /** Full derived title — the label's tooltip, so a note is still named on hover. */
   title: string;
-  /** The label that shows next to the glyph ("Note", or "Editing · Esc to finish"). */
+  /** The note's title, next to the glyph. */
   label: string;
   /** True while the note is in edit mode — the label then carries the sage "live" ink. */
   editing?: boolean;
-  /** Short status after the label ("Saved", "Editing · Esc to finish"), quiet ink. */
+  /** Short status after the label ("Saved"), quiet ink. */
   status?: string;
+  /** Bumped on every real save: the status lights up once (0 = no save yet this session). */
+  statusPulse?: number;
   /** Header tools before the ··· button (NoteNodeToolbar). */
   tools?: ReactNode;
   /** Actions behind the ··· button (Smart Convert, cover, …). */
@@ -46,6 +48,7 @@ export const NoteNodeHeader = memo(function NoteNodeHeader({
   label,
   editing,
   status,
+  statusPulse = 0,
   tools,
   menuItems,
   onFocus,
@@ -78,7 +81,12 @@ export const NoteNodeHeader = memo(function NoteNodeHeader({
       <div className="cnh-id" title={title}>
         <FileText className="cnh-glyph" size={12} aria-hidden />
         <span className="cnh-label" data-editing={editing || undefined}>{label}</span>
-        {status && <span className="cnh-status" data-editing={editing || undefined}>{status}</span>}
+        {status && (
+          // Keyed on the pulse, so each save remounts the span and its light plays again.
+          <span key={statusPulse} className="cnh-status" data-pulse={statusPulse > 0 || undefined}>
+            {status}
+          </span>
+        )}
       </div>
       <div className="cnh-actions nodrag">
         {tools}

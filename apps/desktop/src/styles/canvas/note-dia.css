@@ -16,13 +16,30 @@
 .canvas-note-node .cnh-label[data-editing] { color: var(--nv-ink); }
 .cnh-status {
   flex-shrink: 0;
-  margin-left: 0.25rem;
+  /* .cnh-id already spaces its children (0.44rem); this only nudges the word off the title. */
+  margin-left: 0.125rem;
   font-size: 0.71875rem;
   font-weight: 500;
+  letter-spacing: 0.01em;
   color: var(--nv-ink-quiet);
   white-space: nowrap;
 }
-.cnh-status[data-editing] { color: var(--nv-sage-ink); }
+/* Auto-save: "Saved" never changes while you type. Each real write lights the word once: a band of
+   the theme accent sweeps across it, then it settles back to quiet ink. No icon, nothing moves. */
+.cnh-status[data-pulse] {
+  background: linear-gradient(90deg, var(--nv-ink-quiet) 0%, var(--nv-ink-quiet) 30%, var(--nv-sage) 50%, var(--nv-ink-quiet) 70%, var(--nv-ink-quiet) 100%) 100% 0 / 300% 100% no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: cnh-saved-sweep 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes cnh-saved-sweep {
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cnh-status[data-pulse] { animation: none; background: none; color: var(--nv-ink-quiet); }
+}
 
 /* The tools are part of the page, so they stay shown; only a tiny note hides them (below). */
 .canvas-note-node .cnh-actions {
