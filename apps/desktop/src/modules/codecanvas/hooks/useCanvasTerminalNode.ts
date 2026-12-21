@@ -24,15 +24,12 @@ export type CanvasSearchAPI = {
   clearSearch: () => void;
 };
 
-export type CanvasActivePanel = "wt" | "sk" | null;
-
 export interface UseCanvasTerminalNodeOptions {
   id: string;
   cwd: string;
   runtimeScope?: string;
   runtimePaneId?: string;
   onCwdChange?: (cwd: string) => void;
-  onWorktreeChange?: (branch: string | null, path: string | null) => void;
   terminalTheme?: TerminalTheme;
   allowTransparency?: boolean;
   /** Set to run on WebGL (canvas policy surface); told which renderer holds the grid. */
@@ -63,13 +60,6 @@ export interface UseCanvasTerminalNodeResult {
   activity: TerminalActivity;
   currentCwd: string;
   searchAPI: CanvasSearchAPI | null;
-  // Canvas Terminal Action Bar — panel state machine + worktree intent.
-  activePanel: CanvasActivePanel;
-  toggleWT: () => void;
-  toggleSK: () => void;
-  closePanel: () => void;
-  assignWorktree: (branch: string, path: string) => void;
-  unassignWorktree: () => void;
   // Search visibility — openSearch absorbs the "runtime must be ready" invariant.
   searchVisible: boolean;
   openSearch: () => void;
@@ -94,7 +84,6 @@ export function useCanvasTerminalNode({
   runtimeScope = CANVAS_WORKSPACE_ID,
   runtimePaneId = id,
   onCwdChange,
-  onWorktreeChange,
   terminalTheme,
   allowTransparency,
   onRendererChange,
@@ -113,7 +102,6 @@ export function useCanvasTerminalNode({
 
   useEffect(() => subscribeTerminalActivity(runtimePaneId, setActivity), [runtimePaneId]);
   const [searchAPI, setSearchAPI] = useState<CanvasSearchAPI | null>(null);
-  const [activePanel, setActivePanel] = useState<CanvasActivePanel>(null);
   const [searchVisible, setSearchVisible] = useState(false);
 
   const handleCwdChange = useCallback(
@@ -171,27 +159,6 @@ export function useCanvasTerminalNode({
       getCanvasBehaviorSettings().terminalShiftEnterNewline ? META_ENTER_SEQUENCE : null,
   });
 
-  const togglePanel = useCallback(
-    (panel: Exclude<CanvasActivePanel, null>) =>
-      setActivePanel((cur) => (cur === panel ? null : panel)),
-    [],
-  );
-  const toggleWT = useCallback(() => togglePanel("wt"), [togglePanel]);
-  const toggleSK = useCallback(() => togglePanel("sk"), [togglePanel]);
-  const closePanel = useCallback(() => setActivePanel(null), []);
-
-  const assignWorktree = useCallback(
-    (branch: string, path: string) => {
-      onWorktreeChange?.(branch, path);
-      setActivePanel(null);
-    },
-    [onWorktreeChange],
-  );
-  const unassignWorktree = useCallback(() => {
-    onWorktreeChange?.(null, null);
-    setActivePanel(null);
-  }, [onWorktreeChange]);
-
   const openSearch = useCallback(() => {
     if (searchAPI) setSearchVisible(true);
   }, [searchAPI]);
@@ -204,12 +171,6 @@ export function useCanvasTerminalNode({
     activity,
     currentCwd,
     searchAPI,
-    activePanel,
-    toggleWT,
-    toggleSK,
-    closePanel,
-    assignWorktree,
-    unassignWorktree,
     searchVisible,
     link: link.state,
     sessionId,

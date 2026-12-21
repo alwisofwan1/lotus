@@ -3,7 +3,6 @@ import { memo, useCallback, useMemo, useState } from "react";
 import type { KeyboardEvent, SyntheticEvent } from "react";
 import { SshLinkStrip, holdsInput } from "@/modules/workspace-shell/components/SshLinkStrip";
 import { HostOfferStrip } from "@/modules/managed-host/HostOfferStrip";
-import { writeTerminalSession } from "@/modules/codespace/services/terminal-session-registry";
 import type { NodeProps } from "@xyflow/react";
 import { useDroppable } from "@dnd-kit/core";
 import { useCanvasTerminalFloor } from "@/modules/codecanvas/hooks/useCanvasTerminalFloor";
@@ -14,7 +13,6 @@ import { CanvasNodeFrame } from "./CanvasNodeFrame";
 import { useCanvasDropTarget } from "../../services/canvas-drop-target-store";
 import { CanvasPtyViewport } from "./CanvasPtyViewport";
 import { CanvasTerminalHeader } from "./CanvasTerminalHeader";
-import { CanvasWorktreePanel } from "../panels/CanvasWorktreePanel";
 import { useCanvasLodTier } from "@/modules/codecanvas/hooks/useCanvasLodTier";
 import type { DispatchCanvasNodeCommand } from "../../services/nodes/canvas-node-command";
 import { terminalDisplayName } from "../../services/terminal/terminal-node-identity";
@@ -47,11 +45,10 @@ export interface TerminalNodeData {
 export const TerminalNode = memo(function TerminalNode({ id, data, selected }: NodeProps) {
   const {
     cwd, terminalNumber, label, assignedWorktree, runtimeScope, runtimePaneId, dispatchCommand,
-    onClose, onCwdChange, onLabelChange, onWorktreeChange, onSpawnTerminalForWorktree,
+    onClose, onCwdChange, onLabelChange,
     adoptedPaneId, launchCommand,
     claudeAccount,
   } = data as TerminalNodeData;
-  const effectivePaneId = runtimePaneId ?? id;
   const dropActive = useCanvasDropTarget(id);
 
   // Same ground, from the same resolver, as the live Agent Node: glass while the WebGL renderer
@@ -85,13 +82,6 @@ export const TerminalNode = memo(function TerminalNode({ id, data, selected }: N
     },
     [dispatchCommand, id, onLabelChange],
   );
-  const handleWorktreeChange = useCallback(
-    (branch: string | null, path: string | null) => {
-      if (dispatchCommand) dispatchCommand({ kind: "patch-terminal", nodeId: id, patch: { assignedWorktree: branch, assignedWorktreePath: path } });
-      else onWorktreeChange?.(id, branch, path);
-    },
-    [dispatchCommand, id, onWorktreeChange],
-  );
 
   const {
     containerRef,
@@ -99,10 +89,6 @@ export const TerminalNode = memo(function TerminalNode({ id, data, selected }: N
     activity,
     currentCwd: runtimeCwd,
     searchAPI,
-    activePanel,
-    closePanel,
-    assignWorktree,
-    unassignWorktree,
     searchVisible,
     openSearch,
     closeSearch,
@@ -111,7 +97,6 @@ export const TerminalNode = memo(function TerminalNode({ id, data, selected }: N
   } = useCanvasTerminalNode({
     id, cwd, runtimeScope, runtimePaneId,
     onCwdChange: handleCwdChange,
-    onWorktreeChange: handleWorktreeChange,
     terminalTheme,
     // Transparent only on WebGL: on DOM it composites alpha per cell (~30% of the main thread).
     allowTransparency: glass,
@@ -131,28 +116,6 @@ export const TerminalNode = memo(function TerminalNode({ id, data, selected }: N
       event.stopPropagation();
     }
     : undefined;
-
-  // Auto-cd the PTY to the worktree directory on assignment.
-  const handleAssignWorktree = useCallback(
-    (branch: string, path: string) => {
-      writeTerminalSession(effectivePaneId, `cd ${path}\n`);
-      assignWorktree(branch, path);
-    },
-    [effectivePaneId, assignWorktree],
-  );
-
-  const writeToTerminal = useCallback(
-    (cmd: string) => writeTerminalSession(effectivePaneId, cmd),
-    [effectivePaneId],
-  );
-
-  const handleSpawnForWorktree = useCallback(
-    (branch: string, path: string) => {
-      if (dispatchCommand) dispatchCommand({ kind: "terminal-spawn-for-worktree", terminalId: id, branch, path });
-      else onSpawnTerminalForWorktree?.(id, branch, path);
-    },
-    [dispatchCommand, id, onSpawnTerminalForWorktree],
-  );
 
   const currentCwd = runtimeCwd || cwd;
   const needsRuntimeRecovery = runtimeStatus === "failed" || runtimeStatus === "exited";
@@ -176,19 +139,6 @@ export const TerminalNode = memo(function TerminalNode({ id, data, selected }: N
       openSearch();
     }
   }, [openSearch]);
-
-  const overlay =
-    activePanel === "wt" ? (
-      <CanvasWorktreePanel
-        cwd={currentCwd}
-        assignedWorktree={assignedWorktree ?? null}
-        onAssign={handleAssignWorktree}
-        onUnassign={unassignWorktree}
-        onClose={closePanel}
-        writeToTerminal={writeToTerminal}
-        onSpawnTerminal={onSpawnTerminalForWorktree ? handleSpawnForWorktree : undefined}
-      />
-    ) : null;
 
   return (
     <CanvasNodeFrame
@@ -216,7 +166,6 @@ export const TerminalNode = memo(function TerminalNode({ id, data, selected }: N
           onFocus={dispatchCommand ? () => dispatchCommand({ kind: "focus-node", nodeId: id }) : undefined}
         />
       }
-      overlay={overlay}
     >
       {/*
        * nodrag/nopan/nowheel + onPointerDown stopPropagation — prevents ReactFlow's

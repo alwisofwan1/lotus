@@ -1,7 +1,7 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { TerminalRuntimeStatus } from "@/modules/codespace/services/terminal-session-registry";
-import type { CanvasSearchAPI, CanvasActivePanel } from "@/modules/codecanvas/hooks/useCanvasTerminalNode";
+import type { CanvasSearchAPI } from "@/modules/codecanvas/hooks/useCanvasTerminalNode";
 
 // ── Mock @xyflow/react (CanvasNodeFrame uses Handle + NodeResizer) ───────────
 vi.mock("@xyflow/react", async (importOriginal) => {
@@ -20,13 +20,8 @@ const mockContainerRef      = { current: null };
 const mockHelperTextareaRef = { current: null };
 let mockRuntimeStatus: TerminalRuntimeStatus = "idle";
 let mockSearchAPI: CanvasSearchAPI | null = null;
-let mockActivePanel: CanvasActivePanel = null;
 let mockSearchVisible = false;
 let mockLink: import("@/modules/workspace-shell/components/SshLinkStrip").LinkStrip = { kind: "none" };
-const mockToggleWT = vi.fn();
-const mockClosePanel = vi.fn();
-const mockAssignWorktree = vi.fn();
-const mockUnassignWorktree = vi.fn();
 const mockOpenSearch = vi.fn();
 const mockCloseSearch = vi.fn();
 
@@ -38,11 +33,6 @@ vi.mock("@/modules/codecanvas/hooks/useCanvasTerminalNode", () => ({
     activity:          "idle",
     currentCwd:        cwd,
     searchAPI:         mockSearchAPI,
-    activePanel:       mockActivePanel,
-    toggleWT:          mockToggleWT,
-    closePanel:        mockClosePanel,
-    assignWorktree:    mockAssignWorktree,
-    unassignWorktree:  mockUnassignWorktree,
     searchVisible:     mockSearchVisible,
     openSearch:        mockOpenSearch,
     closeSearch:       mockCloseSearch,
@@ -73,12 +63,6 @@ vi.mock("../nodes/CanvasTerminalHeader", () => ({
   ),
 }));
 
-// ── Mock panels ──────────────────────────────────────────────────────────────
-vi.mock("../panels/CanvasWorktreePanel", () => ({
-  CanvasWorktreePanel: ({ onClose }: { onClose: () => void }) => (
-    <div data-testid="canvas-worktree-panel"><button onClick={onClose}>Close WT</button></div>
-  ),
-}));
 
 // Active Artisan theme mode drives the Adaptive Ink palette. Default dark keeps
 // every existing test on the dark palette; individual tests flip it to "light".
@@ -122,7 +106,6 @@ describe("TerminalNode", () => {
     mockRuntimeStatus = "idle";
     mockLink = { kind: "none" };
     mockSearchAPI = null;
-    mockActivePanel = null;
     mockSearchVisible = false;
     mockLodTier = "full";
     mockThemeMode = "dark";
@@ -271,18 +254,15 @@ describe("TerminalNode", () => {
 
     it("emits terminal commands through the node command seam", () => {
       const dispatchCommand = vi.fn();
-      render(<TerminalNode {...makeProps({ dispatchCommand, onClose: undefined, onCwdChange: undefined, onWorktreeChange: undefined, onToggleBrowser: undefined })} />);
+      render(<TerminalNode {...makeProps({ dispatchCommand, onClose: undefined, onCwdChange: undefined })} />);
 
       const runtimeOptions = vi.mocked(useCanvasTerminalNode).mock.calls.at(-1)?.[0] as {
         onCwdChange: (cwd: string) => void;
-        onWorktreeChange: (branch: string | null, path: string | null) => void;
       };
       runtimeOptions.onCwdChange("/repo/new");
-      runtimeOptions.onWorktreeChange("feature/demo", "/repo/worktrees/demo");
       fireEvent.click(screen.getByRole("button", { name: "Kill terminal" }));
 
       expect(dispatchCommand).toHaveBeenCalledWith({ kind: "patch-terminal", nodeId: "term-1", patch: { cwd: "/repo/new" } });
-      expect(dispatchCommand).toHaveBeenCalledWith({ kind: "patch-terminal", nodeId: "term-1", patch: { assignedWorktree: "feature/demo", assignedWorktreePath: "/repo/worktrees/demo" } });
       expect(dispatchCommand).toHaveBeenCalledWith({ kind: "close-node", nodeId: "term-1" });
     });
 
@@ -314,20 +294,6 @@ describe("TerminalNode", () => {
     it("holds nothing while the link is up", () => {
       render(<TerminalNode {...makeProps()} />);
       expect(screen.getByTestId("canvas-terminal-body")).not.toHaveAttribute("data-link-held");
-    });
-  });
-
-  describe("action bar wiring", () => {
-    it("renders the worktree panel when the hook reports activePanel 'wt'", () => {
-      mockActivePanel = "wt";
-      render(<TerminalNode {...makeProps()} />);
-      expect(screen.getByTestId("canvas-worktree-panel")).toBeInTheDocument();
-    });
-
-    it("renders no worktree panel when the hook reports activePanel null", () => {
-      mockActivePanel = null;
-      render(<TerminalNode {...makeProps()} />);
-      expect(screen.queryByTestId("canvas-worktree-panel")).not.toBeInTheDocument();
     });
   });
 
