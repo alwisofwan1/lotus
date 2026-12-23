@@ -244,7 +244,7 @@
 .canvas-topbar-pop-anchor { position: absolute; left: 0; top: 100%; width: 0; height: 0; }
 .canvas-topbar-pop { position: absolute; left: 0; top: 0.625rem; z-index: 40; }
 .canvas-project-slot { display: contents; }
-.canvas-project-action-meta { margin-left: auto; font-size: 0.7rem; color: var(--cc-chrome-ink-quiet, var(--text-muted)); font-variant-numeric: tabular-nums; }
+.canvas-project-action-meta { margin-left: auto; font-size: var(--ds-t-micro); color: var(--cc-chrome-ink-quiet, var(--text-muted)); font-variant-numeric: tabular-nums; }
 .canvas-project-action-needs {
   flex: none;
   width: 6px;
