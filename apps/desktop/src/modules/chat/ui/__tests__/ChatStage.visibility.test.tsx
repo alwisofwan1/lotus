@@ -98,7 +98,7 @@ vi.mock("@/lib/tauri-api", () => ({ openExternalLink: vi.fn(), openPathReference
 
 import { ChatStage, STALL_MS } from "../ChatPreview";
 import { SurfaceVisible } from "@/lib/surface-visible";
-import { answerBrowserDialog, goBackEmbeddedBrowserPreview, inspectEmbeddedBrowserPreview, openBrowserDialogs, showBrowserDownload } from "@/lib/tauri/browser-preview";
+import { answerBrowserDialog, goBackEmbeddedBrowserPreview, inspectEmbeddedBrowserPreview, openBrowserDialogs, openEmbeddedBrowserPreview, showBrowserDownload } from "@/lib/tauri/browser-preview";
 import { readQuotes } from "../../domain/quotes";
 
 // jsdom has no layout: the page box and any popup report the rect they are given here.
@@ -643,5 +643,23 @@ describe("a page an agent opened while the Preview was closed", () => {
     act(() => pageListeners.forEach((fn) => fn({ label: "x--hid", slot: "hid", url: "http://localhost:4000/b" })));
     expect(onNavigate).toHaveBeenCalledWith("http://localhost:4000/b");
     expect(calls).not.toContain("open hid");
+  });
+});
+
+describe("a page faster than the call that opens it", () => {
+  // Seen 2026-12-23: a local page finished in 14 ms, before the open call answered, and the bar
+  // then showed "Loading…" over a loaded page.
+  it("does not stay in loading", async () => {
+    vi.mocked(openEmbeddedBrowserPreview).mockImplementationOnce(async (url, _bounds, slot) => {
+      const at = { label: `main--${slot}`, url };
+      loadListeners.forEach((on) => on({ ...at, phase: "started" }));
+      loadListeners.forEach((on) => on({ ...at, phase: "finished" }));
+      return { label: at.label, url, reused: false, reachable: true };
+    });
+    const { container } = stage("fast-page");
+    await flush();
+    expect(loadListeners.length).toBeGreaterThan(0);
+    expect(calls.at(-1)).toBe("show fast-page");
+    expect(container.ownerDocument.querySelector(".chat-stage-progress")).toBeNull();
   });
 });

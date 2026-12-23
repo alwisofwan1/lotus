@@ -351,6 +351,8 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
           retry = setTimeout(open, WAIT_POLL_MS);
           return;
         }
+        // Before the call: a fast local page finishes before the call answers.
+        setLoading(true);
         try {
           await openEmbeddedBrowserPreview(url, bounds(), slot, root);
           // Recorded even after leaving: the browser exists at this address now.
@@ -358,10 +360,10 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
           if (!homeOf.has(slot)) homeOf.set(slot, url);
           if (live) setHome(homeOf.get(slot) ?? null);
           quietly(place());
-          if (live) setLoading(true);
         } catch (reason) {
           forgetLiveBrowser(slot);
           openedAt.delete(slot);
+          if (live) setLoading(false);
           if (live) setError(reason instanceof Error ? reason.message : String(reason));
         }
       };
