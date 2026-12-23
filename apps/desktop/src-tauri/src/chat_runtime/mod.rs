@@ -1668,15 +1668,7 @@ impl Core {
         if matches!(store::event_type(&envelope.event), "turn/started" | "turn/completed" | "session/ended") {
             self.lotusbot_starting.remove(thread_id);
         }
-        // A new message: what the last turn read from outside no longer holds prompts back.
-        // Unless the message carries Automation posts: those are outside content from its start.
-        if store::event_type(&envelope.event) == "turn/started" {
-            if self.outside_next_turn.remove(thread_id) {
-                self.outside_seen.insert(thread_id.to_string());
-            } else {
-                self.outside_seen.remove(thread_id);
-            }
-        }
+        self.track_outside(thread_id, &envelope.event)?;
         // A card left open by a stopped turn can no longer be answered.
         if matches!(store::event_type(&envelope.event), "turn/completed" | "session/ended") {
             gate::close_cards_of(&mut self.gates, thread_id);

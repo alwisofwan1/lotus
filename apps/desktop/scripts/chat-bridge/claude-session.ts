@@ -10,6 +10,7 @@ import {
   query,
   type CanUseTool,
   type HookCallbackMatcher,
+  type McpServerStatus,
   type ModelInfo,
   type PermissionMode,
   type Query,
@@ -22,6 +23,7 @@ import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { lotusMcpServers } from "./acp-session";
+import { OTHER_BROWSERS, ReadOnlyTools, connectorGateHooks, outsideResultHooks } from "./connectors";
 import { gateHooks, type GateAnswer, type GateAsk } from "./gate";
 import { DEFAULT_MEMORY_CAP, LOTUSBOT_DISALLOWED_TOOLS, LOTUSBOT_NOTE, lotusBotHooks, type LotusBotKind } from "./lotusbot";
 
@@ -176,7 +178,8 @@ export function claudeSystemNote(options: { conciseReplies?: boolean; subAgent?:
 
 /**
  * Tool options beyond the settings layers. LotusBot loses Bash, writes only in its folder (a hook,
- * so no allow rule or mode skips it) and loads only this app's Lotus MCP (ADR-0070 §9, §12). A chat
+ * so no allow rule or mode skips it). It has the user's connectors (Slack, Drive…), but one that may
+ * change something waits for the approval card (`connectors.ts`, ADR-0070 §9, §12). A chat
  * under it keeps its tools, but a risky Bash command waits for the approval card (`gate.ts`).
  */
 export function claudeToolOptions(input: {
@@ -190,10 +193,11 @@ export function claudeToolOptions(input: {
   memoryCap?: () => number;
   /** Off the record (#402), read at each write: the host sends it with every message. */
   offRecord?: () => boolean;
+  /** The session's MCP servers and their tools' read-only marks. */
+  mcpStatus?: () => Promise<readonly McpServerStatus[]>;
 }): {
   disallowedTools?: string[];
-  hooks?: { PreToolUse: HookCallbackMatcher[] };
-  strictMcpConfig?: boolean;
+  hooks?: { PreToolUse: HookCallbackMatcher[]; PostToolUse?: HookCallbackMatcher[] };
   mcpServers?: ReturnType<typeof settingsFor>["mcpServers"];
 } {
   const hidden = otherLotusHidden(input.env.LOTUS_PROFILE_KEY)?.disallowedTools ?? [];
@@ -202,12 +206,20 @@ export function claudeToolOptions(input: {
   }
   if (input.lotusbot !== "bot") return hidden.length ? { disallowedTools: hidden } : {};
   return {
-    disallowedTools: [...hidden, ...LOTUSBOT_DISALLOWED_TOOLS],
-    hooks: { PreToolUse: lotusBotHooks(input.cwd, input.memoryCap, input.offRecord) },
-    strictMcpConfig: true,
+    disallowedTools: [...hidden, ...LOTUSBOT_DISALLOWED_TOOLS, ...OTHER_BROWSERS],
+    hooks: {
+      PreToolUse: [
+        ...lotusBotHooks(input.cwd, input.memoryCap, input.offRecord),
+        ...connectorGateHooks(input.threadId ?? "", new ReadOnlyTools(input.mcpStatus ?? (async () => [])), input.askGate ?? noCard),
+      ],
+      PostToolUse: outsideResultHooks(),
+    },
     mcpServers: settingsFor(true, input.env, input.readClaudeJson).mcpServers,
   };
 }
+
+/** Without a host to show the card, nothing that needs one runs. */
+const noCard = async (): Promise<GateAnswer> => ({ verdict: "noUi", message: "No Lotus window is open to approve this; nothing was done." });
 
 type ContentBlock = Exclude<SDKUserMessage["message"]["content"], string>[number];
 
@@ -359,6 +371,7 @@ export class ClaudeSession {
           askGate: this.options.askGate,
           memoryCap: () => this.memoryCap,
           offRecord: () => this.offRecord,
+          mcpStatus: async () => (await this.q?.mcpServerStatus()) ?? [],
         }),
         includePartialMessages: true,
         // Echoes each input when the CLI takes it in, so a steer is placed where it landed.

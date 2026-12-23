@@ -260,14 +260,15 @@ const GITHUB_TOOLS = [
   {
     name: "lotus_github_read_item",
     description:
-      "Read one GitHub PR or issue in full, as the user's gh login: title, state, labels, description, comments; " +
+      "Read one GitHub PR, issue or repo, as the user's gh login. A PR or issue: title, state, labels, description, comments; " +
       "for a PR also branches, checks, reviews, line comments, changed files and the diff (long diffs are cut). " +
-      "Give owner/repo#12, repo#12 (the owner is looked up among the user's repos) or a GitHub URL. Read only.",
+      "Give owner/repo#12, repo#12 (the owner is looked up) or a URL. A repo (owner/repo, or owner/repo@branch): its summary, top files and README; with `path`, that folder's list or that file's text. Read only.",
     inputSchema: {
       type: "object",
       required: ["ref"],
       properties: {
-        ref: { type: "string", description: "owner/repo#12, repo#12, or a github.com PR or issue URL." },
+        ref: { type: "string", description: "owner/repo#12, repo#12, owner/repo, owner/repo@branch, or a github.com URL." },
+        path: { type: "string", description: "Repo only: a folder or file in it, e.g. docs or docs/setup.md." },
         file: { type: "string", description: "Only this changed file's whole diff (a path, or its file name), when the full read cut it." },
       },
       additionalProperties: false,
@@ -3406,8 +3407,7 @@ export const handlers = {
     return textResult(data.body ?? data);
   },
   lotus_github_review_queue: async () => githubTool("lotus_github_review_queue", {}),
-  lotus_github_read_item: async (args) =>
-    githubTool("lotus_github_read_item", { ref: requireString(args, "ref"), ...(typeof args?.file === "string" && args.file.trim() ? { file: args.file.trim() } : {}) }),
+  lotus_github_read_item: async (args) => githubTool("lotus_github_read_item", { ref: requireString(args, "ref"), ...Object.fromEntries(["file", "path"].filter((k) => typeof args?.[k] === "string" && args[k].trim()).map((k) => [k, args[k].trim()])) }),
   lotus_github_search: async (args) => githubTool("lotus_github_search", { query: requireString(args, "query") }),
   lotus_github_notifications: async () => githubTool("lotus_github_notifications", {}),
   // Lotus checks the arguments again and runs exactly what the approved card said.

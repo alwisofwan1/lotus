@@ -12,6 +12,7 @@ use serde_json::Value;
 use lotus_automation::github::GhAccount;
 use lotus_automation::BoxFuture;
 
+mod repo;
 /// One GET against the GitHub REST API: `(login, path, paginate)` → the body.
 pub type Get<'a> = &'a (dyn Fn(&str, String, bool) -> BoxFuture<Result<String, String>> + Send + Sync);
 /// The same, already bound to one login.
@@ -65,7 +66,7 @@ pub async fn run(get: Get<'_>, logins: &[String], tool: &str, args: &Value, now:
             let mut failures = Vec::new();
             for login in logins {
                 let as_login = move |path: String, paginate: bool| get(login, path, paginate);
-                match read_item(&as_login, login, reference, file, now).await {
+                match repo::read_any(&as_login, login, reference, args["path"].as_str(), file, now).await {
                     Ok(text) => return Ok(text),
                     Err(e) => failures.push(format!("{login}: {e}")),
                 }
@@ -339,7 +340,6 @@ pub fn parse_reference(text: &str) -> Result<Reference, String> {
     }
 }
 
-/// The owner of `repo` among the repos `login` can reach; an error naming the choices when several do.
 /// The owner of `repo` among the login itself and its orgs: one small GET per candidate. Listing
 /// `/user/repos` instead ran past Lotus's 400 KB read cut for a login in big orgs (~1 MB seen live,
 /// 2026-12-09), and the cut JSON parsed as no repos at all.

@@ -125,6 +125,33 @@ pub(super) struct Pending {
     pub at: i64,
 }
 
+impl super::Core {
+    /// Keeps `outside_seen` right as a chat's events arrive (ADR-0070 §13): whether this turn read text
+    /// from outside Lotus, which makes a prompt sent on to another agent need the card.
+    pub(super) fn track_outside(&mut self, thread_id: &str, event: &Value) -> Result<(), String> {
+        match super::store::event_type(event) {
+            // A new message: what the last turn read from outside no longer holds prompts back.
+            // Unless the message carries Automation posts: those are outside content from its start.
+            "turn/started" => {
+                if self.outside_next_turn.remove(thread_id) {
+                    self.outside_seen.insert(thread_id.to_string());
+                } else {
+                    self.outside_seen.remove(thread_id);
+                }
+            }
+            // LotusBot's connectors and the web never pass `gate_tool`; its timeline shows them.
+            "item/started" if super::tool_risk::item_reads_outside(&event["item"]) => {
+                let role = self.store()?.thread(thread_id)?.and_then(|t| t.role);
+                if role.as_deref() == Some(super::lotusbot::ROLE) {
+                    self.outside_seen.insert(thread_id.to_string());
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
 impl ChatRuntime {
     /// Lotus tells the gate whether a window can show a card; none means every risky action is refused.
     pub fn on_gate_ui(&self, present: impl Fn() -> bool + Send + Sync + 'static) {
@@ -419,12 +446,45 @@ impl ChatRuntime {
     }
 }
 
-/// Cards whose turn is over: nobody can click them, so they end as rejected (the waiting call gets
-/// the closed channel). Called when a chat's turn ends or its session stops.
 fn is_proposal(card: &Value) -> bool {
     card["kind"] == "proposal"
 }
 
+/// Cards whose turn is over: nobody can click them, so they end as rejected (the waiting call gets
+/// the closed channel). Called when a chat's turn ends or its session stops.
 pub(super) fn close_cards_of(gates: &mut std::collections::HashMap<String, Pending>, thread_id: &str) {
     gates.retain(|_, pending| pending.thread_id != thread_id);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A chat with a running turn that calls `tool`, then whether a prompt it sends on needs the card.
+    fn held_after(role: Option<&str>, tool: &str) -> bool {
+        let store = super::super::store::Store::in_memory();
+        let rt = ChatRuntime::with_store(Ok(store));
+        let id = rt.create_thread("/tmp", None, None, None, None, None, None).unwrap().id;
+        let mut core = rt.inner.core.lock();
+        if let Some(role) = role {
+            core.store().unwrap().set_role(&id, role).unwrap();
+        }
+        core.ingest(&id, json!({ "type": "turn/started", "turnId": "t1", "input": null })).unwrap();
+        let item = json!({ "id": "i", "kind": "tool", "name": tool, "input": {}, "output": null, "status": "running" });
+        core.ingest(&id, json!({ "type": "item/started", "turnId": "t1", "item": item })).unwrap();
+        let held = core.outside_seen.contains(&id);
+        core.ingest(&id, json!({ "type": "turn/completed", "turnId": "t1", "status": "completed", "error": null, "usage": null })).unwrap();
+        core.ingest(&id, json!({ "type": "turn/started", "turnId": "t2", "input": null })).unwrap();
+        assert!(!core.outside_seen.contains(&id), "the next message starts clean");
+        held
+    }
+
+    #[test]
+    fn lotusbots_connector_or_web_read_counts_as_outside_content() {
+        let bot = Some(super::super::lotusbot::ROLE);
+        assert!(held_after(bot, "mcp__claude_ai_Slack__slack_read_thread"));
+        assert!(held_after(bot, "WebFetch"));
+        assert!(!held_after(bot, "mcp__lotus__lotus_list_tasks"));
+        assert!(!held_after(None, "mcp__claude_ai_Slack__slack_read_thread"), "an ordinary chat is never judged");
+    }
 }

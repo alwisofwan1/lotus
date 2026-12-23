@@ -73,7 +73,7 @@ describe("a chat LotusBot started", () => {
     expect(options.disallowedTools).toEqual(["mcp__lotus-dev__*"]);
     expect(options.hooks?.PreToolUse).toHaveLength(1);
     expect(options.hooks?.PreToolUse?.[0].matcher).toBe("Bash");
-    expect(options.strictMcpConfig).toBeUndefined();
+    expect(options.mcpServers).toBeUndefined();
   });
 
   it("an ordinary chat gets no hook even when the gate is offered", () => {

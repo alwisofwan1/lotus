@@ -63,12 +63,14 @@ describe("LotusBot's system note", () => {
 });
 
 describe("LotusBot's tools", () => {
-  it("has no Bash, keeps the other-profile hide, and loads only this app's Lotus MCP", () => {
+  it("has no Bash, keeps the other-profile hide, and has the user's connectors but no second browser", () => {
     const options = claudeToolOptions({ lotusbot: "bot", cwd: folder, env, readClaudeJson: () => claudeJson });
     expect(options.disallowedTools).toEqual(expect.arrayContaining(["Bash", "mcp__lotus-dev__*"]));
-    expect(options.strictMcpConfig).toBe(true);
+    expect(options.disallowedTools).toContain("mcp__plugin_playwright_playwright__*");
+    expect(options).not.toHaveProperty("strictMcpConfig");
     expect(Object.keys(options.mcpServers ?? {})).toEqual(["lotus"]);
-    expect(options.hooks?.PreToolUse?.length).toBe(1);
+    // Its own limits, then the connector gate.
+    expect(options.hooks?.PreToolUse?.length).toBe(2);
   });
 
   it("changes nothing for an ordinary chat or one LotusBot started", () => {

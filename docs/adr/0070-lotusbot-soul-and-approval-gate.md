@@ -83,7 +83,8 @@ allow rule user, jadi konfirmasi lewat prompt (lubang yang diakui ADR-0065) tida
     pencarian, notifikasi) aman dan masuk MVP, karena ringkasan pagi membutuhkannya. **Tulis**
     (komentar, buat issue, minta reviewer, label/assign, rerun checks, merge, close) selalu lewat kartu
     dan dibangun setelah gate lengkap. Push kode tetap tugas thread di project-nya.
-12. **LotusBot hanya memuat MCP Lotus di MVP** (ditambahkan 2026-12-05). Tool tulis dari MCP server
+12. **LotusBot hanya memuat MCP Lotus di MVP** (ditambahkan 2026-12-05; dibuka 2026-12-23, lihat
+    "Konektor milik user"). Tool tulis dari MCP server
     lain milik user (GitHub, Slack, dan sebagainya) tidak melewati gate Rust. Server lain baru dibuka
     nanti, bersama hook yang meng-gate tool tulisnya.
 13. **Teks dari luar tidak dipercaya** (ditambahkan 2026-12-06). Hasil tool yang membawa teks dari
@@ -458,6 +459,24 @@ panggilan model tambahan:
   disimpan di memori proses: selama menyala, tiap turn membawa `offRecord`, turn diberi tahu untuk
   tidak menyimpan, dan hook PreToolUse menolak semua tulisan di bawah `memory/`. Mockup memakai
   model satu pesan, tetapi pesan yang antre membuat flag per pesan rumit, jadi dipilih saklar.
+
+## Konektor milik user (2026-12-23)
+
+- Pemicu: LotusBot menolak link thread Slack ("tidak punya tool"), padahal konektor Slack user bisa
+  membacanya. Penyebabnya `strictMcpConfig` dari §12. Sekarang LotusBot memuat semua konektor yang
+  dimiliki Claude user (Slack, Drive, Meetings, dan lain-lain), dengan hook yang dijanjikan §12.
+- `scripts/chat-bridge/connectors.ts`: tool yang ditandai `readOnly` oleh server-nya langsung jalan.
+  Semua yang lain, termasuk yang tidak bertanda atau tidak dikenal, menunggu kartu gate yang sama.
+  Kartu menampilkan semua argumen (dipotong di 6.000 karakter, dengan jumlah sisanya).
+- **Batas yang disadari:** tanda `readOnly` berasal dari server konektor. Server yang salah menandai
+  tool tulisnya lolos tanpa kartu.
+- Hasil konektor, WebFetch dan WebSearch dihitung konten luar (§13): model diberi tahu bahwa itu data,
+  dan delegasi sesudahnya di giliran yang sama butuh kartu. Sebelumnya WebFetch/WebSearch milik
+  LotusBot sendiri tidak dihitung.
+- Browser lain (Playwright, Chrome DevTools) disembunyikan; LotusBot memakai Lotus Browser.
+- `lotus_github_read_item` juga membaca repo (`owner/repo`, `owner/repo@branch`) dan `path` di dalamnya,
+  untuk repo yang belum di-clone. File secret ditolak menurut namanya.
+- Chat anak dan chat biasa tidak berubah.
 
 ## Alternatif yang ditolak
 
