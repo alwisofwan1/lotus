@@ -1441,7 +1441,7 @@ export function CodeMode({
     // Picks stay in the composer when the message did not arrive.
     if (!outcome.ok) setComposerError(outcome.reason);
     else {
-      notesSent(picks);
+      notesSent(picks, { message: null, only: typed.trim() === "" });
       // Sent: this selection does not come back, though it is still selected on the page.
       if (pageFrom && selected) patchPageState(pageFrom, () => ({ selection: null, sentSelection: selected }));
     }

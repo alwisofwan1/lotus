@@ -17,6 +17,8 @@ export interface TurnActions {
   fork: (turnId: string) => Promise<void>;
   /** Opens another chat, e.g. the one a fork came from. */
   open: (threadId: string) => void;
+  /** Shows this chat's Preview. */
+  preview?: () => void;
   /** Moves this fork into its own worktree, its files as at the forked turn. */
   toWorktree: () => Promise<void>;
   /**

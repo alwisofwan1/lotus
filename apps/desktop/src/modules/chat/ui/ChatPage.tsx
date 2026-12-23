@@ -434,6 +434,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
               }
             },
         open: setActiveId,
+        preview: () => staged || workbench.show("preview"),
         toWorktree: async () => {
           const moved = await forkChatToWorktree(active.id);
           setThreads((list) => list.map((t) => (t.id === moved.id ? moved : t)));
@@ -641,7 +642,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
     const taken = () => {
       // The agent knows the page now: its chip stays away until the page changes.
       if (onPage || selection) patchPageState(threadId, { sent: onPage?.url ?? pageStateOf(threadId).sent, selection: null, sentSelection: selection ?? pageStateOf(threadId).sentSelection });
-      notesSent(picked);
+      notesSent(picked, { message: clientRequestId, only: typed.trim() === "" });
       if (quoted.length > 0) setQuotes((all) => ({ ...all, [threadId]: [] }));
     };
     if (status.mode !== "send" && !steer) {

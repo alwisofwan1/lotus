@@ -275,6 +275,16 @@ export async function designCommand(slot: string, command: { do: string } & Reco
   return tauriInvoke("browser_preview_design", { slot, picking, focus, command });
 }
 
+/**
+ * The page as data, and pictures of its whole length (`domain/page-proof.ts` reads the bytes).
+ * `size`: laid out at this size for the reading, whatever size the browser has now.
+ */
+export async function readPageProof(slot: string, marks: string[][], picture: boolean, size: { width: number; height: number; zoom: number } | null = null): Promise<ArrayBuffer> {
+  if (!isTauri()) throw new Error("Before / after needs the desktop app.");
+
+  return tauriInvoke<ArrayBuffer>("browser_preview_proof", { slot, marks, picture, size });
+}
+
 export interface BrowserDesignMessage {
   label: string;
   /** The page is served from this machine, said by Rust and not by the page. */

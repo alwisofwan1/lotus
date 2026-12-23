@@ -10,6 +10,7 @@ import { captureEmbeddedBrowserPreview, designCommand } from "@/lib/tauri/browse
 import { isBareNote, notePick, shotCrop, type DesignReport, type Shoot } from "../domain/design-notes";
 import type { Pick } from "../domain/preview";
 import { savePastedAttachment } from "../runtime/chat-runtime-client";
+import { proofBefore } from "./page-proof-store";
 
 interface NoteTarget {
   /** The browser the notes are on. */
@@ -117,7 +118,9 @@ export async function notesToSend(owner: string): Promise<readonly Pick[]> {
 }
 
 /** They left with a message. The Preview tells the page, which keeps their look until the code has it. */
-export function notesSent(picks: readonly Pick[]): void {
+export function notesSent(picks: readonly Pick[], sent: { message: string | null; only: boolean } = { message: null, only: false }): void {
+  // The page as it is now, for before / after.
+  void proofBefore(picks, sent);
   picks.forEach((pick) => pick.note && tryOuts.add(pick.note.slot));
   letGo(picks);
 }

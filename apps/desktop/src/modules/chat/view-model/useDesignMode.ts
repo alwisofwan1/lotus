@@ -6,6 +6,7 @@ import { browserPreviewSlotSuffix, designCommand, listenBrowserDesign, listenBro
 import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 import { pageNoteOf, readDesign, type DesignReport } from "../domain/design-notes";
 import { dropBareNotes, newPage, numbersOf, onOpenNote, sendNotesOf, settleNotes, slotNotes, takeOpenNote } from "./design-notes-store";
+import { hideProof, proofAfter, proofOver } from "./page-proof-store";
 import { useNoteDictation } from "./useNoteDictation";
 
 /** The card's colours, from the theme on screen: the page's shadow root cannot see Lotus's. */
@@ -46,9 +47,9 @@ interface DesignModeOptions {
 export function useDesignMode({ slot, here, working = false, onReport, onNavigate, onFailed }: DesignModeOptions) {
   const [picking, setPicking] = useState(false);
   const dictate = useNoteDictation(slot);
-  const latest = useRef({ picking, here, onReport, onNavigate, onFailed, dictate });
+  const latest = useRef({ picking, here, working, onReport, onNavigate, onFailed, dictate });
   useEffect(() => {
-    latest.current = { picking, here, onReport, onNavigate, onFailed, dictate };
+    latest.current = { picking, here, working, onReport, onNavigate, onFailed, dictate };
   });
   /** A note to open once its page has loaded. */
   const waiting = useRef<string | null>(null);
@@ -62,6 +63,7 @@ export function useDesignMode({ slot, here, working = false, onReport, onNavigat
   // On, then off again (or gone from the screen): the page keeps its pins and takes no more clicks.
   useEffect(() => {
     if (!picking) return;
+    hideProof(slot);
     start(true).catch((reason: unknown) => {
       console.warn("[Preview]", "start picking", reason);
       if (waiting.current) return;
@@ -111,6 +113,8 @@ export function useDesignMode({ slot, here, working = false, onReport, onNavigat
     void listenBrowserPreviewLoad(({ label, phase }) => {
       if (!label.endsWith(suffix) || phase !== "finished") return;
       newPage(slot);
+      // The work may show only now: a page without hot reload.
+      if (!latest.current.working) void proofAfter(slot);
       const open = waiting.current;
       waiting.current = null;
       if (!open && !latest.current.picking && slotNotes(slot).length === 0) return;
@@ -125,7 +129,10 @@ export function useDesignMode({ slot, here, working = false, onReport, onNavigat
   // True at first: notes sent before this browser was shown again may be done by now.
   const worked = useRef(true);
   useEffect(() => {
-    if (worked.current && !working) settleNotes(slot);
+    if (worked.current && !working) {
+      settleNotes(slot);
+      void proofAfter(slot);
+    } else if (working && !worked.current) proofOver(slot);
     worked.current = working;
   }, [working, slot]);
 

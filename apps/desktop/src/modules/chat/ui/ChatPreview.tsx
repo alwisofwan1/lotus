@@ -32,6 +32,8 @@ import {
   syncEmbeddedBrowserPreviewBounds,
   type BrowserReader,
 } from "@/lib/tauri/browser-preview";
+import { BeforeAfter, CompareButton } from "./BeforeAfter";
+import { useShownProof } from "../view-model/page-proof-store";
 import { BrowserAgentAskBar, BrowserAgentChip, BrowserAgentEye, useBrowserAgent } from "./BrowserAgentControl";
 import { BrowserCommandList, commandOptionId, COMMAND_LIST_ID } from "./BrowserCommandList";
 import { BrowserFindField } from "./BrowserFindField";
@@ -198,7 +200,9 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
   };
   // A page's question floats over the page, so the native page steps aside for a still of itself.
   const asking = dialog !== null;
-  const covered = useCovered(page) || asking;
+  // Before / after is two pictures in the page's place.
+  const comparing = useShownProof(slot) !== null;
+  const covered = useCovered(page) || asking || comparing;
   const [view, setViewState] = useState<BrowserView>(() => viewOf.get(slot) ?? DEFAULT_VIEW);
   const [home, setHome] = useState<string | null>(() => homeOf.get(slot) ?? null);
   const [viewSlot, setViewSlot] = useState(slot);
@@ -530,7 +534,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
     if (!covered) return quietly(setEmbeddedBrowserPreviewVisible(slot, true));
     // The page asks: it cannot draw a still while it waits (takeSnapshot timed out every time), so
     // step aside at once; the still came with the question.
-    if (asking) return quietly(setEmbeddedBrowserPreviewVisible(slot, false));
+    if (asking || comparing) return quietly(setEmbeddedBrowserPreviewVisible(slot, false));
     // A drag of the Workbench edge: step aside at once. A still would take up to the capture
     // timeout, and meanwhile the live page re-lays itself out on every frame of the drag.
     if (page.current?.closest(".chat-page[data-resizing]")) return quietly(setEmbeddedBrowserPreviewVisible(slot, false));
@@ -544,7 +548,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
     return () => {
       live = false;
     };
-  }, [slot, url, covered, asking, waiting, error, active]);
+  }, [slot, url, covered, asking, comparing, waiting, error, active]);
 
 
   useEffect(() => {
@@ -835,6 +839,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
             {failed ? `Couldn't ${failed.what}` : "Couldn't load"} · <b>Retry</b>
           </button>
         )}
+        <CompareButton slot={slot} url={here ?? url} />
         <button
           type="button"
           className="chat-stage-nav chat-stage-pick"
@@ -925,6 +930,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
             !dialog && <p className="chat-stage-paused">{host(url)}</p>
           )
         )}
+        {url && !dialog && <BeforeAfter slot={slot} onAsk={onAsk} />}
         {dialog && <BrowserDialogCard dialog={dialog} value={dialogText} onValue={setDialogText} onAnswer={answerDialog} />}
       </div>
       {problemsOpen && devPage && url && !waiting && !error && (

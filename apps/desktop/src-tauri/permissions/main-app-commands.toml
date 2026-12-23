@@ -284,6 +284,7 @@ commands.allow = [
   "browser_preview_go_back",
   "browser_preview_go_forward",
   "browser_preview_design",
+  "browser_preview_proof",
   "agent_cli_cancel",
   "codecanvas_get_index",
   "codecanvas_open_project",

@@ -85,12 +85,12 @@ windows-sys = { version = "0.59", features = [
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.4"
-objc2-app-kit = { version = "0.3.2", features = ["NSApplication", "NSMenu", "NSMenuItem", "NSImage", "NSBitmapImageRep"] }
+objc2-app-kit = { version = "0.3.2", features = ["NSApplication", "NSMenu", "NSMenuItem", "NSImage", "NSBitmapImageRep", "NSResponder", "NSView", "NSControl", "NSImageView", "NSGraphics"] }
 objc2-foundation = { version = "0.3.2", features = ["NSString", "NSData", "NSDictionary", "NSFileManager", "NSURL", "NSError"] }
 objc2-core-foundation = "0.3.2"
 # Native WKWebView screenshot capture for Canvas browser nodes (takeSnapshot).
 block2 = "0.6.2"
-objc2-web-kit = { version = "0.3.2", features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKWebView", "WKSnapshotConfiguration"] }
+objc2-web-kit = { version = "0.3.2", features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKWebView", "WKSnapshotConfiguration", "WKPDFConfiguration"] }
 
 # Debug builds keep line tables and drop everything else from the debuginfo. Measured
 # 2026-08-27: `target/` had grown to 70 GB in two months, ~40 GB of it codegen objects of

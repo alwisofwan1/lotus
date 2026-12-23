@@ -3239,6 +3239,19 @@ pub mod commands {
         browser_preview::design::run_design(&app, &window, slot.as_deref(), picking, focus.unwrap_or(false), &command)
     }
 
+    /// Before / after (`browser_preview::proof`): the page as data, and a picture of all of it.
+    #[tauri::command]
+    pub async fn browser_preview_proof(
+        app: tauri::AppHandle,
+        window: tauri::Window,
+        slot: Option<String>,
+        marks: Vec<Vec<String>>,
+        picture: bool,
+        size: Option<browser_preview::proof::PageSize>,
+    ) -> Result<tauri::ipc::Response, AppError> {
+        browser_preview::proof::read_page(&app, &window, slot.as_deref(), &marks, picture, size).await.map(tauri::ipc::Response::new)
+    }
+
     #[tauri::command]
     pub fn browser_preview_emit_annotation(
         window: tauri::Window,
@@ -7717,6 +7730,7 @@ pub fn run() {
             commands::browser_preview_go_back,
             commands::browser_preview_go_forward,
             commands::browser_preview_design,
+            commands::browser_preview_proof,
             commands::browser_preview_emit_annotation,
             // Canvas Browser WebView
             commands::open_canvas_browser,

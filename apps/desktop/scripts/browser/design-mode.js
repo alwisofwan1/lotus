@@ -614,15 +614,17 @@
       if (first) first.node.scrollIntoView({ block: "center" });
       show(n);
     },
-    original({ on }) {
+    /** `all`: the sent notes' try-outs too, for a picture of the page as the code draws it. */
+    original({ on, all = false }) {
       if (S.original === Boolean(on)) return;
       S.original = Boolean(on);
       if (on) {
         S.notes.forEach(undress);
+        if (all) S.sent.forEach(undress);
         host.style.setProperty("visibility", "hidden", "important");
         return;
       }
-      S.notes.forEach((n) => live(n).forEach((e) => dress(n, e)));
+      [...S.notes, ...(all ? S.sent : [])].forEach((n) => live(n).forEach((e) => dress(n, e)));
       host.style.removeProperty("visibility");
       draw();
     },

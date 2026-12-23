@@ -4,6 +4,7 @@
 //! `lotus-browser-annotation://` must change together with them.
 pub(crate) mod design;
 pub(crate) mod lifecycle;
+pub(crate) mod proof;
 
 use crate::browser_targets::{BrowserTargetRegistry, Jar, Owner};
 use crate::AppError;

@@ -1,0 +1,60 @@
+/* Before / after of a page (mockups/browser-before-after.html, option A). The line, pins and labels
+   lie on the user's own page, so they are two-tone and do not follow the theme. */
+
+.ba { position: absolute; z-index: 2; inset: 0; display: flex; flex-direction: column; background: var(--ds-surface); color: var(--ds-text); --ba-tint: color-mix(in srgb, var(--ds-text) 11%, transparent);
+  --ba-ink: #181512; --ba-paper: #fff; /* color-literal-ok: drawn on the user's own page, same in both themes */
+}
+.ba-strip { display: flex; flex: none; align-items: center; gap: 6px; min-height: 34px; padding: 4px 6px 4px 8px; color: var(--ds-text-muted); font-size: var(--ds-t-meta); }
+.ba-stops { display: flex; flex: 1; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.ba-stop { display: flex; flex: none; align-items: center; gap: 6px; height: 24px; padding: 0 9px 0 3px; border: 0; border-radius: 99px; background: none; color: var(--ds-text-secondary); font: inherit; white-space: nowrap; cursor: pointer; }
+.ba-stop:hover,
+.ba-stop[aria-pressed="true"] { background: var(--ba-tint); color: var(--ds-text); }
+.ba-stop[data-quiet] { color: var(--ds-text-quiet); }
+.ba-stop[data-quiet] .ba-num { opacity: 0.45; }
+.ba-same { color: var(--ds-text-quiet); font-size: var(--ds-t-micro); }
+.ba-num { min-width: 18px; height: 18px; padding: 0 4px; border-radius: 99px; background: var(--ds-accent); color: var(--ds-accent-text); font-size: var(--ds-t-micro); font-weight: 600; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+.ba-num[data-extra] { background: var(--ds-surface); color: var(--ds-text); box-shadow: inset 0 0 0 1.5px var(--ds-text); }
+.ba-hint { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ba-done { flex: none; height: 26px; padding: 0 11px; border: 0; border-radius: 8px; background: var(--ds-accent); color: var(--ds-accent-text); font: inherit; font-size: var(--ds-t-meta); font-weight: 600; cursor: pointer; }
+.ba-done:disabled { opacity: 0.55; cursor: default; }
+.ba button:focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: 1px; }
+
+.ba-scroll { flex: 1; min-height: 0; overflow: auto; background: var(--ba-paper); }
+.ba-canvas { position: relative; min-height: 100%; overflow: clip; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: ew-resize; }
+/* Layers that slide, not a moving clip: a clip draws the whole PDF again on every frame (5 a second on a long page). */
+.ba-side { position: absolute; top: 0; left: 0; width: 100%; min-height: 100%; background: var(--ba-paper); pointer-events: none; will-change: transform; }
+.ba-side > img { display: block; width: 100%; height: auto; max-width: none; -webkit-user-drag: none; }
+.ba-after { position: absolute; inset: 0; overflow: hidden; background: var(--ba-paper); transform: translateX(var(--x, 50%)); will-change: transform; }
+.ba-after > .ba-side { transform: translateX(calc(-1 * var(--x, 50%))); }
+
+.ba-line { position: absolute; z-index: 4; top: 0; bottom: 0; left: var(--x, 50%); width: 30px; margin-left: -15px; outline: 0; touch-action: none; }
+.ba-line::before { content: ""; position: absolute; inset: 0 auto 0 14px; width: 2px; background: var(--ba-ink); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ba-paper) 90%, transparent); }
+.ba-grip { position: sticky; top: calc(50% - 15px); display: grid; place-items: center; width: 30px; height: 30px; border-radius: 99px; background: var(--ba-ink); color: var(--ba-paper); box-shadow: 0 0 0 2px var(--ba-paper), 0 3px 10px color-mix(in srgb, var(--ba-ink) 30%, transparent); }
+.ba-line:focus-visible .ba-grip { outline: 2px solid var(--ba-ink); outline-offset: 4px; }
+.ba-labels { position: sticky; top: calc(100% - 38px); display: block; height: 0; }
+.ba-labels > span { position: absolute; top: 0; height: 22px; padding: 0 8px; border-radius: 6px; background: var(--ba-ink); color: var(--ba-paper); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ba-paper) 90%, transparent); font-size: var(--ds-t-micro); font-weight: 600; line-height: 22px; transition: opacity 150ms ease-out; }
+.ba-labels > span:first-child { right: 24px; }
+.ba-labels > span:last-child { left: 24px; }
+.ba-canvas[data-left] .ba-labels > span:first-child,
+.ba-canvas[data-right] .ba-labels > span:last-child { opacity: 0; }
+
+.ba-outline { position: absolute; z-index: 2; border-radius: 2px; outline: 1.5px solid var(--ba-ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ba-paper) 90%, transparent); opacity: 0; pointer-events: none; transition: opacity 200ms ease-out; }
+.ba-outline[data-extra] { outline-style: dashed; }
+.ba-outline[data-on] { opacity: 1; }
+.ba-pin { position: absolute; z-index: 5; min-width: 22px; height: 22px; padding: 0 6px; border: 0; border-radius: 99px; background: var(--ba-ink); color: var(--ba-paper); box-shadow: 0 0 0 2px var(--ba-paper), 0 3px 8px color-mix(in srgb, var(--ba-ink) 25%, transparent); font-family: var(--font-sans, system-ui); font-size: var(--ds-t-micro); font-weight: 600; line-height: 22px; text-align: center; cursor: pointer; }
+.ba-pin[data-extra] { background: var(--ba-paper); color: var(--ba-ink); box-shadow: 0 0 0 1.5px var(--ba-ink), 0 0 0 3.5px var(--ba-paper); }
+.ba-pop { position: absolute; z-index: 6; width: 232px; padding: 11px 12px; border-radius: 13px; background: var(--ds-surface); color: var(--ds-text); box-shadow: 0 0 0 1px var(--ds-workbench-popover-border), var(--ds-workbench-popover-shadow); font-size: var(--ds-t-body); line-height: 1.45; cursor: default; }
+.ba-pop p { margin: 0 0 9px; color: var(--ds-text-muted); font-size: var(--ds-t-meta); overflow-wrap: anywhere; }
+
+/* The line under the reply. */
+.ba-row { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 8px; padding: 7px 10px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--ds-text) 6%, transparent); color: var(--ds-text-secondary); font: inherit; font-size: var(--ds-t-meta); text-align: left; }
+button.ba-row { cursor: pointer; }
+button.ba-row:hover { background: color-mix(in srgb, var(--ds-text) 10%, transparent); color: var(--ds-text); }
+button.ba-row:focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: 1px; }
+.ba-row b { color: var(--ds-text); font-weight: 600; }
+.ba-row > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ba-outline,
+  .ba-labels > span { transition: none; }
+}
