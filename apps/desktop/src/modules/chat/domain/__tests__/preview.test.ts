@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { addPick, addressOf, cropOf, externalTarget, detectedServer, pickFrom, pickPlace, splitPicks, touchBrowser, withPicks, type Pick } from "../preview";
+import { addressOf, externalTarget, detectedServer, pickFrom, pickPlace, splitPicks, touchBrowser, withPicks, type Pick } from "../preview";
 import type { ThreadState } from "../thread-state";
 
 const state = (...items: object[]) => ({ turns: [{ items: items.map((item) => ({ item })) }] }) as unknown as ThreadState;
@@ -61,27 +61,6 @@ describe("picks", () => {
     expect(pick).toMatchObject({ tag: "button", text: "Sign in", images: [] });
     expect(pickFrom({ url: "u", label: "img" })!.tag).toBe("img");
     expect(pickPlace(pick)).toBe("localhost:3000/login");
-  });
-
-  it("cuts the screenshot where the element is on screen, not on the page", () => {
-    const viewport = { width: 800, height: 600, scrollX: 0, scrollY: 300 };
-    expect(cropOf({ boundingBox: { x: 10, y: 320, width: 100, height: 40 }, viewport })).toEqual({ x: 10, y: 20, width: 100, height: 40, viewportWidth: 800, viewportHeight: 600 });
-    expect(cropOf({ boundingBox: { x: 10, y: 320, width: 0, height: 40 }, viewport })).toBeNull();
-    expect(cropOf({ boundingBox: { x: 10, y: 320, width: 100, height: 40 } })).toBeNull();
-  });
-
-  it("keeps one pick per report and per element", () => {
-    // The overlay reports a pick four times under one id; the last copy carries its pictures.
-    let list = addPick([], pick);
-    list = addPick(list, pick);
-    list = addPick(list, { ...pick, attachments: [picture] });
-    list = addPick(list, pick);
-    expect(list).toHaveLength(1);
-    expect(list[0].attachments).toEqual([picture]);
-    // The same element picked again replaces the older pick.
-    list = addPick(list, { ...pick, id: "q" });
-    expect(list.map((p) => p.id)).toEqual(["q"]);
-    expect(addPick(list, { ...pick, id: "r", selector: "h1" })).toHaveLength(2);
   });
 
   it("sends one line per pick and reads it back for the chip", () => {

@@ -42,6 +42,18 @@ describe("ChatQueue", () => {
     expect(queue.onRemove).toHaveBeenCalledWith("q-b");
   });
 
+  it("reads and edits only the typed words of a message with notes", () => {
+    const text = `<picked-elements>\n<pick page="http://localhost:3000/" selector="h1" element="h1" n="1" note="Bigger" />\n</picked-elements>\n\nPlease`;
+    const queue = view({ items: [{ id: "q-n", text, attachments: [] }] });
+    render(<ChatQueue steered={[]} queue={queue} running />);
+    fireEvent.click(within(row("Please · 1 note")).getByRole("button", { name: "Edit" }));
+    const editor = screen.getByRole("textbox", { name: "Edit queued message" });
+    expect(editor).toHaveProperty("value", "Please");
+    fireEvent.change(editor, { target: { value: "Thanks" } });
+    fireEvent.keyDown(editor, { key: "Enter" });
+    expect(queue.onEdit).toHaveBeenCalledWith("q-n", text.replace("Please", "Thanks"));
+  });
+
   it("shows a steered message with what it waits for, and no verbs: it has left", () => {
     render(<ChatQueue steered={[{ clientRequestId: "r", text: "stop after this", mode: "steer" }]} queue={view({ items: [] })} running />);
     const steered = row("stop after this");

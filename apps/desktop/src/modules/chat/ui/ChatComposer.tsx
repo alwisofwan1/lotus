@@ -7,11 +7,12 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import type { ComposerStatus, SendMode, SentMessage } from "../domain/composer";
 import type { Attachment } from "../domain/thread-event";
 import type { Pick } from "../domain/preview";
+import { onSendNotes, useNotesFor } from "../view-model/design-notes-store";
 import type { InteractionState } from "../domain/thread-state";
 import type { ApprovalDecision, ChatThread, Runner } from "../runtime/chat-runtime-client";
 import { AttachButton, AttachmentDrafts, AttachmentDrop } from "./ChatAttachments";
 import { CHAT_FILE_DROP, CHAT_FILE_OVER } from "./file-drag";
-import { PickChip } from "./ChatPreview";
+import { NoteList, sendNotesLabel } from "./DesignNotes";
 import { QuoteCards } from "./ChatQuotes";
 import type { Quote } from "../domain/quotes";
 import type { ShownPage } from "../domain/page-context";
@@ -79,9 +80,8 @@ interface ChatComposerProps {
   /** Called once the fill is in the editor, so the owner drops it: kept, it came back on every
    *  remount (opening another chat and back), long after it was sent. */
   onFilled?: () => void;
-  /** Elements picked in Preview; they go with the next message. */
-  picks?: readonly Pick[];
-  onRemovePick?: (id: string) => void;
+  /** A Design Mode note was clicked in the list: show it on its page. */
+  onOpenNote?: (note: Pick) => void;
   /** The page the Preview shows (#377): it goes with the next message unless removed. */
   page?: ShownPage | null;
   onRemovePage?: () => void;
@@ -122,9 +122,10 @@ interface ChatComposerProps {
  * turn waits on a request, the request takes the top of the composer and sending is off: the text
  * becomes the note sent with Deny, or the user's own answer to a question.
  */
-export function ChatComposer({ threadId, offRecord: offRecordShown = false, runner = "claude", status, unread, model, details, onSend, onStop, waiting, cwd, onDecide, fill, onFilled, picks = [], onRemovePick, page = null, onRemovePage, selection = null, onRemoveSelection, onEditorFocus, quotes = [], onRemoveQuote, onEditQuote, plan, agentName = "Claude", folder, changed, chats, voiceLive = false, offline = false, refuse = null, remote = false, queue, focusRef }: ChatComposerProps) {
+export function ChatComposer({ threadId, offRecord: offRecordShown = false, runner = "claude", status, unread, model, details, onSend, onStop, waiting, cwd, onDecide, fill, onFilled, onOpenNote, page = null, onRemovePage, selection = null, onRemoveSelection, onEditorFocus, quotes = [], onRemoveQuote, onEditQuote, plan, agentName = "Claude", folder, changed, chats, voiceLive = false, offline = false, refuse = null, remote = false, queue, focusRef }: ChatComposerProps) {
   // What was typed here before another chat was opened (or the app reloaded); read once per mount.
   const [saved] = useState(() => readComposerDraft(threadId));
+  const picks = useNotesFor(threadId);
   const shortcut = useFormatShortcut();
   const ariaShortcut = useAriaKeyShortcuts();
   // Whether the caret is here: the ⌘L hint shows only while it is not (mockups/chat-composer-focus-hint.html).
@@ -184,6 +185,8 @@ export function ChatComposer({ threadId, offRecord: offRecordShown = false, runn
         ? queue
           ? "Add to the queue…"
           : "Add to the running turn…"
+        : picks.length > 0
+          ? "Add a message, or just send the notes"
         : quotes.length > 0 || selection
           ? "Ask about this…"
           : page
@@ -376,6 +379,11 @@ export function ChatComposer({ threadId, offRecord: offRecordShown = false, runn
     return true;
   };
 
+  // ⌘Enter in a note's card.
+  const cardRef = useRef<(trusted: boolean) => void>(() => {});
+  cardRef.current = (trusted) => (trusted ? submitRef.current() : editor && composerFocuser(editor)());
+  useEffect(() => onSendNotes(threadId, (trusted) => cardRef.current(trusted)), [threadId]);
+
   // A held message goes once nothing holds it back; a copy that failed, or an emptied editor, drops the hold.
   const hasContent = hasContentWith(text);
   useEffect(() => {
@@ -419,7 +427,8 @@ export function ChatComposer({ threadId, offRecord: offRecordShown = false, runn
   const mode = queues ? QUEUE_LABEL : status.mode === "send" ? null : MODE_LABELS[status.mode];
   const starting = sending && !running;
   // The button says the action it will take: a send during a turn steers or queues it.
-  const label = mode && (canSend || canHold || held) ? mode.tag : null;
+  const sendNotes = picks.length > 0 && !request ? sendNotesLabel(picks.length) : null;
+  const label = canSend || canHold || held ? (mode?.tag ?? sendNotes) : null;
   /** Why the button shows a ring instead of its arrow. */
   const wait: "copy" | "machine" | "starting" | null = starting ? "starting" : canHold || held ? waitsFor : null;
   // The mode is the turn's when the message leaves, not when Send was pressed: the line follows it live.
@@ -490,13 +499,7 @@ export function ChatComposer({ threadId, offRecord: offRecordShown = false, runn
         )}
         {request?.kind !== "question" && <PageChips page={page} selected={selection} onRemovePage={onRemovePage} onRemoveSelection={onRemoveSelection} />}
         {request?.kind !== "question" && <QuoteCards quotes={quotes} armed={armed} onRemove={(id) => onRemoveQuote?.(id)} onEdit={onEditQuote} />}
-        {picks.length > 0 && request?.kind !== "question" && (
-          <ul className="chat-picks" aria-label="Picked on the page">
-            {picks.map((p) => (
-              <PickChip key={p.id} pick={p} onRemove={() => onRemovePick?.(p.id)} />
-            ))}
-          </ul>
-        )}
+        {request?.kind !== "question" && <NoteList notes={picks} onOpen={onOpenNote} />}
         {request?.kind !== "question" && <AttachmentDrafts drafts={drafts} onRemove={attach.remove} />}
         {attach.error && (
           <p className="chat-composer-attach-error" role="alert">
@@ -590,7 +593,7 @@ export function ChatComposer({ threadId, offRecord: offRecordShown = false, runn
                 data-labelled={(!talkFirst && label !== null) || undefined}
                 data-waiting={wait ?? undefined}
                 data-held={held || undefined}
-                aria-label={talkFirst ? "Dictate" : held ? "Cancel send" : starting ? "Starting" : (mode?.tag ?? "Send")}
+                aria-label={talkFirst ? "Dictate" : held ? "Cancel send" : starting ? "Starting" : (label ?? mode?.tag ?? "Send")}
                 title={talkFirst ? micTitle(voice) : sendTitle}
                 onClick={talkFirst ? () => voice.toggle() : held ? () => setHeld(false) : undefined}
                 disabled={talkFirst ? sending : !(canSend || canHold || held) || sending || request !== null}

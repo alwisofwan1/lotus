@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import type { SendMode, SentMessage } from "../domain/composer";
-import type { QueuePhase, QueuedMessage } from "../domain/queue";
+import { queuedParts, type QueuePhase, type QueuedMessage } from "../domain/queue";
 import { useFormatShortcut } from "@/lib/hooks/useShortcutLabel";
 
 // mockups/chat-queue.html: no box and no badges. The words wait in order at the top of the
@@ -68,24 +68,26 @@ export function ChatQueue({ steered, queue, running }: ChatQueueProps) {
       <ol className="chat-queue-list" aria-label={paused ? "Queued, paused" : "Up next"}>
         {steered.map((m) => (
           <li key={m.clientRequestId} className="chat-queue-row" data-steered="">
-            <span className="chat-queue-text">{m.text}</span>
+            <span className="chat-queue-text">{queuedParts(m.text).shown}</span>
             <span className="chat-queue-when">{STEER_WHEN[m.mode]}</span>
           </li>
         ))}
-        {items.map((m) =>
-          m.id === open ? (
+        {items.map((m) => {
+          // Only the typed words are read and edited; the notes, quotes and page before them stay.
+          const { before, typed, shown } = queuedParts(m.text);
+          return m.id === open ? (
             <QueueEditor
               key={m.id}
-              text={m.text}
+              text={typed}
               onDone={(text) => {
-                if (text !== null && text !== m.text) queue.onEdit(m.id, text);
+                if (text !== null && text !== typed) queue.onEdit(m.id, `${before}${text}`);
                 setEditing(null);
               }}
             />
           ) : (
             <li key={m.id} className="chat-queue-row">
-              <span className="chat-queue-text" title={m.text}>
-                {m.text || m.attachments.map((a) => a.name).join(", ")}
+              <span className="chat-queue-text" title={shown}>
+                {shown || m.attachments.map((a) => a.name).join(", ")}
               </span>
               <span className="chat-queue-acts">
                 {running && (
@@ -101,8 +103,8 @@ export function ChatQueue({ steered, queue, running }: ChatQueueProps) {
                 </button>
               </span>
             </li>
-          ),
-        )}
+          );
+        })}
       </ol>
     </div>
   );

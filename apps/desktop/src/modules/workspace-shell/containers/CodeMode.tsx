@@ -22,12 +22,13 @@ import {
 } from "@/modules/workspace-shell";
 import { PaneBody } from "@/modules/workspace-shell/components/PaneBody";
 import { useAgentOpen, useAgentPages } from "@/modules/chat/ui/agent-pages";
-import { PickChip } from "@/modules/chat/ui/ChatPreview";
-import { usePickCapture } from "@/modules/chat/ui/usePickCapture";
-import { addPick, addressOf, type Pick } from "@/modules/chat/domain/preview";
+import { NoteList } from "@/modules/chat/ui/DesignNotes";
+import { adoptNotes, notesSent, notesToSend, onSendNotes, openNote, takeDesign, useNotesFor } from "@/modules/chat/view-model/design-notes-store";
+import type { DesignReport } from "@/modules/chat/domain/design-notes";
+import { addressOf, type Pick } from "@/modules/chat/domain/preview";
 import { codeBrowserSlot } from "@/modules/codespace/services/webview-registry";
 import { browserOwner, browserPaneForLink, shortAddress, withBrowserPicks, type LinkAgent } from "@/modules/workspace-shell/services/browser-link";
-import { readBrowserPageSelection, type BrowserAnnotationPayload } from "@/lib/tauri/browser-preview";
+import { readBrowserPageSelection } from "@/lib/tauri/browser-preview";
 import { selectionToAdd, withPage, type PageChipState, type ShownPage } from "@/modules/chat/domain/page-context";
 import { PageChips } from "@/modules/chat/ui/PageChips";
 import { RailEmptyState } from "@/modules/workspace-shell/components/RailEmptyState";
@@ -1422,7 +1423,6 @@ export function CodeMode({
     // focused Browser pane sends to its linked agent (PANE-LINK.md).
     const target = lockCell ? routeForPane(lockCell.id) : route;
     const targetId = lockCell?.id ?? focusedPane?.id;
-    const picks = browserPicks && browserPicks.owner === targetId ? browserPicks.list : [];
     // "Ask about this page" (#377): text selected on the agent's browser goes to it, with the
     // page's address so it knows where. No page chip on its own here (see `pageChipNow`).
     const pageFrom = pageBrowser?.id ?? null;
@@ -1430,6 +1430,7 @@ export function CodeMode({
     const onPage = selected && pageFrom ? (shownPages[pageFrom] ?? null) : null;
     setKeptFor(null);
     if (target.kind === "blocked") return;
+    const picks = targetId ? await notesToSend(targetId) : [];
     const oneLine = target.kind === "terminal";
     const full = withPage(withBrowserPicks(typed, picks, oneLine), onPage, selected);
     const text = oneLine ? full.replace(/\s*\n\s*/g, " ") : full;
@@ -1440,7 +1441,7 @@ export function CodeMode({
     // Picks stay in the composer when the message did not arrive.
     if (!outcome.ok) setComposerError(outcome.reason);
     else {
-      if (picks.length > 0) setBrowserPicks(null);
+      notesSent(picks);
       // Sent: this selection does not come back, though it is still selected on the page.
       if (pageFrom && selected) patchPageState(pageFrom, () => ({ selection: null, sentSelection: selected }));
     }
@@ -1498,12 +1499,7 @@ export function CodeMode({
   // Push-to-Talk (Voice Core): a spoken turn to a terminal agent waits in its prompt, otherwise in the
   // composer, or goes where Enter would have gone when the mic opened.
   const [composerInsert, setComposerInsert] = useState<{ text: string; seq: number; spoken?: string } | undefined>(undefined);
-  /** Elements picked on a Browser pane's page, waiting in the composer for their agent (`owner`). */
-  const [browserPicks, setBrowserPicks] = useState<{ owner: string; list: Pick[] } | null>(null);
-  const browserPicksRef = useRef(false);
-  useEffect(() => {
-    browserPicksRef.current = Boolean(browserPicks?.list.length);
-  }, [browserPicks]);
+  const notesRef = useRef(0);
   /** The pane the text in the composer was spoken for, when focus moved away during that turn. */
   const [keptFor, setKeptFor] = useState<VoiceTurnTarget | null>(null);
   // The lock belongs to the message, not to one turn: text added to a message already in the field
@@ -1511,7 +1507,7 @@ export function CodeMode({
   const composerEmptyRef = useRef(true);
   const onComposerEmptyChange = useCallback((empty: boolean) => {
     composerEmptyRef.current = empty;
-    if (empty && !browserPicksRef.current) setKeptFor(null);
+    if (empty && notesRef.current === 0) setKeptFor(null);
   }, []);
   // Shown with a lock only while it differs from focus; back on that pane, the target is just focus.
   const keptCell = keptFor && keptFor.id !== focusedPane?.id ? cells.find((cell) => cell.id === keptFor.id) : undefined;
@@ -1555,8 +1551,28 @@ export function CodeMode({
   const focusedOwner = focusedPane?.type === "browser" && activeWorkspace ? ownerOf(activeWorkspace, focusedPane) : null;
   const lockCell = keptCell ?? (focusedOwner ? cells.find((cell) => cell.id === focusedOwner.id) : undefined);
   const lockName = keptCell ? keptFor!.name : focusedOwner?.name;
-  // Picks for an agent that has since closed have nowhere to go: not shown, not sent.
-  const shownPicks = browserPicks && cells.some((cell) => cell.id === browserPicks.owner) ? browserPicks.list : [];
+  /** Design Mode notes for the agent this composer sends to. */
+  const notesOwner = lockCell?.id ?? focusedPane?.id ?? null;
+  const notes = useNotesFor(notesOwner);
+  useEffect(() => {
+    // The last note was removed and nothing is typed: the composer follows focus again.
+    if (notesRef.current > 0 && notes.length === 0 && composerEmptyRef.current) setKeptFor(null);
+    notesRef.current = notes.length;
+  }, [notes.length]);
+  // ⌘Enter in a note's card. With words already typed here, the caret comes here instead.
+  const noteSendRef = useRef<(trusted: boolean) => void>(() => {});
+  useEffect(() => {
+    noteSendRef.current = (trusted) => {
+      if (trusted && composerEmptyRef.current) void sendToFocusedPane("");
+      else setComposerInsert((previous) => ({ text: "", seq: (previous?.seq ?? 0) + 1 }));
+    };
+  });
+  useEffect(() => (notesOwner ? onSendNotes(notesOwner, (trusted) => noteSendRef.current(trusted)) : undefined), [notesOwner]);
+  function showNote(note: Pick) {
+    const browser = cells.find((cell) => cell.type === "browser" && codeBrowserSlot(cell.id) === note.note?.slot);
+    if (browser) moveFocusToPane(browser.id);
+    openNote(note);
+  }
   const [linkMenuFor, setLinkMenuFor] = useState<string | null>(null);
   // "Ask about this page" (#377): the page each Browser pane really shows, and per pane its chip
   // state. The chips are about the focused Browser pane and go with a message to its agent.
@@ -1605,35 +1621,19 @@ export function CodeMode({
   }
   /** Panes outlined together while a link chip, menu row or backlink is hovered. */
   const [linkHover, setLinkHover] = useState<readonly string[]>([]);
-  /** A pick on a browser with no agent: kept while the link menu asks, then sent to the choice. */
-  const pendingPick = useRef<{ browserId: string; payload: BrowserAnnotationPayload } | null>(null);
-  /** The same for an "Ask agent" on a page problem: its note, sent to the agent chosen. */
+  /** An "Ask agent" on a page problem, on a browser with no agent: kept while the link menu asks. */
   const pendingAsk = useRef<{ browserId: string; text: string } | null>(null);
-  const pickOwner = useRef(new Map<string, string>());
-  const capturePick = usePickCapture({
-    onPick: ({ slot }, pick) => {
-      const owner = pickOwner.current.get(slot);
-      if (owner) setBrowserPicks((current) => ({ owner, list: addPick(current?.owner === owner ? current.list : [], pick) }));
-    },
-    onNote: (_, note) => setComposerInsert((previous) => ({ text: note, seq: (previous?.seq ?? 0) + 1 })),
-  });
-  function pickInBrowser(workspace: Workspace, browser: BrowserCellData, payload: BrowserAnnotationPayload) {
+  function takeBrowserNotes(workspace: Workspace, browser: BrowserCellData, report: DesignReport) {
     const owner = ownerOf(workspace, browser);
-    if (!owner) {
-      // The overlay reports one pick more than once: the first report (with the note) is the one kept.
-      if (pendingPick.current?.payload.id !== payload.id || !payload.id) pendingPick.current = { browserId: browser.id, payload };
-      setLinkMenuFor(browser.id);
-      return;
-    }
-    // A guessed owner (it printed the address) becomes the kept link, so picks never wander.
-    if (!browser.linkedPaneId) updateBrowserCellLink(workspace.id, browser.id, owner.id);
-    const slot = codeBrowserSlot(browser.id);
-    pickOwner.current.set(slot, owner.id);
-    setKeptFor({ id: owner.id, name: owner.name });
+    // No agent yet: the notes wait with the browser, and a new one asks whose they are.
+    if (!owner && report.shoot) setLinkMenuFor(browser.id);
     // Pictures are saved like a chat paste, under a UUID folder: the owner's id, else the browser's.
-    capturePick({ slot, saveTo: UUID.test(owner.id) ? owner.id : browser.id }, payload).catch((reason: unknown) =>
-      setComposerError(reason instanceof Error ? reason.message : String(reason)),
-    );
+    const saveTo = owner && UUID.test(owner.id) ? owner.id : browser.id;
+    takeDesign({ slot: codeBrowserSlot(browser.id), owner: owner?.id ?? browser.id, saveTo }, report);
+    if (!owner || report.notes.length === 0) return;
+    // A guessed owner (it printed the address) becomes the kept link, so notes never wander.
+    if (!browser.linkedPaneId) updateBrowserCellLink(workspace.id, browser.id, owner.id);
+    setKeptFor((kept) => (kept?.id === owner.id ? kept : { id: owner.id, name: owner.name }));
   }
   /**
    * "Ask agent" on a page problem (#375): the note goes into the composer, kept for the agent this
@@ -1653,17 +1653,10 @@ export function CodeMode({
   function chooseLink(workspace: Workspace, browser: BrowserCellData, agentId: string) {
     updateBrowserCellLink(workspace.id, browser.id, agentId);
     const linked = { ...browser, linkedPaneId: agentId };
-    const pending = pendingPick.current;
-    pendingPick.current = null;
-    if (pending?.browserId === browser.id) pickInBrowser(workspace, linked, pending.payload);
+    adoptNotes(codeBrowserSlot(browser.id), agentId);
     const ask = pendingAsk.current;
     pendingAsk.current = null;
     if (ask?.browserId === browser.id) askInBrowser(workspace, linked, ask.text);
-  }
-  function removeBrowserPick(id: string) {
-    const left = (browserPicks?.list ?? []).filter((pick) => pick.id !== id);
-    setBrowserPicks(left.length > 0 && browserPicks ? { ...browserPicks, list: left } : null);
-    if (left.length === 0 && composerEmptyRef.current) setKeptFor(null);
   }
 
   // Live Voice (ticket 10): Lotus acts on the panes by voice. A message goes straight in, as typed.
@@ -1931,9 +1924,10 @@ export function CodeMode({
             updateBrowserCellUrl(paneWorkspace.id, besideId, url);
             if (isWorkspaceZoomed(paneWorkspace)) moveFocusToPane(besideId);
           }}
-          onBrowserPick={(_, payload) => {
-            if (cell.type === "browser") pickInBrowser(paneWorkspace, cell, payload);
+          onBrowserNotes={(_, report) => {
+            if (cell.type === "browser") takeBrowserNotes(paneWorkspace, cell, report);
           }}
+          browserWorking={cell.type === "browser" && paneActivities.get(ownerOf(paneWorkspace, cell)?.id ?? "")?.activity === "working"}
           onBrowserAsk={(_, text) => {
             if (cell.type === "browser") askInBrowser(paneWorkspace, cell, text);
           }}
@@ -1946,10 +1940,7 @@ export function CodeMode({
                   open: linkMenuFor === cell.id,
                   onOpenChange: (open) => {
                     setLinkMenuFor(open ? cell.id : null);
-                    if (!open) {
-                      pendingPick.current = null;
-                      pendingAsk.current = null;
-                    }
+                    if (!open) pendingAsk.current = null;
                   },
                   onChoose: (agentId) => chooseLink(paneWorkspace, cell, agentId),
                   onHover: (agentId) => setLinkHover(agentId ? [cell.id, agentId] : []),
@@ -2361,7 +2352,7 @@ export function CodeMode({
                   : composerError ?? undefined
           }
           extras={
-            shownPicks.length > 0 || pageSelection
+            notes.length > 0 || pageSelection
               ? {
                   node: (
                     <>
@@ -2375,17 +2366,11 @@ export function CodeMode({
                           onRemoveSelection={() => patchPageState(pageBrowser.id, () => ({ selection: null }))}
                         />
                       )}
-                      {shownPicks.length > 0 && (
-                        <ul className="chat-picks ws-composer-picks" aria-label="Picked on the page">
-                          {shownPicks.map((pick) => (
-                            <PickChip key={pick.id} pick={pick} onRemove={() => removeBrowserPick(pick.id)} />
-                          ))}
-                        </ul>
-                      )}
+                      <NoteList notes={notes} onOpen={showNote} />
                     </>
                   ),
-                  // The page chip alone is not a message; picks or a selection are.
-                  ready: shownPicks.length > 0 || Boolean(pageSelection),
+                  // The page chip alone is not a message; notes or a selection are.
+                  ready: notes.length > 0 || Boolean(pageSelection),
                 }
               : null
           }

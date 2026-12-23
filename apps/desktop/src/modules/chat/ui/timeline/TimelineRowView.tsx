@@ -20,6 +20,7 @@ import { Dither } from "../Dither";
 import { FileLink, ReplyFiles, ReviewLink } from "../ChatFiles";
 import { AGENT_NAMES } from "../ChatModel";
 import { PickChip } from "../ChatPreview";
+import { SentNotes } from "../DesignNotes";
 import { KawungMark, kawungFadeUrl } from "../Kawung";
 import { RememberedChips } from "../LotusBotMark";
 import { RunChip } from "../ChatRuns";
@@ -54,6 +55,7 @@ function UserRow({ row }: { row: Extract<TimelineRow, { kind: "user" }> }) {
   const { page, text: paged } = splitPage(typed);
   const { picks, text: picked } = splitPicks(paged);
   const { quotes, text } = splitQuotes(picked);
+  const notes = picks.flatMap((p) => p.note ?? []);
   const images = row.attachments.filter((a) => a.kind === "image");
   const files = row.attachments.filter((a) => a.kind !== "image");
   // Only the typed words are edited; a handoff, picks and quotes before them go again as they were.
@@ -81,20 +83,19 @@ function UserRow({ row }: { row: Extract<TimelineRow, { kind: "user" }> }) {
           <PageChips page={page} selected={page.selected} />
         </div>
       )}
-      {picks.length > 0 && (
+      {picks.some((p) => !p.note) && (
         <div className="chat-row-picks" aria-label="Picked on the page">
-          {picks.map((p, i) => (
-            <PickChip key={i} pick={p} />
-          ))}
+          {picks.map((p, i) => (p.note ? null : <PickChip key={i} pick={p} />))}
         </div>
       )}
       {editing && edit ? (
         <MessageEditor initial={text} onCancel={() => setEditing(false)} onSend={(next) => edit(row.turnId, `${before}${next}`)} />
       ) : (
-        (text || quotes.length > 0) && (
+        (text || quotes.length > 0 || notes.length > 0) && (
           <div className="chat-bubble">
             <BubbleQuotes quotes={quotes} />
             {text}
+            <SentNotes notes={notes} />
           </div>
         )
       )}

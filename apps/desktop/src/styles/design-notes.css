@@ -1,0 +1,27 @@
+/* Design Mode notes in the composer and in a sent message (mockups/browser-design-mode.html). */
+
+.design-notes { padding: 9px 8px 0; }
+.design-notes-head { display: flex; align-items: center; gap: 2px; padding: 0 2px 5px 6px; color: var(--ds-text-muted); font-size: var(--ds-t-meta); }
+.design-notes-head b { margin-right: auto; color: var(--ds-text); font-weight: 600; }
+.design-notes-act { padding: 2px 7px; border: 0; border-radius: 6px; background: none; color: var(--ds-text-muted); font: inherit; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+.design-notes-act:hover { background: color-mix(in srgb, var(--ds-text) 6%, transparent); color: var(--ds-text); }
+
+.design-notes-rows { max-height: 218px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.design-notes-rows > li { display: flex; align-items: flex-start; border-radius: 9px; }
+.design-notes-rows > li:hover,
+.design-notes-rows > li[data-on] { background: color-mix(in srgb, var(--ds-text) 6%, transparent); }
+.design-notes-go { display: flex; flex: 1; gap: 9px; min-width: 0; padding: 6px; border: 0; background: none; color: var(--ds-text); font: inherit; text-align: left; cursor: pointer; }
+.design-notes-text { flex: 1; min-width: 0; }
+.design-notes-text > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.design-notes-text > span { font-size: var(--ds-t-meta); }
+.design-notes-text > small { color: var(--ds-text-quiet); font-size: var(--ds-t-micro); }
+.design-notes-x { display: grid; place-items: center; width: 24px; height: 24px; margin: 7px 4px; border: 0; border-radius: 6px; background: none; color: var(--ds-text-quiet); cursor: pointer; }
+.design-notes-x:hover { background: color-mix(in srgb, var(--ds-text) 11%, transparent); color: var(--ds-text); }
+.design-notes button:focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: -2px; }
+
+.design-notes-n { flex: none; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 99px; background: var(--ds-accent); color: var(--ds-accent-text); font-family: var(--font-sans, system-ui); font-size: var(--ds-t-micro); font-weight: 600; line-height: 19px; text-align: center; font-variant-numeric: tabular-nums; }
+
+.design-notes-sent { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; white-space: normal; }
+.design-notes-sent:not(:first-child) { margin-top: 8px; }
+.design-notes-sent > li { display: flex; align-items: baseline; gap: 8px; }
+.design-notes-sent > li > span:last-child { min-width: 0; overflow-wrap: anywhere; }

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from "react-dom";
 
 import { useLotusSettings } from "@/modules/lotus-settings/lotus-settings-context";
-import { readBrowserPageSelection, type BrowserAnnotationPayload } from "@/lib/tauri/browser-preview";
+import { readBrowserPageSelection } from "@/lib/tauri/browser-preview";
 
 import { changesRefreshKey, fileEdits } from "../domain/changes";
 import { absPath, changedInFolder, resolveFile } from "../domain/files";
@@ -17,7 +17,7 @@ import { pickAgentName } from "../domain/agent-handle";
 import { shuffled } from "@/lib/agent-catalog";
 import { currentNamePool } from "@/lib/agent-naming";
 import { AgentNameControl } from "@/modules/workspace-shell/components/AgentNameControl";
-import { addPick, detectedServer, withPicks, type Pick } from "../domain/preview";
+import { detectedServer, withPicks } from "../domain/preview";
 import { pageChip, selectionToAdd, withPage, type PageChipState, type ShownPage } from "../domain/page-context";
 import { pruneQuotes, QUOTES_CHANGED, readQuotes, reviewNoteText, withQuotes, writeQuotes, type Quote } from "../domain/quotes";
 import { folderName, isLotusBot, railGroups, sinceLabel, startOfDay, startedByLotusBot, statsLine, statusLabel } from "../domain/rail";
@@ -73,7 +73,8 @@ import { AGENT_NAMES, ChatModelPicker, currentOption, modelName, modelOptions, R
 import { ChatData } from "./ChatData";
 import { openedAt, pruneChatBrowsers, useAgentOpen, useAgentPages } from "./agent-pages";
 import { ChatStage } from "./ChatPreview";
-import { usePickCapture } from "./usePickCapture";
+import { notesLabel } from "../domain/design-notes";
+import { notesSent, notesToSend, openNote, takeDesign } from "../view-model/design-notes-store";
 import { fixPrompt, RunBadge, RunLinksContext, RunsPane } from "./ChatRuns";
 import { TurnActionsContext, type TurnActions } from "./ChatTurnActions";
 import { ChatPermissionPicker, ChatStart, draftInFolder, loadDraft, type Draft } from "./ChatStart";
@@ -286,9 +287,8 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
   // "Continue in …": the next message from this chat starts a new chat in `to` (handoff).
   const [handoff, setHandoff] = useState<(HandoffPick & { fromId: string }) | null>(null);
   const [fill, setFill] = useState<{ threadId: string; text: string; n: number; append?: boolean; attachments?: Attachment[] } | null>(null);
-  // Preview (#284): each chat's address, and its picks.
+  // Preview (#284): each chat's address.
   const [urls, setUrls] = useState<Record<string, string>>(() => Object.fromEntries(openedAt));
-  const [picks, setPicks] = useState<Record<string, Pick[]>>({});
   // "Ask about this page" (#377): the page each chat's Preview shows, and its chip's state.
   const [shownPages, setShownPages] = useState<Record<string, ShownPage | null>>({});
   const [pageStates, setPageStates] = useState<Record<string, PageChipState & { selection: string | null; sentSelection?: string | null }>>({});
@@ -469,12 +469,6 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
     toggleRef.current = toggleStage;
     workbenchRef.current = { toggle: toggleWorkbench, wb: workbench, open: wbOpen, wide };
   });
-  const capture = usePickCapture({
-    onPick: ({ saveTo: threadId }, picked) => setPicks((all) => ({ ...all, [threadId]: addPick(all[threadId] ?? [], picked) })),
-    onNote: ({ saveTo: threadId }, note) => setFill((f) => ({ threadId, text: note, n: (f?.n ?? 0) + 1, append: true })),
-  });
-  const pick = (threadId: string, payload: BrowserAnnotationPayload) =>
-    capture({ slot: threadId, saveTo: threadId }, payload).catch((reason) => setError(message(reason)));
   // FLIP: the column changes in one step, so the chat starts where it was and glides to its new
   // centre with a transform, in time with the drawer's slide.
   useLayoutEffect(() => {
@@ -637,17 +631,17 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
     setError(null);
     const clientRequestId = crypto.randomUUID();
     const threadId = active.id;
-    const picked = picks[threadId] ?? [];
+    const picked = await notesToSend(threadId);
     const quoted = quotes[threadId] ?? [];
     const { selection } = pageStateOf(threadId);
     const onPage = pageChip(shownPages[threadId] ?? null, pageStateOf(threadId));
     const text = withPage(withPicks(withQuotes(typed, quoted), picked), onPage, selection);
     const attachments = [...typedAttachments, ...picked.flatMap((p) => p.attachments)];
-    const shown = typed || selection || quoted.map((q) => q.text).join(" · ") || picked.map((p) => p.tag).join(", ") || attachments.map((a) => a.name).join(", ");
+    const shown = typed || selection || quoted.map((q) => q.text).join(" · ") || (picked.length > 0 && notesLabel(picked.length)) || attachments.map((a) => a.name).join(", ");
     const taken = () => {
       // The agent knows the page now: its chip stays away until the page changes.
       if (onPage || selection) patchPageState(threadId, { sent: onPage?.url ?? pageStateOf(threadId).sent, selection: null, sentSelection: selection ?? pageStateOf(threadId).sentSelection });
-      if (picked.length > 0) setPicks((all) => ({ ...all, [threadId]: [] }));
+      notesSent(picked);
       if (quoted.length > 0) setQuotes((all) => ({ ...all, [threadId]: [] }));
     };
     if (status.mode !== "send" && !steer) {
@@ -1095,8 +1089,11 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
                 </>
               }
               details={api ? ["Text only · can’t read or change files"] : []}
-              picks={picks[active.id]}
-              onRemovePick={(id) => setPicks((all) => ({ ...all, [active.id]: (all[active.id] ?? []).filter((p) => p.id !== id) }))}
+              onOpenNote={(note) => {
+                // Shown first: a Preview that opens takes the note from there.
+                if (!staged) workbench.show("preview");
+                openNote(note);
+              }}
               page={pageChip(shownPages[active.id] ?? null, pageStateOf(active.id))}
               onRemovePage={() => patchPageState(active.id, { dismissed: shownPages[active.id]?.url ?? null })}
               selection={pageStateOf(active.id).selection}
@@ -1304,7 +1301,8 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
                 root={active.cwd ?? cwd ?? undefined}
                 detected={detected}
                 onNavigate={(url) => setUrls((u) => ({ ...u, [active.id]: url }))}
-                onPick={(payload) => void pick(active.id, payload)}
+                onNotes={(report) => takeDesign({ slot: active.id, owner: active.id, saveTo: active.id }, report)}
+                working={working || queue.items.length > 0}
                 onShown={(page) => {
                   setShownPages((all) => ({ ...all, [active.id]: page }));
                   // Another page (not the same one reloaded) brings the chip back.

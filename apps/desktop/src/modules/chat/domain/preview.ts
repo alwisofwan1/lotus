@@ -1,6 +1,7 @@
 // Preview (#284): the app this chat is building, open beside it. Pure: the address the chat
 // already mentions, which browsers stay loaded, and what a pick sends.
 
+import { NOTES_HINT, noteParts, sentNote, type NoteDetails, type SentNote } from "./design-notes";
 import type { Attachment } from "./thread-event";
 import type { ThreadState } from "./thread-state";
 
@@ -85,15 +86,6 @@ export interface PickPayload {
   reactComponent?: string;
 }
 
-/** Where the picked element sits in what the browser shows, to cut its screenshot; null if unknown. */
-export function cropOf(payload: PickPayload) {
-  const box = payload.boundingBox;
-  const view = payload.viewport;
-  if (!box || !view || box.width <= 0 || box.height <= 0 || view.width <= 0 || view.height <= 0) return null;
-  // The box is in page coordinates; the screenshot is of the viewport.
-  return { x: box.x - view.scrollX, y: box.y - view.scrollY, width: box.width, height: box.height, viewportWidth: view.width, viewportHeight: view.height };
-}
-
 /** An element picked on the page, waiting in the composer until it is sent. */
 export interface Pick {
   id: string;
@@ -113,9 +105,11 @@ export interface Pick {
   html?: string | null;
   /** The images, saved for the thread so they go as pictures. */
   attachments: Attachment[];
+  /** Design Mode: what the human wrote and tried on it. Absent for a Canvas pick. */
+  note?: NoteDetails;
 }
 
-/** The overlay's report as a pick; null without a page to point at. */
+/** The Canvas overlay's report as a pick; null without a page to point at. */
 export function pickFrom(payload: PickPayload): Omit<Pick, "attachments"> | null {
   const url = payload.url?.trim();
   if (!url) return null;
@@ -143,20 +137,6 @@ export function pickDetails(pick: Pick | Omit<Pick, "attachments">): string[] {
   return parts;
 }
 
-/**
- * `next` added to the composer's picks. The overlay reports one pick up to four times under one id
- * (two channels, then again once its pictures load), so a repeat only fills in missing pictures; picking
- * the same element again replaces the older pick.
- */
-export function addPick(picks: readonly Pick[], next: Pick): Pick[] {
-  const same = picks.find((p) => p.id === next.id);
-  if (same) {
-    if (same.attachments.length > 0 || next.attachments.length === 0) return [...picks];
-    return picks.map((p) => (p === same ? { ...p, images: next.images, attachments: next.attachments } : p));
-  }
-  return [...picks.filter((p) => p.url !== next.url || p.selector !== next.selector), next];
-}
-
 /** The pick's page path, for the chip: "localhost:3000/login". */
 export function pickPlace(pick: { url: string }): string {
   try {
@@ -173,6 +153,8 @@ export interface SentPick {
   selector: string;
   tag: string;
   text: string | null;
+  /** A Design Mode note: its number and what it asks. */
+  note?: SentNote;
 }
 
 const OPEN = "<picked-elements>";
@@ -186,14 +168,16 @@ const unattr = (v: string) => v.replace(/&lt;/g, "<").replace(/&quot;/g, '"').re
  */
 export function withPicks(text: string, picks: readonly Pick[]): string {
   if (picks.length === 0) return text;
-  const lines = picks.map((p) => {
+  const lines = picks.map((p, i) => {
     const parts = [`page="${attr(p.url)}"`, `selector="${attr(p.selector)}"`, `element="${attr(p.tag)}"`];
     if (p.text) parts.push(`text="${attr(p.text)}"`);
+    parts.push(...noteParts(p, i + 1).map(([name, value]) => `${name}="${attr(value)}"`));
     parts.push(...pickDetails(p));
     if (p.box) parts.push(`box="${p.box.x},${p.box.y} ${p.box.width}x${p.box.height}"`);
     if (p.attachments.length > 0) parts.push(`pictures="${p.attachments.length} attached"`);
     return `<pick ${parts.join(" ")} />`;
   });
+  if (picks.some((p) => p.note)) lines.unshift(NOTES_HINT);
   return `${OPEN}\n${lines.join("\n")}\n${CLOSE}\n\n${text}`.trim();
 }
 
@@ -207,7 +191,8 @@ export function splitPicks(text: string): { picks: SentPick[]; text: string } {
     .split("\n")
     .flatMap((line) => {
       const a = Object.fromEntries(Array.from(line.matchAll(/(\w+)="([^"]*)"/g), (m) => [m[1], unattr(m[2])]));
-      return a.page && a.selector ? [{ url: a.page, selector: a.selector, tag: a.element ?? "element", text: a.text ?? null }] : [];
+      const note = sentNote(a);
+      return a.page && a.selector ? [{ url: a.page, selector: a.selector, tag: a.element ?? "element", text: a.text ?? null, ...(note ? { note } : {}) }] : [];
     });
   return { picks, text: text.slice(end + CLOSE.length).trim() };
 }

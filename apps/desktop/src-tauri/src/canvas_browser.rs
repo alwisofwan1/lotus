@@ -800,7 +800,7 @@ pub fn start_canvas_browser_annotation_mode<R: Runtime>(
             targets.set_picking(webview.label(), true);
         }
         webview
-            .eval(crate::browser_preview::annotation_script(&canvas_owner(terminal_id)))
+            .eval(crate::browser_preview::annotation_script(terminal_id))
             .map_err(|e| AppError::Other(e.to_string()))?;
     }
     Ok(())
@@ -1345,13 +1345,10 @@ mod tests {
 
     #[test]
     fn canvas_pick_script_sends_to_its_own_command_with_the_terminal() {
-        let script = crate::browser_preview::annotation_script(&canvas_owner("node-\"1"));
+        let script = crate::browser_preview::annotation_script("node-\"1");
         assert!(script.contains(r#"invoke("emit_canvas_browser_annotation", {"#));
         assert!(script.contains(r#"terminalId: "node-\"1","#), "the terminal id is JSON-escaped");
         assert!(!script.contains("browser_preview_emit_annotation"));
-        let preview = crate::browser_preview::embedded_browser_annotation_script();
-        assert!(preview.contains(r#"invoke("browser_preview_emit_annotation", {"#));
-        assert!(!preview.contains("terminalId"));
     }
 
     #[test]

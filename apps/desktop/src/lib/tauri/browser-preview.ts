@@ -21,31 +21,6 @@ export interface BrowserPreviewBounds {
   height: number;
 }
 
-export interface BrowserAnnotationPayload {
-  id?: string;
-  action?: "selected" | "cancel";
-  url?: string;
-  title?: string;
-  selector?: string;
-  label?: string;
-  message?: string;
-  text?: string;
-  status?: string;
-  createdAt?: string;
-  classes?: string[];
-  summary?: string[];
-  visualAttachments?: { name: string; content: string; mimeType?: string; previewUrl?: string }[];
-  boundingBox?: BrowserPreviewBounds;
-  viewport?: {
-    width: number;
-    height: number;
-    scrollX: number;
-    scrollY: number;
-  };
-}
-
-export const BROWSER_ANNOTATION_EVENT = "lotus-browser-annotation";
-
 export async function openBrowserPreviewWindow(url: string): Promise<BrowserPreview> {
   if (!isTauri()) {
     window.open(url, "_blank", "noopener,noreferrer");
@@ -290,32 +265,32 @@ export async function goForwardEmbeddedBrowserPreview(slot?: string): Promise<vo
   return tauriInvoke("browser_preview_go_forward", { slot });
 }
 
-export async function startEmbeddedBrowserAnnotationMode(slot?: string): Promise<void> {
+/**
+ * One command for Design Mode in a page (scripts/browser/design-mode.js `COMMANDS`). `picking`
+ * turns picking on or off in Rust, which takes nothing from a page while it is off.
+ */
+export async function designCommand(slot: string, command: { do: string } & Record<string, unknown>, { picking, focus }: { picking?: boolean; focus?: boolean } = {}): Promise<void> {
   if (!isTauri()) return;
 
-  return tauriInvoke("browser_preview_start_annotation", { slot });
+  return tauriInvoke("browser_preview_design", { slot, picking, focus, command });
 }
 
-export async function stopEmbeddedBrowserAnnotationMode(slot?: string): Promise<void> {
-  if (!isTauri()) return;
-
-  return tauriInvoke("browser_preview_stop_annotation", { slot });
+export interface BrowserDesignMessage {
+  label: string;
+  /** The page is served from this machine, said by Rust and not by the page. */
+  local: boolean;
+  payload: unknown;
 }
 
-export async function listenBrowserAnnotationEvents(
-  onPayload: (payload: BrowserAnnotationPayload) => void,
-): Promise<() => void> {
+export async function listenBrowserDesign(onMessage: (message: BrowserDesignMessage) => void): Promise<() => void> {
   if (!isTauri()) return () => {};
 
   const { listen } = await import("@tauri-apps/api/event");
-  return listen<string>(BROWSER_ANNOTATION_EVENT, (event) => {
-    if (typeof event.payload !== "string") return;
-
+  return listen<{ label: string; local: boolean; payload: string }>("browser-preview-design", ({ payload: message }) => {
     try {
-      const payload = JSON.parse(event.payload) as BrowserAnnotationPayload;
-      onPayload(payload);
+      onMessage({ ...message, payload: JSON.parse(message.payload) });
     } catch {
-      // Ignore malformed payloads from the preview bridge.
+      // Not from our script: a page can call the bridge too.
     }
   });
 }

@@ -3226,32 +3226,26 @@ pub mod commands {
         browser_preview::go_forward_embedded_browser_preview(&app, &window, slot.as_deref())
     }
 
+    /// Design Mode (`browser_preview::design`): one command for the notes in a page.
     #[tauri::command]
-    pub fn browser_preview_start_annotation(
+    pub fn browser_preview_design(
         app: tauri::AppHandle,
         window: tauri::Window,
         slot: Option<String>,
+        picking: Option<bool>,
+        focus: Option<bool>,
+        command: serde_json::Value,
     ) -> Result<(), AppError> {
-        browser_preview::start_embedded_browser_annotation_mode(&app, &window, slot.as_deref())
-    }
-
-    #[tauri::command]
-    pub fn browser_preview_stop_annotation(
-        app: tauri::AppHandle,
-        window: tauri::Window,
-        slot: Option<String>,
-    ) -> Result<(), AppError> {
-        browser_preview::stop_embedded_browser_annotation_mode(&app, &window, slot.as_deref())
+        browser_preview::design::run_design(&app, &window, slot.as_deref(), picking, focus.unwrap_or(false), &command)
     }
 
     #[tauri::command]
     pub fn browser_preview_emit_annotation(
-        app: tauri::AppHandle,
         window: tauri::Window,
         webview: tauri::Webview,
         payload: String,
     ) -> Result<(), AppError> {
-        browser_preview::emit_embedded_browser_annotation(&app, &window, &webview, payload)
+        browser_preview::design::emit_design(&webview, &window, payload)
     }
 
     // ── Canvas Browser WebView commands ──────────────────────────────────
@@ -7722,8 +7716,7 @@ pub fn run() {
             commands::browser_preview_reload,
             commands::browser_preview_go_back,
             commands::browser_preview_go_forward,
-            commands::browser_preview_start_annotation,
-            commands::browser_preview_stop_annotation,
+            commands::browser_preview_design,
             commands::browser_preview_emit_annotation,
             // Canvas Browser WebView
             commands::open_canvas_browser,

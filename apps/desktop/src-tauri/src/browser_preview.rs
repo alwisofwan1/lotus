@@ -2,6 +2,7 @@
 //! embedded webview per slot, the annotation overlay, and capture. Labels start
 //! `lotus-browser-embed-`; the capability glob, the injected scripts and the reply scheme
 //! `lotus-browser-annotation://` must change together with them.
+pub(crate) mod design;
 pub(crate) mod lifecycle;
 
 use crate::browser_targets::{BrowserTargetRegistry, Jar, Owner};
@@ -21,7 +22,6 @@ pub const BROWSER_PREVIEW_EMBED_LABEL_PREFIX: &str = "lotus-browser-embed";
 pub const BROWSER_PREVIEW_DATA_STORE: [u8; 16] = [
     0xB3, 0x9D, 0xAE, 0x22, 0xA7, 0x34, 0x42, 0x3B, 0xA1, 0xEC, 0x86, 0x78, 0x0F, 0x51, 0x7D, 0xE8,
 ];
-pub const BROWSER_ANNOTATION_EVENT: &str = "lotus-browser-annotation";
 /// A Preview page started or finished loading: `{ label, phase: "started" | "finished" }`.
 /// WebKit's failures never reach wry, so the frontend reads a load that never finishes as stalled.
 pub const BROWSER_PREVIEW_LOAD_EVENT: &str = "browser-preview-load";
@@ -274,15 +274,9 @@ pub fn open_embedded_browser_preview<R: Runtime>(
                     }
                     return false;
                 }
-                if payload.len() > MAX_ANNOTATION_BYTES || !targets(&annotation_app).is_picking(&annotation_webview_label) {
-                    eprintln!("[Preview] dropped a pick from {annotation_webview_label}: not picking");
-                    return false;
+                if let Err(why) = design::deliver_design(&annotation_app, &annotation_window_label, &annotation_webview_label, payload) {
+                    eprintln!("[Preview] dropped notes from {annotation_webview_label}: {why}");
                 }
-                let _ = annotation_app.emit_to(
-                    &annotation_window_label,
-                    BROWSER_ANNOTATION_EVENT,
-                    payload,
-                );
                 return false;
             }
 
@@ -381,62 +375,6 @@ pub fn go_forward_embedded_browser_preview<R: Runtime>(
     slot: Option<&str>,
 ) -> Result<(), AppError> {
     eval_embedded_browser_preview(app, window, slot, "history.forward();")
-}
-
-pub fn start_embedded_browser_annotation_mode<R: Runtime>(
-    app: &AppHandle<R>,
-    window: &Window<R>,
-    slot: Option<&str>,
-) -> Result<(), AppError> {
-    let Some(webview) = get_embedded_browser_preview(app, window, slot) else {
-        return Ok(());
-    };
-    targets(app).set_picking(webview.label(), true);
-
-    webview
-        .eval(embedded_browser_annotation_script())
-        .map_err(|err| AppError::Other(err.to_string()))
-}
-
-pub fn emit_embedded_browser_annotation<R: Runtime>(
-    app: &AppHandle<R>,
-    window: &Window<R>,
-    webview: &Webview<R>,
-    payload: String,
-) -> Result<(), AppError> {
-    let expected_label = embedded_browser_preview_label(window.label());
-    let label = webview.label();
-    if label != expected_label && !label.starts_with(&format!("{expected_label}--")) {
-        return Err(AppError::Other(
-            "Browser annotation events are only accepted from the embedded browser preview."
-                .to_string(),
-        ));
-    }
-    if payload.len() > MAX_ANNOTATION_BYTES {
-        return Err(AppError::Other("Browser annotation is too large.".to_string()));
-    }
-    if !targets(app).is_picking(label) {
-        return Err(AppError::Other(
-            "Browser annotations are only accepted while picking.".to_string(),
-        ));
-    }
-
-    app.emit_to(window.label(), BROWSER_ANNOTATION_EVENT, payload)
-        .map_err(|err| AppError::Other(err.to_string()))
-}
-
-pub fn stop_embedded_browser_annotation_mode<R: Runtime>(
-    app: &AppHandle<R>,
-    window: &Window<R>,
-    slot: Option<&str>,
-) -> Result<(), AppError> {
-    targets(app).set_picking(&embedded_browser_preview_slot_label(window.label(), slot), false);
-    eval_embedded_browser_preview(
-        app,
-        window,
-        slot,
-        "window.__lotusBrowserAnnotationOverlay?.destroy?.();",
-    )
 }
 
 /// Hides a browser without unloading it, so a Lotus popup can draw where it was.
@@ -738,9 +676,6 @@ pub(crate) fn loopback_refuses(url: &Url) -> bool {
     !addrs.is_empty() && !addrs.iter().any(|addr| std::net::TcpStream::connect_timeout(addr, timeout).is_ok())
 }
 
-/// Largest pick payload: a few images of at most 8 MB each, as data URLs.
-const MAX_ANNOTATION_BYTES: usize = 48 * 1024 * 1024;
-
 /// Where each embedded browser is, as Tauri state (`browser_targets`).
 pub(crate) fn targets<R: Runtime, M: Manager<R>>(manager: &M) -> tauri::State<'_, BrowserTargetRegistry> {
     manager.state::<BrowserTargetRegistry>()
@@ -755,15 +690,15 @@ pub(crate) fn with_jar<R: Runtime>(builder: WebviewBuilder<R>, jar: Jar) -> Webv
 }
 
 /// A page load event in any embedded browser. `started` is WebKit's commit: from then on the
-/// page has an address Reload can repeat. A new document dropped the pick overlay, so it goes
-/// back on while the human is picking.
+/// page has an address Reload can repeat. A new document dropped Canvas's pick overlay, so it goes
+/// back on while the human is picking; Design Mode is put back by the frontend, with its notes.
 pub(crate) fn track_page_load<R: Runtime>(webview: &Webview<R>, started: bool) {
     let targets = targets(webview.app_handle());
     if !targets.page_load(webview.label(), started) {
         return;
     }
-    if let Some(owner) = targets.owner(webview.label()) {
-        let _ = webview.eval(annotation_script(&owner));
+    if let Some(Owner::Canvas { terminal_id }) = targets.owner(webview.label()) {
+        let _ = webview.eval(annotation_script(&terminal_id));
     }
 }
 
@@ -813,23 +748,9 @@ pub(crate) fn parse_annotation_navigation_payload(url: &Url) -> Option<String> {
 // `format!`. Rewriting it to a plain string literal would mean unescaping
 // hundreds of CSS / JS braces — far riskier than tolerating this lint.
 #[allow(clippy::useless_format)]
-/// The pick overlay of a Preview.
-pub(crate) fn embedded_browser_annotation_script() -> String {
-    annotation_script(&Owner::Preview)
-}
-
-/// The pick overlay, sending its pick to the command that belongs to `owner`.
-pub(crate) fn annotation_script(owner: &Owner) -> String {
-    let (command, target_args) = match owner {
-        Owner::Preview => ("browser_preview_emit_annotation", String::new()),
-        Owner::Canvas { terminal_id } => (
-            "emit_canvas_browser_annotation",
-            format!(
-                "\n      terminalId: {},",
-                serde_json::to_string(terminal_id).unwrap_or_else(|_| "null".into())
-            ),
-        ),
-    };
+/// The pick overlay of a Canvas browser. Chat and Code have Design Mode (`design`).
+pub(crate) fn annotation_script(terminal_id: &str) -> String {
+    let terminal_id = serde_json::to_string(terminal_id).unwrap_or_else(|_| "null".into());
     format!(
         r##"
 (() => {{
@@ -1339,7 +1260,8 @@ pub(crate) fn annotation_script(owner: &Owner) -> String {
       console.warn("[CodeChat] Browser annotation bridge is unavailable.");
       return;
     }}
-    invoke("{command}", {{{target_args}
+    invoke("emit_canvas_browser_annotation", {{
+      terminalId: {terminal_id},
       payload: JSON.stringify(payload),
     }}).catch((error) => {{
       console.warn("[CodeChat] Failed to emit browser annotation.", error);
@@ -1512,8 +1434,7 @@ pub(crate) fn annotation_script(owner: &Owner) -> String {
   window.__lotusBrowserAnnotationOverlay = {{ destroy }};
 }})();
 "##,
-        command = command,
-        target_args = target_args,
+        terminal_id = terminal_id,
     )
 }
 
@@ -1572,7 +1493,7 @@ mod tests {
 
     use super::normalize_browser_preview_url;
     use super::{
-        embedded_browser_annotation_script, embedded_browser_preview_label,
+        annotation_script, embedded_browser_preview_label,
         parse_annotation_navigation_payload, BrowserPreviewBounds,
     };
     use std::{fs, process::Command};
@@ -1688,9 +1609,9 @@ mod tests {
 
     #[test]
     fn annotation_script_uses_ipc_bridge() {
-        let script = embedded_browser_annotation_script();
+        let script = annotation_script("node-1");
 
-        assert!(script.contains("browser_preview_emit_annotation"));
+        assert!(script.contains("emit_canvas_browser_annotation"));
         assert!(script.contains("window.__TAURI_INTERNALS__?.invoke"));
         assert!(script.contains("data-lotus-annotation-selected"));
         assert!(script.contains("data-lotus-annotation-composer"));
@@ -1736,7 +1657,7 @@ mod tests {
         // rect stale. A stale rect only degraded a text hint before; now it drives a pixel-precise
         // native screenshot crop, so submit must re-measure the live element, not reuse the stage-
         // time snapshot verbatim.
-        let script = embedded_browser_annotation_script();
+        let script = annotation_script("node-1");
 
         assert!(
             script.contains("const freshRect = element ? element.getBoundingClientRect() : null;")
@@ -1751,7 +1672,7 @@ mod tests {
         // after submit — if that chrome is still in the DOM it bleeds into the crop (a blue
         // ring + an "img" badge over the captured element). Submit must clear it, so the
         // layer is cleared in TWO places: when a selection is (re)drawn, and again on submit.
-        let script = embedded_browser_annotation_script();
+        let script = annotation_script("node-1");
         assert!(
             script.contains("selectedLayer.replaceChildren(); // clear selection chrome before screenshot capture"),
             "submitPendingSelection must clear the selection chrome so it is not captured"
@@ -1789,7 +1710,7 @@ mod tests {
 
     #[test]
     fn annotation_script_is_valid_javascript() {
-        let script = embedded_browser_annotation_script();
+        let script = annotation_script("node-1");
         let path = std::env::temp_dir().join("lotus-browser-annotation-script-check.js");
         fs::write(&path, script).unwrap();
 

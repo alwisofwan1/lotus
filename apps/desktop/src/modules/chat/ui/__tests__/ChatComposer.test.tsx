@@ -166,16 +166,6 @@ describe("ChatComposer", () => {
     await waitFor(() => expect(localStorage.getItem("lotus.chat.draft.thread-1")).toBeNull());
   });
 
-  it("shows a pick from Preview, sends with it alone, and removes it with ×", () => {
-    const onRemovePick = vi.fn();
-    const pick = { id: "p1", url: "http://localhost:3000/login", selector: "form > button", tag: "button", text: "Sign in", images: [], box: null, attachments: [] };
-    render(<ChatComposer {...base} status={{ mode: "send", activity: null }} unread={[]} picks={[pick]} onRemovePick={onRemovePick} />);
-    expect(screen.getByText("localhost:3000/login · form > button")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", false);
-    fireEvent.click(screen.getByRole("button", { name: "Remove button Sign in" }));
-    expect(onRemovePick).toHaveBeenCalledWith("p1");
-  });
-
   it("marks the last quote on Backspace in an empty input, and removes it on the second", async () => {
     const onRemoveQuote = vi.fn();
     const quotes = [{ id: "q1", text: "first", at: 0 }, { id: "q2", text: "second", at: 0 }];

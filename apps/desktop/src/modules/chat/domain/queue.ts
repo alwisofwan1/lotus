@@ -3,6 +3,10 @@
 // they can still be edited, removed or steered in. Pure: the store lives in view-model/useChatQueue.
 
 import { readRequestIds } from "./composer";
+import { notesLabel } from "./design-notes";
+import { splitPage } from "./page-context";
+import { splitPicks } from "./preview";
+import { splitQuotes } from "./quotes";
 import type { Attachment } from "./thread-event";
 import type { ThreadState } from "./thread-state";
 
@@ -12,6 +16,17 @@ export interface QueuedMessage {
   /** The words as they go out, quotes and picks already folded in. */
   text: string;
   attachments: Attachment[];
+}
+
+/** A queued message as a person reads it: `before` holds what is folded in, `typed` their own words. */
+export function queuedParts(text: string): { before: string; typed: string; shown: string } {
+  const { page, text: paged } = splitPage(text);
+  const { picks, text: picked } = splitPicks(paged);
+  const { quotes, text: typed } = splitQuotes(picked);
+  if (!page && picks.length === 0 && quotes.length === 0) return { before: "", typed: text, shown: text };
+  if (!text.endsWith(typed)) return { before: "", typed: text, shown: text };
+  const shown = [typed, picks.length > 0 && notesLabel(picks.length), !typed && picks.length === 0 && (quotes[0] ?? page?.url)].filter(Boolean).join(" · ");
+  return { before: text.slice(0, text.length - typed.length), typed, shown };
 }
 
 export interface ThreadQueue {

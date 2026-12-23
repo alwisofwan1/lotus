@@ -11,7 +11,6 @@ import {
   captureEmbeddedBrowserPreview,
   goBackEmbeddedBrowserPreview,
   goForwardEmbeddedBrowserPreview,
-  listenBrowserAnnotationEvents,
   listenBrowserPreviewFindKey,
   listenBrowserPreviewZoomKey,
   listenBrowserDownload,
@@ -30,10 +29,7 @@ import {
   reloadEmbeddedBrowserPreview,
   setEmbeddedBrowserPreviewZoom,
   setEmbeddedBrowserPreviewVisible,
-  startEmbeddedBrowserAnnotationMode,
-  stopEmbeddedBrowserAnnotationMode,
   syncEmbeddedBrowserPreviewBounds,
-  type BrowserAnnotationPayload,
   type BrowserReader,
 } from "@/lib/tauri/browser-preview";
 import { BrowserAgentAskBar, BrowserAgentChip, BrowserAgentEye, useBrowserAgent } from "./BrowserAgentControl";
@@ -52,7 +48,9 @@ import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 import { useSurfaceVisible } from "@/lib/surface-visible";
 import { openExternalLink, openPathReference } from "@/lib/tauri-api";
 import { useAriaKeyShortcuts, useFormatShortcut } from "@/lib/hooks/useShortcutLabel";
-import { addressHint, addressOf, awayFromHome, externalTarget, pickPlace, type Pick, type SentPick } from "../domain/preview";
+import { addressHint, addressOf, awayFromHome, externalTarget, pickPlace, type SentPick } from "../domain/preview";
+import type { DesignReport } from "../domain/design-notes";
+import { useDesignMode } from "../view-model/useDesignMode";
 import { homeOf, keepBrowser, openedAt, useAgentPages, viewOf } from "./agent-pages";
 import { forgetLiveBrowser, isLiveBrowser, markBrowserShown } from "./live-browsers";
 
@@ -120,7 +118,10 @@ interface BrowserSurfaceProps {
   /** The address the chat mentioned, offered while nothing is open. */
   detected: { url: string; command: string | null } | null;
   onNavigate: (url: string) => void;
-  onPick: (payload: BrowserAnnotationPayload) => void;
+  /** Design Mode: the page's notes, each time one changes. */
+  onNotes: (report: DesignReport) => void;
+  /** The agent the notes went to still works on them: the page keeps showing what was tried out. */
+  working?: boolean;
   /** On screen: false parks the native browser (it draws above the page, so CSS cannot hide it). */
   active?: boolean;
   /** Where the address bar draws; absent = the Workbench header's slot, or above the page. */
@@ -142,7 +143,7 @@ interface BrowserSurfaceProps {
 }
 
 /** The Chat Preview's browser, reused by Code mode's Browser pane (plans/code-browser-redesign). */
-export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, active: asked = true, barSlot, barExtra, shortcut = true, reader, agentName = "Agent", onOpenBeside, onAsk, onShown }: BrowserSurfaceProps) {
+export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes, working, active: asked = true, barSlot, barExtra, shortcut = true, reader, agentName = "Agent", onOpenBeside, onAsk, onShown }: BrowserSurfaceProps) {
   // A hidden mode or parked shell keeps this mounted at opacity 0; the native browser must park too.
   const surfaceVisible = useSurfaceVisible();
   const active = asked && surfaceVisible;
@@ -161,7 +162,6 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   useEffect(() => {
     hereRef.current = here;
   });
-  const [picking, setPicking] = useState(false);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -276,6 +276,14 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   }, [shownUrl, title]);
   useEffect(() => () => shownRef.current?.(null), []);
   const agentStep = agent.doing?.verb;
+  const { picking, setPicking } = useDesignMode({
+    slot,
+    here: here ?? url,
+    working,
+    onReport: onNotes,
+    onNavigate,
+    onFailed: () => setFailed({ what: "start picking", retry: () => setPicking(true) }),
+  });
   // Parked (another folder, focus mode): a pick mode left on would catch the next page's clicks.
   if (!active && picking) setPicking(false);
   /** The Workbench header's slot: the bar draws there, on the tabs' row. Without a Workbench it stays above the page. */
@@ -539,31 +547,6 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   }, [slot, url, covered, asking, waiting, error, active]);
 
 
-  const pickRef = useRef(onPick);
-  useEffect(() => {
-    pickRef.current = onPick;
-  });
-  useEffect(() => {
-    if (!picking) return;
-    let unlisten: (() => void) | undefined;
-    let live = true;
-    void listenBrowserAnnotationEvents((payload) => {
-      setPicking(false);
-      if (payload.action !== "cancel") pickRef.current(payload);
-    }).then((un) => (live ? (unlisten = un) : safeTauriUnlisten(un)));
-    startEmbeddedBrowserAnnotationMode(slot).catch((reason: unknown) => {
-      console.warn("[Preview]", "start picking", reason);
-      if (!live) return;
-      setPicking(false);
-      setFailed({ what: "start picking", retry: () => setPicking(true) });
-    });
-    return () => {
-      live = false;
-      safeTauriUnlisten(unlisten);
-      quietly(stopEmbeddedBrowserAnnotationMode(slot));
-    };
-  }, [picking, slot]);
-
   useEffect(() => {
     if (!url || !active || !shortcut) return;
     const onKey = (event: KeyboardEvent) => {
@@ -588,7 +571,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [url, active, shortcut, openFind, slot, tried]);
+  }, [url, active, shortcut, openFind, slot, tried, setPicking]);
 
   // ⌘F pressed inside the page: the page has the keyboard, so it tells Rust, which tells us.
   useEffect(() => {
@@ -855,10 +838,10 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
         <button
           type="button"
           className="chat-stage-nav chat-stage-pick"
-          aria-label={picking ? "Stop picking" : "Pick an element"}
+          aria-label={picking ? "Stop picking" : "Pick elements"}
           aria-pressed={picking}
           aria-keyshortcuts={ariaKeys("⌘⇧C")}
-          title={picking ? "Picking · Esc to stop" : `Pick an element · ${keyLabel("⌘⇧C")}`}
+          title={picking ? "Picking · Esc to stop" : `Pick elements · ${keyLabel("⌘⇧C")}`}
           data-on={picking || undefined}
           disabled={!url}
           onClick={() => setPicking(!picking)}
@@ -1027,15 +1010,12 @@ function useCovered(ref: RefObject<HTMLElement | null>): boolean {
   return covered;
 }
 
-/** A picked element, as a chip: in the composer with ×, and in a sent message without. */
-export function PickChip({ pick, onRemove }: { pick: SentPick & { images?: Pick["images"] }; onRemove?: () => void }) {
-  const image = pick.images?.[0]?.content;
-  const Tag = onRemove ? "li" : "span";
+/** An element picked before notes were numbered, in a sent message. */
+export function PickChip({ pick }: { pick: SentPick }) {
   return (
-    <Tag className="chat-pick" title={`${pick.url}\n${pick.selector}`}>
+    <span className="chat-pick" title={`${pick.url}\n${pick.selector}`}>
       <span className="chat-pick-thumb" aria-hidden>
-        {/* eslint-disable-next-line @next/next/no-img-element -- a data URL, nothing for next/image to optimise */}
-        {image ? <img src={image} alt="" /> : <MousePointerClick size={13} />}
+        <MousePointerClick size={13} />
       </span>
       <span className="chat-pick-text">
         <span className="chat-pick-label">
@@ -1046,12 +1026,7 @@ export function PickChip({ pick, onRemove }: { pick: SentPick & { images?: Pick[
           {pickPlace(pick)} · {pick.selector}
         </span>
       </span>
-      {onRemove && (
-        <button type="button" className="chat-pick-x" aria-label={`Remove ${pick.tag}${pick.text ? ` ${pick.text}` : ""}`} onClick={onRemove}>
-          <X size={12} aria-hidden />
-        </button>
-      )}
-    </Tag>
+    </span>
   );
 }
 

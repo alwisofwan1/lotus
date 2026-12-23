@@ -63,9 +63,8 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
   browserPreviewSlotSuffix: (slot: string) => `--${slot}`,
   goBackEmbeddedBrowserPreview: vi.fn(async () => {}),
   goForwardEmbeddedBrowserPreview: vi.fn(async () => {}),
-  startEmbeddedBrowserAnnotationMode: vi.fn(async () => {}),
-  stopEmbeddedBrowserAnnotationMode: vi.fn(async () => {}),
-  listenBrowserAnnotationEvents: vi.fn(async () => () => {}),
+  designCommand: vi.fn(async () => {}),
+  listenBrowserDesign: vi.fn(async () => () => {}),
   getBrowserReadGrant: vi.fn(async () => null),
   setBrowserReadGrant: vi.fn(async () => null),
   listenBrowserReadGrant: vi.fn(async () => () => {}),
@@ -94,6 +93,7 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
   listenBrowserAgentAsk: vi.fn(async () => () => {}),
   listenBrowserAgentAskDone: vi.fn(async () => () => {}),
 }));
+vi.mock("../../view-model/useNoteDictation", () => ({ useNoteDictation: () => () => {} }));
 vi.mock("@/lib/tauri-api", () => ({ openExternalLink: vi.fn(), openPathReference: vi.fn() }));
 
 import { ChatStage, STALL_MS } from "../ChatPreview";
@@ -144,7 +144,7 @@ const settle = () => act(async () => {
 const shown = (slot: string) => calls.filter((c) => c.endsWith(` ${slot}`) && /^(show|hide|open) /.test(c)).at(-1)?.startsWith("hide") ? "hidden" : "visible";
 
 function stage(threadId: string) {
-  return render(<ChatStage threadId={threadId} url="http://localhost:3000" detected={null} onNavigate={() => {}} onPick={() => {}} />);
+  return render(<ChatStage threadId={threadId} url="http://localhost:3000" detected={null} onNavigate={() => {}} onNotes={() => {}} />);
 }
 
 function popup(): HTMLElement {
@@ -161,7 +161,7 @@ describe("ChatStage bar", () => {
     const view = render(
       <aside className="chat-changes">
         <div className="chat-drawer-slot" data-testid="slot" />
-        <ChatStage threadId="t-slot" url="http://localhost:3000" detected={null} onNavigate={() => {}} onPick={() => {}} />
+        <ChatStage threadId="t-slot" url="http://localhost:3000" detected={null} onNavigate={() => {}} onNotes={() => {}} />
       </aside>,
     );
     await flush();
@@ -180,7 +180,7 @@ describe("ChatStage visibility", () => {
     const at = (visible: boolean) => (
       <SurfaceVisible visible>
         <SurfaceVisible visible={visible}>
-          <ChatStage threadId="t-mode" url="http://localhost:3000" detected={null} onNavigate={() => {}} onPick={() => {}} />
+          <ChatStage threadId="t-mode" url="http://localhost:3000" detected={null} onNavigate={() => {}} onNotes={() => {}} />
         </SurfaceVisible>
       </SurfaceVisible>
     );
@@ -226,7 +226,7 @@ describe("ChatStage visibility", () => {
       const view = stage("t-unseen");
       await settle();
       expect(shown("t-unseen")).toBe("visible");
-      view.rerender(<ChatStage threadId="t-unseen" url="https://example.com/" detected={null} onNavigate={() => {}} onPick={() => {}} />);
+      view.rerender(<ChatStage threadId="t-unseen" url="https://example.com/" detected={null} onNavigate={() => {}} onNotes={() => {}} />);
       await settle();
       expect(shown("t-unseen")).toBe("visible");
       expect(screen.queryByRole("img", { hidden: true })).toBeNull();
@@ -274,7 +274,7 @@ describe("ChatStage loading", () => {
     const view = stage("t-nav");
     await flush();
     calls.length = 0;
-    view.rerender(<ChatStage threadId="t-nav" url="https://example.com/" detected={null} onNavigate={() => {}} onPick={() => {}} />);
+    view.rerender(<ChatStage threadId="t-nav" url="https://example.com/" detected={null} onNavigate={() => {}} onNotes={() => {}} />);
     await flush();
     expect(calls).toContain("open t-nav");
     expect(calls).not.toContain("hide t-nav");
@@ -295,7 +295,7 @@ describe("ChatStage loading", () => {
   it("says at once that a host does not exist, and keeps the last page out of sight", async () => {
     const { browserPreviewReachable } = await import("@/lib/tauri/browser-preview");
     vi.mocked(browserPreviewReachable).mockResolvedValueOnce("unknown-host");
-    render(<ChatStage threadId="t-typo" url="https://gogle.invalid/" detected={null} onNavigate={() => {}} onPick={() => {}} />);
+    render(<ChatStage threadId="t-typo" url="https://gogle.invalid/" detected={null} onNavigate={() => {}} onNotes={() => {}} />);
     await settle();
     expect(screen.getByText("Can't find gogle.invalid. Check the address or your connection.")).toBeTruthy();
     expect(calls).not.toContain("open t-typo");
@@ -523,7 +523,7 @@ describe("ChatStage loading", () => {
 
   it("turns the address into a command bar: typing offers search first, Enter runs the pick", async () => {
     const onNavigate = vi.fn();
-    render(<ChatStage threadId="t-cmd" url="http://localhost:3000" detected={null} onNavigate={onNavigate} onPick={() => {}} />);
+    render(<ChatStage threadId="t-cmd" url="http://localhost:3000" detected={null} onNavigate={onNavigate} onNotes={() => {}} />);
     await flush();
     const address = screen.getByRole("combobox", { name: "Address" });
     fireEvent.focus(address);
@@ -542,7 +542,7 @@ describe("ChatStage loading", () => {
 
   it("moves through the list with the arrows and goes to an address", async () => {
     const onNavigate = vi.fn();
-    render(<ChatStage threadId="t-cmd2" url="http://localhost:3000" detected={null} onNavigate={onNavigate} onPick={() => {}} />);
+    render(<ChatStage threadId="t-cmd2" url="http://localhost:3000" detected={null} onNavigate={onNavigate} onNotes={() => {}} />);
     await flush();
     const address = screen.getByRole("combobox", { name: "Address" });
     fireEvent.focus(address);
@@ -626,7 +626,7 @@ describe("a page an agent opened while the Preview was closed", () => {
     act(() => pageListeners.forEach((fn) => fn({ label: "x--bg", slot: "bg", url: "http://localhost:4000/a" })));
     other.unmount();
 
-    render(<ChatStage threadId="bg" url="http://localhost:4000/a" detected={null} onNavigate={() => {}} onPick={() => {}} />);
+    render(<ChatStage threadId="bg" url="http://localhost:4000/a" detected={null} onNavigate={() => {}} onNotes={() => {}} />);
     await flush();
     expect(calls).not.toContain("open bg");
     expect(calls.at(-1)).toBe("show bg");
@@ -636,7 +636,7 @@ describe("a page an agent opened while the Preview was closed", () => {
     const onNavigate = vi.fn();
     render(
       <SurfaceVisible visible={false}>
-        <ChatStage threadId="hid" url="http://localhost:3000" detected={null} onNavigate={onNavigate} onPick={() => {}} />
+        <ChatStage threadId="hid" url="http://localhost:3000" detected={null} onNavigate={onNavigate} onNotes={() => {}} />
       </SurfaceVisible>,
     );
     await flush();

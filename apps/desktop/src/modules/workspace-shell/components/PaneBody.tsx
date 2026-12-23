@@ -13,7 +13,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { WorkbenchCell } from "@/modules/codespace/components/WorkbenchCell";
 import { ChatCell } from "@/modules/codespace/components/ChatCell";
 import { codeBrowserSlot } from "@/modules/codespace/services/webview-registry";
-import type { BrowserAnnotationPayload } from "@/lib/tauri/browser-preview";
+import type { DesignReport } from "@/modules/chat/domain/design-notes";
 import { BrowserSurface } from "@/modules/chat/ui/ChatPreview";
 import type { ShownPage } from "@/modules/chat/domain/page-context";
 import { addressOf } from "@/modules/chat/domain/preview";
@@ -47,8 +47,9 @@ interface PaneBodyProps {
   onBrowserUrlChange: (paneId: string, url: string) => void;
   /** A Browser pane's ⋯ › Open beside: this page in a new Browser pane next to it. */
   onBrowserOpenBeside?: (paneId: string, url: string) => void;
-  /** An element picked on a Browser pane's page. */
-  onBrowserPick?: (paneId: string, payload: BrowserAnnotationPayload) => void;
+  /** Design Mode on a Browser pane: its notes, and whether their agent still works on those sent. */
+  onBrowserNotes?: (paneId: string, report: DesignReport) => void;
+  browserWorking?: boolean;
   /** "Ask agent" on a page problem (#375): the problem's note, for the agent this browser works for. */
   onBrowserAsk?: (paneId: string, text: string) => void;
   /** The page a Browser pane really shows, or null (#377: the composer's page chip). */
@@ -88,7 +89,8 @@ export function PaneBody({
   busy = false,
   onBrowserUrlChange,
   onBrowserOpenBeside,
-  onBrowserPick,
+  onBrowserNotes,
+  browserWorking,
   onBrowserAsk,
   onBrowserShown,
   browserLink,
@@ -166,7 +168,8 @@ export function PaneBody({
         root={cell.cwd}
         detected={null}
         onNavigate={(url) => onBrowserUrlChange(cell.id, url)}
-        onPick={(payload) => onBrowserPick?.(cell.id, payload)}
+        onNotes={(report) => onBrowserNotes?.(cell.id, report)}
+        working={browserWorking}
         active={active}
         barSlot={headerSlot}
         barExtra={browserLink ? <BrowserLinkChip {...browserLink} /> : null}
