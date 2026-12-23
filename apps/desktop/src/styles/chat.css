@@ -1278,6 +1278,8 @@ span.chat-quote-review { cursor: default; }
 }
 .chat-user-foot .chat-turn-ic::after { translate: -50% 0; transition: opacity 0.15s ease; }
 .chat-user-foot .chat-turn-ic:is(:hover, :focus-visible)::after { transition-delay: 0.5s; }
+/* The last icon sits at the column's edge: a centred tooltip, even unseen, would give the chat a sideways scrollbar. */
+.chat-user-foot .chat-turn-ic:last-child::after { right: 0; left: auto; translate: 0 0; }
 
 /* Editing a sent message: the bubble becomes a gold-edged input in place, and what the edit will
    replace fades. A hairline border with one soft gold light travelling round it, slowly. */
@@ -1581,6 +1583,8 @@ span.chat-quote-review { cursor: default; }
 }
 .chat-composer-steer-hint { flex: none; color: var(--ds-text-quiet); font-size: 11.5px; white-space: nowrap; }
 .chat-composer-steer-hint kbd { font: inherit; color: var(--ds-text-muted); }
+/* Little room (Send's title says the same). */
+@container (max-width: 440px) { .chat-composer-steer-hint { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   .chat-queue-row,
   .chat-queue-acts,
@@ -2292,16 +2296,7 @@ span.chat-quote-review { cursor: default; }
   font-size: 10.5px;
 }
 .chat-model-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The narrow column beside Preview: the row stays inside the card. Chevrons go, the account and
-   permission names truncate first (title and aria-label keep them whole), the model last. */
 .chat-composer { container-type: inline-size; }
-@container (max-width: 480px) {
-  .chat-composer-foot { gap: 6px; padding-left: 10px; }
-  .chat-composer-foot .chat-model-anchor { flex: 0 1 auto; min-width: 0; }
-  .chat-composer-foot .chat-model-anchor:nth-of-type(1) { flex-shrink: 0; }
-  .chat-composer-foot .chat-model { max-width: 100%; padding: 0 8px; }
-  .chat-composer-foot .chat-model > svg:last-child { display: none; }
-}
 .chat-model > svg { color: var(--ds-text-muted); }
 .chat-model-pop {
   position: absolute;
@@ -4232,7 +4227,7 @@ button.chat-changes-group-name[aria-expanded="false"] .chat-changes-chevron { tr
 .chat-page[data-wide] .chat-composer-card { flex-flow: row wrap; align-items: center; padding: 6px 6px 6px 8px; border-radius: 16px; }
 .chat-page[data-wide] .chat-composer-card > :not(.chat-composer-line, .chat-composer-foot) { flex-basis: 100%; }
 .chat-page[data-wide] .chat-composer-foot:not([hidden]) { display: contents; }
-.chat-page[data-wide] .chat-composer-foot .chat-model-anchor,
+.chat-page[data-wide] .chat-composer-foot .chat-setup,
 .chat-page[data-wide] .chat-composer-foot .chat-composer-details { display: none; }
 .chat-page[data-wide] .chat-composer-foot > * { order: 3; }
 .chat-page[data-wide] .chat-composer-foot > .chat-composer-attach { order: 1; }
@@ -5592,6 +5587,11 @@ button.chat-run-more:hover { color: var(--ds-text); }
   animation: chat-send-label-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes chat-send-label-in { from { opacity: 0; transform: translateX(-4px); } }
+/* A very narrow Code pane: the round arrow alone (aria-label and title keep the word). */
+@container (max-width: 330px) {
+  .chat-composer-send[data-labelled] { width: 32px; padding: 0; }
+  .chat-send-label { display: none; }
+}
 .chat-send-wait {
   grid-area: 1 / 1;
   width: 16px;

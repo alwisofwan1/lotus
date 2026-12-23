@@ -1,0 +1,78 @@
+/* The composer's one setup button and its sheet (mockups/composer-calm.html, option A). */
+
+.chat-composer .chat-composer-foot { gap: 4px; padding: 6px 10px 10px; }
+.chat-composer .chat-composer-foot .chat-composer-attach { width: 32px; height: 32px; border-radius: 50%; }
+
+/* The row never leaves the card: this button gives way, the account and permission words first. */
+.chat-setup { flex: 0 1 auto; min-width: 0; }
+.chat-setup-button { display: flex; align-items: center; gap: 9px; max-width: 100%; height: 32px; padding: 0 10px 0 6px; overflow: hidden; border: 0; border-radius: 16px; background: none; color: var(--ds-text-muted); font-size: 12.5px; white-space: nowrap; cursor: pointer; transition: background-color 120ms ease; }
+.chat-setup-button:hover,
+.chat-setup-button[aria-expanded="true"] { background: color-mix(in oklab, var(--ds-text) 6%, transparent); }
+.chat-setup-button:focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: 2px; }
+.chat-setup-button > span { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chat-setup-button > .chat-setup-mark { position: relative; display: grid; flex: none; place-items: center; width: 22px; height: 22px; color: var(--ds-text); }
+.chat-setup-mark .chat-mark { width: 12px; height: 12px; }
+.chat-setup-mark .chat-setup-ring { position: absolute; inset: 0; }
+.chat-setup-button > .chat-setup-model { flex-shrink: 1; color: var(--ds-text); font-weight: 500; }
+.chat-setup-button > .chat-setup-effort { margin-left: -4px; }
+.chat-setup-button .chat-perm-glyph { --perm-tone: currentColor; margin-right: -3px; }
+/* While a reply runs the button steps back; it still opens, for the model and a handoff. */
+.chat-setup-button[data-working]:not(:hover, :focus-visible, [aria-expanded="true"]) > * { opacity: 0.6; }
+
+.chat-setup-ring { width: 22px; height: 22px; fill: none; stroke: var(--ds-border); stroke-width: 1.75; transform: rotate(-90deg); }
+.chat-setup-ring circle + circle { stroke: var(--ds-text-secondary); stroke-linecap: round; transition: stroke-dashoffset 400ms cubic-bezier(0.22, 1, 0.36, 1); }
+.chat-setup-ring[data-low] circle + circle { stroke: var(--ds-warning); }
+
+@container (max-width: 470px) { .chat-setup-button > :is(.chat-setup-account, .chat-setup-effort) { display: none; } }
+@container (max-width: 350px) { .chat-setup-button > .chat-setup-permission { display: none; } }
+
+/* Placed against the card, not the button, so it never covers what is being typed. */
+.chat-setup-sheet { position: absolute; z-index: 20; bottom: calc(100% - 4px); left: 0; display: flex; flex-direction: column; width: min(340px, 100%); max-height: max(240px, min(640px, var(--chat-setup-room, 70vh))); overflow-y: auto; overscroll-behavior: contain; padding: 6px; border-radius: 16px; background: var(--ds-surface-raised); box-shadow: 0 0 0 1px var(--ds-border), var(--ds-shadow-soft); font-size: var(--ds-t-body); scrollbar-width: thin; transform-origin: 40px 100%; animation: chat-setup-rise 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes chat-setup-rise { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
+
+.chat-setup-models { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 120px; }
+.chat-setup-models .chat-model-tabs { flex: none; gap: 2px; padding: 0 4px 4px; }
+.chat-setup-models .chat-model-tab { justify-content: center; width: 28px; height: 26px; padding: 0; }
+.chat-setup-models .chat-model-tab-handoff { margin-left: auto; }
+.chat-setup-models .chat-model-search { padding: 4px 10px 8px; }
+/* Five and a half rows: the fading row says there is more, so no scrollbar. */
+.chat-setup-models .chat-model-list { min-height: 72px; max-height: 158px; padding: 0 0 8px; scrollbar-width: none; -webkit-mask-image: linear-gradient(to top, transparent, #000 20px); mask-image: linear-gradient(to top, transparent, #000 20px); /* color-literal-ok: mask alpha only, not a visible colour */ }
+.chat-setup-models .chat-model-list::-webkit-scrollbar { display: none; }
+.chat-setup-models .chat-model-list > .chat-model-section { display: none; } /* the tabs say it */
+.chat-setup-models .chat-model-section,
+.chat-setup-part h3 { margin: 0; padding: 6px 10px 3px; color: var(--ds-text-muted); font-size: var(--ds-t-meta); font-weight: 500; }
+.chat-setup-models .chat-model-option { height: 28px; padding: 0 10px; border-radius: 8px; }
+.chat-setup-models .chat-model-option[aria-pressed="true"]:not(:hover) { background: none; }
+.chat-setup-models .chat-model-option-label { flex: 1; font-weight: 400; }
+.chat-setup-models .chat-model-option[aria-pressed="true"] .chat-model-option-label { font-weight: 500; }
+.chat-setup-models .chat-model-block { padding: 0; border: 0; }
+
+/* Reasoning and permission are the same control: one word each, the chosen one raised. */
+.chat-setup-sheet .chat-model-efforts { gap: 2px; margin: 0 8px 4px; padding: 2px; border-radius: 9px; background: color-mix(in oklab, var(--ds-text) 5%, transparent); }
+.chat-setup-sheet .chat-model-effort-option { height: 24px; border-radius: 7px; }
+.chat-setup-sheet .chat-model-effort-option[aria-pressed="true"] { background: var(--ds-surface-raised); box-shadow: 0 0 0 1px var(--ds-border-subtle), 0 1px 2px color-mix(in oklab, var(--ds-text) 12%, transparent); }
+.chat-setup-sheet .chat-model-effort-option:disabled { opacity: 0.5; cursor: default; }
+
+.chat-setup-part { flex: none; }
+.chat-setup-part::before { content: ""; display: block; height: 1px; margin: 4px 10px 2px; background: var(--ds-border-subtle); }
+.chat-setup-part h3 { display: flex; justify-content: space-between; gap: 12px; }
+.chat-setup-part h3 span { overflow: hidden; color: var(--ds-text-quiet); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+/* One line per account: its note sits beside the name, not under it. */
+.chat-setup-part .chat-acct-option { grid-template-columns: 18px auto minmax(0, 1fr) auto 14px; column-gap: 8px; height: 28px; padding: 0 10px; border-radius: 8px; }
+.chat-setup-part .chat-acct-option > .chat-perm-hint { grid-area: 1 / 3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-setup-part .chat-acct-option > .chat-acct-left { grid-area: 1 / 4; }
+.chat-setup-part .chat-acct-option > .chat-perm-check { grid-area: 1 / 5; }
+.chat-setup-part .chat-acct-option[aria-pressed="true"] .chat-perm-label { font-weight: 500; }
+.chat-setup-part .chat-setup-ring { width: 18px; height: 18px; }
+/* Choosing a model for another chat: this chat's account and permission are not part of it. */
+.chat-setup-sheet:has(.chat-model-handoff-head) .chat-setup-part { display: none; }
+
+/* A running turn: a gold point of light goes round Stop. */
+.chat-composer-foot .chat-composer-send[aria-label="Stop"] { position: relative; }
+.chat-composer-foot .chat-composer-send[aria-label="Stop"]::after { content: ""; position: absolute; inset: 0; border: 1.5px solid transparent; border-top-color: var(--chat-gold, var(--ds-gold)); border-radius: 50%; animation: chat-composer-spin 1.4s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-setup-sheet,
+  .chat-composer-foot .chat-composer-send[aria-label="Stop"]::after { animation: none; }
+  .chat-setup-ring circle + circle { transition: none; }
+}

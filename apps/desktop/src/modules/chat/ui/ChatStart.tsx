@@ -1,10 +1,10 @@
 "use client";
 
 import { EditorContent, useEditor } from "@tiptap/react";
-import { ArrowUp, Check, ChevronDown, ChevronsUpDown, Plus, X } from "lucide-react";
+import { ArrowUp, Check, ChevronsUpDown, Plus, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
-import { PERMISSION_MODES, permissionLabel } from "../domain/permissions";
+import { PERMISSION_MODES } from "../domain/permissions";
 import { folderName, QUOTES } from "../domain/rail";
 import type { Attachment } from "../domain/thread-event";
 import type { ChatThread, PermissionMode, Runner } from "../runtime/chat-runtime-client";
@@ -38,58 +38,6 @@ export interface Draft {
   machine?: PickedMachine | null;
 }
 
-/** The composer's permission switch in an open chat; same look as the account picker. */
-export function ChatPermissionPicker({
-  current,
-  disabled,
-  onPick,
-}: {
-  current: PermissionMode;
-  disabled: boolean;
-  onPick: (mode: PermissionMode, label: string) => Promise<void>;
-}) {
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useDismiss(ref, open, () => setOpen(false));
-  const label = permissionLabel(current);
-
-  const pick = async (mode: PermissionMode, picked: string) => {
-    setOpen(false);
-    if (mode === current) return;
-    setBusy(true);
-    try {
-      await onPick(mode, picked);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div ref={ref} className="chat-model-anchor">
-      <button
-        type="button"
-        className="chat-model"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={`Permissions: ${label}`}
-        title={disabled ? "Wait for the reply to finish" : "What the agent may do without asking"}
-        disabled={busy || disabled}
-        onClick={() => setOpen(!open)}
-      >
-        <PermissionGlyph mode={current} />
-        <span className="chat-model-label">{label}</span>
-        <ChevronDown size={12} aria-hidden />
-      </button>
-      {open && (
-        <div className="chat-model-pop chat-perm-pop" role="dialog" aria-label="Permissions">
-          <PermissionList current={current} onPick={(mode, picked) => void pick(mode, picked)} foot="Applies from your next message." />
-        </div>
-      )}
-    </div>
-  );
-}
-
 // Each mode lights 4 more pixels: the more lit, the more the agent may do.
 const LEVEL: Record<string, number> = { plan: 1, default: 2, acceptEdits: 3, bypassPermissions: 4 };
 
@@ -98,7 +46,7 @@ function PermissionGlyph({ mode }: { mode: string }) {
   return <DitherTile lit={(LEVEL[mode] ?? 0) * 4} data-mode={mode} />;
 }
 
-/** The four modes, label over hint; the open chat's picker and the Chat home share it. */
+/** The four modes, label over hint. */
 function PermissionList({ current, onPick, foot }: { current: string; onPick: (mode: PermissionMode, label: string) => void; foot: string }) {
   return (
     <>

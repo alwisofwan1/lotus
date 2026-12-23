@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
 import { getUsageSnapshot, listAccounts } from "@/lib/tauri-api";
 import { resetLabel, windowLabel, type UsageAccount } from "@/modules/workspace-shell/services/usage";
@@ -77,7 +77,7 @@ export function nextAccount(accounts: readonly UsageAccount[], current: string |
 }
 
 /** Room left in the tightest window, 0–100; null when there are no numbers (signed out, or not fetched). */
-function room(account: UsageAccount): number | null {
+export function room(account: UsageAccount): number | null {
   if (account.error || account.windows.length === 0) return null;
   return Math.max(0, 100 - Math.round(usedPercent(account)));
 }
@@ -132,7 +132,50 @@ export function LaunchAccountTag({ account, onCycle }: { account: string | null;
   );
 }
 
-/** Composer chip: which Claude account this chat runs on; picking another resumes it there. Also a Canvas agent node's. */
+/** One row per account: its room left, and whether it can take this chat. */
+export function AccountRows({ accounts, current, glyph: Glyph, meter = false, disabled = false, onPick }: {
+  accounts: readonly UsageAccount[];
+  current: string | null;
+  glyph: ComponentType<{ room: number | null }>;
+  /** A bar beside the percentage (a Canvas pane). */
+  meter?: boolean;
+  disabled?: boolean;
+  onPick: (account: string) => void;
+}) {
+  return (
+    <>
+    {accounts.map((a) => {
+      const left = room(a);
+      const out = signedOut(a);
+      const hint = out ? "Signed out" : a.error ? "Limits unavailable" : left === 0 ? `Full${fullReset(a)}` : a.inUse ? "default" : "";
+      return (
+        <button
+          key={a.account}
+          type="button"
+          className="chat-perm-option chat-acct-option"
+          aria-pressed={a.account === current}
+          disabled={disabled || (a.account !== current && (out || left === 0))}
+          title={a.error ?? a.windows.map((w) => `${windowLabel(w)} ${Math.round(w.usedPercent)}%`).join(" · ") + " used"}
+          onClick={() => onPick(a.account)}
+        >
+          <Glyph room={left} />
+          <span className="chat-perm-label">{a.account}</span>
+          <span className="chat-acct-left" data-tone={tone(left)}>
+            {meter && left != null && (
+              <span className="ph-meter" aria-hidden><span style={{ width: `${left}%` }} /></span>
+            )}
+            {left ? `${left}% left` : ""}
+          </span>
+          <Check className="chat-perm-check" size={14} aria-hidden />
+          {hint && <span className="chat-perm-hint">{hint}</span>}
+        </button>
+      );
+    })}
+    </>
+  );
+}
+
+/** A popover chip: which Claude account this chat runs on; picking another resumes it there. Canvas nodes, Code panes, Automations; a chat's composer uses ChatSetup. */
 export function ChatAccountPicker({
   accounts,
   current,
@@ -210,33 +253,7 @@ export function ChatAccountPicker({
       </button>
       {open && (
         <div className="chat-model-pop chat-perm-pop" role="dialog" aria-label="Claude account">
-          {accounts.map((a) => {
-            const left = room(a);
-            const out = signedOut(a);
-            const hint = out ? "Signed out" : a.error ? "Limits unavailable" : left === 0 ? `Full${fullReset(a)}` : a.inUse ? "default" : "";
-            return (
-              <button
-                key={a.account}
-                type="button"
-                className="chat-perm-option chat-acct-option"
-                aria-pressed={a.account === current}
-                disabled={a.account !== current && (out || left === 0)}
-                title={a.error ?? a.windows.map((w) => `${windowLabel(w)} ${Math.round(w.usedPercent)}%`).join(" · ") + " used"}
-                onClick={() => void pick(a.account)}
-              >
-                <Glyph room={left} />
-                <span className="chat-perm-label">{a.account}</span>
-                <span className="chat-acct-left" data-tone={tone(left)}>
-                  {variant === "pane" && left != null && (
-                    <span className="ph-meter" aria-hidden><span style={{ width: `${left}%` }} /></span>
-                  )}
-                  {left ? `${left}% left` : ""}
-                </span>
-                <Check className="chat-perm-check" size={14} aria-hidden />
-                {hint && <span className="chat-perm-hint">{hint}</span>}
-              </button>
-            );
-          })}
+          <AccountRows accounts={accounts} current={current} glyph={Glyph} meter={variant === "pane"} onPick={(account) => void pick(account)} />
           {asking ? (
             <div className="chat-perm-foot chat-acct-confirm" role="alertdialog" aria-label={asking.text}>
               <span>{asking.text}</span>

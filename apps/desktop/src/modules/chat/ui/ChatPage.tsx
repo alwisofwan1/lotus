@@ -57,7 +57,7 @@ import { clampWorkbenchWidth, WORKBENCH_TABS, type DataPlace, type WorkbenchTab 
 import { useChatDatabases } from "../view-model/useChatData";
 import { pickChatDatabase } from "../runtime/chat-data-client";
 import { ChatRemoteNotice } from "./ChatMachines";
-import { ChatAccountPicker, ChatLimitBar, nextAccount, useUsageAccounts } from "./ChatAccount";
+import { ChatLimitBar, nextAccount, useUsageAccounts } from "./ChatAccount";
 import { accountLine } from "./ChatAuth";
 import { ChangesBar, ChangesPane, ChatDrawer } from "./ChatChanges";
 import { ContextPane } from "./ChatContext";
@@ -69,7 +69,7 @@ import { ChatComposer } from "./ChatComposer";
 import { ChatPlan } from "./ChatPlan";
 import { FileLinksContext, FilesPane, type FileTarget } from "./ChatFiles";
 import { LotusBotFolderContext, LotusBotMark, useLotusBotAvatar } from "./LotusBotMark";
-import { AGENT_NAMES, ChatModelPicker, currentOption, modelName, modelOptions, RunnerMark, useChatModels, type HandoffPick } from "./ChatModel";
+import { AGENT_NAMES, currentOption, modelName, modelOptions, RunnerMark, useChatModels, type HandoffPick } from "./ChatModel";
 import { ChatData } from "./ChatData";
 import { openedAt, pruneChatBrowsers, useAgentOpen, useAgentPages } from "./agent-pages";
 import { ChatStage } from "./ChatPreview";
@@ -77,7 +77,8 @@ import { notesLabel } from "../domain/design-notes";
 import { notesSent, notesToSend, openNote, takeDesign } from "../view-model/design-notes-store";
 import { fixPrompt, RunBadge, RunLinksContext, RunsPane } from "./ChatRuns";
 import { TurnActionsContext, type TurnActions } from "./ChatTurnActions";
-import { ChatPermissionPicker, ChatStart, draftInFolder, loadDraft, type Draft } from "./ChatStart";
+import { ChatSetup } from "./ChatSetup";
+import { ChatStart, draftInFolder, loadDraft, type Draft } from "./ChatStart";
 import { chatFontStyle, useChatFont } from "./chat-font";
 import { Dither } from "./Dither";
 import { ConversationTitle } from "@/modules/conversation-title/ConversationTitle";
@@ -1049,45 +1050,36 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
               status={status}
               unread={queued}
               model={
-                <>
-                <ChatModelPicker
-                  models={models.models}
-                  error={models.error}
-                  current={currentModel}
-                  effort={view.state?.session.effort ?? active.effort}
-                  runner={active.runner}
-                  provider={active.provider}
-                  account={accountLine(active.runner, view.state?.session.authSource ?? "unknown", view.state?.session.requestedAuth ?? null)}
-                  onManage={() => openSettings({ section: "accounts" })}
-                  onHandoff={(pick) => setHandoff({ ...pick, fromId: active.id })}
-                  onPick={async (model, label, effort) => {
-                    setError(null);
-                    await report(setChatModel(active.id, model, label, effort));
+                <ChatSetup
+                  model={{
+                    models: models.models,
+                    error: models.error,
+                    current: currentModel,
+                    effort: view.state?.session.effort ?? active.effort,
+                    runner: active.runner,
+                    provider: active.provider,
+                    account: accountLine(active.runner, view.state?.session.authSource ?? "unknown", view.state?.session.requestedAuth ?? null),
+                    onManage: () => openSettings({ section: "accounts" }),
+                    onHandoff: (pick) => setHandoff({ ...pick, fromId: active.id }),
+                    onPick: async (model, label, effort) => {
+                      setError(null);
+                      await report(setChatModel(active.id, model, label, effort));
+                    },
                   }}
+                  accounts={active.runner === "claude" ? claudeAccounts : []}
+                  account={currentAccount}
+                  permission={api ? null : active.permissionMode}
+                  locked={status.mode !== "send"}
+                  onOpen={refreshUsage}
+                  onAccount={(account) => report(setChatAccount(active.id, account))}
+                  onPermission={(mode, label) =>
+                    report(
+                      setChatPermissionMode(active.id, mode, label).then(() =>
+                        setThreads((list) => list.map((t) => (t.id === active.id ? { ...t, permissionMode: mode } : t))),
+                      ),
+                    )
+                  }
                 />
-                {active.runner === "claude" && (
-                  <ChatAccountPicker
-                    accounts={claudeAccounts}
-                    current={currentAccount}
-                    disabled={status.mode !== "send"}
-                    onPick={(account) => report(setChatAccount(active.id, account))}
-                    onOpen={refreshUsage}
-                  />
-                )}
-                {!api && (
-                  <ChatPermissionPicker
-                    current={active.permissionMode}
-                    disabled={status.mode !== "send"}
-                    onPick={(mode, label) =>
-                      report(
-                        setChatPermissionMode(active.id, mode, label).then(() =>
-                          setThreads((list) => list.map((t) => (t.id === active.id ? { ...t, permissionMode: mode } : t))),
-                        ),
-                      )
-                    }
-                  />
-                )}
-                </>
               }
               details={api ? ["Text only · can’t read or change files"] : []}
               onOpenNote={(note) => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ChevronDown, MessageSquarePlus, Search, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 
 import { findSpec } from "@/modules/codespace/services/bridge/agent-registry";
 import { ACP_AGENTS } from "../providers/acp/agents";
@@ -153,6 +153,8 @@ export function useDismiss(ref: RefObject<HTMLElement | null>, open: boolean, cl
 const ALL_RUNNERS = Object.keys(AGENT_NAMES) as Runner[];
 // bb shows search once the list is longer than this.
 const SEARCH_FROM = 6;
+// The composer's sheet is compact: a short list scrolls, only a long one (API providers) gets search.
+const SHEET_SEARCH_FROM = 12;
 
 /** A handoff pick: the agent and model the new chat starts on. */
 export interface HandoffPick {
@@ -191,62 +193,50 @@ interface ChatModelPickerProps {
   below?: boolean;
 }
 
+type ChatModelMenuProps = Omit<ChatModelPickerProps, "variant" | "below"> & {
+  busy: boolean;
+  onBusy: (busy: boolean) => void;
+  onClose: () => void;
+  /** Stays open after a pick: one part of a larger sheet (ChatSetup). */
+  stay?: boolean;
+};
+
 // Laid out like bb's ModelReasoningPicker: icon tabs, search, "Model", "Reasoning", then the
 // handoff action. In a running chat another agent's tab browses its models for a handoff.
-export function ChatModelPicker({ models, error, current, effort = null, runner, onRunner, variant = "chip", provider = null, runners = ALL_RUNNERS, account = null, onManage, onHandoff, onPick, below = false }: ChatModelPickerProps) {
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+export function ChatModelMenu({ models, error, current, effort = null, runner, onRunner, provider = null, runners = ALL_RUNNERS, account = null, onManage, onHandoff, onPick, busy, onBusy, onClose, stay = false }: ChatModelMenuProps) {
   const [query, setQuery] = useState("");
   /** The agent whose models a handoff is browsing; null = this chat's own list. */
   const [browse, setBrowse] = useState<Runner | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
   const browsed = useChatModels(browse);
   const own = modelOptions(onRunner || !provider ? models : models.filter((m) => m.provider === provider));
   const options = browse ? modelOptions(browsed.models) : own;
   const selected = currentOption(own, current, provider);
-  const agent = (runner === "api" && selected?.model.providerName) || AGENT_NAMES[runner];
   const efforts = selected?.model.efforts ?? [];
   const shownEffort = effort ?? selected?.model.defaultEffort ?? null;
   const needle = query.trim().toLowerCase();
   const shown = needle ? options.filter((o) => `${o.model.displayName} ${o.model.value}`.toLowerCase().includes(needle)) : options;
   const listError = browse ? browsed.error : error;
   const tabRunner = browse ?? runner;
-
-  const close = () => {
-    setOpen(false);
-    setQuery("");
-    setBrowse(null);
-  };
-  useDismiss(ref, open, close);
-
-  // A fixed max-height let the menu run past the window edge, cutting off Reasoning; size it to
-  // the room actually left so the model list (flex: 1) shrinks and Reasoning stays in view.
-  const [room, setRoom] = useState<number | null>(null);
-  const down = variant === "link" || below;
-  useLayoutEffect(() => {
-    if (!open || !ref.current) return;
-    const rect = ref.current.getBoundingClientRect();
-    setRoom(Math.floor(down ? window.innerHeight - rect.bottom - 20 : rect.top - 20));
-  }, [open, down]);
+  const tabs = onRunner || onHandoff;
 
   const pick = async (option: ModelOption, nextEffort?: string) => {
     if (browse && onHandoff) {
-      close();
+      onClose();
       const { value, displayName, provider: from, defaultEffort } = option.model;
       onHandoff({ runner: browse, model: value, label: displayName, effort: defaultEffort ?? undefined, provider: from ?? undefined });
       return;
     }
-    if (!nextEffort) close();
+    if (!nextEffort && !stay) onClose();
     if (option === selected && (!nextEffort || nextEffort === shownEffort)) return;
     // A model that cannot take the current effort starts on its own default.
     const keep = shownEffort && option.model.efforts?.includes(shownEffort) ? shownEffort : undefined;
     const chosen = nextEffort ?? (option.model.efforts?.length ? keep : undefined);
     const label = chosen ? `${option.model.displayName} · ${effortName(chosen)}` : option.model.displayName;
-    setBusy(true);
+    onBusy(true);
     try {
       await onPick(option.model.value, label, chosen, option.model.provider);
     } finally {
-      setBusy(false);
+      onBusy(false);
     }
   };
 
@@ -257,14 +247,152 @@ export function ChatModelPicker({ models, error, current, effort = null, runner,
     } else if (onHandoff) setBrowse(r === runner && !browse ? null : r);
   };
 
-  const name = selected?.model.displayName ?? modelName(models, current) ?? "Model";
-  const shownEffortName = efforts.length > 0 && shownEffort ? effortName(shownEffort) : null;
-  const tabs = onRunner || onHandoff;
+  return (
+    <>
+      {browse && (
+        <div className="chat-model-handoff-head">
+          <button type="button" className="chat-model-icon-btn" aria-label="Exit handoff" onClick={() => setBrowse(null)}>
+            <X size={14} aria-hidden />
+          </button>
+          <span>Handoff to new chat</span>
+        </div>
+      )}
+      {tabs && (
+        <div className="chat-model-tabs" role="group" aria-label="Agent">
+          {runners.map((r) => (
+            <button
+              key={r}
+              type="button"
+              className="chat-model-tab"
+              aria-label={AGENT_NAMES[r]}
+              title={browse && r === runner ? `${AGENT_NAMES[r]} (this chat)` : AGENT_NAMES[r]}
+              aria-pressed={r === tabRunner}
+              onClick={() => pickTab(r)}
+            >
+              <RunnerMark runner={r} />
+            </button>
+          ))}
+          {stay && !browse && onHandoff && !onRunner && (
+            <button type="button" className="chat-model-tab chat-model-tab-handoff" aria-label="Handoff to new chat" title="Handoff to new chat" onClick={() => setBrowse(runner)}>
+              <MessageSquarePlus size={15} aria-hidden />
+            </button>
+          )}
+        </div>
+      )}
+      {options.length >= (stay ? SHEET_SEARCH_FROM : SEARCH_FROM) && (
+        <label className="chat-model-search">
+          <Search size={15} aria-hidden />
+          <input autoFocus placeholder="Search models" aria-label="Search models" value={query} onChange={(event) => setQuery(event.target.value)} />
+        </label>
+      )}
+      <div className="chat-model-list">
+        {options.length > 0 && <span className="chat-model-section">Model</span>}
+        {options.length === 0 && (
+          <p className="chat-model-pop-foot">
+            {listError ?? (tabRunner === "api" ? "No API provider yet. Add one in Settings › Chat › Accounts." : `Asking ${AGENT_NAMES[tabRunner]} for its models…`)}
+          </p>
+        )}
+        {needle && shown.length === 0 && <p className="chat-model-pop-foot">No models match your search</p>}
+        {shown.map((option, i) => (
+          <div key={`${option.model.provider ?? ""}:${option.model.value}`} className="chat-model-group">
+            {option.model.providerName && option.model.provider !== shown[i - 1]?.model.provider && (
+              <span className="chat-model-section">{option.model.providerName}</span>
+            )}
+            <button
+              type="button"
+              className="chat-model-option"
+              title={option.model.description || undefined}
+              aria-pressed={!browse && option === selected}
+              onClick={() => void pick(option)}
+            >
+              <span className="chat-model-option-label">{option.model.displayName}</span>
+              {!browse && option === selected && <Check className="chat-model-check" size={14} aria-hidden />}
+            </button>
+          </div>
+        ))}
+      </div>
+      {!browse && selected && efforts.length > 0 && (
+        <div className="chat-model-block">
+          <span className="chat-model-section">Reasoning</span>
+          <div className="chat-model-efforts" role="group" aria-label="Reasoning">
+            {efforts.map((e) => (
+              <button
+                key={e}
+                type="button"
+                className="chat-model-effort-option"
+                aria-pressed={e === shownEffort}
+                disabled={busy}
+                onClick={() => void pick(selected, e)}
+              >
+                {effortName(e)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {!browse && account?.mismatch && (
+        <p className="chat-model-block chat-model-account" data-mismatch>
+          <span>{account.label}</span>
+          {onManage && (
+            <button
+              type="button"
+              className="chat-model-manage"
+              onClick={() => {
+                onClose();
+                onManage();
+              }}
+            >
+              Manage
+            </button>
+          )}
+        </p>
+      )}
+      {!browse && onHandoff && !onRunner && !stay && (
+        <div className="chat-model-block">
+          <button type="button" className="chat-model-option" onClick={() => setBrowse(runner)}>
+            <MessageSquarePlus size={15} aria-hidden />
+            <span className="chat-model-option-label">Handoff to new chat</span>
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** What a model chip says: the model's name, and its reasoning effort when it has one. */
+export function modelChip({ models, current, effort = null, runner, provider = null, onRunner }: Pick<ChatModelPickerProps, "models" | "current" | "effort" | "runner" | "provider" | "onRunner">) {
+  const selected = currentOption(modelOptions(onRunner || !provider ? models : models.filter((m) => m.provider === provider)), current, provider);
+  const shownEffort = effort ?? selected?.model.defaultEffort ?? null;
+  return {
+    agent: (runner === "api" && selected?.model.providerName) || AGENT_NAMES[runner],
+    name: selected?.model.displayName ?? modelName(models, current) ?? "Model",
+    effort: selected?.model.efforts?.length && shownEffort ? effortName(shownEffort) : null,
+  };
+}
+
+export function ChatModelPicker({ variant = "chip", below = false, ...menu }: ChatModelPickerProps) {
+  const { runner } = menu;
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const { agent, name, effort: shownEffortName } = modelChip(menu);
+  const close = () => setOpen(false);
+  useDismiss(ref, open, close);
+
+  // A fixed max-height let the menu run past the window edge, cutting off Reasoning; size it to
+  // the room actually left so the model list (flex: 1) shrinks and Reasoning stays in view.
+  const [room, setRoom] = useState<number | null>(null);
+  const down = variant === "link" || below;
+  const show = () => {
+    const rect = ref.current?.getBoundingClientRect();
+    if (rect) setRoom(Math.floor(down ? window.innerHeight - rect.bottom - 20 : rect.top - 20));
+    setOpen(true);
+  };
 
   return (
     <div ref={ref} className="chat-model-anchor" data-variant={variant} data-placement={below ? "below" : undefined}>
       {variant === "link" ? (
-        <button type="button" className="chat-sentence-link" aria-haspopup="dialog" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
+        <button type="button" className="chat-sentence-link" aria-haspopup="dialog" aria-expanded={open} onClick={() => (open ? close() : show())}>
           <RunnerMark runner={runner} />
           {runner === "api" ? name : `${agent} ${name}`}
           {shownEffortName && `, ${shownEffortName.toLowerCase()}`}
@@ -276,7 +404,7 @@ export function ChatModelPicker({ models, error, current, effort = null, runner,
           aria-haspopup="dialog"
           aria-expanded={open}
           disabled={busy}
-          onClick={() => (open ? close() : setOpen(true))}
+          onClick={() => (open ? close() : show())}
         >
           <RunnerMark runner={runner} />
           <span className="chat-model-label">{name}</span>
@@ -286,107 +414,7 @@ export function ChatModelPicker({ models, error, current, effort = null, runner,
       )}
       {open && (
         <div className="chat-model-pop chat-model-menu" role="dialog" aria-label="Model" style={room ? ({ "--chat-model-room": `${room}px` } as CSSProperties) : undefined}>
-          {browse && (
-            <div className="chat-model-handoff-head">
-              <button type="button" className="chat-model-icon-btn" aria-label="Exit handoff" onClick={() => setBrowse(null)}>
-                <X size={14} aria-hidden />
-              </button>
-              <span>Handoff to new chat</span>
-            </div>
-          )}
-          {tabs && (
-            <div className="chat-model-tabs" role="group" aria-label="Agent">
-              {runners.map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  className="chat-model-tab"
-                  aria-label={AGENT_NAMES[r]}
-                  title={browse && r === runner ? `${AGENT_NAMES[r]} (this chat)` : AGENT_NAMES[r]}
-                  aria-pressed={r === tabRunner}
-                  onClick={() => pickTab(r)}
-                >
-                  <RunnerMark runner={r} />
-                </button>
-              ))}
-            </div>
-          )}
-          {options.length >= SEARCH_FROM && (
-            <label className="chat-model-search">
-              <Search size={15} aria-hidden />
-              <input autoFocus placeholder="Search models" aria-label="Search models" value={query} onChange={(event) => setQuery(event.target.value)} />
-            </label>
-          )}
-          <div className="chat-model-list">
-            {options.length > 0 && <span className="chat-model-section">Model</span>}
-            {options.length === 0 && (
-              <p className="chat-model-pop-foot">
-                {listError ?? (tabRunner === "api" ? "No API provider yet. Add one in Settings › Chat › Accounts." : `Asking ${AGENT_NAMES[tabRunner]} for its models…`)}
-              </p>
-            )}
-            {needle && shown.length === 0 && <p className="chat-model-pop-foot">No models match your search</p>}
-            {shown.map((option, i) => (
-              <div key={`${option.model.provider ?? ""}:${option.model.value}`} className="chat-model-group">
-                {option.model.providerName && option.model.provider !== shown[i - 1]?.model.provider && (
-                  <span className="chat-model-section">{option.model.providerName}</span>
-                )}
-                <button
-                  type="button"
-                  className="chat-model-option"
-                  title={option.model.description || undefined}
-                  aria-pressed={!browse && option === selected}
-                  onClick={() => void pick(option)}
-                >
-                  <span className="chat-model-option-label">{option.model.displayName}</span>
-                  {!browse && option === selected && <Check className="chat-model-check" size={14} aria-hidden />}
-                </button>
-              </div>
-            ))}
-          </div>
-          {!browse && selected && efforts.length > 0 && (
-            <div className="chat-model-block">
-              <span className="chat-model-section">Reasoning</span>
-              <div className="chat-model-efforts" role="group" aria-label="Reasoning">
-                {efforts.map((e) => (
-                  <button
-                    key={e}
-                    type="button"
-                    className="chat-model-effort-option"
-                    aria-pressed={e === shownEffort}
-                    disabled={busy}
-                    onClick={() => void pick(selected, e)}
-                  >
-                    {effortName(e)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          {!browse && account?.mismatch && (
-            <p className="chat-model-block chat-model-account" data-mismatch>
-              <span>{account.label}</span>
-              {onManage && (
-                <button
-                  type="button"
-                  className="chat-model-manage"
-                  onClick={() => {
-                    close();
-                    onManage();
-                  }}
-                >
-                  Manage
-                </button>
-              )}
-            </p>
-          )}
-          {!browse && onHandoff && !onRunner && (
-            <div className="chat-model-block">
-              <button type="button" className="chat-model-option" onClick={() => setBrowse(runner)}>
-                <MessageSquarePlus size={15} aria-hidden />
-                <span className="chat-model-option-label">Handoff to new chat</span>
-              </button>
-            </div>
-          )}
+          <ChatModelMenu {...menu} busy={busy} onBusy={setBusy} onClose={close} />
         </div>
       )}
     </div>
