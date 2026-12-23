@@ -10,6 +10,8 @@ const titleListeners: ((label: string, title: string) => void)[] = [];
 type AgentView = { label: string; id: string; view: Record<string, unknown> };
 const viewListeners: ((request: AgentView) => void)[] = [];
 const viewAnswers: [string, Record<string, unknown>][] = [];
+type AgentPage = { label: string; slot: string; url: string };
+const pageListeners: ((page: AgentPage) => void)[] = [];
 type Download = { label: string; id: string; name: string; phase: "started" | "finished" | "failed" };
 const downloadListeners: ((download: Download) => void)[] = [];
 const zoomKeyListeners: ((label: string, step: 1 | -1 | 0) => void)[] = [];
@@ -69,6 +71,11 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
   listenBrowserReadGrant: vi.fn(async () => () => {}),
   listenBrowserReading: vi.fn(async () => () => {}),
   listenBrowserAgentNavigate: vi.fn(async () => () => {}),
+  listenBrowserAgentPage: vi.fn(async (fn: (page: AgentPage) => void) => {
+    pageListeners.push(fn);
+    return () => pageListeners.splice(pageListeners.indexOf(fn), 1);
+  }),
+  listenBrowserAgentOpen: vi.fn(async () => () => {}),
   listenBrowserAgentView: vi.fn(async (onView: (request: AgentView) => void) => {
     viewListeners.push(onView);
     return () => viewListeners.splice(viewListeners.indexOf(onView), 1);
@@ -104,6 +111,7 @@ beforeEach(() => {
   calls.length = 0;
   loadListeners.length = 0;
   titleListeners.length = 0;
+  pageListeners.length = 0;
   viewListeners.length = 0;
   zoomKeyListeners.length = 0;
   downloadListeners.length = 0;
@@ -607,5 +615,33 @@ describe("ChatStage page problems", () => {
     pageLogs = [];
     await loaded("t-next", "started");
     expect(screen.queryByRole("button", { name: "1 problem" })).toBeNull();
+  });
+});
+
+describe("a page an agent opened while the Preview was closed", () => {
+  it("is shown as it is, not loaded again", async () => {
+    // Another chat's Preview is up and hears that Lotus loaded a page for chat "bg".
+    const other = stage("other-chat");
+    await flush();
+    act(() => pageListeners.forEach((fn) => fn({ label: "x--bg", slot: "bg", url: "http://localhost:4000/a" })));
+    other.unmount();
+
+    render(<ChatStage threadId="bg" url="http://localhost:4000/a" detected={null} onNavigate={() => {}} onPick={() => {}} />);
+    await flush();
+    expect(calls).not.toContain("open bg");
+    expect(calls.at(-1)).toBe("show bg");
+  });
+
+  it("moves a hidden bar to the agent's address without a second load", async () => {
+    const onNavigate = vi.fn();
+    render(
+      <SurfaceVisible visible={false}>
+        <ChatStage threadId="hid" url="http://localhost:3000" detected={null} onNavigate={onNavigate} onPick={() => {}} />
+      </SurfaceVisible>,
+    );
+    await flush();
+    act(() => pageListeners.forEach((fn) => fn({ label: "x--hid", slot: "hid", url: "http://localhost:4000/b" })));
+    expect(onNavigate).toHaveBeenCalledWith("http://localhost:4000/b");
+    expect(calls).not.toContain("open hid");
   });
 });

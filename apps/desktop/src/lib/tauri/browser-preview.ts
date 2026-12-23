@@ -498,6 +498,13 @@ export async function listenBrowserAgentNavigate(onNavigate: (go: { label: strin
   return listen<{ label: string; url: string }>(BROWSER_AGENT_NAVIGATE_EVENT, (event) => onNavigate(event.payload));
 }
 
+/** Lotus loaded `url` in the browser at `slot` itself, for an agent: that browser is not on screen. */
+export async function listenBrowserAgentPage(onPage: (page: { label: string; slot: string; url: string }) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<{ label: string; slot: string; url: string }>("browser-preview-agent-page", (event) => onPage(event.payload));
+}
+
 export const BROWSER_AGENT_VIEW_EVENT = "browser-preview-agent-view";
 
 /** An agent's `lotus_browser_viewport`: browser `label` should show `view`; answer `id`. */

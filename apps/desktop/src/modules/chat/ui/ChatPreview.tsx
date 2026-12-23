@@ -9,7 +9,6 @@ import {
   browserPreviewReachable,
   browserPreviewSlotSuffix,
   captureEmbeddedBrowserPreview,
-  closeEmbeddedBrowserPreview,
   goBackEmbeddedBrowserPreview,
   goForwardEmbeddedBrowserPreview,
   listenBrowserAnnotationEvents,
@@ -54,7 +53,8 @@ import { useSurfaceVisible } from "@/lib/surface-visible";
 import { openExternalLink, openPathReference } from "@/lib/tauri-api";
 import { useAriaKeyShortcuts, useFormatShortcut } from "@/lib/hooks/useShortcutLabel";
 import { addressHint, addressOf, awayFromHome, externalTarget, pickPlace, type Pick, type SentPick } from "../domain/preview";
-import { dropLiveBrowsers, forgetLiveBrowser, isLiveBrowser, markBrowserShown, touchLiveBrowser } from "./live-browsers";
+import { homeOf, keepBrowser, openedAt, useAgentPages, viewOf } from "./agent-pages";
+import { forgetLiveBrowser, isLiveBrowser, markBrowserShown } from "./live-browsers";
 
 // Mockup: mockups/lotus-chat.fig, pages "05d Preview" and "05e Preview · Compare", option C (#284).
 // The page is a native browser drawn over the window: it is placed, never animated, and hidden
@@ -100,30 +100,7 @@ function quietly(action: Promise<unknown>): void {
   action.catch((reason: unknown) => console.warn("[Preview]", reason));
 }
 
-// Browsers stay loaded across stage toggles, chat switches and Code panes, within one shared
-// budget (live-browsers.ts), with the address each was opened at.
-const openedAt = new Map<string, string>();
-/** Each browser's home (#372): the first page it opened, until "Make this home" moves it. */
-const homeOf = new Map<string, string>();
-/** Each browser's viewport and zoom (#371), kept across hides like its page. */
-const viewOf = new Map<string, BrowserView>();
 const isLoaded = isLiveBrowser;
-
-/**
- * Closes the kept browser of every chat no longer in `liveThreadIds` (deleted, or archived): a
- * hidden browser still holds its memory, and it would wait for newer ones to evict it. A Code
- * pane's browser (`code-…`) is not a chat's; its pane closes it.
- */
-export function pruneChatBrowsers(liveThreadIds: readonly string[]): void {
-  const live = new Set(liveThreadIds);
-  const gone = dropLiveBrowsers((slot) => slot.startsWith("code-") || live.has(slot));
-  for (const slot of gone) {
-    openedAt.delete(slot);
-    homeOf.delete(slot);
-    viewOf.delete(slot);
-    quietly(closeEmbeddedBrowserPreview(slot));
-  }
-}
 
 /** How often a Preview waiting for its local server asks again; a refused loopback port answers at once. */
 const WAIT_POLL_MS = 1000;
@@ -282,6 +259,8 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
   // The agent opens an address as if it was typed here (`go` is declared below; the ref keeps it fresh).
   const goRef = useRef<(value: string) => void>(() => {});
   const agentGo = useCallback((value: string) => goRef.current(value), []);
+  // Loaded by Lotus while this browser was not on screen: only the address is left to take.
+  useAgentPages((at, value) => at === slot && onNavigate(value));
   const agent = useBrowserAgent(slot, reader, Boolean(url), agentName, here ?? url ?? null, agentGo);
   // Problems are for a page the human builds: a public site gets no chip, no panel and no reads.
   const devPage = isDevAddress(here ?? url);
@@ -349,10 +328,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onPick, 
     const kept = isLoaded(slot) && openedAt.get(slot) === url;
     // On screen now, so never the one closed to make room; a closed page reloads when seen again.
     markBrowserShown(slot, true);
-    for (const id of touchLiveBrowser(slot)) {
-      openedAt.delete(id);
-      quietly(closeEmbeddedBrowserPreview(id));
-    }
+    keepBrowser(slot);
     if (kept) {
       // Back to a loaded page: show it as it was, logins and form input included.
       quietly(place().then(() => setEmbeddedBrowserPreviewVisible(slot, true)));

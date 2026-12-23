@@ -18,14 +18,47 @@ fn a_browser_is_shared_with_the_agent_it_was_bound_to() {
     assert!(agents.shared_with(&in_chat).is_empty());
 }
 
-/// A closed browser's grant goes with it: a new page at the same slot is not shared until the
-/// human's control binds it again.
+/// A bar binds only when it mounts: a page closed to make room and loaded again under the same bar
+/// was lost to its agent. With no bar left, the binding goes with the page.
 #[test]
-fn closing_a_browser_drops_its_grant() {
+fn closing_a_page_ends_the_binding_only_without_a_bar() {
     let agents = BrowserAgents::default();
     agents.bind("a", chat("c1"));
     agents.closed("a");
+    assert!(agents.bound("a").is_some_and(|b| b.mounted));
+    agents.unmount("a", true);
+    agents.closed("a");
     assert!(agents.bound("a").is_none());
+}
+
+/// The human closed the Preview or went to another chat: the agent keeps its page, and its pause.
+#[test]
+fn a_chats_agent_keeps_its_page_without_a_bar() {
+    let agents = BrowserAgents::default();
+    agents.bind("a", chat("c1"));
+    agents.set_paused("a", true);
+    agents.unmount("a", true);
+    let bound = agents.bound("a").unwrap();
+    assert!(bound.paused && !bound.mounted);
+    agents.bind("a", chat("c1"));
+    let bound = agents.bound("a").unwrap();
+    assert!(bound.paused && bound.mounted);
+
+    agents.unmount("a", false);
+    assert!(agents.bound("a").is_none(), "no page: nothing to keep");
+    agents.bind("b", Some((Grantee::Workspace("w1".into()), "Code".into())));
+    agents.unmount("b", true);
+    assert!(agents.bound("b").is_none(), "a Code pane that is gone");
+}
+
+#[test]
+fn a_page_lotus_made_does_not_replace_a_bar() {
+    let agents = BrowserAgents::default();
+    agents.bind_unseen("a", Grantee::Chat("c1".into()), "Nami");
+    assert!(agents.bound("a").is_some_and(|b| !b.mounted && b.name == "Nami"));
+    agents.bind("b", chat("c1"));
+    agents.bind_unseen("b", Grantee::Chat("c1".into()), "Nami");
+    assert!(agents.bound("b").is_some_and(|b| b.mounted));
 }
 
 #[test]
@@ -80,7 +113,7 @@ async fn an_answer_reaches_the_question_and_a_closed_browser_ends_it() {
 
 #[test]
 fn names_and_colours() {
-    let bound = Bound { grantee: Grantee::Chat("c".into()), name: "Claude".into(), paused: false };
+    let bound = Bound { grantee: Grantee::Chat("c".into()), name: "Claude".into(), paused: false, mounted: true };
     assert_eq!(agent_name(Some(" Nami ".into()), &bound), "Nami");
     assert_eq!(agent_name(Some(" ".into()), &bound), "Claude");
     assert_eq!(agent_color("Nami"), agent_color("Nami"));

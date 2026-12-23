@@ -10,7 +10,7 @@ use axum::Json;
 use serde::Deserialize;
 
 use crate::browser_agent::{shared_targets, ActRequest};
-use crate::browser_agent_nav::{NavRequest, WaitRequest};
+use crate::browser_agent_nav::{Home, NavRequest, WaitRequest};
 use crate::browser_agent_shot::ShotRequest;
 use crate::browser_agent_view::ViewRequest;
 use crate::browser_read::ReadRequest;
@@ -33,6 +33,18 @@ fn reader_of(state: &SharedState, caller: &Caller) -> Reader {
         chat: clean(&caller.caller_chat_id),
         workspace: clean(&caller.caller_pane_id).and_then(|pane| state.workspace_of_pane(&pane)),
     }
+}
+
+/// The caller's folder and name, for a page Lotus opens with no bar (`browser_agent_nav::Home`).
+fn home_of(app: &tauri::AppHandle, state: &SharedState, caller: &Caller, reader: &Reader) -> Home {
+    use tauri::Manager;
+    if let (Some(id), Some(chat)) = (&reader.chat, app.try_state::<crate::chat_runtime::ChatRuntime>()) {
+        let name = chat.list_threads().ok().and_then(|all| all.into_iter().find(|t| &t.id == id)).and_then(|t| t.agent_name);
+        return Home { folder: chat.local_folder(id).ok(), name };
+    }
+    let pane = caller.caller_pane_id.as_deref().unwrap_or_default().trim();
+    let member = state.fleet_snapshot().into_iter().find(|m| m.pane_id == pane);
+    Home { folder: member.map(|m| m.cwd).filter(|cwd| !cwd.is_empty()), name: None }
 }
 
 /// The caller pane's agent name, for the cursor it gets in the page.
@@ -104,7 +116,8 @@ pub async fn navigate(State(state): State<SharedState>, Json(body): Json<NavBody
     let reader = reader_of(&state, &body.caller);
     let name = pane_name(&state, &body.caller);
     let pane = body.caller.caller_pane_id.as_deref().map(str::trim).filter(|p| !p.is_empty());
-    match crate::browser_agent_nav::navigate(&app, &reader, pane, name, body.request).await {
+    let home = home_of(&app, &state, &body.caller, &reader);
+    match crate::browser_agent_nav::navigate(&app, &reader, pane, name, home, body.request).await {
         Ok(value) => Json(value).into_response(),
         Err(refused) => refused.into_response(),
     }

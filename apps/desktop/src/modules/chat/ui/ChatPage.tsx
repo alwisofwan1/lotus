@@ -5,8 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from "react-dom";
 
 import { useLotusSettings } from "@/modules/lotus-settings/lotus-settings-context";
-import { listenBrowserAgentOpen, readBrowserPageSelection, type BrowserAnnotationPayload } from "@/lib/tauri/browser-preview";
-import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
+import { readBrowserPageSelection, type BrowserAnnotationPayload } from "@/lib/tauri/browser-preview";
 
 import { changesRefreshKey, fileEdits } from "../domain/changes";
 import { absPath, changedInFolder, resolveFile } from "../domain/files";
@@ -72,7 +71,8 @@ import { FileLinksContext, FilesPane, type FileTarget } from "./ChatFiles";
 import { LotusBotFolderContext, LotusBotMark, useLotusBotAvatar } from "./LotusBotMark";
 import { AGENT_NAMES, ChatModelPicker, currentOption, modelName, modelOptions, RunnerMark, useChatModels, type HandoffPick } from "./ChatModel";
 import { ChatData } from "./ChatData";
-import { ChatStage, pruneChatBrowsers } from "./ChatPreview";
+import { openedAt, pruneChatBrowsers, useAgentOpen, useAgentPages } from "./agent-pages";
+import { ChatStage } from "./ChatPreview";
 import { usePickCapture } from "./usePickCapture";
 import { fixPrompt, RunBadge, RunLinksContext, RunsPane } from "./ChatRuns";
 import { TurnActionsContext, type TurnActions } from "./ChatTurnActions";
@@ -287,7 +287,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
   const [handoff, setHandoff] = useState<(HandoffPick & { fromId: string }) | null>(null);
   const [fill, setFill] = useState<{ threadId: string; text: string; n: number; append?: boolean; attachments?: Attachment[] } | null>(null);
   // Preview (#284): each chat's address, and its picks.
-  const [urls, setUrls] = useState<Record<string, string>>({});
+  const [urls, setUrls] = useState<Record<string, string>>(() => Object.fromEntries(openedAt));
   const [picks, setPicks] = useState<Record<string, Pick[]>>({});
   // "Ask about this page" (#377): the page each chat's Preview shows, and its chip's state.
   const [shownPages, setShownPages] = useState<Record<string, ShownPage | null>>({});
@@ -458,28 +458,17 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
   const doneRef = useRef(() => {});
   // The chat's agent wants its browser and none is on screen (mockups/browser-agent-navigate.html):
   // Preview opens, empty; Lotus then tells its bar where to go.
-  const openForAgent = (chat: string | null) => {
+  const openForAgent = ({ chat }: { chat: string | null }) => {
     if (!chat || !active || active.id !== chat || inPane || api || cwd === null) return;
     workbench.show("preview");
   };
-  const openForAgentRef = useRef(openForAgent);
+  useAgentOpen(openForAgent);
+  // Loaded while this chat was not on screen: its Preview opens at that page.
+  useAgentPages((slot, url) => setUrls((u) => ({ ...u, [slot]: url })));
   useEffect(() => {
     toggleRef.current = toggleStage;
     workbenchRef.current = { toggle: toggleWorkbench, wb: workbench, open: wbOpen, wide };
-    openForAgentRef.current = openForAgent;
   });
-  useEffect(() => {
-    let live = true;
-    let off: (() => void) | undefined;
-    void listenBrowserAgentOpen(({ chat }) => openForAgentRef.current(chat)).then((un) => {
-      if (live) off = un;
-      else safeTauriUnlisten(un);
-    });
-    return () => {
-      live = false;
-      safeTauriUnlisten(off);
-    };
-  }, []);
   const capture = usePickCapture({
     onPick: ({ saveTo: threadId }, picked) => setPicks((all) => ({ ...all, [threadId]: addPick(all[threadId] ?? [], picked) })),
     onNote: ({ saveTo: threadId }, note) => setFill((f) => ({ threadId, text: note, n: (f?.n ?? 0) + 1, append: true })),

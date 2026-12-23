@@ -33,5 +33,14 @@ A park is an explicit `parked: true` on the bounds, never a size.
 A test (`every_page_webview_is_guarded`) counts the webviews each owner makes against its `guard`
 calls, so a new place that makes a page webview cannot skip the guards silently.
 
+**Amended 2026-12-23: a parked page an agent uses is awake.** A chat's agent keeps working while the
+human reads another chat, so its page must load and run with no bar on screen
+(`browser_agent_nav/background.rs`). A page hidden with `setHidden` gets no animation frames and about
+one timer tick every second or two; one that is only off-window runs at full speed (measured in a
+standalone WKWebView probe on macOS 27). So `wake(webview)` shows a parked page off-window, and it
+sleeps again two minutes after the last agent use. The binding of a chat's agent outlives its bar
+while the page lives. With no bar there is nobody to ask: a step that needs a yes is refused at once,
+never allowed.
+
 **Not decided here:** a sweep when a whole window is destroyed, and one policy/approval/screenshot
 store for all browser kinds. Both need a probe first.

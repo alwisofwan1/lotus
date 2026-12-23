@@ -30,6 +30,7 @@ async fn closing_a_preview_forgets_everything_kept_for_it() {
     let label = "lotus-browser-embed-main-chat";
     app.state::<BrowserTargetRegistry>().opened(label, Owner::Preview, bounds(), "https://example.com".parse().unwrap());
     app.state::<BrowserAgents>().bind(label, Some((Grantee::Chat("c1".into()), "Claude".into())));
+    app.state::<BrowserAgents>().unmount(label, true);
     let token = app.state::<LocalFileServeStore>().register(label, std::env::temp_dir());
     let read = app.state::<PageRpc>().call(label);
 
@@ -81,4 +82,20 @@ fn every_page_webview_is_guarded() {
         let guarded = source.matches("lifecycle::guard(").count();
         assert_eq!(made, guarded, "{file}: {made} webviews made, {guarded} guarded");
     }
+}
+
+/// A parked page is asleep until an agent uses it, and sleeps again once that use is old.
+#[test]
+fn a_parked_browser_is_awake_only_while_an_agent_uses_it() {
+    let targets = BrowserTargetRegistry::default();
+    targets.opened("a", Owner::Preview, bounds(), "https://example.com".parse().unwrap());
+    assert!(!targets.wake("a"), "on screen: nothing to wake");
+    targets.park("a");
+    assert!(targets.wake("a"));
+    assert!(!targets.wake("a"), "awake already");
+    assert_eq!(targets.may_sleep("a", Duration::from_secs(60)), Some(false));
+    assert_eq!(targets.may_sleep("a", Duration::ZERO), Some(true));
+    assert!(targets.wake("a"), "asleep again");
+    targets.unpark("a");
+    assert_eq!(targets.may_sleep("a", Duration::ZERO), None, "the human sees it now");
 }

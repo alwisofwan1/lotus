@@ -9,13 +9,15 @@
 //! leaves no grant, pending read or served folder behind. Before this the standalone window had
 //! none of the guards (seen 2026-12-14), and each close forgot a different registry.
 
+use std::time::Duration;
+
 use tauri::{AppHandle, LogicalPosition, Manager, Runtime, Webview};
 
 use crate::browser_targets::BrowserTargetRegistry;
 use crate::AppError;
 
 /// Where a hidden browser waits: far outside any window, at its real size.
-const PARKED_AT: f64 = -100_000.0;
+pub(crate) const PARKED_AT: f64 = -100_000.0;
 
 /// Which kind of Lotus Browser a webview is, for the guards it gets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +73,43 @@ pub(crate) fn park<R: Runtime>(webview: &Webview<R>) -> Result<(), AppError> {
     }
     pause_all_media(webview);
     hide_off_window(webview)
+}
+
+/// How long a parked browser stays awake after an agent last used it.
+const AWAKE_FOR: Duration = Duration::from_secs(120);
+
+/// Lets a parked browser run at full speed while an agent uses it, still off-window. A hidden
+/// WKWebView gets no animation frames and about one timer tick every second or two; one that is
+/// only off-window runs like a page on screen (measured on macOS 27: 936 frames in 15 s against
+/// 1). It sleeps again [`AWAKE_FOR`] after the last use. Does nothing to a browser on screen.
+pub(crate) fn wake<R: Runtime>(webview: &Webview<R>) {
+    let Some(targets) = webview.app_handle().try_state::<BrowserTargetRegistry>() else { return };
+    if !targets.wake(webview.label()) {
+        return;
+    }
+    // Off-window first: shown where it was, it would cover what the human sees now.
+    let parked = tauri::Position::Logical(LogicalPosition::new(PARKED_AT, PARKED_AT));
+    if let Err(err) = webview.set_position(parked).and_then(|()| webview.show()) {
+        eprintln!("[Preview] could not wake a parked browser: {err}");
+        return;
+    }
+    let (app, label) = (webview.app_handle().clone(), webview.label().to_string());
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(AWAKE_FOR / 4).await;
+            match app.state::<BrowserTargetRegistry>().may_sleep(&label, AWAKE_FOR) {
+                Some(false) => {}
+                Some(true) => {
+                    if let Some(webview) = app.get_webview(&label) {
+                        pause_all_media(&webview);
+                        let _ = hide_off_window(&webview);
+                    }
+                    return;
+                }
+                None => return,
+            }
+        }
+    });
 }
 
 /// A browser that is closing, and the key its owner keeps its state under.

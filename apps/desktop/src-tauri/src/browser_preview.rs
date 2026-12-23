@@ -121,7 +121,7 @@ fn sanitize_label(value: &str) -> String {
 /// localhost serve route the Canvas Browser uses, confined to `root` (the chat's folder). The
 /// address bar keeps the `file://` URL. The preview's label owns one random serve token,
 /// removed on close.
-fn serve_local_file<R: Runtime>(
+pub(crate) fn serve_local_file<R: Runtime>(
     app: &AppHandle<R>,
     owner: &str,
     value: &str,

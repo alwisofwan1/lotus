@@ -31,8 +31,8 @@ pub const ASK_DONE_EVENT: &str = "browser-preview-agent-ask-done";
 /// How long a question waits for the human.
 pub const ASK_TIMEOUT: Duration = Duration::from_secs(120);
 
-pub const NOT_SHARED: &str = "No Lotus browser is open next to you. Ask the human to open the browser \
-in this chat or Code workspace. For automated tests, use Playwright instead.";
+pub const NOT_SHARED: &str = "No Lotus browser is open next to you. Open a page with \
+lotus_browser_navigate first. For automated tests, use Playwright instead.";
 
 pub type Refused = (StatusCode, String);
 
@@ -43,6 +43,8 @@ pub struct Bound {
     /// What the cursor says when no pane names the agent (a chat's agent).
     pub name: String,
     pub paused: bool,
+    /// Its bar is in the window now, so a question has somewhere to show.
+    pub mounted: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -112,9 +114,27 @@ impl BrowserAgents {
             Some((grantee, name)) => {
                 // Same agent again (a re-render): keep its pause.
                 let paused = inner.bound.get(label).filter(|b| b.grantee == grantee).is_some_and(|b| b.paused);
-                inner.bound.insert(label.to_string(), Bound { grantee, name, paused });
+                inner.bound.insert(label.to_string(), Bound { grantee, name, paused, mounted: true });
             }
         }
+    }
+
+    /// The bar is gone. A chat keeps its page, so its agent goes on in it, with the same pause;
+    /// `has_page` false, or a Code pane, ends the binding.
+    pub fn unmount(&self, label: &str, has_page: bool) {
+        let mut inner = self.lock();
+        match inner.bound.get_mut(label) {
+            Some(bound) if has_page && matches!(bound.grantee, Grantee::Chat(_)) => bound.mounted = false,
+            _ => {
+                inner.bound.remove(label);
+            }
+        }
+    }
+
+    /// Lotus made this page itself, with no bar. A bar that is there already stays as it is.
+    pub fn bind_unseen(&self, label: &str, grantee: Grantee, name: &str) {
+        let bound = Bound { grantee, name: name.to_string(), paused: false, mounted: false };
+        self.lock().bound.entry(label.to_string()).or_insert(bound);
     }
 
     pub fn bound(&self, label: &str) -> Option<Bound> {
@@ -185,8 +205,11 @@ impl BrowserAgents {
     pub fn closed(&self, label: &str) {
         let mut inner = self.lock();
         inner.page_starts.remove(label);
-        // Its grant goes too: a new page at the same slot is shared only when bound again.
-        inner.bound.remove(label);
+        // Its binding goes too, unless its bar is still there: that bar binds only when it mounts,
+        // so a page closed to make room and loaded again was lost to its agent.
+        if inner.bound.get(label).is_some_and(|bound| !bound.mounted) {
+            inner.bound.remove(label);
+        }
         // Every open question for it ends: the waiting agent hears "nobody answered".
         inner.asks.retain(|_, p| p.view.label != label);
     }
@@ -200,7 +223,10 @@ pub(crate) fn agents<R: Runtime, M: Manager<R>>(manager: &M) -> tauri::State<'_,
 
 pub fn bind<R: Runtime>(app: &AppHandle<R>, window: &Window<R>, slot: Option<&str>, bound: Option<(Grantee, String)>) {
     let label = embedded_browser_preview_slot_label(window.label(), slot);
-    agents(app).bind(&label, bound);
+    match bound {
+        None => agents(app).unmount(&label, app.get_webview(&label).is_some()),
+        bound => agents(app).bind(&label, bound),
+    }
 }
 
 /// What the eye in the bar shows for the page this browser has now.
@@ -362,6 +388,7 @@ pub async fn admit<R: Runtime>(
     if let Some(dialog) = app.try_state::<crate::browser_dialog::PageDialogs>().and_then(|d| d.open_on(&label)) {
         return Err((StatusCode::CONFLICT, crate::browser_dialog::agent_note(&dialog)));
     }
+    crate::browser_preview::lifecycle::wake(&webview);
     let bound = agents(app).bound(&label).ok_or((StatusCode::FORBIDDEN, NOT_SHARED.to_string()))?;
     let agent = agent_name(pane_name, &bound);
     let page = current_page(&webview)?;
@@ -393,7 +420,7 @@ pub async fn admit<R: Runtime>(
                 Some(Answer::Deny) => {
                     return Err((StatusCode::FORBIDDEN, format!("The human said no to {site}. Do not retry; ask in chat.")))
                 }
-                None => return Err(no_answer()),
+                None => return Err(no_answer(app, &label)),
             }
             same_page(&webview, &page)?;
         }
@@ -414,13 +441,30 @@ fn same_page<R: Runtime>(webview: &Webview<R>, before: &Url) -> Result<(), Refus
     Ok(())
 }
 
-pub(crate) fn no_answer() -> Refused {
-    (StatusCode::REQUEST_TIMEOUT, "Nobody answered in 2 minutes. Nothing was done. Ask in chat.".into())
+pub(crate) fn no_answer<R: Runtime>(app: &AppHandle<R>, label: &str) -> Refused {
+    if has_bar(app, label) {
+        return (StatusCode::REQUEST_TIMEOUT, "Nobody answered in 2 minutes. Nothing was done. Ask in chat.".into());
+    }
+    (
+        StatusCode::CONFLICT,
+        "This step needs the human's yes, but this chat's Preview is closed, so they cannot see the question. \
+Nothing was done. Ask them in chat to open the Preview, or to trust the site in Settings › Browser, then try again."
+            .into(),
+    )
 }
 
-/// Puts one question in the browser bar and waits. `None`: nobody answered, or the browser closed.
+/// Whether a bar can show a question about this browser.
+pub(crate) fn has_bar<R: Runtime>(app: &AppHandle<R>, label: &str) -> bool {
+    agents(app).bound(label).is_some_and(|bound| bound.mounted)
+}
+
+/// Puts one question in the browser bar and waits. `None`: nobody answered, the browser closed, or
+/// it has no bar to ask in ([`no_answer`] says which).
 /// With no page yet (`webview` absent) every window hears it; each bar keeps only its own label.
 pub(crate) async fn ask<R: Runtime>(app: &AppHandle<R>, webview: Option<&Webview<R>>, view: AskView) -> Option<Answer> {
+    if !has_bar(app, &view.label) {
+        return None;
+    }
     let id = view.id.clone();
     let label = view.label.clone();
     let receiver = agents(app).open_ask(view.clone());
@@ -521,7 +565,7 @@ pub async fn act<R: Runtime>(
                 let _ = webview.eval("globalThis.__lotusAgent && globalThis.__lotusAgent.rest()");
                 return Err((StatusCode::FORBIDDEN, format!("The human denied: {what}. Do not retry; ask in chat.")));
             }
-            None => return Err(no_answer()),
+            None => return Err(no_answer(app, &label)),
         }
     } else {
         tokio::time::sleep(GLIDE).await;

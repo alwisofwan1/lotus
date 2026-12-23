@@ -4,7 +4,10 @@
 //! Opening goes through the frontend, which owns the address a Preview shows: Lotus asks the
 //! browser's bar to go there (`NAVIGATE_EVENT`), exactly as if the human typed it. With no browser
 //! on screen yet, Lotus first asks the Chat or the Code workspace to open one (`OPEN_EVENT`).
+//! When that browser is not on screen, Lotus loads the page itself (`background`).
 //! Trusted sites open at once; any other site asks in the bar first, as `browser_agent` does.
+
+mod background;
 
 use axum::http::StatusCode;
 use serde::Deserialize;
@@ -14,12 +17,14 @@ use tokio::time::{Duration, Instant};
 
 use crate::browser_agent::{
     admit, agent_color, agent_name, agents, allowed_here, ask, choose_target, current_page, no_answer, page_call,
-    page_script, Admitted, Answer, AskKind, AskView, Refused, NOT_SHARED,
+    page_script, Admitted, Answer, AskKind, AskView, Refused,
 };
 use crate::browser_agent_policy::{self as policy, gate, Gate, Need, PAUSED};
 use crate::browser_page_rpc::PageRpc;
 use crate::browser_preview::{normalize_browser_preview_url, targets};
 use crate::browser_targets::{origin_of, Reader};
+
+pub use background::Home;
 
 /// To every window: open a browser for this chat or workspace. `{chat, workspace, paneId}`.
 pub const OPEN_EVENT: &str = "browser-preview-agent-open";
@@ -129,7 +134,13 @@ fn bound_surfaces<R: Runtime>(app: &AppHandle<R>, reader: &Reader) -> Vec<String
     agents(app).shared_with(reader)
 }
 
-/// A browser next to the agent: the one there is, or one the Chat or Code workspace opens now.
+/// Asks the Chat or Code workspace to show the agent's browser. A chat not on screen does nothing.
+fn show<R: Runtime>(app: &AppHandle<R>, reader: &Reader, pane: Option<&str>) {
+    let _ = app.emit(OPEN_EVENT, json!({ "chat": reader.chat, "workspace": reader.workspace, "paneId": pane }));
+}
+
+/// A browser next to the agent: the one there is, or one the Chat or Code workspace opens now. For
+/// a chat not on screen it is the one its Preview will use, which `background` makes.
 async fn surface<R: Runtime>(
     app: &AppHandle<R>,
     reader: &Reader,
@@ -138,21 +149,30 @@ async fn surface<R: Runtime>(
 ) -> Result<String, Refused> {
     let mut shared = bound_surfaces(app, reader);
     if shared.is_empty() && asked.map(str::trim).filter(|t| !t.is_empty()).is_none() {
-        let _ = app.emit(OPEN_EVENT, json!({ "chat": reader.chat, "workspace": reader.workspace, "paneId": pane }));
-        let deadline = Instant::now() + OPEN_WAIT;
+        show(app, reader, pane);
+        let unseen = background::chat_label(reader);
+        let deadline = Instant::now() + if unseen.is_some() { background::CHAT_BAR_WAIT } else { OPEN_WAIT };
         while shared.is_empty() && Instant::now() < deadline {
             tokio::time::sleep(POLL).await;
             shared = bound_surfaces(app, reader);
         }
         if shared.is_empty() {
+            if let Some(label) = unseen {
+                return Ok(label);
+            }
             return Err((
                 StatusCode::CONFLICT,
-                "Lotus could not open a browser next to you. Ask the human to open the Preview (Chat) or a Browser pane (Code)."
+                "Lotus could not open a browser next to you. Ask the human to open a Browser pane in your workspace."
                     .into(),
             ));
         }
     }
-    choose_target(&shared, asked)
+    let label = choose_target(&shared, asked)?;
+    // Closed by the human since: a page the agent moves is worth seeing, if its chat is on screen.
+    if !crate::browser_agent::has_bar(app, &label) {
+        show(app, reader, pane);
+    }
+    Ok(label)
 }
 
 /// Opens `url` in the browser next to the agent, asking first for a site that is not trusted.
@@ -161,6 +181,7 @@ pub async fn navigate<R: Runtime>(
     reader: &Reader,
     pane: Option<&str>,
     pane_name: Option<String>,
+    home: Home,
     req: NavRequest,
 ) -> Result<Value, Refused> {
     if let Some(history) = req.history {
@@ -173,6 +194,8 @@ pub async fn navigate<R: Runtime>(
     // An address is checked before any browser opens; a relative path needs the open page first.
     let absolute = if is_relative(raw) {
         None
+    } else if crate::canvas_browser_local_files::is_file_url(raw) {
+        Some(background::local_file(raw, home.folder.as_deref())?)
     } else {
         Some(normalize_browser_preview_url(raw).map_err(|err| (StatusCode::BAD_REQUEST, err.to_string()))?)
     };
@@ -190,13 +213,18 @@ pub async fn navigate<R: Runtime>(
             resolve_relative(raw, current.as_ref()).map_err(|why| (StatusCode::BAD_REQUEST, why))?
         }
     };
-    let bound = agents(app).bound(&label).ok_or((StatusCode::FORBIDDEN, NOT_SHARED.to_string()))?;
-    if bound.paused {
+    // No binding: a page nobody has opened yet, so nobody paused it either.
+    let bound = agents(app).bound(&label);
+    if bound.as_ref().is_some_and(|b| b.paused) {
         return Err((StatusCode::FORBIDDEN, PAUSED.into()));
     }
-    let agent = agent_name(pane_name, &bound);
+    let agent = match &bound {
+        Some(bound) => agent_name(pane_name, bound),
+        None => pane_name.or_else(|| home.name.clone()).unwrap_or_else(|| "Agent".into()),
+    };
     let site = policy::site_of(&dest).unwrap_or_else(|| dest.to_string());
-    let approved = policy::is_trusted(&policy, &dest) || allowed_here(app, &label, &dest);
+    // A file is inside the agent's own folder (`local_file`), which it can read anyway.
+    let approved = dest.scheme() == "file" || policy::is_trusted(&policy, &dest) || allowed_here(app, &label, &dest);
     let mut grant = false;
     if !approved {
         let view = AskView {
@@ -215,7 +243,7 @@ pub async fn navigate<R: Runtime>(
             Some(Answer::Deny) => {
                 return Err((StatusCode::FORBIDDEN, format!("The human said no to {site}. Do not retry; ask in chat.")))
             }
-            None => return Err(no_answer()),
+            None => return Err(no_answer(app, &label)),
         }
     }
 
@@ -225,11 +253,13 @@ pub async fn navigate<R: Runtime>(
     let moved = started.notified();
     tokio::pin!(moved);
     moved.as_mut().enable();
-    let _ = app.emit(NAVIGATE_EVENT, json!({ "label": label, "url": dest.to_string() }));
 
-    let budget = wait_budget(req.wait_ms, Duration::from_secs(20));
-    let deadline = Instant::now() + budget;
-    let start_deadline = Instant::now() + START_WAIT.min(budget);
+    let deadline = Instant::now() + wait_budget(req.wait_ms, Duration::from_secs(20));
+    if dest.scheme() != "file" {
+        background::reachable(&dest, deadline).await?;
+    }
+    background::load(app, reader, &label, &dest, &home, deadline).await?;
+    let start_deadline = deadline.min(Instant::now() + START_WAIT);
     let mut began = false;
     while Instant::now() < start_deadline {
         let now = app.get_webview(&label).and_then(|w| crate::browser_page_guard::page_url(&w));
@@ -245,14 +275,22 @@ pub async fn navigate<R: Runtime>(
     let Some(webview) = app.get_webview(&label).filter(|_| began) else {
         return Err((
             StatusCode::GATEWAY_TIMEOUT,
-            "The browser did not start loading. It may be hidden, or its server may not answer yet.".into(),
+            format!("{} did not send a page in time. Its server accepts the connection but may be busy. Try again, or check the server.", short(&dest)),
         ));
     };
     let phase = wait_loaded(app, &label, deadline).await;
     if grant {
-        targets(app).grant_read(&label, bound.grantee.clone(), &dest);
+        if let Some(bound) = agents(app).bound(&label) {
+            targets(app).grant_read(&label, bound.grantee, &dest);
+        }
     }
-    Ok(arrived(&webview, &label, phase))
+    let mut out = arrived(&webview, &label, phase);
+    if targets(app).is_parked(&label) {
+        // Nobody chose to hear it: a page may start its sound on its own.
+        crate::browser_preview::lifecycle::pause_all_media(&webview);
+        out["background"] = json!(true);
+    }
+    Ok(out)
 }
 
 /// Back, forward or reload, on a page the agent may act on.
@@ -417,6 +455,8 @@ fn may_read<R: Runtime>(app: &AppHandle<R>, label: &str, page: &Url) -> bool {
 /// One look at the page: its `readyState`, and whether a text is there. `None`: no answer (a page
 /// between two documents answers nothing).
 async fn check<R: Runtime>(app: &AppHandle<R>, webview: &Webview<R>, condition: &Value) -> Option<Value> {
+    // The human may close the Preview while the agent waits; the page must not fall asleep then.
+    crate::browser_preview::lifecycle::wake(webview);
     let rpc = app.try_state::<PageRpc>()?.inner().clone();
     let condition = condition.to_string();
     page_call(webview, &rpc, CHECK_BUDGET, |id| {

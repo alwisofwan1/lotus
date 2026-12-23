@@ -7,6 +7,7 @@
 use crate::browser_preview::BrowserPreviewBounds;
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 use tauri::Url;
 
 /// Who a browser belongs to. This decides its cookie jar and where a pick from it goes.
@@ -48,6 +49,8 @@ struct Target {
     owner: Owner,
     bounds: BrowserPreviewBounds,
     parked: bool,
+    /// An agent last used it while parked: it runs at full speed off-window until this is old.
+    awake: Option<Instant>,
     /// The address last asked for, and whether a page from it has committed yet.
     url: Option<Url>,
     committed: bool,
@@ -107,6 +110,7 @@ impl BrowserTargetRegistry {
                 owner,
                 bounds,
                 parked: false,
+                awake: None,
                 url: Some(url),
                 committed: false,
                 picking: false,
@@ -187,6 +191,7 @@ impl BrowserTargetRegistry {
             owner: Owner::Preview,
             bounds,
             parked: false,
+            awake: None,
             url: None,
             committed: true,
             picking: false,
@@ -199,6 +204,7 @@ impl BrowserTargetRegistry {
     pub fn park(&self, label: &str) {
         if let Some(target) = self.lock().get_mut(label) {
             target.parked = true;
+            target.awake = None;
         }
     }
 
@@ -207,8 +213,28 @@ impl BrowserTargetRegistry {
         self.lock().get_mut(label).and_then(|target| {
             let was = target.parked;
             target.parked = false;
+            target.awake = None;
             was.then_some(target.bounds)
         })
+    }
+
+    /// An agent uses a parked browser now. True when it was asleep, so the caller must wake it.
+    pub fn wake(&self, label: &str) -> bool {
+        match self.lock().get_mut(label) {
+            Some(target) if target.parked => target.awake.replace(Instant::now()).is_none(),
+            _ => false,
+        }
+    }
+
+    /// Whether an awake browser may sleep again: `None` when it is no longer parked and awake.
+    pub fn may_sleep(&self, label: &str, idle: Duration) -> Option<bool> {
+        let mut targets = self.lock();
+        let target = targets.get_mut(label).filter(|target| target.parked)?;
+        let due = target.awake?.elapsed() >= idle;
+        if due {
+            target.awake = None;
+        }
+        Some(due)
     }
 
     pub fn is_parked(&self, label: &str) -> bool {

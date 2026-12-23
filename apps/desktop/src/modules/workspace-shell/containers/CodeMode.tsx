@@ -21,15 +21,15 @@ import {
   type ShellModeStatus,
 } from "@/modules/workspace-shell";
 import { PaneBody } from "@/modules/workspace-shell/components/PaneBody";
+import { useAgentOpen, useAgentPages } from "@/modules/chat/ui/agent-pages";
 import { PickChip } from "@/modules/chat/ui/ChatPreview";
 import { usePickCapture } from "@/modules/chat/ui/usePickCapture";
 import { addPick, addressOf, type Pick } from "@/modules/chat/domain/preview";
 import { codeBrowserSlot } from "@/modules/codespace/services/webview-registry";
 import { browserOwner, browserPaneForLink, shortAddress, withBrowserPicks, type LinkAgent } from "@/modules/workspace-shell/services/browser-link";
-import { listenBrowserAgentOpen, readBrowserPageSelection, type BrowserAnnotationPayload } from "@/lib/tauri/browser-preview";
+import { readBrowserPageSelection, type BrowserAnnotationPayload } from "@/lib/tauri/browser-preview";
 import { selectionToAdd, withPage, type PageChipState, type ShownPage } from "@/modules/chat/domain/page-context";
 import { PageChips } from "@/modules/chat/ui/PageChips";
-import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 import { RailEmptyState } from "@/modules/workspace-shell/components/RailEmptyState";
 import { beginPaneDrag } from "@/modules/workspace-shell/services/pane-drag";
 import { RailPaneMenu, regroupOptions, type RailPaneAction, type RegroupAction } from "@/modules/workspace-shell/components/RailPaneMenu";
@@ -1351,22 +1351,9 @@ export function CodeMode({
     const browserId = browserPaneForLink(workspace.cells, paneId) ?? addCellPane(workspace.id, "browser", paneId ?? undefined);
     if (isWorkspaceZoomed(workspace)) moveFocusToPane(browserId);
   };
-  const openBrowserForAgentRef = useRef(openBrowserForAgent);
-  useEffect(() => {
-    openBrowserForAgentRef.current = openBrowserForAgent;
-  });
-  useEffect(() => {
-    let live = true;
-    let off: (() => void) | undefined;
-    void listenBrowserAgentOpen(({ workspace, paneId }) => openBrowserForAgentRef.current(workspace, paneId)).then((un) => {
-      if (live) off = un;
-      else safeTauriUnlisten(un);
-    });
-    return () => {
-      live = false;
-      safeTauriUnlisten(off);
-    };
-  }, []);
+  useAgentOpen(({ workspace, paneId }) => openBrowserForAgent(workspace, paneId));
+  // Kept here too: Chat may not have been opened yet, and its agent's page must still be known.
+  useAgentPages(() => {});
   const workspaceStackRef = useCallback((node: HTMLDivElement | null) => {
     gridRef(node);
     linkSurfaceRef(node);

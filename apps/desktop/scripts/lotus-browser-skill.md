@@ -23,6 +23,9 @@ browser. The `lotus` MCP server's instructions start with where you run.
 
 1. `lotus_browser_navigate` with the URL (in Canvas, `lotus_browser_open` the first time). In Chat
    and Code it opens the Preview or a Browser pane when none is on screen.
+   A `file://` page opens too, from inside this chat's or pane's folder only. When the human looks at
+   another chat, the page loads in the background (`"background": true`) and they see it when they open
+   the Preview. A site that is not trusted cannot be asked about then: ask in chat, do not retry.
 2. `lotus_browser_snapshot`, then `lotus_browser_click`, `lotus_browser_type` and the other
    `lotus_browser_*` actions with a `ref` from the latest snapshot. In Chat and Code there are also
    `wait_for`, `scroll`, `hover`, `back`, `forward` and `reload`. `lotus_browser_targets` lists the
