@@ -26,6 +26,8 @@ import { DockAutomation } from "./DockAutomation";
 import { PrReviewForm, ScheduledPromptForm } from "./AutomationForms";
 import { InboxTab } from "./InboxTab";
 import { InstalledTab } from "./InstalledTab";
+import { LotusBotAutomation } from "./LotusBotAutomation";
+import { lotusBotSentence } from "../services/lotusbot-kinds";
 
 /**
  * Automations: three places in one top bar — Today (what waits for you, with what runs now on
@@ -328,6 +330,15 @@ export function AutomationSurface({
               </button>
             ) : null}
           </>,
+        );
+      }
+      if (lotusBotSentence(channel)) {
+        return scroll(
+          <>
+            {notices}
+            <LotusBotAutomation automation={channel} runs={state.runs} client={client} onBack={() => go({ kind: "all" })} />
+          </>,
+          "page",
         );
       }
       if (dock) {

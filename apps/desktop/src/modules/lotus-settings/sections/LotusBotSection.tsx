@@ -10,6 +10,7 @@ import { LotusBotMemorySection } from "./LotusBotMemorySection";
 import { LotusBotMorningSection } from "./LotusBotMorningSection";
 import { LotusBotProfileSection } from "./LotusBotProfileSection";
 import { LotusBotSoulSection } from "./LotusBotSoulSection";
+import { LotusBotWatchSection } from "./LotusBotWatchSection";
 
 /** ADR-0070 §14: the default number of LotusBot's threads that run at once. */
 const DEFAULT_MAX_RUNNING = 3;
@@ -39,6 +40,7 @@ export function LotusBotSection() {
             <LotusBotProfileSection />
             <LotusBotMemorySection capKb={capKb} />
             <LotusBotMorningSection />
+            <LotusBotWatchSection />
             <SettingsSection label="Runs on" description="Claude. A change applies from LotusBot's next message.">
               <SettingSelectRow
                 title="Model"

@@ -321,7 +321,7 @@ impl ActionKind for MorningSummaryAction {
                         automation_name: ctx.automation.name.clone(),
                         run_id: ctx.run_id.clone(),
                         text: text.clone(),
-                        brief: Some(brief.clone()),
+                        card: Some(crate::lotusbot::LotusBotCard::Brief(brief.clone())),
                     })
                     .await
                 {

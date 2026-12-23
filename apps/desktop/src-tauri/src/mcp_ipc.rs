@@ -1853,7 +1853,7 @@ struct AppendBridgeTaskFeedbackEventRequest {
 /// (`api_server/handlers/tasks.rs`, an agent's `curl`) are how agents write, and the tracker
 /// otherwise only learned of it when somebody pressed Refresh. The UI's own writes go
 /// through Tauri commands and never reach here, so it does not hear its own edits echoed back.
-const TASKS_CHANGED_EVENT: &str = "tasks://changed";
+pub(crate) const TASKS_CHANGED_EVENT: &str = "tasks://changed";
 
 pub(crate) fn announce_task_changed(state: &SharedState, task: &crate::bridge_tasks::BridgeTask) {
     // No window yet (tests, early boot) is not an error: there is nobody to tell.

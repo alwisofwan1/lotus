@@ -1,0 +1,104 @@
+/* LotusBot tells what needs the user (ADR-0072, mockups/lotusbot-slack-watch.html): words first,
+   a small tool only where one helps. One colour only: a person's dot, set inline. */
+.story-row { padding-block: 18px 6px; }
+.story { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px; }
+.story-avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--ds-bg-soft); font-size: 19px; line-height: 1; }
+.story-body p { margin: 0 0 12px; color: var(--ds-text); font-size: 15.5px; line-height: 1.6; text-wrap: pretty; }
+.story-body p.story-from { margin: 0 0 4px; color: var(--ds-text-quiet); font-size: 12px; }
+.story-body p.story-soft { color: var(--ds-text-muted); font-size: 14.5px; }
+.story-body p.story-done { color: var(--ds-text-secondary); }
+.story-done b { color: var(--ds-success); font-weight: 600; }
+.story-body p.story-error { margin: 4px 0 6px; color: var(--ds-danger); font-size: 13px; }
+.story-body section { margin: 0 0 30px; animation: story-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.story-body section:nth-of-type(2) { animation-delay: 0.18s; }
+.story-body section:nth-of-type(n + 3) { animation-delay: 0.36s; }
+@keyframes story-in { from { opacity: 0; transform: translateY(8px); } }
+
+/* The person: their name opens what they wrote */
+.story-dot { display: inline-grid; flex: none; place-items: center; width: 19px; height: 19px; border-radius: 50%; font-size: 10.5px; font-weight: 700; line-height: 1; }
+.story-person { display: inline; padding: 0; border: 0; border-bottom: 1px solid var(--ds-border); background: none; color: inherit; font: inherit; font-weight: 600; line-height: 1.35; cursor: pointer; }
+.story-person:hover, .story-person[aria-expanded="true"] { border-color: var(--ds-text); }
+.story-person .story-dot { margin-right: 5px; vertical-align: 1px; }
+.story-quote { width: fit-content; max-width: 100%; margin: 0 0 14px; padding: 9px 14px; border-radius: 4px 16px 16px; background: var(--ds-bg-soft); color: var(--ds-text-secondary); font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+.story-quote small { display: block; color: var(--ds-text-quiet); font-size: 12px; }
+
+/* Buttons */
+.story-btn { padding: 6px 12px; border: 0; border-radius: 8px; background: none; color: var(--ds-text); font: inherit; font-size: 13px; cursor: pointer; }
+.story-btn--primary { background: var(--ds-text); color: var(--ds-bg); font-weight: 500; }
+.story-btn--primary:hover { background: color-mix(in oklab, var(--ds-text) 88%, var(--ds-bg)); }
+.story-btn--ghost { color: var(--ds-text-muted); }
+.story-btn--ghost:hover { background: var(--ds-bg-soft); color: var(--ds-text); }
+.story-btn:disabled { opacity: 0.5; cursor: default; }
+.story-link { padding: 0; border: 0; background: none; color: var(--ds-text-muted); font: inherit; font-size: 13px; text-decoration: underline; text-decoration-color: var(--ds-border); text-underline-offset: 3px; cursor: pointer; }
+.story-link:hover { color: var(--ds-text); }
+.story-link--open { margin-top: 2px; }
+.story-link + .story-link--open { margin-left: 14px; }
+.story-links { display: flex; gap: 14px; }
+.story-space { flex: 1; }
+:is(.story, .story-slip) :is(button, select, input):focus-visible { outline: 2px solid var(--ds-text); outline-offset: 2px; }
+
+/* Time left */
+.story-time { margin: 0 0 16px; padding-top: 4px; }
+.story-rail { position: relative; height: 8px; margin: 30px 6px 8px; border-radius: 9px; background: var(--ds-bg-soft); }
+.story-rail-fill { position: absolute; inset: 0 auto 0 0; border-radius: 9px; background: var(--ds-text); transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+.story-rail-mark { position: absolute; top: -27px; color: var(--ds-text); font-size: 12px; font-weight: 600; white-space: nowrap; transform: translateX(-50%); transition: left 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+.story-time[data-tone="declined"] .story-rail-mark { color: var(--ds-text-muted); }
+.story-time[data-tone="passed"] .story-rail-mark { color: var(--ds-warning); }
+.story-rail-ends { display: flex; justify-content: space-between; gap: 12px; color: var(--ds-text-quiet); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* Answers */
+.story-picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.story-pill { padding: 7px 14px; border: 0; border-radius: 99px; background: var(--ds-surface); box-shadow: 0 0 0 1px var(--ds-border-subtle); color: var(--ds-text); font: inherit; font-size: 13.5px; cursor: pointer; }
+.story-pill:hover { background: var(--ds-bg-soft); }
+.story-pill[aria-pressed="true"] { background: var(--ds-text); color: var(--ds-bg); }
+.story-write { padding: 12px 12px 10px 14px; border-radius: 14px; background: var(--ds-surface); box-shadow: 0 0 0 1px var(--ds-border-subtle); }
+.story-write:focus-within { box-shadow: 0 0 0 1.5px var(--ds-text); }
+.story-write textarea { display: block; width: 100%; min-height: 46px; max-height: 240px; padding: 0; border: 0; outline: 0; background: none; color: var(--ds-text); font: inherit; font-size: 14.5px; line-height: 1.55; resize: none; }
+.story-write-foot { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 6px; }
+.story-write-foot .story-link { margin-right: 12px; }
+.story-tone { padding: 4px 9px; border: 0; border-radius: 7px; background: none; color: var(--ds-text-muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+.story-tone[aria-pressed="true"] { background: var(--ds-bg-soft); color: var(--ds-text); font-weight: 600; }
+.story-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 0 0 14px; }
+.story-slot { padding: 11px 13px; border: 0; border-radius: 12px; background: var(--ds-surface); box-shadow: 0 0 0 1px var(--ds-border-subtle); color: var(--ds-text); font: inherit; text-align: left; cursor: pointer; }
+.story-slot b { display: block; font-size: 16px; font-weight: 600; }
+.story-slot small { color: var(--ds-text-muted); font-size: 12.5px; }
+.story-slot:hover { background: var(--ds-bg-soft); }
+.story-slot[aria-pressed="true"] { background: var(--ds-text); color: var(--ds-bg); }
+.story-slot[aria-pressed="true"] small { color: inherit; opacity: 0.75; }
+
+/* A task to keep */
+.story-note { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; margin: 0 0 8px; padding: 12px 14px; border-radius: 14px; background: var(--ds-surface); box-shadow: 0 0 0 1px var(--ds-border-subtle); }
+.story-note input { width: 100%; padding: 0; border: 0; border-bottom: 1px solid transparent; outline: 0; background: none; color: var(--ds-text); font: inherit; font-size: 14.5px; font-weight: 600; }
+.story-note input:focus { border-color: var(--ds-text); outline: 0; }
+.story-note small { grid-column: 1; color: var(--ds-text-muted); font-size: 12.5px; }
+.story-note select { max-width: 180px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.story-note .story-btn { grid-row: 1 / span 2; grid-column: 2; }
+
+/* Good news */
+.story-cheer { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.story-cheer li { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
+.story-cheer .story-dot { width: 24px; height: 24px; font-size: 12px; }
+.story-cheer-text { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--ds-text-secondary); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.story-cheer-text:hover { color: var(--ds-text); }
+.story-cheer-text b { color: var(--ds-text); font-weight: 600; }
+.story-emoji { padding: 3px 9px; border: 0; border-radius: 99px; background: none; box-shadow: 0 0 0 1px var(--ds-border-subtle); color: var(--ds-text-muted); font: inherit; font-size: 14px; cursor: pointer; }
+.story-emoji:hover { background: var(--ds-bg-soft); }
+.story-emoji[data-sent] { background: var(--ds-bg-soft); box-shadow: none; font-size: 12.5px; cursor: default; }
+.story-cheer .story-error { flex-basis: 100%; margin: 0; }
+
+/* The slip in the corner of any view */
+.story-slip { position: fixed; right: 22px; bottom: 22px; z-index: 91; width: 340px; padding: 13px 14px 12px; border: 1px solid var(--ds-border); border-radius: 14px; background: var(--ds-surface-raised); box-shadow: var(--ds-shadow-lift); color: var(--ds-text); font-size: 14px; line-height: 1.5; animation: story-land 0.45s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+/* The brief's deck is 208 px tall and stands in the same corner. */
+.story-slip[data-above-brief] { bottom: 252px; }
+@keyframes story-land { from { opacity: 0; transform: translateY(22px); } }
+.story-slip-head { display: flex; gap: 8px; align-items: center; font-size: 16px; }
+.story-slip-head b { font-size: 13px; font-weight: 600; }
+.story-slip-x { width: 24px; height: 24px; margin-left: auto; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ds-text-quiet); font: inherit; line-height: 1; cursor: pointer; }
+.story-slip-x:hover { background: var(--ds-bg-soft); color: var(--ds-text); }
+.story-slip p { display: -webkit-box; margin: 6px 0 10px; overflow: hidden; color: var(--ds-text-secondary); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.story-slip-foot { display: flex; gap: 6px; align-items: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .story-body section, .story-slip { animation: none; }
+  .story-rail-fill, .story-rail-mark { transition: none; }
+}

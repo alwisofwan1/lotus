@@ -10,6 +10,7 @@ export function triggerOf(a: Automation): { kind: TriggerKind; label: string } {
     const n = a.slack.channels.length;
     return { kind: "slack", label: `Slack · ${n} channel${n === 1 ? "" : "s"}${a.github ? " · GitHub" : ""}` };
   }
+  if (a.triggerKind === "watch") return { kind: "slack", label: "Slack · messages to you" };
   if (a.github) return { kind: "github", label: "GitHub review requests" };
   return { kind: "manual", label: "On demand" };
 }
@@ -92,6 +93,7 @@ export function rowNext(
     const name = `#${(channelName?.(first) ?? first).replace(/^#/, "")}`;
     return { tone: "plain", text: `When someone asks in ${name}${rest.length ? ` +${rest.length}` : ""}` };
   }
+  if (a.triggerKind === "watch") return { tone: "plain", text: "When a message needs you" };
   if (a.github) return { tone: "plain", text: "When GitHub asks you to review" };
   return { tone: "plain", text: "Only when you start it" };
 }

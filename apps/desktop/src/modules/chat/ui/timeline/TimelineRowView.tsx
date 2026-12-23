@@ -24,6 +24,7 @@ import { KawungMark, kawungFadeUrl } from "../Kawung";
 import { RememberedChips } from "../LotusBotMark";
 import { RunChip } from "../ChatRuns";
 import { ForkMarker, MessageEditor, TurnActionsContext, TurnFoot, UserFoot } from "../ChatTurnActions";
+import { StoryCard } from "../story/StoryCard";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { MorningBrief } from "./MorningBrief";
 
@@ -168,6 +169,7 @@ function TimelineRowViewImpl({ row, expanded, onToggle, pending = false }: Timel
     case "gap":
       return <GapDivider at={row.at} afterMs={row.afterMs} />;
     case "posted":
+      if (row.story) return <StoryCard story={row.story} runId={row.runId} />;
       return row.brief ? <MorningBrief brief={row.brief} automation={row.automation} /> : <PostedBlock row={row} />;
     case "fork":
       return <ForkMarker fromThreadId={row.fromThreadId} fromTitle={row.fromTitle} turn={row.turn} worktree={row.worktree} canMove={row.canMove} />;

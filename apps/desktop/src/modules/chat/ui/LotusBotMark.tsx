@@ -13,13 +13,13 @@ import {
   setOffRecord,
 } from "../runtime/chat-runtime-client";
 
-/** LotusBot's avatar from its Soul (#383): the emoji picked in Settings, else its name's initial. Saving a Soul moves the rail, so it reads again then. */
-export function useLotusBotAvatar(enabled: boolean): string {
-  const [avatar, setAvatar] = useState("L");
+/** LotusBot's name and avatar from its Soul (#383): the emoji picked in Settings, else its name's initial. Saving a Soul moves the rail, so it reads again then. */
+export function useLotusBotFace(enabled: boolean): { name: string; avatar: string } {
+  const [face, setFace] = useState({ name: "LotusBot", avatar: "L" });
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    const read = () => void getLotusBotSoul().then(({ soul }) => live && setAvatar(soulAvatar(soul)), () => {});
+    const read = () => void getLotusBotSoul().then(({ soul }) => live && setFace({ name: soul.name.trim() || "LotusBot", avatar: soulAvatar(soul) }), () => {});
     read();
     const stop = onChatRailChange(read);
     return () => {
@@ -27,7 +27,11 @@ export function useLotusBotAvatar(enabled: boolean): string {
       stop();
     };
   }, [enabled]);
-  return avatar;
+  return face;
+}
+
+export function useLotusBotAvatar(enabled: boolean): string {
+  return useLotusBotFace(enabled).avatar;
 }
 
 /** Drawn where other chats show their runner's logo. */

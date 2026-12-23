@@ -3,6 +3,7 @@
 //! user's next message to LotusBot carries every block posted since its last turn, fenced as
 //! outside content, because a result may quote Slack, GitHub or a web page.
 
+use lotus_automation::lotusbot::LotusBotCard;
 use serde_json::{json, Value};
 
 use super::lotusbot::Kind;
@@ -23,8 +24,8 @@ pub struct Post {
     pub automation_name: String,
     pub run_id: String,
     pub text: String,
-    /// The morning summary's structured brief, drawn as its own card (#388).
-    pub brief: Option<Value>,
+    /// Drawn in place of the text: the morning brief (#388) or a told story (ADR-0072).
+    pub card: Option<LotusBotCard>,
 }
 
 fn cut(text: &str) -> (String, bool) {
@@ -92,8 +93,8 @@ impl ChatRuntime {
             "from": { "kind": "automation", "id": post.automation_id, "name": post.automation_name, "runId": post.run_id },
             "text": text, "cut": cut,
         });
-        if let Some(brief) = post.brief {
-            event["brief"] = brief;
+        if let Some((field, value)) = post.card.map(LotusBotCard::into_field) {
+            event[field] = value;
         }
         self.inner.core.lock().ingest(thread_id, event)
     }

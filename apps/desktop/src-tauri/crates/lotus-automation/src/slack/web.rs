@@ -49,7 +49,7 @@ impl SlackReply {
     }
 }
 
-fn ok_body(body: &str) -> Result<Value, String> {
+pub(super) fn ok_body(body: &str) -> Result<Value, String> {
     let v: Value = serde_json::from_str(body).map_err(|e| format!("unreadable Slack reply: {e}"))?;
     if v["ok"] == true {
         return Ok(v);
@@ -295,7 +295,7 @@ impl SlackWeb {
     }
 
     /// Calls `method` with `form`, honouring one `Retry-After` wait (≤ 60 s).
-    async fn call(&self, method: &str, form: &[(&str, &str)]) -> Result<String, String> {
+    pub(super) async fn call(&self, method: &str, form: &[(&str, &str)]) -> Result<String, String> {
         let (http, token) = (&self.http, &self.token);
         crate::ratelimit::with_rate_limit(
             method,

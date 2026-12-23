@@ -281,7 +281,21 @@ impl lotus_automation::pr_review::thread::ThreadReader for SlackThreadReader {
     }
 }
 
+/// The running session as the user, looked up on each use: `None` while Slack is not connected.
+pub struct SlackAsUser(SharedSession);
+
+impl SlackAsUser {
+    /// The user's client and their Slack id.
+    pub fn get(&self) -> Option<(SlackWeb, String)> {
+        self.0.lock().unwrap_or_else(|p| p.into_inner()).as_ref().map(|s| (s.web.clone(), s.me.clone()))
+    }
+}
+
 impl SlackHost {
+    pub fn as_user(&self) -> SlackAsUser {
+        SlackAsUser(Arc::clone(&self.session))
+    }
+
     pub fn new() -> Self {
         Self {
             secrets: secret_store(),

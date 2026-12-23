@@ -1,0 +1,137 @@
+{
+  "at": 1798009500000,
+  "lang": "id",
+  "lead": "Rina butuh kamu sebelum jam 3. Dimas titip satu tugas.",
+  "more": 0,
+  "needsYou": 3,
+  "parts": [
+    {
+      "blocks": [
+        {
+          "dueMs": 1798012800000,
+          "fromMs": 1798009200000,
+          "type": "deadline"
+        },
+        {
+          "choices": [
+            {
+              "atMs": null,
+              "casual": "Aku cek sekarang, Rin.",
+              "declines": false,
+              "formal": "Baik, Aku cek sekarang.",
+              "label": "Aku cek sekarang",
+              "mark": "cek"
+            },
+            {
+              "atMs": 1798011000000,
+              "casual": "Jam 14:30 ya, Rin.",
+              "declines": false,
+              "formal": "Baik, Jam 14:30 ya.",
+              "label": "Jam 14:30 ya",
+              "mark": "cek"
+            },
+            {
+              "atMs": null,
+              "casual": "Hari ini tidak bisa, Rin.",
+              "declines": true,
+              "formal": "Baik, Hari ini tidak bisa.",
+              "label": "Hari ini tidak bisa",
+              "mark": "cek"
+            }
+          ],
+          "type": "reply"
+        }
+      ],
+      "signal": "slack:C0EXAMPLE1:1.0",
+      "text": "Rina minta kamu cek login fix di staging sebelum jam 3."
+    },
+    {
+      "blocks": [
+        {
+          "detail": "desainnya ada di tiket",
+          "tell": "Noted, thanks!",
+          "title": "Add the export button (TKT-123)",
+          "type": "task"
+        }
+      ],
+      "signal": "slack:C0EXAMPLE2:2.0",
+      "text": "Dimas titip kerjaan lewat DM."
+    },
+    {
+      "blocks": [
+        {
+          "options": [
+            {
+              "draft": "9:30 works for me.",
+              "note": "pagi",
+              "title": "09:30"
+            },
+            {
+              "draft": "13:00 works for me.",
+              "note": "habis makan siang",
+              "title": "13:00"
+            }
+          ],
+          "type": "slots"
+        }
+      ],
+      "signal": "slack:C0EXAMPLE3:3.0",
+      "text": "Sari mau review desain bareng kamu besok."
+    },
+    {
+      "blocks": [
+        {
+          "rows": [
+            {
+              "emoji": "thanks",
+              "signal": "slack:C0EXAMPLE4:4.0",
+              "text": "Ayu bilang makasih soal merge tadi"
+            }
+          ],
+          "type": "cheer"
+        }
+      ],
+      "signal": null,
+      "text": "Sisanya cuma kabar baik."
+    }
+  ],
+  "signals": [
+    {
+      "atMs": 1798009200000,
+      "key": "slack:C0EXAMPLE1:1.0",
+      "link": "https://acme.slack.com/archives/C0EXAMPLE1/p1",
+      "person": "Rina",
+      "place": "#orbit",
+      "quote": "Could you check the login fix on staging before 3 pm?",
+      "source": "slack"
+    },
+    {
+      "atMs": 1798009200000,
+      "key": "slack:C0EXAMPLE2:2.0",
+      "link": "https://acme.slack.com/archives/C0EXAMPLE2/p2",
+      "person": "Dimas",
+      "place": "#orbit",
+      "quote": "Please add the export button to TKT-123.",
+      "source": "slack"
+    },
+    {
+      "atMs": 1798009200000,
+      "key": "slack:C0EXAMPLE3:3.0",
+      "link": "https://acme.slack.com/archives/C0EXAMPLE3/p3",
+      "person": "Sari",
+      "place": "#orbit",
+      "quote": "Design review tomorrow? 9:30 or 13:00.",
+      "source": "slack"
+    },
+    {
+      "atMs": 1798009200000,
+      "key": "slack:C0EXAMPLE4:4.0",
+      "link": "https://acme.slack.com/archives/C0EXAMPLE4/p4",
+      "person": "Ayu",
+      "place": "#orbit",
+      "quote": "Thanks for the merge!",
+      "source": "slack"
+    }
+  ],
+  "version": 1
+}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { applyListView, lastRunOf, pulseOf, relativeDay, rowNext, runTally, triggerOf, upNext } from "../automation-list";
 import type { Automation, AutomationRun } from "../automation-api";
+import { lotusBotSentence } from "../lotusbot-kinds";
 
 function automation(over: Partial<Automation>): Automation {
   return {
@@ -49,6 +50,22 @@ describe("triggerOf", () => {
   it("names GitHub when a review watches its review requests, alone or beside Slack", () => {
     expect(triggerOf({ ...onDemand, github: { team: null } })).toEqual({ kind: "github", label: "GitHub review requests" });
     expect(triggerOf({ ...reviews, github: { team: "o/t" } })).toEqual({ kind: "slack", label: "Slack · 2 channels · GitHub" });
+  });
+});
+
+describe("automations LotusBot owns", () => {
+  const watch = automation({ id: "w", triggerKind: "watch", actionKind: "lotusbot_watch" });
+  const morning = automation({ id: "m", triggerKind: "schedule", actionKind: "morning_summary", schedule: { cron: "0 9 * * 1,2,3,4,5", timezone: "Asia/Jakarta" } });
+
+  it("say what they do instead of the review sentence", () => {
+    expect(lotusBotSentence(watch)).toContain("new messages to you");
+    expect(lotusBotSentence(morning)).toContain("posts a brief");
+    expect(lotusBotSentence(reviews)).toBeNull();
+    expect(lotusBotSentence(brief)).toBeNull();
+  });
+
+  it("names the watch's trigger", () => {
+    expect(triggerOf(watch).label).toBe("Slack · messages to you");
   });
 });
 

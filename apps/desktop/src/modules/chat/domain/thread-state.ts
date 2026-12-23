@@ -3,6 +3,7 @@
 // last applied `seq` are ignored, so a replay after a reconnect is safe.
 
 import type { MorningBrief } from "./morning-brief";
+import type { Story } from "./story/story";
 import type {
   AuthSource,
   Interaction,
@@ -73,6 +74,9 @@ export interface PostedResult {
   cut: boolean;
   /** The morning summary's brief (#388), drawn as a cover. */
   brief?: MorningBrief;
+  /** A told story (ADR-0072); what the user does with it is kept under its run. */
+  story?: Story;
+  runId: string;
   /** How many turns had started when it came; it shows after the last of them. */
   afterTurns: number;
   at: number;
@@ -225,7 +229,7 @@ function reduce(state: ThreadState, { event, at }: ThreadEventEnvelope): ThreadS
     case "thread/posted":
       return {
         ...state,
-        posts: [...state.posts, { automation: event.from.name, text: event.text, cut: event.cut, brief: event.brief, afterTurns: state.turns.length, at }],
+        posts: [...state.posts, { automation: event.from.name, text: event.text, cut: event.cut, brief: event.brief, story: event.story, runId: event.from.runId, afterTurns: state.turns.length, at }],
       };
     case "thread/worktree":
       return state.forkedFrom ? { ...state, forkedFrom: { ...state.forkedFrom, worktree: event.branch } } : state;

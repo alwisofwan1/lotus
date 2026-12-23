@@ -19,6 +19,7 @@ mod error;
 pub mod github;
 pub mod github_issues;
 pub mod google;
+pub mod lotusbot;
 pub mod notion;
 pub mod outbox;
 mod model;
@@ -37,6 +38,7 @@ pub mod slack;
 pub mod sources;
 mod store;
 pub mod views;
+pub mod watch;
 pub mod workspaces;
 
 pub use engine::{Engine, EngineConfig, RunEvent, Submitted};

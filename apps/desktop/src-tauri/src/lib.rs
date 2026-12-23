@@ -5029,13 +5029,7 @@ pub mod commands {
     // ── Automation (ADR-0038). Logic lives in automation_host; these only
     // unwrap managed state, which is absent when the database failed to open.
 
-    fn automation_runtime(
-        app: &tauri::AppHandle,
-    ) -> Result<tauri::State<'_, crate::automation_host::AutomationRuntime>, AppError> {
-        use tauri::Manager;
-        app.try_state::<crate::automation_host::AutomationRuntime>()
-            .ok_or_else(|| crate::error::other("automations are unavailable this session; see the Lotus log"))
-    }
+    use crate::automation_host::runtime as automation_runtime;
 
     #[tauri::command]
     pub async fn automation_list(
@@ -5746,29 +5740,6 @@ pub mod commands {
         enabled: bool,
     ) -> Result<lotus_automation::views::AutomationView, AppError> {
         automation_runtime(&app)?.set_enabled(&automation_id, enabled).map_err(crate::error::other)
-    }
-
-    /// Settings › LotusBot › Morning summary (#388).
-    #[tauri::command]
-    pub async fn lotusbot_latest_brief(
-        app: tauri::AppHandle,
-    ) -> Result<Option<crate::automation_host::LatestBrief>, AppError> {
-        automation_runtime(&app)?.latest_brief().map_err(crate::error::other)
-    }
-
-    #[tauri::command]
-    pub async fn lotusbot_morning_summary(
-        app: tauri::AppHandle,
-    ) -> Result<Option<crate::automation_host::MorningSummaryView>, AppError> {
-        automation_runtime(&app)?.morning_summary().map_err(crate::error::other)
-    }
-
-    #[tauri::command]
-    pub async fn lotusbot_save_morning_summary(
-        app: tauri::AppHandle,
-        form: crate::automation_host::MorningSummaryForm,
-    ) -> Result<crate::automation_host::MorningSummaryView, AppError> {
-        automation_runtime(&app)?.save_morning_summary(form).map_err(crate::error::other)
     }
 
     #[tauri::command]
@@ -7440,9 +7411,16 @@ pub fn run() {
             commands::automation_send_result,
             commands::automation_set_enabled,
             commands::automation_delete,
-            commands::lotusbot_latest_brief,
-            commands::lotusbot_morning_summary,
-            commands::lotusbot_save_morning_summary,
+            automation_host::morning::lotusbot_latest_brief,
+            automation_host::morning::lotusbot_morning_summary,
+            automation_host::morning::lotusbot_save_morning_summary,
+            automation_host::watch::lotusbot_watch,
+            automation_host::watch::lotusbot_save_watch,
+            automation_host::watch::lotusbot_check_watch,
+            automation_host::watch::lotusbot_latest_story,
+            automation_host::watch::lotusbot_story_outcomes,
+            automation_host::watch::lotusbot_story_act,
+            automation_host::watch::lotusbot_story_projects,
             commands::automation_run_scheduled_now,
             commands::automation_update_prompt,
             commands::automation_update_agent,

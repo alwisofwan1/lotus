@@ -145,7 +145,7 @@ async fn new_items_post_one_brief_and_a_quiet_morning_calls_no_model() {
     assert_eq!(s.writer.calls.load(Ordering::SeqCst), 1);
     let posts = s.bot.0.lock().unwrap().clone();
     assert_eq!(posts.len(), 1);
-    let brief = posts[0].brief.clone().unwrap();
+    let brief = posts[0].card.clone().unwrap().into_field().1;
     // PRs first (oldest first), then chats, then tasks.
     let keys: Vec<&str> = brief["items"].as_array().unwrap().iter().map(|i| i["key"].as_str().unwrap()).collect();
     assert_eq!(keys, ["pr:acme/web#4", "pr:orbit/app#9", "chat:t1", "task:7"]);
@@ -163,7 +163,7 @@ async fn new_items_post_one_brief_and_a_quiet_morning_calls_no_model() {
     s.set_items(vec![item("pr:acme/web#4", Section::Review, 72), item("pr:acme/web#5", Section::Review, 2)]);
     let again = s.run("schedule@3").await;
     assert!(matches!(again, ActionResult::Drafted { .. }), "{again:?}");
-    let brief = s.bot.0.lock().unwrap()[1].brief.clone().unwrap();
+    let brief = s.bot.0.lock().unwrap()[1].card.clone().unwrap().into_field().1;
     let items = brief["items"].as_array().unwrap();
     assert_eq!(items[0]["key"], "pr:acme/web#5", "new before seen");
     assert_eq!(items[0]["new"], true);
@@ -191,7 +191,7 @@ async fn an_item_still_waiting_after_two_days_comes_up_again_at_most_every_two_d
     at.store(NOW + 49 * HOUR, Ordering::SeqCst);
     let again = run("schedule@3").await;
     assert!(matches!(&again, ActionResult::Drafted { detail, .. } if detail == "0 new, 2 still waiting; posted to LotusBot"), "{again:?}");
-    let brief = s.bot.0.lock().unwrap()[1].brief.clone().unwrap();
+    let brief = s.bot.0.lock().unwrap()[1].card.clone().unwrap().into_field().1;
     assert_eq!(brief["items"][0]["again"], true);
     assert_eq!(brief["items"][0]["new"], false);
     assert_eq!(brief["againCount"], 2);
@@ -217,7 +217,7 @@ async fn a_failed_model_still_posts_with_a_plain_lead_and_its_own_pick() {
     let s = setup(Writer { fail: true, ..Default::default() }, vec![item("pr:acme/web#4", Section::Review, 5)]);
     let result = s.run("schedule@1").await;
     assert!(matches!(&result, ActionResult::Drafted { detail, .. } if detail.contains("(plain opening: ")), "{result:?}");
-    let brief = s.bot.0.lock().unwrap()[0].brief.clone().unwrap();
+    let brief = s.bot.0.lock().unwrap()[0].card.clone().unwrap().into_field().1;
     // The first brief has no last brief to compare with.
     assert_eq!(brief["lead"], "One thing waits for you.");
     assert_eq!(brief["start"]["key"], "pr:acme/web#4");
@@ -227,7 +227,7 @@ async fn a_failed_model_still_posts_with_a_plain_lead_and_its_own_pick() {
 async fn a_pick_that_is_not_in_the_list_is_replaced() {
     let s = setup(Writer { pick: Some("pr:made/up#1".into()), ..Default::default() }, vec![item("pr:acme/web#4", Section::Review, 5)]);
     s.run("schedule@1").await;
-    let brief = s.bot.0.lock().unwrap()[0].brief.clone().unwrap();
+    let brief = s.bot.0.lock().unwrap()[0].card.clone().unwrap().into_field().1;
     assert_eq!(brief["start"]["key"], "pr:acme/web#4");
 }
 

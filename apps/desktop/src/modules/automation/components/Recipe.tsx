@@ -3,6 +3,7 @@
 import type { AgentPreset, Automation } from "../services/automation-api";
 import { parseAgentRef } from "../services/agent-ref";
 import { describeCron } from "../services/format";
+import { lotusBotSentence } from "../services/lotusbot-kinds";
 
 export type RecipeTarget = "trigger" | "agent" | "delivery" | "settings";
 /** Which word of the sentence, finer than its target: "settings" holds the when, channel and account. */
@@ -55,6 +56,9 @@ export function Recipe({
   const presetId = a.prompt?.presetId ?? a.config?.presetId ?? "";
   const agent = presets.find((p) => p.id === parseAgentRef(presetId).presetId)?.name ?? (presetId ? "a missing agent" : "no agent");
   const hashes = (ids: string[]) => ids.map((id) => `#${channelName(id).replace(/^#/, "")}`).join(", ");
+
+  const lotusBot = lotusBotSentence(a);
+  if (lotusBot) return <p className="au-recipe">{lotusBot}</p>;
 
   if (a.actionKind === "agent_prompt") {
     const p = a.prompt;

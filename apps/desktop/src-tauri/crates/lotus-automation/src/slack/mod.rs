@@ -11,9 +11,11 @@ mod outgoing;
 mod reactions;
 mod reply;
 mod rich;
+pub mod search;
 pub mod socket;
 mod text;
 mod trigger;
+pub mod watch;
 pub mod web;
 
 pub use text::{read_message_text, MessageText};

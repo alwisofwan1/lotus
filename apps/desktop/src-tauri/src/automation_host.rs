@@ -31,6 +31,19 @@ use tauri::{AppHandle, Emitter};
 
 use crate::{paths, shell_env};
 
+pub mod lotusbot;
+pub mod morning;
+pub mod watch;
+
+use lotusbot::ChatLotusBot;
+
+/// The managed runtime; absent when the database failed to open.
+pub(crate) fn runtime(app: &AppHandle) -> Result<tauri::State<'_, AutomationRuntime>, crate::AppError> {
+    use tauri::Manager;
+    app.try_state::<AutomationRuntime>()
+        .ok_or_else(|| crate::error::other("automations are unavailable this session; see the Lotus log"))
+}
+
 /// Fired whenever automations, runs or drafts change. No payload: listeners
 /// re-read, so an event can never carry stale or sensitive data.
 pub const CHANGED_EVENT: &str = "automation://changed";
@@ -83,6 +96,8 @@ pub struct AutomationRuntime {
     ask_notice: Arc<lotus_automation::ask::AskNotice>,
     /// Where else reviews are asked for, polled: GitHub's review requests (ADR-0041).
     requests: Arc<lotus_automation::sources::Poller>,
+    /// What LotusBot watches for the user, and what they did with its stories (ADR-0072).
+    watch: watch::WatchHost,
     /// Runs the last shutdown cut off, run again once the app is up.
     resumable: std::sync::Mutex<Vec<lotus_automation::Resumable>>,
     /// Review worktrees, counted for the UI.
@@ -267,7 +282,8 @@ pub fn start(app: &AppHandle) -> Result<AutomationRuntime, lotus_automation::Err
                 Arc::clone(&store),
             )
             .with_lotusbot(Arc::new(ChatLotusBot(app.clone()))),
-        );
+        )
+        .with_action(watch::action(app));
     let ask_notice = Arc::new(lotus_automation::ask::AskNotice::default());
     let engine = Engine::new(Arc::clone(&store), registry, Arc::new(SystemClock), EngineConfig::default())
         .with_notifier(Arc::new(TauriNotifier(app.clone(), Arc::clone(&ask_notice))));
@@ -278,6 +294,7 @@ pub fn start(app: &AppHandle) -> Result<AutomationRuntime, lotus_automation::Err
         vec![Arc::new(lotus_automation::sources::GitHubRequests::new(gh))],
     ));
     Ok(AutomationRuntime {
+        watch: watch::WatchHost::new(&store, slack.as_user()),
         store,
         panes,
         engine: Arc::new(engine),
@@ -308,67 +325,6 @@ struct TauriPaneOpener(AppHandle);
 impl PaneOpener for TauriPaneOpener {
     fn open(&self, request: &PaneRequest) -> Result<(), String> {
         self.0.emit(OPEN_PANE_EVENT, request).map_err(|e| format!("could not ask Lotus to open the pane: {e}"))
-    }
-}
-
-#[derive(Debug, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LatestBrief {
-    pub automation: String,
-    pub brief: serde_json::Value,
-}
-
-#[derive(Debug, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MorningSummaryView {
-    pub id: String,
-    pub enabled: bool,
-    pub days: Vec<String>,
-    pub time: String,
-    pub prs: bool,
-    pub chats: bool,
-    pub tasks: bool,
-    pub next_run_ms: Option<i64>,
-    pub last_run: Option<MorningRunView>,
-}
-
-#[derive(Debug, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MorningRunView {
-    pub status: String,
-    pub detail: Option<String>,
-    pub at_ms: i64,
-}
-
-#[derive(Debug, serde::Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct MorningSummaryForm {
-    pub enabled: bool,
-    pub days: Vec<String>,
-    pub time: String,
-    pub prs: bool,
-    pub chats: bool,
-    pub tasks: bool,
-}
-
-/// The "→ LotusBot" output (#385): posts a run's result into LotusBot's chat through the Chat
-/// runtime, looked up on each post because it is managed after the automation host starts.
-struct ChatLotusBot(AppHandle);
-
-impl lotus_automation::agent_prompt::LotusBotPoster for ChatLotusBot {
-    fn post(&self, post: lotus_automation::agent_prompt::LotusBotPost) -> lotus_automation::BoxFuture<Result<(), String>> {
-        use tauri::Manager;
-        let result = match self.0.try_state::<crate::chat_runtime::ChatRuntime>() {
-            Some(chat) => chat.post_to_lotusbot(crate::chat_runtime::LotusBotPost {
-                automation_id: post.automation_id,
-                automation_name: post.automation_name,
-                run_id: post.run_id,
-                text: post.text,
-                brief: post.brief,
-            }),
-            None => Err("Chat is not running".into()),
-        };
-        Box::pin(async move { result })
     }
 }
 
@@ -450,7 +406,8 @@ impl AutomationRuntime {
     pub async fn tick(&self) {
         let now = SystemClock.now_ms();
         let started = lotus_automation::scheduler::tick(&self.store, &self.engine, now).await
-            + self.requests.tick(&self.engine, now).await;
+            + self.requests.tick(&self.engine, now).await
+            + self.watch.tick(&self.engine, now).await;
         if started > 0 {
             self.changed();
         }
@@ -683,71 +640,6 @@ impl AutomationRuntime {
         let updated = lotus_automation::authoring::edit_by_user(&self.store, automation_id, proposal)?;
         self.changed();
         Ok(AutomationView::at(&updated, SystemClock.now_ms()))
-    }
-
-    /// Settings › LotusBot › Morning summary (#388): the one `morning_summary` automation, if any.
-    /// The last morning brief that was posted, for the card that shows it over the window
-    /// (mockups/lotusbot-brief-arrival.html). Which ones the user has seen is the UI's to keep.
-    pub fn latest_brief(&self) -> Result<Option<LatestBrief>, String> {
-        use lotus_automation::morning_summary::KIND;
-        let automations = self.store.list_automations().map_err(|e| e.to_string())?;
-        let Some(a) = automations.into_iter().find(|a| a.action.kind == KIND) else { return Ok(None) };
-        let Some(draft) = self.store.last_result(&a.id).map_err(|e| e.to_string())? else { return Ok(None) };
-        let brief = &draft.content["brief"];
-        if draft.kind != KIND || !brief.is_object() {
-            return Ok(None);
-        }
-        Ok(Some(LatestBrief { automation: a.name, brief: brief.clone() }))
-    }
-
-    pub fn morning_summary(&self) -> Result<Option<MorningSummaryView>, String> {
-        use lotus_automation::morning_summary::KIND;
-        let automations = self.store.list_automations().map_err(|e| e.to_string())?;
-        let Some(a) = automations.into_iter().find(|a| a.action.kind == KIND) else { return Ok(None) };
-        let config: lotus_automation::morning_summary::MorningConfig = serde_json::from_value(a.action.config.clone()).unwrap_or_default();
-        let schedule = a.trigger.config.get("cron").and_then(|c| c.as_str()).and_then(lotus_automation::morning_summary::simple_schedule);
-        let (days, time) = schedule.unwrap_or_else(|| (Vec::new(), String::new()));
-        let now = SystemClock.now_ms();
-        let last_run = self
-            .store
-            .list_runs(200)
-            .map_err(|e| e.to_string())?
-            .into_iter()
-            .find(|e| e.run.automation_id == a.id)
-            .map(|e| MorningRunView {
-                status: format!("{:?}", e.run.status).to_lowercase(),
-                detail: e.run.detail,
-                at_ms: e.run.finished_at_ms.unwrap_or(e.run.created_at_ms),
-            });
-        Ok(Some(MorningSummaryView {
-            id: a.id.clone(),
-            enabled: a.enabled,
-            days,
-            time,
-            prs: config.prs,
-            chats: config.chats,
-            tasks: config.tasks,
-            next_run_ms: if a.enabled { lotus_automation::views::next_run_ms(&a, now) } else { None },
-            last_run,
-        }))
-    }
-
-    /// Creates the morning summary on first use, else replaces its schedule and lists; on/off as given.
-    pub fn save_morning_summary(&self, form: MorningSummaryForm) -> Result<MorningSummaryView, String> {
-        use lotus_automation::morning_summary::{new_morning_summary, MorningConfig};
-        let config = MorningConfig { prs: form.prs, chats: form.chats, tasks: form.tasks };
-        let days: Vec<&str> = form.days.iter().map(String::as_str).collect();
-        let new = new_morning_summary(&days, &form.time, &system_timezone(), &config)?;
-        let id = match self.morning_summary()? {
-            Some(existing) => {
-                self.store.replace_definition(&existing.id, new).map_err(|e| e.to_string())?;
-                existing.id
-            }
-            None => self.store.create_automation(new, SystemClock.now_ms()).map_err(|e| e.to_string())?.id,
-        };
-        self.store.set_enabled(&id, form.enabled).map_err(|e| e.to_string())?;
-        self.changed();
-        self.morning_summary()?.ok_or_else(|| "the morning summary was not saved".into())
     }
 
     /// The user's switch. Never reachable from MCP: an agent cannot turn an automation on.

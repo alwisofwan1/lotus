@@ -38,21 +38,7 @@ pub trait SelfMessenger: Send + Sync {
     fn dm_self(&self, text: &str) -> BoxFuture<Result<(), String>>;
 }
 
-/// A run's result posted into the LotusBot chat (#385, ADR-0070 §6).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LotusBotPost {
-    pub automation_id: String,
-    pub automation_name: String,
-    pub run_id: String,
-    pub text: String,
-    /// A structured brief the chat draws as a card (the morning summary, #388); `None`: just `text`.
-    pub brief: Option<Value>,
-}
-
-/// Posts into the LotusBot chat: the app's Chat runtime, which LotusBot reads with the user's next message.
-pub trait LotusBotPoster: Send + Sync {
-    fn post(&self, post: LotusBotPost) -> BoxFuture<Result<(), String>>;
-}
+pub use crate::lotusbot::{LotusBotPost, LotusBotPoster};
 
 /// `automation.action.config` for `agent_prompt`.
 #[derive(Debug, Clone, Deserialize)]
@@ -457,7 +443,7 @@ impl Inner {
                 automation_name: ctx.automation.name.clone(),
                 run_id: ctx.run_id.clone(),
                 text: text.clone(),
-                brief: None,
+                card: None,
             };
             let outcome = match &self.lotusbot {
                 Some(poster) => match poster.post(post).await {

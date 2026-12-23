@@ -32,7 +32,7 @@ oauth_config:
       - usergroups:read     # usergroups.list (@team-orbit)
       - users:read          # users.info: names in the thread a review reads (optional; ids without it)
       - emoji:read          # emoji.list: the workspace's own emoji in the Status reactions picker
-      - search:read         # search.messages: the thread where a Factory PR was shared (CoS 12)
+      - search:read         # search.messages: the thread where a Factory PR was shared (CoS 12); messages LotusBot tells you about (ADR-0072)
     bot:
       - chat:write          # chat.postMessage as the bot: Chief of Staff alert DMs to you only
 settings:

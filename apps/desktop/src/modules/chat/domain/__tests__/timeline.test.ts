@@ -481,7 +481,7 @@ describe("an Automation's result posted into LotusBot's chat (#385)", () => {
       posted("1 PR left."),
     ]);
     const rows = buildTimelineRows(state);
-    expect(rows[0]).toEqual({ kind: "posted", id: "posted:0", turnId: null, automation: "Morning PR check", text: "3 PRs wait.", cut: false, at: 1000 });
+    expect(rows[0]).toEqual({ kind: "posted", id: "posted:0", runId: "r1", turnId: null, automation: "Morning PR check", text: "3 PRs wait.", cut: false, at: 1000 });
     expect(rows.at(-1)).toMatchObject({ kind: "posted", id: "posted:1", text: "1 PR left." });
     expect(rows.filter((r) => r.kind === "user")).toHaveLength(1);
   });
