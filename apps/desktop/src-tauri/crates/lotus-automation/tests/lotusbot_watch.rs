@@ -392,9 +392,29 @@ impl WatchSource for Broken {
     fn judge(&self, _: Vec<Signal>, _: i64) -> BoxFuture<Result<Vec<Verdict>, String>> {
         Box::pin(async { Ok(vec![]) })
     }
+    fn wrote_since(&self, _: &Signal, _: i64) -> BoxFuture<Result<Option<i64>, String>> {
+        Box::pin(async { Ok(None) })
+    }
     fn act(&self, _: &Signal, _: Act) -> BoxFuture<Result<(), String>> {
         Box::pin(async { Ok(()) })
     }
+}
+
+#[tokio::test]
+async fn slack_knows_when_you_wrote_in_the_same_talk() {
+    let w = world();
+    let asked = message("C1", RINA, 0, "<@U0EXAMPLE01> can you look?");
+    w.slack.mentions.lock().unwrap().push(asked.clone());
+    w.after(2).await;
+    let run = w.chat.0.lock().unwrap()[0].run_id.clone();
+    let signal = signals_of(&w.store.run_payload(&run).unwrap().unwrap()).remove(0);
+    let in_thread = |minutes| FoundMessage { thread_ts: Some(asked.ts.clone()), ..message("C1", ME, minutes, "done") };
+    let elsewhere = message("C1", ME, 20, "another talk in the channel");
+    w.slack.mine.lock().unwrap().extend([elsewhere, in_thread(15), in_thread(9), in_thread(1)]);
+    assert_eq!(w.source.wrote_since(&signal, NOW + 5 * MINUTE).await, Ok(Some(NOW + 9 * MINUTE)));
+    assert_eq!(w.source.wrote_since(&signal, NOW + 16 * MINUTE).await, Ok(None));
+    *w.slack.down.lock().unwrap() = Some("down".into());
+    assert!(w.source.wrote_since(&signal, NOW).await.is_err());
 }
 
 #[tokio::test]

@@ -5,7 +5,7 @@
   "apps/desktop/src-tauri/crates/lotus-automation/src/agent.rs": 1200,
   "apps/desktop/src-tauri/crates/lotus-automation/src/github.rs": 1085,
   "apps/desktop/src-tauri/crates/lotus-automation/src/pr_review/action.rs": 1082,
-  "apps/desktop/src-tauri/crates/lotus-automation/src/store.rs": 1346,
+  "apps/desktop/src-tauri/crates/lotus-automation/src/store.rs": 1200,
   "apps/desktop/src-tauri/crates/lotus-automation/tests/agent_prompt.rs": 1051,
   "apps/desktop/src-tauri/crates/lotus-automation/tests/pr_review_action.rs": 828,
   "apps/desktop/src-tauri/crates/lotus-automation/tests/slack_listener.rs": 1033,

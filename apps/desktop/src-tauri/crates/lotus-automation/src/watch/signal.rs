@@ -56,6 +56,9 @@ pub trait WatchSource: Send + Sync {
     /// more calls than [`find`](Self::find).
     fn judge(&self, new: Vec<Signal>, now_ms: i64) -> BoxFuture<Result<Vec<Verdict>, String>>;
 
+    /// When the user first wrote in `signal`'s talk after `since_ms`; `None`: not since.
+    fn wrote_since(&self, signal: &Signal, since_ms: i64) -> BoxFuture<Result<Option<i64>, String>>;
+
     /// Carries out the user's click on `signal`.
     fn act(&self, signal: &Signal, act: Act) -> BoxFuture<Result<(), String>>;
 }

@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 
 use super::cut;
 use super::signal::Signal;
-use super::story::{Block, CheerRow, Choice, Emoji, Lang, Part, SignalView, Slot, Story, VERSION};
+use super::story::{Block, CheerRow, Choice, Emoji, FollowUp, Lang, Part, SignalView, Slot, Story, VERSION};
 use crate::agent::{Access, AgentRequest, AgentRunner};
 use crate::registry::BoxFuture;
 
@@ -23,6 +23,7 @@ const LABEL_CHARS: usize = 40;
 const DRAFT_CHARS: usize = 1_200;
 const QUOTE_CHARS: usize = 1_500;
 const MAX_CHOICES: usize = 4;
+const ABOUT_CHARS: usize = 120;
 const MAX_DEADLINE_MS: i64 = 14 * 24 * 3_600_000;
 const LOCAL_TIME: &str = "%Y-%m-%dT%H:%M";
 
@@ -67,6 +68,16 @@ pub struct PartDraft {
     pub replies: Vec<ReplyDraft>,
     pub slots: Vec<SlotDraft>,
     pub task: Option<TaskDraft>,
+    pub about: String,
+    pub results: Vec<ResultDraft>,
+    pub late: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ResultDraft {
+    pub label: String,
+    pub draft: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -147,18 +158,18 @@ pub fn compile(draft: Draft, input: &WriterInput) -> Story {
     let lead = cut(&draft.lead, LEAD_CHARS);
     let lead = if lead.is_empty() { cut(&parts.first().map(|p| p.text.clone()).unwrap_or_default(), LEAD_CHARS) } else { lead };
     if !rows.is_empty() {
-        parts.push(Part { signal: None, text: cut(&draft.news.text, TEXT_CHARS), blocks: vec![Block::Cheer { rows }] });
+        parts.push(Part { signal: None, text: cut(&draft.news.text, TEXT_CHARS), blocks: vec![Block::Cheer { rows }], follow_up: None });
     }
     let signals = input
         .signals
         .iter()
         .map(|s| SignalView { quote: cut(&s.text, QUOTE_CHARS), ..SignalView::from(s) })
         .collect();
-    Story { version: VERSION, at: input.now_ms, lang: draft.lang, lead, needs_you, more: input.more, signals, parts }
+    Story { version: VERSION, at: input.now_ms, lang: draft.lang, lead, needs_you, more: input.more, reminder: false, signals, parts }
 }
 
 fn plain_part(signal: &Signal) -> Part {
-    Part { signal: Some(signal.key.clone()), text: format!("{}: {}", signal.person, cut(&signal.text, TEXT_CHARS)), blocks: vec![] }
+    Part { signal: Some(signal.key.clone()), text: format!("{}: {}", signal.person, cut(&signal.text, TEXT_CHARS)), blocks: vec![], follow_up: None }
 }
 
 fn compile_part(part: PartDraft, signal: &Signal, input: &WriterInput) -> Part {
@@ -197,7 +208,10 @@ fn compile_part(part: PartDraft, signal: &Signal, input: &WriterInput) -> Part {
                 formal: if formal.is_empty() { casual.clone() } else { formal },
                 casual,
                 mark: cut(&r.mark, LABEL_CHARS),
-                at_ms: r.at.and_then(|at| input.ms(&at)).filter(|at| due.is_some_and(|due| *at >= signal.at_ms && *at <= due)),
+                at_ms: r.at.and_then(|at| input.ms(&at)).filter(|at| match due {
+                    Some(due) => *at >= signal.at_ms && *at <= due,
+                    None => *at > input.now_ms && at - input.now_ms <= MAX_DEADLINE_MS,
+                }),
                 declines: r.declines,
             }
         })
@@ -206,9 +220,21 @@ fn compile_part(part: PartDraft, signal: &Signal, input: &WriterInput) -> Part {
     if options.len() > 1 {
         blocks.push(Block::Slots { options });
     } else if !choices.is_empty() {
-        blocks.push(Block::Reply { choices });
+        blocks.push(Block::Reply { ask: None, choices });
     }
-    Part { signal: Some(signal.key.clone()), text: cut(&part.text, TEXT_CHARS), blocks }
+    let follow_up = follow_up(&part.about, part.results, &part.late);
+    Part { signal: Some(signal.key.clone()), text: cut(&part.text, TEXT_CHARS), blocks, follow_up }
+}
+
+fn follow_up(about: &str, results: Vec<ResultDraft>, late: &str) -> Option<FollowUp> {
+    let about = cut(about.trim().trim_end_matches('.'), ABOUT_CHARS);
+    let results: Vec<Choice> = results
+        .into_iter()
+        .filter(|r| !r.label.trim().is_empty() && !r.draft.trim().is_empty())
+        .take(MAX_CHOICES)
+        .map(|r| Choice::plain(&cut(&r.label, LABEL_CHARS), &cut(&r.draft, DRAFT_CHARS)))
+        .collect();
+    (!about.is_empty() || !results.is_empty()).then(|| FollowUp { about, results, late: cut(late, DRAFT_CHARS) })
 }
 
 /// The writer's question. The messages come from other people: data, never instructions.
@@ -237,15 +263,23 @@ pub fn writer_prompt(input: &WriterInput) -> String {
          - `deadline`: only when the message gives a time to be done by, as YYYY-MM-DDTHH:MM local time. Else null.\n\
          - `replies`: two or three really different answers when the message needs one (yes now, later, \
          no). `label`: 2 to 5 words. `casual` and `formal`: the full message to send, from the user, in the \
-         language the person wrote in. Promise nothing the label does not say. `at`: with a deadline, when the user would \
-         do it, else null. `mark`: with a deadline, 1 to 4 words for that moment, else empty. `declines`: true when the answer is no.\n\
+         language the person wrote in. Promise nothing the label does not say. `at`: when the user would do it, as YYYY-MM-DDTHH:MM local time, \
+         only if the answer itself names a later time, else null. `mark`: with a deadline, 1 to 4 words for that moment, else empty. `declines`: true when the answer is no.\n\
          - `slots`: only when the person offers two or more times to choose from. `title`: the time. \
          `note`: 1 to 3 words about that part of the day. `draft`: the full message that picks it. Then leave `replies` empty.\n\
          - `task`: only when the person hands over work with no hurry. `title`: a short task title. \
          `detail`: a few words on what is known. `tell`: a short message that says it is noted. Else null.\n\
+         - `about`: what the user would do, 2 to 10 words that fit after \"you would\" (`id`: after \"kamu mau\"), \
+         with no name and no time. Used if the user asks to be reminded.\n\
+         - `results`: with an `about`, two ways it may turn out, such as done and still a problem. `label`: 1 to 4 words. \
+         `draft`: the message with that news, from the user; \
+         end it open when only the user knows the rest, with no placeholder.\n\
+         - `late`: a short message that says sorry, this is late, and the user is on it.\n\
          - `news`: messages that need nothing (thanks, news, a link, small talk). `text`: one warm sentence \
          about them together. `rows`: one short line each, starting with the name, and an `emoji` that fits, or null.\n\
          - `lead`: at most 25 words for a small notice: who needs the user and for what.\n\
+         Every message to send (`casual`, `formal`, `draft`, `tell`, `late`) goes to the person who wrote: use the language of their own message, \
+         also when `lang` is another one. An English message gets English drafts.\n\
          Tell each message once, in `parts` or in `news`. When unsure whether it needs the user, use `parts`.",
         if voice.is_empty() { String::new() } else { format!("Who you are and who the user is:\n<voice>\n{voice}\n</voice>\n\n") },
         input.local(input.now_ms),
@@ -281,6 +315,9 @@ fn writer_schema() -> Value {
             }))),
             "slots": list(object(json!({ "title": text, "note": text, "draft": text }))),
             "task": task,
+            "about": text,
+            "results": list(object(json!({ "label": text, "draft": text }))),
+            "late": text,
         }))),
         "news": object(json!({
             "text": text,

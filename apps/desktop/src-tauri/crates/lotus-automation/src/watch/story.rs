@@ -43,6 +43,9 @@ pub struct Story {
     pub needs_you: usize,
     /// Messages past the cap that are only counted.
     pub more: usize,
+    /// It tells again what the user asked to be reminded of, not something new.
+    #[serde(default)]
+    pub reminder: bool,
     pub signals: Vec<SignalView>,
     pub parts: Vec<Part>,
 }
@@ -82,6 +85,21 @@ pub struct Part {
     pub signal: Option<String>,
     pub text: String,
     pub blocks: Vec<Block>,
+    /// For a later reminder; the chat does not draw it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow_up: Option<FollowUp>,
+}
+
+/// What a reminder needs to know, written with the story so that reminding needs no model.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FollowUp {
+    /// What the user would do, to stand after "you would …". May be empty.
+    pub about: String,
+    /// How it may have gone, each with the news to send.
+    pub results: Vec<Choice>,
+    /// The news to send when the time has passed. May be empty.
+    pub late: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -89,8 +107,12 @@ pub struct Part {
 pub enum Block {
     /// A time rail from the message to its deadline.
     Deadline { from_ms: i64, due_ms: i64 },
-    /// Ready answers with an editable draft.
-    Reply { choices: Vec<Choice> },
+    /// Ready answers with an editable draft. `ask`: a question of its own; then no answer is picked yet.
+    Reply {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ask: Option<String>,
+        choices: Vec<Choice>,
+    },
     /// Times the other person offered.
     Slots { options: Vec<Slot> },
     /// A task to keep. `tell`: a draft that lets the person know it is noted.
@@ -107,7 +129,7 @@ pub struct Choice {
     pub formal: String,
     /// What the rail's mark says when this is picked.
     pub mark: String,
-    /// Where the mark stands; `None`: now.
+    /// When the user would do it: where the mark stands, and when to remind them. `None`: now.
     pub at_ms: Option<i64>,
     /// The answer is no: the rail empties.
     pub declines: bool,
@@ -125,6 +147,13 @@ pub struct CheerRow {
     pub signal: String,
     pub text: String,
     pub emoji: Option<Emoji>,
+}
+
+impl Choice {
+    /// One draft, no time, one tone.
+    pub fn plain(label: &str, draft: &str) -> Self {
+        Self { label: label.into(), casual: draft.into(), formal: draft.into(), mark: String::new(), at_ms: None, declines: false }
+    }
 }
 
 impl Story {

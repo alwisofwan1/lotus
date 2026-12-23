@@ -12,9 +12,13 @@
 //!    tools; [`writer::compile`] checks every part and never loses a message.
 //! 4. [`story::Story`]: the versioned contract the chat draws. Data only, never code or markup.
 //!    [`desk::StoryDesk`] keeps what the user did with it, so each tool works once.
+//!
+//! [`reminder::Reminders`] tells a message again at a time the user promised or picked. It is a run
+//! of the same action, so its story has the same tools.
 
 pub mod action;
 pub mod desk;
+pub mod reminder;
 pub mod signal;
 pub mod story;
 pub mod watcher;
@@ -27,6 +31,7 @@ use serde_json::Value;
 
 pub use action::WatchAction;
 pub use desk::StoryDesk;
+pub use reminder::Reminders;
 pub use signal::{Act, Signal, Verdict, WatchSource};
 pub use story::Story;
 pub use watcher::Watcher;

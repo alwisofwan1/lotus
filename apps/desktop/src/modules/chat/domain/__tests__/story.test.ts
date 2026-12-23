@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { fieldTime, remindTimes, sayTime, timeTitle } from "../story/remind";
 import { clock, firstSignal, personHue, railState, splitAtPerson } from "../story/shape";
 import { storySchema, type ReplyChoice } from "../story/story";
+import { wordsFor } from "../story/words";
 import { threadEventSchema } from "../thread-event";
 
 const FIXTURE = JSON.parse(readFileSync(path.resolve(process.cwd(), "src-tauri/crates/lotus-automation/tests/fixtures/story.json"), "utf8"));
@@ -33,6 +35,37 @@ describe("the story contract with Rust (ADR-0072)", () => {
     const event = posted({ ...FIXTURE, version: 2 });
     expect(event).toMatchObject({ text: "Rina asks." });
     expect("story" in event && event.story).toBeFalsy();
+  });
+});
+
+describe("when to be reminded", () => {
+  const words = wordsFor("id");
+  // Wednesday 23 December 2026, 14:05 here.
+  const now = new Date(2026, 11, 23, 14, 5).getTime();
+  const at = (hour: number, minute = 0) => new Date(2026, 11, 23, hour, minute).getTime();
+  const offer = (dueMs: number | null, again = false, from = now) =>
+    remindTimes({ now: from, dueMs, person: "Rina", again, words }).map((t) => `${timeTitle(t.at, words, from)} · ${t.note}`);
+
+  it("offers times that fit the deadline and the hour", () => {
+    expect(offer(at(15))).toEqual(["14:30 · sebelum batas Rina", "15:05 · 1 jam lagi"]);
+    expect(offer(null)).toEqual(["15:05 · 1 jam lagi", "16:30 · sore ini", "Besok 09:00 · mulai kerja"]);
+    // Too close for half an hour, then too close for anything before it.
+    expect(offer(at(14, 25))[0]).toBe("14:15 · sebelum batas Rina");
+    expect(offer(at(14, 15))).toEqual(["15:05 · 1 jam lagi"]);
+  });
+
+  it("offers a little more time after a reminder, and never a time before now", () => {
+    expect(offer(at(15), true, at(14, 30))).toEqual(["14:40 · 10 menit lagi", "14:50 · sebelum batas Rina"]);
+    expect(offer(at(14), true)).toEqual(["14:15 · 10 menit lagi", "15:05 · 1 jam lagi", "Besok 09:00 · mulai kerja"]);
+    const friday = new Date(2026, 11, 25, 17).getTime();
+    expect(offer(null, false, friday)).toEqual(["18:00 · 1 jam lagi", "Senin 09:00 · mulai kerja"]);
+  });
+
+  it("says a time as a person does, and fills a field in local time", () => {
+    expect(sayTime(at(14, 30), words, now)).toBe("jam 14:30");
+    expect(sayTime(now + 86_400_000, words, now)).toBe("besok 14:05");
+    expect(sayTime(now + 30 * 86_400_000, words, now)).toMatch(/22 Jan.* 14[.:]05$/);
+    expect(fieldTime(now)).toBe("2026-12-23T14:05");
   });
 });
 

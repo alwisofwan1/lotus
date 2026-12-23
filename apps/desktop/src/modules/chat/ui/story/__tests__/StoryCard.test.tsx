@@ -74,7 +74,7 @@ describe("LotusBot tells what needs you (ADR-0072)", () => {
     expect(box().value).toBe("Baik, Jam 14:30 ya.");
     fireEvent.change(box(), { target: { value: "Oke, 14:30." } });
     await click("Kirim ke Rina");
-    expect(rust.acts).toEqual([{ runId: "run-1", signal: RINA, act: { type: "reply", text: "Oke, 14:30." } }]);
+    expect(rust.acts).toEqual([{ runId: "run-1", signal: RINA, act: { type: "reply", text: "Oke, 14:30.", remindAt: 1798011000000 } }]);
     expect(screen.getByText("Terkirim ke Rina.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Kirim ke Rina" })).toBeNull();
   });

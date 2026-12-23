@@ -42,6 +42,20 @@
           "type": "reply"
         }
       ],
+      "followUp": {
+        "about": "cek login fix di staging",
+        "late": "Maaf Rin, telat. Aku cek sekarang.",
+        "results": [
+          {
+            "atMs": null,
+            "casual": "Rin, sudah aku cek, aman ya.",
+            "declines": false,
+            "formal": "Rin, sudah aku cek, aman ya.",
+            "label": "Sudah, aman",
+            "mark": ""
+          }
+        ]
+      },
       "signal": "slack:C0EXAMPLE1:1.0",
       "text": "Rina minta kamu cek login fix di staging sebelum jam 3."
     },
@@ -95,6 +109,7 @@
       "text": "Sisanya cuma kabar baik."
     }
   ],
+  "reminder": false,
   "signals": [
     {
       "atMs": 1798009200000,

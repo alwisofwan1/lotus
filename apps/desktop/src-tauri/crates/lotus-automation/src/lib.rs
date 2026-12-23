@@ -44,6 +44,6 @@ pub mod workspaces;
 pub use engine::{Engine, EngineConfig, RunEvent, Submitted};
 pub use error::{Error, Result};
 pub use model::{Automation, ClaimOutcome, Draft, DraftStatus, NewAutomation, NewDraft, Run, RunStatus, Spec, ASK_KIND};
-pub use store::{Resumable, RunEntry, Store};
+pub use store::{ReminderState, Resumable, RunEntry, Store};
 pub use ports::{notification_text, Clock, Notifier, RunReport, SystemClock};
 pub use registry::{ActionContext, ActionKind, ActionResult, BoxFuture, Registry};

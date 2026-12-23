@@ -111,6 +111,17 @@ fn signal(m: FoundMessage) -> Signal {
     }
 }
 
+/// The talks a message's answer may be in: its own, and the thread it started.
+fn talks(signal: &Signal, to: &Target) -> [String; 2] {
+    [signal.conversation.clone(), format!("{}/{}", to.channel, to.ts)]
+}
+
+/// What the user wrote lately, newest results first: the talk, and when.
+async fn mine(inbox: &dyn SlackInbox, me: &str) -> Result<Vec<(String, i64)>, String> {
+    let found = inbox.search("from:me").await?;
+    Ok(found.into_iter().filter(|m| m.user == me).map(|m| (ms(&m.ts), signal(m))).map(|(at, s)| (s.conversation, at)).collect())
+}
+
 fn target(signal: &Signal) -> Result<Target, String> {
     serde_json::from_value(signal.target.clone()).map_err(|e| format!("this message cannot be answered from here: {e}"))
 }
@@ -239,13 +250,7 @@ impl WatchSource for SlackSource {
         let (inbox, store) = (Arc::clone(&self.inbox), Arc::clone(&self.store));
         Box::pin(async move {
             let (me, _) = inbox.session().ok_or(NOT_CONNECTED)?;
-            // Conversation → when the user last wrote in it.
-            let mut mine: HashMap<String, i64> = HashMap::new();
-            for m in inbox.search("from:me").await?.into_iter().filter(|m| m.user == me) {
-                let (conversation, at) = (signal(m.clone()).conversation, ms(&m.ts));
-                let last = mine.entry(conversation).or_insert(at);
-                *last = at.max(*last);
-            }
+            let mine = mine(inbox.as_ref(), &me).await?;
             let mut ids: Vec<String> = new.iter().flat_map(|s| {
                 let mut ids = read_message_text(&s.text).users;
                 ids.push(s.person.clone());
@@ -261,9 +266,8 @@ impl WatchSource for SlackSource {
                     if person.is_some_and(|p| p.bot) {
                         return Ok(Verdict::Drop("a bot wrote it".into()));
                     }
-                    // A reply in the thread a message started answers that message too.
-                    let answered = [s.conversation.clone(), format!("{}/{}", to.channel, to.ts)];
-                    if let Some(at) = answered.iter().filter_map(|c| mine.get(c)).max() {
+                    let talks = talks(&s, &to);
+                    if let Some(at) = mine.iter().filter(|(talk, _)| talks.contains(talk)).map(|(_, at)| at).max() {
                         if *at > s.at_ms {
                             return Ok(Verdict::Drop("you answered already".into()));
                         }
@@ -282,6 +286,15 @@ impl WatchSource for SlackSource {
                     })
                 })
                 .collect()
+        })
+    }
+
+    fn wrote_since(&self, signal: &Signal, since_ms: i64) -> BoxFuture<Result<Option<i64>, String>> {
+        let (talks, inbox) = (target(signal).map(|to| talks(signal, &to)), Arc::clone(&self.inbox));
+        Box::pin(async move {
+            let talks = talks?;
+            let (me, _) = inbox.session().ok_or(NOT_CONNECTED)?;
+            Ok(mine(inbox.as_ref(), &me).await?.into_iter().filter(|(talk, at)| talks.contains(talk) && *at > since_ms).map(|(_, at)| at).min())
         })
     }
 

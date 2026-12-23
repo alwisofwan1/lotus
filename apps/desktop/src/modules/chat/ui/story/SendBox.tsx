@@ -9,9 +9,11 @@ import { useStoryDesk } from "./story-context";
  * `draft` replaces the text only when it changes, so the user's own edits stay until they pick
  * another answer.
  */
-export function SendBox({ signal, draft, tone, onTone, link = false }: {
+export function SendBox({ signal, draft, remindAt, tone, onTone, link = false }: {
   signal: StorySignal;
   draft: string;
+  /** The later time the draft promises: LotusBot reminds the user then. */
+  remindAt?: number | null;
   tone?: "casual" | "formal";
   onTone?: (tone: "casual" | "formal") => void;
   link?: boolean;
@@ -39,7 +41,7 @@ export function SendBox({ signal, draft, tone, onTone, link = false }: {
     setSending(true);
     setError(null);
     try {
-      await act(signal.key, { type: "reply", text: text.trim() });
+      await act(signal.key, { type: "reply", text: text.trim(), ...(remindAt ? { remindAt } : {}) });
     } catch (reason) {
       setError(String(reason));
       setSending(false);

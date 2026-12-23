@@ -29,6 +29,27 @@ export interface StoryWords {
   react: (person: string) => string;
   more: (count: number, source: string) => string;
   see: string;
+  fromReminder: (time: string) => string;
+  remindMe: string;
+  remindAgain: string;
+  willRemind: string;
+  today: (time: string) => string;
+  tomorrow: (time: string) => string;
+  change: string;
+  cancel: string;
+  cancelled: string;
+  reminded: (when: string) => string;
+  noNeed: (person: string, when: string) => string;
+  noMore: string;
+  doneReminding: string;
+  beforeDue: (person: string) => string;
+  tenMinutes: string;
+  oneHour: string;
+  thisAfternoon: string;
+  startOfWork: string;
+  pickOwn: string;
+  setTime: string;
+  willRemindAgain: (when: string) => string;
   putAway: string;
 }
 
@@ -60,6 +81,27 @@ const en: StoryWords = {
   react: (person) => `Send ${person} an emoji`,
   more: (count, source) => `${count} older ${count === 1 ? "message waits" : "messages wait"} in ${source}.`,
   see: "See it",
+  fromReminder: (time) => `reminder, ${time}`,
+  remindMe: "Remind me later",
+  remindAgain: "Remind me again",
+  willRemind: "OK, I will remind you",
+  today: (time) => `at ${time}`,
+  tomorrow: (time) => `tomorrow ${time}`,
+  change: "Change",
+  cancel: "Cancel",
+  cancelled: "OK, no reminder.",
+  reminded: (when) => `I reminded you ${when}.`,
+  noNeed: (person, when) => `You wrote to ${person} ${when}, so I did not remind you.`,
+  noMore: "No longer needed",
+  doneReminding: "OK, done. I will not remind you again.",
+  beforeDue: (person) => `before it is due for ${person}`,
+  tenMinutes: "in 10 minutes",
+  oneHour: "in 1 hour",
+  thisAfternoon: "this afternoon",
+  startOfWork: "start of work",
+  pickOwn: "or pick your own",
+  setTime: "Set",
+  willRemindAgain: (when) => `OK, I will remind you again ${when}.`,
   putAway: "Put away",
 };
 
@@ -91,6 +133,27 @@ const id: StoryWords = {
   react: (person) => `Kirim emoji ke ${person}`,
   more: (count, source) => `${count} pesan lama lagi menunggu di ${source}.`,
   see: "Lihat",
+  fromReminder: (time) => `pengingat, ${time}`,
+  remindMe: "Ingatkan aku nanti",
+  remindAgain: "Ingatkan aku lagi",
+  willRemind: "Oke, aku ingatkan",
+  today: (time) => `jam ${time}`,
+  tomorrow: (time) => `besok ${time}`,
+  change: "Ubah",
+  cancel: "Batalkan",
+  cancelled: "Oke, tidak jadi.",
+  reminded: (when) => `Sudah aku ingatkan ${when}.`,
+  noNeed: (person, when) => `Kamu sudah kabari ${person} ${when}, jadi aku tidak ingatkan.`,
+  noMore: "Tidak perlu lagi",
+  doneReminding: "Oke, selesai. Aku tidak ingatkan lagi.",
+  beforeDue: (person) => `sebelum batas ${person}`,
+  tenMinutes: "10 menit lagi",
+  oneHour: "1 jam lagi",
+  thisAfternoon: "sore ini",
+  startOfWork: "mulai kerja",
+  pickOwn: "atau pilih sendiri",
+  setTime: "Pasang",
+  willRemindAgain: (when) => `Oke, aku ingatkan lagi ${when}.`,
   putAway: "Tutup",
 };
 

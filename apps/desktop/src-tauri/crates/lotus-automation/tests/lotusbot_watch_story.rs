@@ -1,7 +1,7 @@
 //! The writer's draft becomes a story the chat can trust (ADR-0072).
 
 use lotus_automation::watch::story::{Block, Emoji, Lang};
-use lotus_automation::watch::writer::{compile, writer_prompt, Draft, NewsDraft, NewsRow, PartDraft, ReplyDraft, SlotDraft, TaskDraft, WriterInput};
+use lotus_automation::watch::writer::{compile, writer_prompt, Draft, NewsDraft, NewsRow, PartDraft, ReplyDraft, ResultDraft, SlotDraft, TaskDraft, WriterInput};
 use lotus_automation::watch::Signal;
 use serde_json::{json, Value};
 
@@ -47,6 +47,9 @@ fn full() -> (Draft, WriterInput) {
                 text: "Rina minta kamu cek login fix di staging sebelum jam 3.".into(),
                 deadline: Some("2026-12-23T15:00".into()),
                 replies: vec![reply("Aku cek sekarang", None, false), reply("Jam 14:30 ya", Some("2026-12-23T14:30"), false), reply("Hari ini tidak bisa", None, true)],
+                about: "cek login fix di staging.".into(),
+                results: vec![ResultDraft { label: "Sudah, aman".into(), draft: "Rin, sudah aku cek, aman ya.".into() }],
+                late: "Maaf Rin, telat. Aku cek sekarang.".into(),
                 ..Default::default()
             },
             PartDraft {
@@ -122,8 +125,8 @@ fn a_tool_that_does_not_hold_is_left_out() {
     let slot = |t: &str| SlotDraft { title: t.into(), note: String::new(), draft: "ok".into() };
     let with = |slots| PartDraft { message: 1, text: "Sari asks.".into(), slots, replies: vec![reply("Yes", Some("2026-12-23T14:30"), false)], ..Default::default() };
     let one = compile(Draft { parts: vec![with(vec![slot("9:30")])], ..Default::default() }, &input(vec![signal(1, "Sari", "x")]));
-    // Without a deadline a choice has no place on a rail.
-    assert!(matches!(&one.parts[0].blocks[..], [Block::Reply { choices }] if choices[0].at_ms.is_none()));
+    // Without a deadline a promised time still counts: LotusBot can remind the user of it.
+    assert!(matches!(&one.parts[0].blocks[..], [Block::Reply { choices, .. }] if choices[0].at_ms == Some(NOW + 25 * MINUTE)));
     let two = compile(Draft { parts: vec![with(vec![slot("9:30"), slot("13:00")])], ..Default::default() }, &input(vec![signal(1, "Sari", "x")]));
     assert!(matches!(&two.parts[0].blocks[..], [Block::Slots { .. }]));
 }

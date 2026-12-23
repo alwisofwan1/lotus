@@ -31,9 +31,19 @@
 .story-btn:disabled { opacity: 0.5; cursor: default; }
 .story-link { padding: 0; border: 0; background: none; color: var(--ds-text-muted); font: inherit; font-size: 13px; text-decoration: underline; text-decoration-color: var(--ds-border); text-underline-offset: 3px; cursor: pointer; }
 .story-link:hover { color: var(--ds-text); }
-.story-link--open { margin-top: 2px; }
-.story-link + .story-link--open { margin-left: 14px; }
-.story-links { display: flex; gap: 14px; }
+.story-link:disabled { opacity: 0.5; cursor: default; }
+.story-links { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.story-links--foot { margin-top: 12px; }
+.story-links--foot:empty { display: none; }
+
+/* When to be reminded */
+.story-when { margin-top: 12px; animation: story-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.story-when .story-slots { margin-bottom: 10px; }
+.story-when .story-slot b { font-variant-numeric: tabular-nums; }
+.story-own { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; color: var(--ds-text-muted); font-size: 13px; }
+.story-own input { padding: 5px 9px; border: 0; border-radius: 8px; background: var(--ds-surface); box-shadow: 0 0 0 1px var(--ds-border-subtle); color: var(--ds-text); font: inherit; }
+.story-kept { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 12px 0 0; color: var(--ds-text-secondary); font-size: 14.5px; }
+.story-kept b { color: var(--ds-text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .story-space { flex: 1; }
 :is(.story, .story-slip) :is(button, select, input):focus-visible { outline: 2px solid var(--ds-text); outline-offset: 2px; }
 
@@ -97,8 +107,9 @@
 .story-slip-x:hover { background: var(--ds-bg-soft); color: var(--ds-text); }
 .story-slip p { display: -webkit-box; margin: 6px 0 10px; overflow: hidden; color: var(--ds-text-secondary); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .story-slip-foot { display: flex; gap: 6px; align-items: center; }
+.story-slip-foot[hidden] { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .story-body section, .story-slip { animation: none; }
+  .story-body section, .story-when, .story-slip { animation: none; }
   .story-rail-fill, .story-rail-mark { transition: none; }
 }

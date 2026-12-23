@@ -2,6 +2,7 @@
 import "@/styles/lotusbot-story.css";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { openLink } from "@/lib/link-router";
+import { subscribeToAutomationChanges } from "@/modules/automation/services/automation-api";
 import { clock, sourcesOf } from "../../domain/story/shape";
 import type { Story, StoryAct, StoryOutcomes } from "../../domain/story/story";
 import { sourceName, wordsFor } from "../../domain/story/words";
@@ -29,13 +30,18 @@ export function StoryCard({ story, runId }: { story: Story; runId: string }) {
 
   useEffect(() => {
     let live = true;
-    getStoryOutcomes(runId).then(
-      (done) => live && setOutcomes(done),
-      // Unknown is not "nothing done", but Rust refuses a second send anyway.
-      () => live && setOutcomes({}),
-    );
+    const load = () =>
+      void getStoryOutcomes(runId).then(
+        (done) => live && setOutcomes(done),
+        // Unknown is not "nothing done", but Rust refuses a second send anyway.
+        () => live && setOutcomes((known) => known ?? {}),
+      );
+    load();
+    // A reminder settles by itself, and the corner slip can move one.
+    const stop = subscribeToAutomationChanges(load);
     return () => {
       live = false;
+      stop();
     };
   }, [runId]);
 
@@ -52,6 +58,7 @@ export function StoryCard({ story, runId }: { story: Story; runId: string }) {
   const desk = useMemo<StoryDesk>(
     () => ({
       words,
+      reminder: story.reminder,
       signal: (key) => story.signals.find((s) => s.key === key) ?? null,
       outcome: (key) => outcomes?.[key] ?? NOTHING,
       act,
@@ -60,16 +67,20 @@ export function StoryCard({ story, runId }: { story: Story; runId: string }) {
     [words, story, outcomes, act, browse],
   );
   const sources = sourcesOf(story).map(sourceName).join(", ");
+  const from = (near: number) => {
+    const time = clock(story.at, words.locale, near);
+    return story.reminder ? words.fromReminder(time) : words.from(sources, time);
+  };
 
   return (
     <div className="chat-row story-row">
-      <article className="story" ref={root} lang={story.lang} aria-label={`${name}, ${words.from(sources, clock(story.at, words.locale, story.at))}`}>
+      <article className="story" ref={root} lang={story.lang} aria-label={`${name}, ${from(story.at)}`}>
         <span className="story-avatar" aria-hidden>
           {avatar}
         </span>
         <div className="story-body">
           <p className="story-from">
-            {name} · {words.from(sources, clock(story.at, words.locale, openedAt))}
+            {name} · {from(openedAt)}
           </p>
           {/* Until it is known what was done, the tools would offer a second send. */}
           <StoryDeskContext.Provider value={desk}>

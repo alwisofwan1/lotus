@@ -708,6 +708,10 @@ _Avoid_: channel, integration, connector (a connector gives LotusBot's chat tool
 What a **Watch** posts: a few short parts in LotusBot's own words, each with at most a small tool (a reply, times to pick, a task). The words stand alone when a tool cannot be shown.
 _Avoid_: card, notification, digest
 
+**Reminder**:
+A **Story** told again at a time the user promised in an answer or picked. It stays quiet when the user already wrote to that person.
+_Avoid_: alarm, notification, snooze (snooze is one way to move it)
+
 **Huddle**:
 A short discussion **LotusBot** runs on one topic with several agents that already exist: it asks each of them, relays what the others said when useful, and brings the user the agreement and the disagreements. The agents never see each other's messages directly. Not yet built.
 _Avoid_: team, crew, swarm, board, group chat

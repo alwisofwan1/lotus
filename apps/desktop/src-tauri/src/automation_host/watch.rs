@@ -12,7 +12,7 @@ use lotus_automation::slack::SlackApi;
 use lotus_automation::watch::desk::{Deed, Outcomes};
 use lotus_automation::watch::story::Emoji;
 use lotus_automation::watch::writer::AgentStoryWriter;
-use lotus_automation::watch::{new_watch, Act, StoryDesk, WatchAction, WatchConfig, WatchSource, Watcher, KIND};
+use lotus_automation::watch::{new_watch, Act, Reminders, StoryDesk, WatchAction, WatchConfig, WatchSource, Watcher, KIND};
 use lotus_automation::{BoxFuture, Clock, Engine, Store, SystemClock};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -27,17 +27,18 @@ use crate::AppError;
 pub struct WatchHost {
     watcher: Watcher,
     desk: StoryDesk,
+    reminders: Reminders,
 }
 
 impl WatchHost {
     pub fn new(store: &Arc<Store>, slack: SlackAsUser) -> Self {
         let inbox = HostSlackInbox { slack: Arc::new(slack), people: Arc::default() };
         let sources: Vec<Arc<dyn WatchSource>> = vec![Arc::new(SlackSource::new(Arc::new(inbox), Arc::clone(store)))];
-        Self { watcher: Watcher::new(Arc::clone(store), sources), desk: StoryDesk::new(Arc::clone(store)) }
+        Self { watcher: Watcher::new(Arc::clone(store), sources), desk: StoryDesk::new(Arc::clone(store)), reminders: Reminders::new(Arc::clone(store)) }
     }
 
     pub async fn tick(&self, engine: &Engine, now_ms: i64) -> usize {
-        self.watcher.tick(engine, now_ms).await
+        self.watcher.tick(engine, now_ms).await + self.reminders.tick(engine, &self.watcher, now_ms).await
     }
 }
 
@@ -128,7 +129,12 @@ pub struct LatestStory {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum StoryAct {
-    Reply { text: String },
+    /// `remind_at`: the later time this answer promises, if any.
+    Reply {
+        text: String,
+        #[serde(rename = "remindAt", default)]
+        remind_at: Option<i64>,
+    },
     React { emoji: Emoji },
     Task {
         title: String,
@@ -136,6 +142,13 @@ pub enum StoryAct {
         workspace_id: String,
     },
     Skip {},
+    /// Tell it again then; also changes a time set before.
+    Remind {
+        #[serde(rename = "atMs")]
+        at_ms: i64,
+    },
+    /// No reminder after all.
+    Forget {},
 }
 
 /// A local project a task can go to.
@@ -190,10 +203,12 @@ impl AutomationRuntime {
 
     /// `None` when there is none, or the user wants no slip.
     pub fn latest_story(&self) -> Result<Option<LatestStory>, String> {
-        let Some(view) = self.lotusbot_watch()?.filter(|v| v.enabled && v.config.slip) else { return Ok(None) };
+        let Some(view) = self.lotusbot_watch()?.filter(|v| v.config.slip) else { return Ok(None) };
         let Some(draft) = self.store.last_result(&view.id).map_err(|e| e.to_string())? else { return Ok(None) };
         let story = &draft.content["story"];
-        if draft.kind != KIND || !story.is_object() {
+        // The user asked for a reminder, so it comes even when they switched the watch off since.
+        let wanted = view.enabled || story["reminder"] == json!(true);
+        if draft.kind != KIND || !story.is_object() || !wanted {
             return Ok(None);
         }
         Ok(Some(LatestStory { run_id: draft.run_id.clone(), story: story.clone() }))
@@ -211,9 +226,13 @@ impl AutomationRuntime {
         let desk = &self.watch.desk;
         let gone = "LotusBot no longer watches the place this came from";
         let done = match act {
-            StoryAct::Reply { text } => {
+            StoryAct::Reply { text, remind_at } => {
                 desk.once(run_id, signal, Deed::Reply, |s| async move {
                     watcher.source(&s.source).ok_or(gone)?.act(&s, Act::Reply { text: text.clone() }).await?;
+                    // It went out: a reminder that cannot be kept must not make it look unsent.
+                    if let Err(e) = desk.answered(run_id, signal, remind_at, at_ms) {
+                        eprintln!("[automation] no reminder for a sent answer: {e}");
+                    }
                     Ok(json!({ "text": text, "atMs": at_ms }))
                 })
                 .await
@@ -247,7 +266,15 @@ impl AutomationRuntime {
                 })
                 .await
             }
-            StoryAct::Skip {} => desk.once(run_id, signal, Deed::Skip, |_| async move { Ok(json!({ "atMs": at_ms })) }).await,
+            StoryAct::Skip {} => {
+                desk.once(run_id, signal, Deed::Skip, |_| async move {
+                    desk.forget(run_id, signal)?;
+                    Ok(json!({ "atMs": at_ms }))
+                })
+                .await
+            }
+            StoryAct::Remind { at_ms: at } => desk.remind(run_id, signal, at, at_ms),
+            StoryAct::Forget {} => desk.forget(run_id, signal),
         };
         if done.is_ok() {
             self.changed();
@@ -291,4 +318,20 @@ pub async fn lotusbot_story_projects(app: AppHandle) -> Result<Vec<StoryProject>
 #[tauri::command]
 pub async fn lotusbot_story_act(app: AppHandle, run_id: String, signal: String, act: StoryAct) -> Result<Outcomes, AppError> {
     runtime(&app)?.act_on_story(&run_id, &signal, act).await.map_err(crate::error::other)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The acts as `domain/story/story.ts` sends them.
+    #[test]
+    fn a_click_reads_as_the_chat_sends_it() {
+        let read = |act: Value| serde_json::from_value::<StoryAct>(act);
+        assert!(matches!(read(json!({ "type": "reply", "text": "ok" })), Ok(StoryAct::Reply { remind_at: None, .. })));
+        assert!(matches!(read(json!({ "type": "reply", "text": "ok", "remindAt": 5 })), Ok(StoryAct::Reply { remind_at: Some(5), .. })));
+        assert!(matches!(read(json!({ "type": "remind", "atMs": 5 })), Ok(StoryAct::Remind { at_ms: 5 })));
+        assert!(matches!(read(json!({ "type": "forget" })), Ok(StoryAct::Forget {})));
+        assert!(read(json!({ "type": "reply", "text": "ok", "channel": "C1" })).is_err());
+    }
 }

@@ -2,23 +2,23 @@
 import { useId, useMemo, useState } from "react";
 import { splitAtPerson } from "../../domain/story/shape";
 import type { ReplyChoice, StoryPart } from "../../domain/story/story";
-import { sourceName } from "../../domain/story/words";
 import { StoryBlockView } from "./blocks/registry";
+import { PartFoot } from "./PartFoot";
 import { PersonDot } from "./PersonDot";
 import { StoryPartContext, useStoryDesk } from "./story-context";
 
 /** One thing LotusBot tells: its words, the person's name opening what they wrote, then the tools. */
 export function StoryPartView({ part }: { part: StoryPart }) {
-  const { words, signal: find, open } = useStoryDesk();
+  const { words, reminder, signal: find, outcome } = useStoryDesk();
   const signal = part.signal ? find(part.signal) : null;
-  const first = part.blocks.find((b) => b.type === "reply")?.choices[0] ?? null;
+  const skipped = signal !== null && Boolean(outcome(signal.key).skip);
+  const reply = part.blocks.find((b) => b.type === "reply");
+  const first = reply && !reply.ask ? reply.choices[0] : null;
   const [choice, pick] = useState<ReplyChoice | null>(first);
   const [original, setOriginal] = useState(false);
   const quoteId = useId();
   const state = useMemo(() => ({ signal, choice, pick }), [signal, choice]);
   const named = signal ? splitAtPerson(part.text, signal.person) : null;
-  // A story without tools still needs a way to the message.
-  const answers = part.blocks.some((b) => b.type === "reply" || b.type === "slots");
 
   return (
     <StoryPartContext.Provider value={state}>
@@ -43,13 +43,17 @@ export function StoryPartView({ part }: { part: StoryPart }) {
             {signal.quote}
           </blockquote>
         )}
-        {part.blocks.map((block, index) => (
-          <StoryBlockView key={`${block.type}:${index}`} block={block} />
-        ))}
-        {signal && !answers && (
-          <button type="button" className="story-link story-link--open" onClick={(event) => open(signal.link, event)}>
-            {words.openIn(sourceName(signal.source))}
-          </button>
+        {skipped ? (
+          <p className="story-soft" role="status">
+            {reminder ? words.doneReminding : words.skipped}
+          </p>
+        ) : (
+          <>
+            {part.blocks.map((block, index) => (
+              <StoryBlockView key={`${block.type}:${index}`} block={block} />
+            ))}
+            {signal && <PartFoot signal={signal} blocks={part.blocks} />}
+          </>
         )}
       </section>
     </StoryPartContext.Provider>

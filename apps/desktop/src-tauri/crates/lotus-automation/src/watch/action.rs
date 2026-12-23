@@ -1,10 +1,13 @@
-//! One run: the signals the watcher found, told by the writer, posted into LotusBot's chat.
+//! One run: the signals the watcher found, told by the writer, or a due reminder in fixed words;
+//! posted into LotusBot's chat.
 
 use std::sync::Arc;
 
 use serde_json::{json, Value};
 
+use super::reminder::{self, Due};
 use super::signal::Signal;
+use super::story::Story;
 use super::writer::{compile, StoryWriter, WriterInput};
 use super::{cut, KIND};
 use crate::lotusbot::{LotusBotCard, LotusBotPost, LotusBotPoster};
@@ -56,12 +59,21 @@ impl ActionKind for WatchAction {
     }
 
     fn execute(&self, ctx: ActionContext) -> BoxFuture<ActionResult> {
+        let poster = Arc::clone(&self.poster);
+        let reminders = Due::of(&ctx.payload);
         let mut signals = signals_of(&ctx.payload);
+        if !reminders.is_empty() {
+            let story = reminder::compose(&reminders, &signals, self.clock.now_ms(), self.timezone);
+            return Box::pin(async move {
+                let told = format!("reminded of {}; posted to LotusBot", story.needs_you);
+                post(poster.as_ref(), &ctx, story, told).await
+            });
+        }
         let more = signals.len().saturating_sub(MAX_TOLD);
         // Oldest first, so the ones dropped to a count are the oldest.
         signals.drain(..more);
         let input = WriterInput { signals, more, now_ms: self.clock.now_ms(), timezone: self.timezone, voice: (self.voice)() };
-        let (writer, poster) = (Arc::clone(&self.writer), Arc::clone(&self.poster));
+        let writer = Arc::clone(&self.writer);
         Box::pin(async move {
             if input.signals.is_empty() {
                 return ActionResult::NothingToReport { reason: "no messages".into() };
@@ -75,31 +87,32 @@ impl ActionKind for WatchAction {
             if story.needs_you == 0 {
                 return ActionResult::NothingToReport { reason: format!("{} new, none needs you", input.signals.len()) };
             }
-            let text = story.text();
-            let story = match serde_json::to_value(&story) {
-                Ok(value) => value,
-                Err(e) => return ActionResult::FailedFinal { error: format!("story: {e}") },
+            let told = format!("{} need you; posted to LotusBot", story.needs_you);
+            let told = match problem {
+                Some(e) => format!("{told} (plain words: {})", cut(&e, 200)),
+                None => told,
             };
-            let post = LotusBotPost {
-                automation_id: ctx.automation.id.clone(),
-                automation_name: ctx.automation.name.clone(),
-                run_id: ctx.run_id.clone(),
-                text: text.clone(),
-                card: Some(LotusBotCard::Story(story.clone())),
-            };
-            if let Err(e) = poster.post(post).await {
-                return ActionResult::Failed { error: format!("story ready, LotusBot not reached: {e}") };
-            }
-            let told = format!("{} need you; posted to LotusBot", story["needsYou"]);
-            ActionResult::Drafted {
-                subject: ctx.automation.name.clone(),
-                content: json!({ "text": text, "story": story }),
-                detail: match problem {
-                    Some(e) => format!("{told} (plain words: {})", cut(&e, 200)),
-                    None => told,
-                },
-                delivered: true,
-            }
+            post(poster.as_ref(), &ctx, story, told).await
         })
     }
+}
+
+/// Posts `story` into LotusBot's chat and keeps it as the run's result.
+async fn post(poster: &dyn LotusBotPoster, ctx: &ActionContext, story: Story, told: String) -> ActionResult {
+    let text = story.text();
+    let story = match serde_json::to_value(&story) {
+        Ok(value) => value,
+        Err(e) => return ActionResult::FailedFinal { error: format!("story: {e}") },
+    };
+    let post = LotusBotPost {
+        automation_id: ctx.automation.id.clone(),
+        automation_name: ctx.automation.name.clone(),
+        run_id: ctx.run_id.clone(),
+        text: text.clone(),
+        card: Some(LotusBotCard::Story(story.clone())),
+    };
+    if let Err(e) = poster.post(post).await {
+        return ActionResult::Failed { error: format!("story ready, LotusBot not reached: {e}") };
+    }
+    ActionResult::Drafted { subject: ctx.automation.name.clone(), content: json!({ "text": text, "story": story }), detail: told, delivered: true }
 }

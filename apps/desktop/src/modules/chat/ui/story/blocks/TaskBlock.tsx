@@ -18,7 +18,7 @@ export function TaskBlock({ block }: { block: BlockOf<"task"> }) {
   const [error, setError] = useState<string | null>(null);
   const [telling, setTelling] = useState(false);
   const done = signal ? outcome(signal.key) : {};
-  const settled = Boolean(done.task || done.skip);
+  const settled = Boolean(done.task);
 
   useEffect(() => {
     if (settled) return;
@@ -38,12 +38,12 @@ export function TaskBlock({ block }: { block: BlockOf<"task"> }) {
 
   if (!signal) return null;
 
-  const run = async (what: Parameters<typeof act>[1]) => {
+  const save = async () => {
     setBusy(true);
     setError(null);
     try {
-      await act(signal.key, what);
-      if (what.type === "task") rememberTaskProject(what.workspaceId);
+      await act(signal.key, { type: "task", title: title.trim(), workspaceId: project });
+      rememberTaskProject(project);
     } catch (reason) {
       setError(String(reason));
     }
@@ -80,7 +80,6 @@ export function TaskBlock({ block }: { block: BlockOf<"task"> }) {
       </>
     );
   }
-  if (done.skip) return <p className="story-soft">{words.skipped}</p>;
 
   return (
     <>
@@ -90,7 +89,7 @@ export function TaskBlock({ block }: { block: BlockOf<"task"> }) {
           type="button"
           className="story-btn story-btn--primary"
           disabled={busy || !title.trim() || !project}
-          onClick={() => void run({ type: "task", title: title.trim(), workspaceId: project })}
+          onClick={() => void save()}
         >
           {words.addTask}
         </button>
@@ -113,9 +112,6 @@ export function TaskBlock({ block }: { block: BlockOf<"task"> }) {
           {error}
         </p>
       )}
-      <button type="button" className="story-link" disabled={busy} onClick={() => void run({ type: "skip" })}>
-        {words.skip}
-      </button>
     </>
   );
 }
