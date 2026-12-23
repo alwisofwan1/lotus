@@ -1,9 +1,10 @@
 "use client";
 import "@/styles/chat.css";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { briefWeekday } from "../../domain/morning-brief";
 import { briefWaiting, openBriefSheet, putBriefAway, useBrief } from "../../runtime/brief-store";
 import { MorningBrief, OPEN_THREAD_EVENT, captionCount, coverStyle, type OpenThreadDetail } from "../timeline/MorningBrief";
+import { useBesideBrowser } from "../use-beside-browser";
 
 const openThread = (detail: OpenThreadDetail) => window.dispatchEvent(new CustomEvent<OpenThreadDetail>(OPEN_THREAD_EVENT, { detail }));
 
@@ -22,6 +23,8 @@ const STAR = "M50 2l7 10 12-5 2 12 13 1-4 12 11 7-9 9 7 11-12 4 1 13-13-2-5 12-1
 export function BriefArrival() {
   const state = useBrief();
   const open = state.sheetOpen;
+  const deck = useRef<HTMLDivElement>(null);
+  const aside = useBesideBrowser(deck, !open && briefWaiting(state) ? (state.latest?.brief.at ?? null) : null);
 
   useEffect(() => {
     if (!open) return;
@@ -42,8 +45,9 @@ export function BriefArrival() {
   const putAway = putBriefAway;
 
   if (!open) {
+    if (aside) return null;
     return (
-      <div className="brief-deck">
+      <div ref={deck} className="brief-deck" data-covers-browser="">
         <button type="button" className="brief-deck-open" aria-label={`Open the ${day} brief`} onClick={openBriefSheet}>
           <span className="brief-deck-card brief-deck-card--2" aria-hidden />
           <span className="brief-deck-card brief-deck-card--1" aria-hidden />

@@ -8,7 +8,7 @@ import { briefWaiting, useBrief } from "../../runtime/brief-store";
 import { sawStory, useStorySlip } from "../../runtime/story-store";
 import { useLotusBotFace } from "../LotusBotMark";
 import { OPEN_THREAD_EVENT, type OpenThreadDetail } from "../timeline/MorningBrief";
-import { useBesideBrowser } from "./use-beside-browser";
+import { useBesideBrowser } from "../use-beside-browser";
 
 /**
  * A slip in the corner of any view when someone needs the user (ADR-0072). It says the lead and
