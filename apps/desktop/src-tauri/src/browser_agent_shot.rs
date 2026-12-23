@@ -99,8 +99,8 @@ async fn element_rect<R: Runtime>(app: &AppHandle<R>, webview: &tauri::Webview<R
                 "(() => {{ const base = {{ action: \"action-result\", requestId: {request} }}; \
                  const found = globalThis.__lotusInspect.resolveRef({element_json}); \
                  if (found.error) return {{ ...base, ok: false, error: found.error }}; \
-                 found.el.scrollIntoView({{ block: \"center\", inline: \"nearest\" }}); \
-                 const b = found.el.getBoundingClientRect(); \
+                 globalThis.__lotusHands.intoView(found.el); \
+                 const b = globalThis.__lotusHands.box(found.el); \
                  return {{ ...base, ok: true, rect: {{ x: b.left, y: b.top, width: b.width, height: b.height, viewportWidth: innerWidth, viewportHeight: innerHeight }} }}; }})()"
             ),
         )

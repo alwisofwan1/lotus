@@ -13,10 +13,12 @@ use tokio::time::Duration;
 
 use crate::browser_page_rpc::PageRpc;
 use crate::browser_preview::{embedded_browser_preview_slot_label, targets};
-use crate::browser_agent::{admit, Refused, Working};
+use crate::browser_agent::{admit, page_call, page_script, Refused, Working};
 use crate::browser_agent_policy::Need;
 use crate::browser_targets::{origin_of, Grantee, ReadGrant, Reader};
 use crate::error::AppError;
+
+const ELEMENT_JS: &str = include_str!("../../scripts/browser/element-inspect.js");
 
 /// To the browser's window: a grant began or ended. `{label, allowed, reason?, origin?}`.
 pub const READ_GRANT_EVENT: &str = "browser-preview-read-grant";
@@ -105,6 +107,8 @@ pub enum ReadCommand {
     Snapshot,
     Search,
     Logs,
+    /// What one element looks like (`element-inspect.js`).
+    Inspect,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -121,6 +125,9 @@ pub struct ReadRequest {
     pub kinds: Option<Vec<String>>,
     #[serde(default)]
     pub since: Option<i64>,
+    /// For `inspect`: `{ref | label | selector, styles?}`.
+    #[serde(default)]
+    pub element: Option<Value>,
     #[serde(default)]
     pub timeout_ms: Option<u64>,
 }
@@ -161,6 +168,22 @@ pub async fn read<R: Runtime>(
             }, crate::canvas_browser_snapshot::logs_from_payload)
             .await?;
             Ok(with(base, "logs", logs))
+        }
+        ReadCommand::Inspect => {
+            let element = req.element.unwrap_or_else(|| json!({}));
+            let mut found = page_call(&webview, &rpc, budget, |id| {
+                let request = serde_json::to_string(id).unwrap_or_default();
+                page_script(id, &format!("(() => {{ {ELEMENT_JS}\nreturn globalThis.__lotusElement.run({request}, {element}); }})()"))
+            })
+            .await?;
+            if let Some(error) = found.get("error").and_then(Value::as_str) {
+                return Ok(json!({ "ok": false, "error": error, "target": label, "url": page.to_string() }));
+            }
+            let mut out = base;
+            for key in ["total", "viewport", "elements"] {
+                out[key] = found[key].take();
+            }
+            Ok(out)
         }
     }
 }

@@ -768,12 +768,11 @@ pub(crate) fn track_page_load<R: Runtime>(webview: &Webview<R>, started: bool) {
 }
 
 
-
-
 fn unpark_embedded_browser_preview<R: Runtime>(webview: &Webview<R>) -> Result<(), AppError> {
     if let Some(bounds) = targets(webview).unpark(webview.label()) {
         apply_embedded_browser_preview_bounds(webview, bounds)?;
     }
+    lifecycle::keyboard::unpark(webview);
     webview.show().map_err(|err| AppError::Other(err.to_string()))
 }
 

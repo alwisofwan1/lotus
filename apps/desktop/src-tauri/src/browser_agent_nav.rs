@@ -258,6 +258,8 @@ pub async fn navigate<R: Runtime>(
     if dest.scheme() != "file" {
         background::reachable(&dest, deadline).await?;
     }
+    // The new page may focus a field as it loads; the human may be typing in the chat.
+    crate::browser_preview::lifecycle::keyboard::hold(app, &label);
     background::load(app, reader, &label, &dest, &home, deadline).await?;
     let start_deadline = deadline.min(Instant::now() + START_WAIT);
     let mut began = false;

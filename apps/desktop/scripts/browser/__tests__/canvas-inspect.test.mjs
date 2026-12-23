@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const source = readFileSync(join(here, "..", "canvas-inspect.js"), "utf8");
+const source = ["page-hands.js", "canvas-inspect.js"].map((file) => readFileSync(join(here, "..", file), "utf8")).join("\n");
 
 // The file is a plain (non-module) IIFE that assigns globalThis.__lotusInspect.
 // Eval it once into the jsdom global so the builders are callable, exactly as a

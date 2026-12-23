@@ -123,7 +123,10 @@ pub(crate) fn budgets() -> Vec<(&'static str, Duration)> {
         // password, a payment, a file), then the action itself: two questions at most.
         (
             "/v1/browser/act",
-            crate::browser_agent::ASK_TIMEOUT * 2
+            // `lotus_browser_run` starts its last step before RUN_STARTS ends.
+            crate::browser_agent::run::RUN_STARTS
+                + crate::browser_agent::run::LAST_LOOK
+                + crate::browser_agent::ASK_TIMEOUT * 2
                 + ms(crate::api_server::handlers::browser::CAPTURE_TIMEOUT_MAX_MS) * 2
                 + crate::browser_agent::GLIDE,
         ),

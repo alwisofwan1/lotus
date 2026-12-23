@@ -87,6 +87,9 @@ pub struct ActBody {
     caller: Caller,
     #[serde(flatten)]
     request: ActRequest,
+    /// Several steps instead of one `action` (`lotus_browser_run`).
+    #[serde(default)]
+    steps: Option<Vec<serde_json::Value>>,
 }
 
 pub async fn act(State(state): State<SharedState>, Json(body): Json<ActBody>) -> Response {
@@ -95,7 +98,11 @@ pub async fn act(State(state): State<SharedState>, Json(body): Json<ActBody>) ->
     };
     let reader = reader_of(&state, &body.caller);
     let name = pane_name(&state, &body.caller);
-    match crate::browser_agent::act(&app, &reader, name, body.request).await {
+    let done = match body.steps {
+        Some(steps) => crate::browser_agent::run::run(&app, &reader, name, body.request.target, steps).await,
+        None => crate::browser_agent::act(&app, &reader, name, body.request).await,
+    };
+    match done {
         Ok(value) => Json(value).into_response(),
         Err(refused) => refused.into_response(),
     }

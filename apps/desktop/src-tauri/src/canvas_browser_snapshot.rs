@@ -4,7 +4,9 @@ use serde_json::{json, Value};
 /// vitest suite (`scripts/browser/__tests__/canvas-inspect.test.mjs`). It assigns
 /// `globalThis.__lotusInspect` with `buildSnapshot`/`buildSearch` and never
 /// navigates; the exfiltration wrapper below appends the transport step.
-const INSPECT_BUILDER_JS: &str = include_str!("../../scripts/browser/canvas-inspect.js");
+/// `page-hands.js` goes first: what the page draws, and the clicks, typing and keys.
+pub(crate) const INSPECT_BUILDER_JS: &str =
+    concat!(include_str!("../../scripts/browser/page-hands.js"), "\n", include_str!("../../scripts/browser/canvas-inspect.js"));
 
 /// The console/network/error collector (W3). Injected as an INITIALIZATION script (document-start,
 /// every navigation) so it captures output from the page's first line — see `open_canvas_browser`.

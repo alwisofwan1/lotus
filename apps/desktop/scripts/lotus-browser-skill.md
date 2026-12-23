@@ -30,6 +30,15 @@ browser. The `lotus` MCP server's instructions start with where you run.
    `lotus_browser_*` actions with a `ref` from the latest snapshot. In Chat and Code there are also
    `wait_for`, `scroll`, `hover`, `back`, `forward` and `reload`. `lotus_browser_targets` lists the
    ids a `target` argument takes.
+   - **Several steps you already know** (fill a form, press Save, wait for "Saved"): send them as one
+     `lotus_browser_run`. It stops at the first step that fails and shows the page as it is then.
+   - A `label` (the control's visible name) works in place of a `ref` when one control has that name.
+   - A step that cannot work says why: disabled, read-only, or what covers it. Deal with that (close
+     the dialog, fill the missing field). Do not send the same step again.
+   - `lotus_browser_inspect` gives an element's size, computed styles, contrast and, on a dev build,
+     its React component. Use it to check a design instead of guessing from a screenshot.
+   - Shadow DOM and same-site iframes are in the snapshot, with refs. An iframe of another site is
+     named but cannot be read: tell the human.
 3. The tools can be deferred: load them with ToolSearch (`select:mcp__lotus__lotus_browser_navigate`)
    before you decide that there is no browser.
 

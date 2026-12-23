@@ -19969,7 +19969,7 @@ var lotus_mcp_routes_default = {
     "/v1/ensure-fleet": 80000,
     "/v1/gather-results": 80000,
     "/v1/browser/read": 150000,
-    "/v1/browser/act": 265000,
+    "/v1/browser/act": 335000,
     "/v1/browser/navigate": 160000,
     "/v1/browser/wait": 40000,
     "/v1/browser/view": 15000,
@@ -19978,6 +19978,125 @@ var lotus_mcp_routes_default = {
     "/v1/notion-read": 65000
   }
 };
+
+// scripts/lotus-mcp-browser-tools.mjs
+var STEP_TYPES = ["click", "type", "fill_form", "select_option", "press_key", "scroll", "hover", "wait_for"];
+var MAX_STEPS = 20;
+var LABEL = "The control's visible name, when you have no ref for it yet (a menu item that shows after a click). It must match one control only.";
+var BROWSER_HANDS_TOOLS = [
+  {
+    name: "lotus_browser_run",
+    description: "Do several steps in the Lotus browser next to your Chat or Code pane in one call, in order: click, type, fill_form, select_option, " + "press_key, scroll, hover, wait_for. It stops at the first step that fails and says which one. Prefer it to single calls when you " + "already know the next steps (fill a form, submit, wait for a text). Refs from your last snapshot stay good for every step until " + "the page itself moves; name what appears later by `label`. The human is still asked for each password, payment or file step. " + "Returns what each step did and one fresh snapshot, wrapped in UNTRUSTED WEB CONTENT markers.",
+    inputSchema: {
+      type: "object",
+      required: ["steps"],
+      properties: {
+        steps: {
+          type: "array",
+          minItems: 1,
+          maxItems: MAX_STEPS,
+          items: {
+            type: "object",
+            required: ["type"],
+            properties: {
+              type: { type: "string", enum: STEP_TYPES },
+              ref: { type: "string", description: "Element ref from the last snapshot, e.g. e5." },
+              label: { type: "string", description: LABEL },
+              text: { type: "string", description: "type: the text. wait_for: the text to wait for. hover: visible text, without ref or label." },
+              submit: { type: "boolean", description: "type: press Enter after." },
+              fields: {
+                type: "array",
+                description: "fill_form: each { ref or label, value }.",
+                items: {
+                  type: "object",
+                  required: ["value"],
+                  properties: { ref: { type: "string" }, label: { type: "string" }, value: { type: "string" } },
+                  additionalProperties: false
+                }
+              },
+              values: { type: "array", items: { type: "string" }, description: "select_option: values or labels." },
+              key: { type: "string", description: "press_key: e.g. Enter, Escape, Tab, Shift+Tab, Meta+a." },
+              direction: { type: "string", enum: ["up", "down", "left", "right"] },
+              amount: { type: "number", description: "scroll: pixels." },
+              textGone: { type: "string", description: "wait_for: the text to wait to disappear." },
+              timeout: { type: "number", description: "wait_for: seconds at most (default 10, max 30)." }
+            },
+            additionalProperties: false
+          }
+        }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: "lotus_browser_screenshot",
+    description: "See the page in the Lotus browser next to your Chat or Code pane as a picture: the whole view, or one element by its `ref` " + "from lotus_browser_snapshot. Use it when how the page LOOKS matters — layout, spacing, colours, overlap, an image or a chart — " + "which a snapshot (text only) cannot show. Returns the image and the file path; the human sees it in the chat too. " + "Take a snapshot for text and refs; it is cheaper.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ref: { type: "string", description: "One element, e.g. e12, from the last snapshot. Leave out for the whole view." }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: "lotus_browser_inspect",
+    description: "How an element in the Lotus browser next to your Chat or Code pane is drawn: its box in pixels, main CSS values, text contrast, " + "content that overflows, whether a click reaches it, and the React components that made it (development builds). Name it by `ref`, " + "by visible `label`, or by CSS `selector` (the first 5 that match; use it for a heading or a card, which have no ref). " + "Use it to check spacing, size and colour exactly; use lotus_browser_screenshot to see it.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ref: { type: "string", description: "Element ref from a snapshot, e.g. e7." },
+        label: { type: "string", description: "The control's visible name." },
+        selector: { type: "string", description: "CSS selector, e.g. .card h2." },
+        styles: { type: "array", items: { type: "string" }, description: 'More CSS properties to read, e.g. ["grid-area", "--accent"].' }
+      },
+      additionalProperties: false
+    }
+  }
+];
+var said = (value) => typeof value === "string" && value.trim() ? value.trim() : undefined;
+function cleanStep(step, i) {
+  const at = `steps[${i}]`;
+  if (!step || !STEP_TYPES.includes(step.type))
+    throw new Error(`${at}.type must be one of: ${STEP_TYPES.join(", ")}`);
+  const named = said(step.ref) || said(step.label);
+  if (["click", "type", "select_option"].includes(step.type) && !named)
+    throw new Error(`${at} (${step.type}) needs a ref or a label`);
+  if (step.type === "type" && typeof step.text !== "string")
+    throw new Error(`${at} (type) needs text`);
+  if (step.type === "press_key" && !(typeof step.key === "string" && step.key))
+    throw new Error(`${at} (press_key) needs key`);
+  if (step.type === "select_option" && !(Array.isArray(step.values) && step.values.length))
+    throw new Error(`${at} (select_option) needs values`);
+  if (step.type === "hover" && !named && !said(step.text))
+    throw new Error(`${at} (hover) needs a ref, a label or text`);
+  if (step.type === "fill_form") {
+    const good = Array.isArray(step.fields) && step.fields.length && step.fields.every((f) => f && (said(f.ref) || said(f.label)) && typeof f.value === "string");
+    if (!good)
+      throw new Error(`${at} (fill_form) needs fields, each { ref or label, value }`);
+  }
+  return step;
+}
+function browserHandsHandlers({ callLotus, body, read, untrusted }) {
+  return {
+    async lotus_browser_run(args) {
+      if (!Array.isArray(args?.steps) || !args.steps.length || args.steps.length > MAX_STEPS)
+        throw new Error(`steps must hold 1 to ${MAX_STEPS} steps`);
+      return untrusted(await callLotus("/v1/browser/act", body(args, { steps: args.steps.map(cleanStep) })));
+    },
+    async lotus_browser_inspect(args) {
+      const element = {};
+      for (const key of ["ref", "label", "selector"])
+        if (said(args?.[key]))
+          element[key] = said(args[key]);
+      if (Object.keys(element).length !== 1)
+        throw new Error("Give one of ref, label or selector.");
+      if (Array.isArray(args.styles))
+        element.styles = args.styles.filter((name) => typeof name === "string");
+      return untrusted(await read(args, "inspect", { element }));
+    }
+  };
+}
 
 // scripts/lotus-mcp-server.mjs
 var DEFAULT_IPC_CONFIG_PATH = join(homedir(), ".claude", "lotus-mcp-ipc.json");
@@ -20600,7 +20719,7 @@ var TOOLS = [
   },
   {
     name: "lotus_browser_click",
-    description: "Click an element in a Lotus browser (your Canvas Browser Node, or the browser next to your Chat or Code pane) by its snapshot ref (e.g. e5). " + "Not for automated tests: use Playwright for those. " + "Refs come from lotus_browser_snapshot and are valid only until the page changes \u2014 re-snapshot after navigating. " + "Returns a fresh snapshot of the resulting page, wrapped in UNTRUSTED WEB CONTENT markers.",
+    description: "Click an element in a Lotus browser (your Canvas Browser Node, or the browser next to your Chat or Code pane) by its snapshot ref (e.g. e5). " + "Not for automated tests: use Playwright for those. " + "Refs come from lotus_browser_snapshot and are valid only until the page changes \u2014 re-snapshot after navigating. " + "Fails with the reason when the element is disabled, hidden or covered by something else. " + "Returns a fresh snapshot of the resulting page, wrapped in UNTRUSTED WEB CONTENT markers.",
     inputSchema: {
       type: "object",
       required: ["ref"],
@@ -20661,12 +20780,12 @@ var TOOLS = [
   },
   {
     name: "lotus_browser_press_key",
-    description: "Dispatch a key press in a Lotus browser (e.g. Enter, Escape, ArrowDown). " + "Omit ref to target the document. Returns a fresh snapshot wrapped in UNTRUSTED WEB CONTENT markers.",
+    description: "Press a key in a Lotus browser, with its real effect: Enter submits, Tab moves on, a letter is typed. Also Shift+Tab, Meta+a. " + "Omit ref to press it where the keyboard is. Returns a fresh snapshot wrapped in UNTRUSTED WEB CONTENT markers.",
     inputSchema: {
       type: "object",
       required: ["key"],
       properties: {
-        key: { type: "string", description: "Key name, e.g. Enter, Escape, ArrowDown." },
+        key: { type: "string", description: "Key name, e.g. Enter, Escape, ArrowDown, Shift+Tab." },
         ref: { type: "string", description: "Optional target element ref; omit for the document." }
       },
       additionalProperties: false
@@ -20696,17 +20815,6 @@ var TOOLS = [
         mode: { type: "string", enum: ["auto", "desktop", "tablet", "mobile"] },
         rotated: { type: "boolean", description: "A device size on its side (landscape). Not in auto." },
         zoom: { type: "number", description: "Page zoom in auto, 0.5 to 2. 1 is 100%." }
-      },
-      additionalProperties: false
-    }
-  },
-  {
-    name: "lotus_browser_screenshot",
-    description: "See the page in the Lotus browser next to your Chat or Code pane as a picture: the whole view, or one element by its `ref` " + "from lotus_browser_snapshot. Use it when how the page LOOKS matters \u2014 layout, spacing, colours, overlap, an image or a chart \u2014 " + "which a snapshot (text only) cannot show. Returns the image and the file path; the human sees it in the chat too. " + "Take a snapshot for text and refs; it is cheaper.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        ref: { type: "string", description: "One element, e.g. e12, from the last snapshot. Leave out for the whole view." }
       },
       additionalProperties: false
     }
@@ -20749,6 +20857,7 @@ var TOOLS = [
       additionalProperties: false
     }
   },
+  ...BROWSER_HANDS_TOOLS,
   {
     name: "lotus_canvas_list_participants",
     description: "List participants for the active CodeCanvas collaboration run. " + "Use this before recording assignment evidence or blockers. When projectId+runId are supplied, " + "Lotus can read the project-backed ledger/mailbox and refresh task context from the native task store even if the Canvas UI is not open.",
@@ -21902,7 +22011,7 @@ var SHARED_ONLY_BROWSER_TOOLS = new Set([
   "lotus_browser_scroll",
   "lotus_browser_hover",
   "lotus_browser_viewport",
-  "lotus_browser_screenshot"
+  ...BROWSER_HANDS_TOOLS.map((tool) => tool.name)
 ]);
 var SHARED_BROWSER_TOOLS = new Set([
   "lotus_browser_targets",
@@ -21925,23 +22034,20 @@ function sharedBrowserCaller(env = process.env) {
     caller.callerPaneId = env.LOTUS_PANE_ID;
   return caller;
 }
-function sharedBrowserRead(args, command, extra = {}) {
-  const body = { ...sharedBrowserCaller(), command, ...extra };
+function sharedBrowserBody(args, extra = {}) {
+  const body = { ...sharedBrowserCaller(), ...extra };
   if (typeof args?.target === "string" && args.target.trim())
     body.target = args.target.trim();
-  return callLotus("/v1/browser/read", body);
+  return body;
+}
+function sharedBrowserRead(args, command, extra = {}) {
+  return callLotus("/v1/browser/read", sharedBrowserBody(args, { command, ...extra }));
 }
 async function sharedBrowserAct(args, action) {
-  const body = { ...sharedBrowserCaller(), action };
-  if (typeof args?.target === "string" && args.target.trim())
-    body.target = args.target.trim();
-  return untrustedWebContentResult(await callLotus("/v1/browser/act", body));
+  return untrustedWebContentResult(await callLotus("/v1/browser/act", sharedBrowserBody(args, { action })));
 }
 async function sharedBrowserNavigate(args, step) {
-  const body = { ...sharedBrowserCaller(), ...step };
-  if (typeof args?.target === "string" && args.target.trim())
-    body.target = args.target.trim();
-  return textResult(await callLotus("/v1/browser/navigate", body));
+  return textResult(await callLotus("/v1/browser/navigate", sharedBrowserBody(args, step)));
 }
 var sharedBrowserHandlers = {
   async lotus_browser_targets() {
@@ -22005,9 +22111,7 @@ var sharedBrowserHandlers = {
     return sharedBrowserNavigate(args, { history: "reload" });
   },
   async lotus_browser_viewport(args) {
-    const body = { ...sharedBrowserCaller() };
-    if (typeof args?.target === "string" && args.target.trim())
-      body.target = args.target.trim();
+    const body = sharedBrowserBody(args);
     if (typeof args?.mode === "string" && args.mode.trim())
       body.mode = args.mode.trim();
     if (typeof args?.rotated === "boolean")
@@ -22020,9 +22124,7 @@ var sharedBrowserHandlers = {
     return textResult(await callLotus("/v1/browser/view", body));
   },
   async lotus_browser_screenshot(args) {
-    const body = { ...sharedBrowserCaller() };
-    if (typeof args?.target === "string" && args.target.trim())
-      body.target = args.target.trim();
+    const body = sharedBrowserBody(args);
     if (typeof args?.ref === "string" && args.ref.trim())
       body.ref = args.ref.trim();
     const shot = await callLotus("/v1/browser/screenshot", body);
@@ -22033,9 +22135,7 @@ var sharedBrowserHandlers = {
     return { content };
   },
   async lotus_browser_wait_for(args) {
-    const body = { ...sharedBrowserCaller() };
-    if (typeof args?.target === "string" && args.target.trim())
-      body.target = args.target.trim();
+    const body = sharedBrowserBody(args);
     if (typeof args?.text === "string" && args.text.trim())
       body.text = args.text;
     if (typeof args?.textGone === "string" && args.textGone.trim())
@@ -22063,7 +22163,8 @@ var sharedBrowserHandlers = {
     if (!ref && !text)
       throw new Error("ref or text is required");
     return sharedBrowserAct(args, ref ? { type: "hover", ref } : { type: "hover", text });
-  }
+  },
+  ...browserHandsHandlers({ callLotus: (...a) => callLotus(...a), body: sharedBrowserBody, read: sharedBrowserRead, untrusted: untrustedWebContentResult })
 };
 function sharedOrCanvas(entries) {
   return Object.fromEntries(Object.entries(entries).map(([name, fn]) => [

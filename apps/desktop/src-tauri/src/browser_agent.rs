@@ -483,7 +483,7 @@ pub(crate) async fn ask<R: Runtime>(app: &AppHandle<R>, webview: Option<&Webview
 // ─── Acting ──────────────────────────────────────────────────────────────────
 
 const AGENT_JS: &str = include_str!("../../scripts/browser/preview-agent.js");
-const INSPECT_JS: &str = include_str!("../../scripts/browser/canvas-inspect.js");
+const INSPECT_JS: &str = crate::canvas_browser_snapshot::INSPECT_BUILDER_JS;
 pub const ACTIONS: &[&str] = &["click", "type", "fill_form", "select_option", "press_key", "scroll", "hover"];
 /// How long the cursor glides before the action runs, so the eye can follow it.
 pub(crate) const GLIDE: Duration = Duration::from_millis(380);
@@ -493,9 +493,13 @@ pub(crate) const GLIDE: Duration = Duration::from_millis(380);
 pub struct ActRequest {
     #[serde(default)]
     pub target: Option<String>,
+    #[serde(default)]
     pub action: Value,
     #[serde(default)]
     pub timeout_ms: Option<u64>,
+    /// No snapshot in the reply, so the refs of the last one stay good: a step inside [`run`].
+    #[serde(skip)]
+    pub bare: bool,
 }
 
 /// The in-page call, with its reply sent from a hidden frame so it never cancels a navigation
@@ -547,6 +551,8 @@ pub async fn act<R: Runtime>(
     }
 
     // 2. Passwords, payments and files: ask every time, on every site.
+    // The page refuses to do a sensitive step other than this one.
+    let mut cleared = Value::Null;
     if let Some(sensitive) = prepared.get("sensitive").and_then(Value::as_str).and_then(Sensitive::parse) {
         let what = prepared.get("what").and_then(Value::as_str).unwrap_or("use a sensitive field").to_string();
         let view = AskView {
@@ -560,7 +566,10 @@ pub async fn act<R: Runtime>(
             agent: agent.clone(),
         };
         match ask(app, Some(&webview), view).await {
-            Some(Answer::Once | Answer::Here) => same_page(&webview, &page)?,
+            Some(Answer::Once | Answer::Here) => {
+                same_page(&webview, &page)?;
+                cleared = json!({ "sensitive": prepared["sensitive"], "what": what });
+            }
             Some(Answer::Deny) => {
                 let _ = webview.eval("globalThis.__lotusAgent && globalThis.__lotusAgent.rest()");
                 return Err((StatusCode::FORBIDDEN, format!("The human denied: {what}. Do not retry; ask in chat.")));
@@ -586,8 +595,11 @@ pub async fn act<R: Runtime>(
     let call = rpc.call(&label);
     let id = call.id().to_string();
     let request = serde_json::to_string(&id).unwrap_or_default();
+    // The human may have taken two minutes to answer: keep their keyboard, and the page awake, again.
+    crate::browser_preview::lifecycle::wake(&webview);
+    let how = json!({ "cleared": cleared, "bare": req.bare });
     webview
-        .eval(page_script(&id, &format!("globalThis.__lotusAgent.perform({request}, {action_json}, {who}, {budget_ms})", budget_ms = budget.as_millis())))
+        .eval(page_script(&id, &format!("globalThis.__lotusAgent.perform({request}, {action_json}, {who}, {}, {how})", budget.as_millis())))
         .map_err(|err| (StatusCode::SERVICE_UNAVAILABLE, err.to_string()))?;
     let base = json!({ "target": label, "url": page.to_string() });
     tokio::select! {
@@ -653,6 +665,8 @@ impl<R: Runtime> Drop for Working<'_, R> {
         let _ = self.app.emit(crate::browser_read::READING_EVENT, json!({ "label": self.label, "active": false }));
     }
 }
+
+pub mod run;
 
 #[cfg(test)]
 mod tests;

@@ -30,14 +30,15 @@ afterAll(async () => {
 /** Strip the untrusted-content markers a browser tool wraps its payload in. */
 /** A real Lotus stand-in on 127.0.0.1: long routes go over node:http, not fetch, so a fetch mock misses them. */
 async function localLotus(reply) {
-  const seen = {};
+  const seen = { calls: [] };
   const server = createServer((req, res) => {
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
       seen.path = req.url;
       seen.body = JSON.parse(body);
-      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(reply));
+      seen.calls.push({ url: req.url, body: seen.body });
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(typeof reply === "function" ? reply(req.url) : reply));
     });
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -1012,8 +1013,8 @@ describe("lotus-mcp-server handlers", () => {
     const browser = names.filter((name) => name.startsWith("lotus_browser_"));
     expect(browser.sort()).toEqual(
       [
-        "annotation", "back", "click", "fill_form", "forward", "hover", "logs", "navigate", "open", "press_key", "reload",
-        "screenshot", "scroll", "search", "select_option", "snapshot", "targets", "type", "viewport", "wait_for",
+        "annotation", "back", "click", "fill_form", "forward", "hover", "inspect", "logs", "navigate", "open", "press_key", "reload",
+        "run", "screenshot", "scroll", "search", "select_option", "snapshot", "targets", "type", "viewport", "wait_for",
       ].map((name) => `lotus_browser_${name}`),
     );
     // The old names still answer, but are no longer listed.
@@ -1092,15 +1093,10 @@ describe("lotus-mcp-server handlers", () => {
     const before = { chat: process.env.LOTUS_CHAT_THREAD_ID, pane: process.env.LOTUS_PANE_ID };
     process.env.LOTUS_CHAT_THREAD_ID = "chat-7";
     delete process.env.LOTUS_PANE_ID;
-    await writeFile(IPC_PATH, JSON.stringify({ version: 1, port: 51234, secret: "tok", pid: 1 }));
-    const calls = [];
-    globalThis.fetch = vi.fn(async (url, init) => {
-      calls.push({ url, body: JSON.parse(init.body) });
-      const body = url.endsWith("/targets")
+    const { seen: { calls }, close } = await localLotus((url) =>
+      url.endsWith("/targets")
         ? { ok: true, targets: [] }
-        : { ok: true, target: "b1", snapshot: { title: "Acme" }, imagePath: "/tmp/b1.png", image: { width: 2, height: 1 } };
-      return new Response(JSON.stringify(body), { status: 200 });
-    });
+        : { ok: true, target: "b1", snapshot: { title: "Acme" }, imagePath: "/tmp/b1.png", image: { width: 2, height: 1 } });
     try {
       const mod = await import("../lotus-mcp-server.mjs");
       await mod.handlers.lotus_browser_targets({});
@@ -1118,18 +1114,18 @@ describe("lotus-mcp-server handlers", () => {
       await mod.handlers.lotus_browser_viewport({ mode: "mobile", rotated: true });
       await expect(mod.handlers.lotus_browser_viewport({})).rejects.toThrow(/mode, rotated or zoom/);
       expect(calls.map((c) => c.url)).toEqual([
-        "http://127.0.0.1:51234/v1/browser/targets",
-        "http://127.0.0.1:51234/v1/browser/read",
-        "http://127.0.0.1:51234/v1/browser/read",
-        "http://127.0.0.1:51234/v1/browser/act",
-        "http://127.0.0.1:51234/v1/browser/act",
-        "http://127.0.0.1:51234/v1/browser/navigate",
-        "http://127.0.0.1:51234/v1/browser/navigate",
-        "http://127.0.0.1:51234/v1/browser/wait",
-        "http://127.0.0.1:51234/v1/browser/act",
-        "http://127.0.0.1:51234/v1/browser/act",
-        "http://127.0.0.1:51234/v1/browser/act",
-        "http://127.0.0.1:51234/v1/browser/view",
+        "/v1/browser/targets",
+        "/v1/browser/read",
+        "/v1/browser/read",
+        "/v1/browser/act",
+        "/v1/browser/act",
+        "/v1/browser/navigate",
+        "/v1/browser/navigate",
+        "/v1/browser/wait",
+        "/v1/browser/act",
+        "/v1/browser/act",
+        "/v1/browser/act",
+        "/v1/browser/view",
       ]);
       expect(calls[11].body).toEqual({ callerChatId: "chat-7", mode: "mobile", rotated: true });
       expect(calls[10].body).toEqual({ callerChatId: "chat-7", action: { type: "hover", text: "Products" } });
@@ -1147,6 +1143,7 @@ describe("lotus-mcp-server handlers", () => {
       expect(shot.content[0].text).toContain("[ref=eN]");
       expect(unwrapUntrusted(shot)).toEqual({ title: "Acme" });
     } finally {
+      close();
       if (before.chat === undefined) delete process.env.LOTUS_CHAT_THREAD_ID;
       else process.env.LOTUS_CHAT_THREAD_ID = before.chat;
       if (before.pane !== undefined) process.env.LOTUS_PANE_ID = before.pane;
@@ -1806,7 +1803,7 @@ describe("tools/list is shaped by the caller's env", () => {
       "lotus_browser_targets", "lotus_browser_snapshot", "lotus_browser_search", "lotus_browser_logs",
       "lotus_browser_click", "lotus_browser_type", "lotus_browser_fill_form", "lotus_browser_select_option", "lotus_browser_press_key",
       "lotus_browser_navigate", "lotus_browser_back", "lotus_browser_forward", "lotus_browser_reload",
-      "lotus_browser_wait_for", "lotus_browser_scroll", "lotus_browser_hover", "lotus_browser_viewport", "lotus_browser_screenshot",
+      "lotus_browser_wait_for", "lotus_browser_scroll", "lotus_browser_hover", "lotus_browser_viewport", "lotus_browser_screenshot", "lotus_browser_run", "lotus_browser_inspect",
     ];
     for (const env of [{ LOTUS_CHAT_THREAD_ID: "c1" }, { LOTUS_PANE_ID: "p1" }]) {
       const list = (await names(env)).filter((n) => n.startsWith("lotus_browser_") || n.startsWith("lotus_canvas_browser_"));
@@ -1820,7 +1817,7 @@ describe("tools/list is shaped by the caller's env", () => {
     const inCanvas = await names({ LOTUS_PANE_ID: "p1", ...canvas });
     expect(inCanvas).toContain("lotus_browser_open");
     // Chat/Code-only browser tools: the Canvas Browser Node has no route for them.
-    for (const name of ["lotus_browser_back", "lotus_browser_wait_for", "lotus_browser_scroll", "lotus_browser_hover", "lotus_browser_viewport", "lotus_browser_screenshot"]) {
+    for (const name of ["lotus_browser_back", "lotus_browser_wait_for", "lotus_browser_scroll", "lotus_browser_hover", "lotus_browser_viewport", "lotus_browser_screenshot", "lotus_browser_run"]) {
       expect(inCanvas).not.toContain(name);
     }
     expect(inCanvas).not.toContain("lotus_chat_delegate");

@@ -31,6 +31,7 @@ import { appendFile, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import ROUTE_TIMEOUTS from "./lotus-mcp-routes.json" with { type: "json" };
+import { BROWSER_HANDS_TOOLS, browserHandsHandlers } from "./lotus-mcp-browser-tools.mjs";
 
 const DEFAULT_IPC_CONFIG_PATH = join(homedir(), ".claude", "lotus-mcp-ipc.json");
 
@@ -800,6 +801,7 @@ const TOOLS = [
       "Click an element in a Lotus browser (your Canvas Browser Node, or the browser next to your Chat or Code pane) by its snapshot ref (e.g. e5). " +
       "Not for automated tests: use Playwright for those. " +
       "Refs come from lotus_browser_snapshot and are valid only until the page changes — re-snapshot after navigating. " +
+      "Fails with the reason when the element is disabled, hidden or covered by something else. " +
       "Returns a fresh snapshot of the resulting page, wrapped in UNTRUSTED WEB CONTENT markers.",
     inputSchema: {
       type: "object",
@@ -868,13 +870,13 @@ const TOOLS = [
   {
     name: "lotus_browser_press_key",
     description:
-      "Dispatch a key press in a Lotus browser (e.g. Enter, Escape, ArrowDown). " +
-      "Omit ref to target the document. Returns a fresh snapshot wrapped in UNTRUSTED WEB CONTENT markers.",
+      "Press a key in a Lotus browser, with its real effect: Enter submits, Tab moves on, a letter is typed. Also Shift+Tab, Meta+a. " +
+      "Omit ref to press it where the keyboard is. Returns a fresh snapshot wrapped in UNTRUSTED WEB CONTENT markers.",
     inputSchema: {
       type: "object",
       required: ["key"],
       properties: {
-        key: { type: "string", description: "Key name, e.g. Enter, Escape, ArrowDown." },
+        key: { type: "string", description: "Key name, e.g. Enter, Escape, ArrowDown, Shift+Tab." },
         ref: { type: "string", description: "Optional target element ref; omit for the document." },
       },
       additionalProperties: false,
@@ -908,21 +910,6 @@ const TOOLS = [
         mode: { type: "string", enum: ["auto", "desktop", "tablet", "mobile"] },
         rotated: { type: "boolean", description: "A device size on its side (landscape). Not in auto." },
         zoom: { type: "number", description: "Page zoom in auto, 0.5 to 2. 1 is 100%." },
-      },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "lotus_browser_screenshot",
-    description:
-      "See the page in the Lotus browser next to your Chat or Code pane as a picture: the whole view, or one element by its `ref` " +
-      "from lotus_browser_snapshot. Use it when how the page LOOKS matters — layout, spacing, colours, overlap, an image or a chart — " +
-      "which a snapshot (text only) cannot show. Returns the image and the file path; the human sees it in the chat too. " +
-      "Take a snapshot for text and refs; it is cheaper.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        ref: { type: "string", description: "One element, e.g. e12, from the last snapshot. Leave out for the whole view." },
       },
       additionalProperties: false,
     },
@@ -975,6 +962,7 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  ...BROWSER_HANDS_TOOLS,
   {
     name: "lotus_canvas_list_participants",
     description:
@@ -2494,7 +2482,8 @@ function hasCanvasBrowserEnv(env = process.env) {
 /** Browser tools only an agent in a Chat or a Code pane has: a Canvas terminal never lists them. */
 const SHARED_ONLY_BROWSER_TOOLS = new Set([
   "lotus_browser_back", "lotus_browser_forward", "lotus_browser_reload", "lotus_browser_wait_for",
-  "lotus_browser_scroll", "lotus_browser_hover", "lotus_browser_viewport", "lotus_browser_screenshot",
+  "lotus_browser_scroll", "lotus_browser_hover", "lotus_browser_viewport",
+  ...BROWSER_HANDS_TOOLS.map((tool) => tool.name),
 ]);
 
 /** The browser tools an agent in a Chat or a Code pane has, on the browser next to it (steps 7, 7b). */
@@ -2513,10 +2502,15 @@ function sharedBrowserCaller(env = process.env) {
   return caller;
 }
 
-function sharedBrowserRead(args, command, extra = {}) {
-  const body = { ...sharedBrowserCaller(), command, ...extra };
+/** The caller, what it asks (`extra`) and the browser it named. */
+function sharedBrowserBody(args, extra = {}) {
+  const body = { ...sharedBrowserCaller(), ...extra };
   if (typeof args?.target === "string" && args.target.trim()) body.target = args.target.trim();
-  return callLotus("/v1/browser/read", body);
+  return body;
+}
+
+function sharedBrowserRead(args, command, extra = {}) {
+  return callLotus("/v1/browser/read", sharedBrowserBody(args, { command, ...extra }));
 }
 
 /**
@@ -2524,16 +2518,12 @@ function sharedBrowserRead(args, command, extra = {}) {
  * about must not run twice, and a timeout may mean the page already moved.
  */
 async function sharedBrowserAct(args, action) {
-  const body = { ...sharedBrowserCaller(), action };
-  if (typeof args?.target === "string" && args.target.trim()) body.target = args.target.trim();
-  return untrustedWebContentResult(await callLotus("/v1/browser/act", body));
+  return untrustedWebContentResult(await callLotus("/v1/browser/act", sharedBrowserBody(args, { action })));
 }
 
 /** Moves the browser next to this chat or pane: an address (`url`) or a step (`history`). */
 async function sharedBrowserNavigate(args, step) {
-  const body = { ...sharedBrowserCaller(), ...step };
-  if (typeof args?.target === "string" && args.target.trim()) body.target = args.target.trim();
-  return textResult(await callLotus("/v1/browser/navigate", body));
+  return textResult(await callLotus("/v1/browser/navigate", sharedBrowserBody(args, step)));
 }
 
 /** Outside a Canvas terminal, the browser tools go to the browser next to this chat or workspace. */
@@ -2594,8 +2584,7 @@ const sharedBrowserHandlers = {
     return sharedBrowserNavigate(args, { history: "reload" });
   },
   async lotus_browser_viewport(args) {
-    const body = { ...sharedBrowserCaller() };
-    if (typeof args?.target === "string" && args.target.trim()) body.target = args.target.trim();
+    const body = sharedBrowserBody(args);
     if (typeof args?.mode === "string" && args.mode.trim()) body.mode = args.mode.trim();
     if (typeof args?.rotated === "boolean") body.rotated = args.rotated;
     if (typeof args?.zoom === "number" && Number.isFinite(args.zoom)) body.zoom = args.zoom;
@@ -2605,8 +2594,7 @@ const sharedBrowserHandlers = {
     return textResult(await callLotus("/v1/browser/view", body));
   },
   async lotus_browser_screenshot(args) {
-    const body = { ...sharedBrowserCaller() };
-    if (typeof args?.target === "string" && args.target.trim()) body.target = args.target.trim();
+    const body = sharedBrowserBody(args);
     if (typeof args?.ref === "string" && args.ref.trim()) body.ref = args.ref.trim();
     const shot = await callLotus("/v1/browser/screenshot", body);
     const { imageBase64, ...about } = shot ?? {};
@@ -2615,8 +2603,7 @@ const sharedBrowserHandlers = {
     return { content };
   },
   async lotus_browser_wait_for(args) {
-    const body = { ...sharedBrowserCaller() };
-    if (typeof args?.target === "string" && args.target.trim()) body.target = args.target.trim();
+    const body = sharedBrowserBody(args);
     if (typeof args?.text === "string" && args.text.trim()) body.text = args.text;
     if (typeof args?.textGone === "string" && args.textGone.trim()) body.textGone = args.textGone;
     if (body.text && body.textGone) throw new Error("Give text or textGone, not both.");
@@ -2638,6 +2625,7 @@ const sharedBrowserHandlers = {
     if (!ref && !text) throw new Error("ref or text is required");
     return sharedBrowserAct(args, ref ? { type: "hover", ref } : { type: "hover", text });
   },
+  ...browserHandsHandlers({ callLotus: (...a) => callLotus(...a), body: sharedBrowserBody, read: sharedBrowserRead, untrusted: untrustedWebContentResult }),
 };
 
 /** The v2 handler, or its shared-browser twin when this agent has no Canvas browser. */

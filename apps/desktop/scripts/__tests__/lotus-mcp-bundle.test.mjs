@@ -37,7 +37,8 @@ describe("lotus-mcp-server.bundle.mjs", () => {
     // Rust on a file change without re-running `mcp:bundle`, so a tool added to the source alone
     // reaches no agent — and the agent falls back to curling the app. Run `bun run mcp:bundle`.
     const toolNames = (text) => new Set([...text.matchAll(/^\s*name: "(lotus_[a-z_]+)",$/gm)].map((m) => m[1]));
-    const source = toolNames(await readFile(join(process.cwd(), "scripts", "lotus-mcp-server.mjs"), "utf8"));
+    const files = ["lotus-mcp-server.mjs", "lotus-mcp-browser-tools.mjs"].map((name) => readFile(join(process.cwd(), "scripts", name), "utf8"));
+    const source = toolNames((await Promise.all(files)).join("\n"));
     const bundle = toolNames(await readFile(join(process.cwd(), "scripts", "lotus-mcp-server.bundle.mjs"), "utf8"));
     expect(source.size).toBeGreaterThan(10);
     const missing = [...source].filter((name) => !bundle.has(name));

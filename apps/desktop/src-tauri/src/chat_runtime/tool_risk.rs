@@ -121,6 +121,9 @@ pub const TOOLS: &[ToolClass] = &[
     t("lotus_browser_reload", Safe, true),
     t("lotus_browser_snapshot", Safe, true),
     t("lotus_browser_screenshot", Safe, true),
+    t("lotus_browser_inspect", Safe, true),
+    // Each of its steps passes the browser's own gates, as a single action does.
+    t("lotus_browser_run", Safe, true),
     t("lotus_browser_search", Safe, true),
     t("lotus_browser_logs", Safe, true),
     t("lotus_browser_targets", Safe, true),
@@ -191,8 +194,10 @@ mod tests {
 
     /// The tool names the Lotus MCP sidecar offers, read from its source.
     fn sidecar_tools() -> Vec<String> {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../scripts/lotus-mcp-server.mjs");
-        let source = std::fs::read_to_string(path).expect("the sidecar source");
+        let read = |file: &str| {
+            std::fs::read_to_string(format!("{}/../scripts/{file}", env!("CARGO_MANIFEST_DIR"))).expect("the sidecar source")
+        };
+        let source = [read("lotus-mcp-server.mjs"), read("lotus-mcp-browser-tools.mjs")].join("\n");
         let mut names: Vec<String> = source
             .lines()
             .filter_map(|line| line.trim().strip_prefix("name: \"lotus_"))

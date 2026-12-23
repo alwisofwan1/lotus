@@ -49,6 +49,7 @@ pub(crate) fn dialog_script(kind: Kind) -> &'static str {
 /// What every page browser gets once its webview exists. The microphone and camera are always
 /// denied: wry grants them to any page, with no prompt.
 pub(crate) fn guard<R: Runtime>(webview: &Webview<R>, kind: Kind) {
+    keyboard::opened(webview);
     crate::browser_page_guard::deny_media_capture(webview);
     match kind {
         Kind::Preview => {
@@ -72,6 +73,7 @@ pub(crate) fn park<R: Runtime>(webview: &Webview<R>) -> Result<(), AppError> {
         targets.park(webview.label());
     }
     pause_all_media(webview);
+    keyboard::park(webview);
     hide_off_window(webview)
 }
 
@@ -81,8 +83,10 @@ const AWAKE_FOR: Duration = Duration::from_secs(120);
 /// Lets a parked browser run at full speed while an agent uses it, still off-window. A hidden
 /// WKWebView gets no animation frames and about one timer tick every second or two; one that is
 /// only off-window runs like a page on screen (measured on macOS 27: 936 frames in 15 s against
-/// 1). It sleeps again [`AWAKE_FOR`] after the last use. Does nothing to a browser on screen.
+/// 1). It sleeps again [`AWAKE_FOR`] after the last use. A browser on screen only gets the
+/// keyboard guard ([`keyboard`]).
 pub(crate) fn wake<R: Runtime>(webview: &Webview<R>) {
+    keyboard::hold(webview.app_handle(), webview.label());
     let Some(targets) = webview.app_handle().try_state::<BrowserTargetRegistry>() else { return };
     if !targets.wake(webview.label()) {
         return;
@@ -138,6 +142,7 @@ pub(crate) fn forget<R: Runtime>(app: &AppHandle<R>, closing: &Closing<'_>) {
         rpc.forget_target(key);
     }
     crate::browser_agent::closed(app, label);
+    keyboard::closed(label);
 }
 
 /// [`forget`], then the page and its webview, when there still is one.
@@ -226,6 +231,8 @@ pub(crate) fn hide_off_window<R: Runtime>(webview: &Webview<R>) -> Result<(), Ap
         .set_position(tauri::Position::Logical(LogicalPosition::new(PARKED_AT, PARKED_AT)))
         .map_err(|err| AppError::Other(err.to_string()))
 }
+
+pub(crate) mod keyboard;
 
 #[cfg(test)]
 mod tests;

@@ -7,6 +7,9 @@
  *   2. imported-by-eval in scripts/browser/__tests__/canvas-inspect.test.mjs under
  *      jsdom so the accessibility-tree logic is unit-tested against a real DOM.
  *
+ * page-hands.js runs before it in both places: what the page draws (shadow roots, frames), clicks,
+ * typing and keys live there.
+ *
  * Constraints that keep both call sites happy:
  *   - No ES `import`/`export` (must eval cleanly as an inline browser script).
  *   - Everything hangs off `globalThis.__lotusInspect`.
@@ -19,6 +22,8 @@
  * so an agent must re-snapshot after navigation before acting on a ref.
  */
 (() => {
+  const hands = globalThis.__lotusHands;
+  const { isVisible, isDrawn, isShown } = hands;
   const MAX_TREE_CHARS = 12000;
   const MAX_REFS = 200;
   const MAX_NAME = 180;
@@ -76,38 +81,9 @@
   // Page text is both whitespace-collapsed AND secret-redacted at the funnel.
   const safeText = (value, limit) => redactSecrets(compact(value, limit));
 
-  // "Visible" here means not-deliberately-hidden, rather than positive layout
-  // area: layout metrics are unreliable at capture time (and absent under the
-  // jsdom test harness), whereas hidden/display/visibility are authoritative.
-  const isVisible = (el) => {
-    if (el.getAttribute && (el.getAttribute("type") || "").toLowerCase() === "hidden") return false;
-    if (el.hasAttribute && el.hasAttribute("hidden")) return false;
-    if (el.getAttribute && el.getAttribute("aria-hidden") === "true") return false;
-    const style = el.ownerDocument.defaultView?.getComputedStyle?.(el);
-    if (style && (style.visibility === "hidden" || style.display === "none")) return false;
-    return true;
-  };
-
-  /** Whether the element itself is drawn: not display:none and not [hidden]. Its parents are the
-   *  tree walk's job, which never enters a part that is not drawn. */
-  const isDrawn = (el) => {
-    if (el.hasAttribute && el.hasAttribute("hidden")) return false;
-    const style = el.ownerDocument.defaultView?.getComputedStyle?.(el);
-    return !(style && style.display === "none");
-  };
-
-  /** Whether the human can see the element: it and every parent drawn, and not visibility:hidden. */
-  const isShown = (el) => {
-    if (!isVisible(el)) return false;
-    for (let up = el.parentElement; up && up !== document.documentElement; up = up.parentElement) {
-      if (!isDrawn(up)) return false;
-    }
-    return true;
-  };
-
   const rectOf = (el) => {
-    const r = el.getBoundingClientRect();
-    return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
+    const r = hands.box(el);
+    return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
   };
 
   const HEADING_TAGS = { h1: 1, h2: 2, h3: 3, h4: 4, h5: 5, h6: 6 };
@@ -164,11 +140,13 @@
   const accessibleName = (el) => {
     const aria = el.getAttribute && el.getAttribute("aria-label");
     if (aria) return compact(aria);
+    // A label's id is looked up where the element lives: its own shadow root or frame.
+    const home = typeof el.getRootNode === "function" && el.getRootNode().getElementById ? el.getRootNode() : el.ownerDocument;
     const labelledby = el.getAttribute && el.getAttribute("aria-labelledby");
     if (labelledby) {
       const parts = labelledby
         .split(/\s+/)
-        .map((id) => el.ownerDocument.getElementById(id))
+        .map((id) => home.getElementById(id))
         .filter(Boolean)
         .map((n) => n.textContent);
       if (parts.length) return compact(parts.join(" "));
@@ -178,7 +156,7 @@
     if (tag === "input" || tag === "textarea" || tag === "select") {
       const id = el.getAttribute("id");
       if (id) {
-        const label = el.ownerDocument.querySelector(`label[for="${CSS && CSS.escape ? CSS.escape(id) : id}"]`);
+        const label = home.querySelector(`label[for="${CSS && CSS.escape ? CSS.escape(id) : id}"]`);
         if (label) return compact(label.textContent);
       }
       const wrapping = el.closest && el.closest("label");
@@ -252,6 +230,13 @@
       const role = roleOf(el);
       const interesting = isInteresting(el, role);
       let childIndent = indent;
+      if (tag === "iframe" || tag === "frame") {
+        if (el.__lotusOwn) return;
+        const title = safeText(el.getAttribute("title") || el.getAttribute("name") || "", 80);
+        const open = hands.frameDocument(el);
+        emit(indent, `iframe${title ? ` "${title}"` : ""}${open ? "" : " [another site: Lotus cannot read inside]"}`);
+        childIndent = indent + 1;
+      }
 
       if (interesting) {
         const name = redactSecrets(accessibleName(el));
@@ -273,7 +258,7 @@
         childIndent = indent + 1;
       }
 
-      for (const child of el.children) walk(child, childIndent);
+      for (const child of hands.childrenOf(el)) walk(child, childIndent);
     };
 
     const root = document.body || document.documentElement;
@@ -342,7 +327,7 @@
       requestId,
       url: location.href,
       title: document.title || "",
-      text: safeText(document.body ? document.body.innerText : "", 12000),
+      text: safeText(hands.pageText(), 12000),
       tree,
       refEpoch,
       refCount,
@@ -358,40 +343,6 @@
   // to the CURRENT snapshot epoch and still lives in the document. A ref from a
   // pre-navigation snapshot is rejected so the agent can never act on a stale
   // element (which in a real page could be a different, unexpected target).
-  // A script's click() opens no new window: WebKit blocks a popup no person clicked for. So a
-  // link or form that would open one (target="_blank", or a name no frame has) opens in this
-  // browser for an agent, as it does for a person's click (Lotus Task #374).
-  const newWindowHolder = (el) => {
-    const link = el.closest ? el.closest("a[href][target]") : null;
-    if (link) return { node: link, attr: "target" };
-    const form = el.form || null;
-    if (!form) return null;
-    if (el.hasAttribute("formtarget")) return { node: el, attr: "formtarget" };
-    return form.hasAttribute("target") ? { node: form, attr: "target" } : null;
-  };
-
-  const opensNewWindow = (target) => {
-    const name = String(target || "").trim();
-    if (!name || /^_(self|parent|top)$/i.test(name)) return false;
-    if (/^_blank$/i.test(name)) return true;
-    return !Array.from(document.querySelectorAll("iframe[name], frame[name]")).some((f) => f.getAttribute("name") === name);
-  };
-
-  const clickInPlace = (el) => {
-    const holder = newWindowHolder(el);
-    const before = holder ? holder.node.getAttribute(holder.attr) : null;
-    if (!holder || !opensNewWindow(before)) {
-      el.click();
-      return;
-    }
-    holder.node.setAttribute(holder.attr, "_self");
-    try {
-      el.click();
-    } finally {
-      holder.node.setAttribute(holder.attr, before);
-    }
-  };
-
   const resolveRef = (ref) => {
     const registry = globalThis.__lotusRefs;
     // Ref ids are monotonic and the registry is rebuilt each snapshot, so a ref
@@ -404,113 +355,109 @@
       return { error: `stale ref "${ref}" — the page changed, take a new snapshot` };
     }
     const el = entry.value && typeof entry.value.deref === "function" ? entry.value.deref() : entry.value;
-    if (!el || !el.isConnected) {
+    // A removed frame leaves its elements connected to a document no window shows.
+    if (!el || !el.isConnected || !el.ownerDocument.defaultView) {
       return { error: `ref "${ref}" is no longer in the document — take a new snapshot` };
     }
     return { el };
   };
 
-  const setNativeValue = (el, value) => {
-    // React and other frameworks track value via a property setter; call the
-    // native setter so their onChange fires, then dispatch input/change.
-    const proto = Object.getPrototypeOf(el);
-    const desc = proto && Object.getOwnPropertyDescriptor(proto, "value");
-    if (desc && typeof desc.set === "function") {
-      desc.set.call(el, value);
-    } else {
-      el.value = value;
-    }
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.dispatchEvent(new Event("change", { bubbles: true }));
+  const fold = (value) => compact(value, 400).toLowerCase();
+
+  /** The one control a human would call `label`: its whole name, else the only name that holds it. */
+  const resolveLabel = (label) => {
+    const want = fold(label);
+    if (!want) return { error: "label is empty" };
+    const named = hands
+      .queryAll(INTERACTIVE_SELECTOR)
+      .filter((el) => isShown(el))
+      .map((el) => ({ el, name: fold(accessibleName(el)) }))
+      .filter(({ name }) => name.includes(want));
+    const exact = named.filter(({ name }) => name === want);
+    const found = exact.length ? exact : named;
+    if (found.length === 1) return { el: found[0].el };
+    const said = safeText(label, 60);
+    if (!found.length) return { error: `no visible control is called "${said}" — take a new snapshot` };
+    return { error: `${found.length} controls match "${said}" — use a ref from a new snapshot` };
   };
 
-  const typeInto = (el, text, submit) => {
-    if (typeof el.focus === "function") el.focus();
-    if (el.isContentEditable) {
-      el.textContent = String(text);
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-    } else {
-      setNativeValue(el, String(text));
-    }
-    if (submit) {
-      el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-      el.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
-      const form = el.form;
-      if (form) {
-        if (typeof form.requestSubmit === "function") form.requestSubmit();
-        else form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-      }
-    }
+  /** The element a step names, by its snapshot `ref` or by its visible `label`. */
+  const resolveTarget = (target) => (target && !target.ref && target.label ? resolveLabel(target.label) : resolveRef(target && target.ref));
+
+  const fill = (el, value) => {
+    if (el.tagName !== "SELECT") return hands.type(el, value);
+    if (!hands.selectOptions(el, value)) throw new Error("no matching option");
+    return "";
   };
 
-  const pressKeyOn = (el, key) => {
-    const target = el || document.activeElement || document.body;
-    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
-    target.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true }));
-  };
-
-  const selectOptions = (el, values) => {
-    const wanted = new Set((Array.isArray(values) ? values : [values]).map(String));
-    let matched = 0;
-    for (const opt of Array.from(el.options || [])) {
-      const on = wanted.has(opt.value) || wanted.has(opt.label) || wanted.has(opt.text);
-      opt.selected = on;
-      if (on) matched += 1;
-    }
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.dispatchEvent(new Event("change", { bubbles: true }));
-    return matched;
-  };
-
-  // Perform one action and return a result payload carrying a FRESH snapshot so
-  // the agent never acts twice on the same refs (buildSnapshot mints a new epoch).
-  const performAction = (requestId, action) => {
-    const result = { id: `canvas-action-${requestId}`, action: "action-result", requestId, ok: false };
+  /** Runs one step, without a snapshot: `{ ok, error?, note?, filled?, matched? }`. */
+  const execute = (action, { lenient = false } = {}) => {
+    const result = { ok: false };
     const kind = action && action.type;
+    const say = (note) => {
+      if (note) result.note = redactSecrets(note);
+    };
     try {
       if (kind === "fill_form") {
         const fields = Array.isArray(action.fields) ? action.fields : [];
         const errors = [];
+        const notes = [];
         for (const field of fields) {
-          const r = resolveRef(field.ref);
-          if (r.error) {
-            errors.push(`${field.ref}: ${r.error}`);
+          const name = field.ref || field.label;
+          const r = resolveTarget(field);
+          const why = r.error || hands.blocked(r.el, "type");
+          if (why) {
+            errors.push(`${name}: ${why}`);
             continue;
           }
-          typeInto(r.el, field.value ?? "", false);
+          try {
+            const note = fill(r.el, field.value ?? "");
+            if (note) notes.push(`${name}: ${note}`);
+          } catch (err) {
+            errors.push(`${name}: ${String((err && err.message) || err)}`);
+          }
         }
         result.ok = errors.length === 0;
         result.filled = fields.length - errors.length;
         if (errors.length) result.error = errors.join("; ");
-      } else if (kind === "press_key" && !action.ref) {
-        pressKeyOn(null, String(action.key || ""));
-        result.ok = true;
+        say(notes.join(" "));
+      } else if (kind === "press_key" && !action.ref && !action.label) {
+        const pressed = hands.pressKey(null, String(action.key || ""), lenient);
+        result.ok = !pressed.error;
+        if (pressed.error) result.error = pressed.error;
+        say(pressed.note);
       } else {
-        const r = resolveRef(action.ref);
-        if (r.error) {
-          result.error = r.error;
+        const r = resolveTarget(action);
+        if (!r.error) hands.intoView(r.el);
+        const why = r.error || hands.blocked(r.el, kind);
+        if (why) {
+          result.error = why;
         } else {
           const el = r.el;
-          if (typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "center", inline: "center" });
           switch (kind) {
             case "click":
-              if (typeof el.focus === "function") el.focus();
-              clickInPlace(el);
+              hands.click(el);
               result.ok = true;
               break;
-            case "type":
-              typeInto(el, action.text ?? "", Boolean(action.submit));
+            case "type": {
+              let note = hands.type(el, action.text ?? "");
+              if (action.submit) note = hands.pressKey(el, "Enter", lenient).note || note;
+              say(note);
               result.ok = true;
               break;
+            }
             case "select_option":
-              result.matched = selectOptions(el, action.values ?? action.value ?? []);
+              result.matched = hands.selectOptions(el, action.values ?? action.value ?? []);
               result.ok = result.matched > 0;
               if (!result.ok) result.error = "no matching option";
               break;
-            case "press_key":
-              pressKeyOn(el, String(action.key || ""));
-              result.ok = true;
+            case "press_key": {
+              const pressed = hands.pressKey(el, String(action.key || ""), lenient);
+              result.ok = !pressed.error;
+              if (pressed.error) result.error = pressed.error;
+              say(pressed.note);
               break;
+            }
             default:
               result.error = `unknown action type "${kind}"`;
           }
@@ -520,10 +467,20 @@
       result.ok = false;
       result.error = String((err && err.message) || err);
     }
-    // Always attach a fresh snapshot of the resulting page state.
-    result.snapshot = buildSnapshotPayload(requestId);
+    if (result.error) result.error = redactSecrets(result.error);
     return result;
   };
+
+  // Perform one action and return a result payload carrying a FRESH snapshot so
+  // the agent never acts twice on the same refs (buildSnapshot mints a new epoch).
+  // One turn of the page: a framework may enable the form's button only later, so Enter is lenient.
+  const performAction = (requestId, action) => ({
+    id: `canvas-action-${requestId}`,
+    action: "action-result",
+    requestId,
+    ...execute(action, { lenient: true }),
+    snapshot: buildSnapshotPayload(requestId),
+  });
 
   globalThis.__lotusInspect = {
     // Exposed for unit testing; also usable by future action/console redaction.
@@ -531,6 +488,9 @@
     performAction,
     // For the Chat/Code browser's agent cursor (preview-agent.js): the same ref rules.
     resolveRef,
+    resolveTarget,
+    accessibleName,
+    execute,
     isShown,
     buildSnapshot(requestId) {
       return buildSnapshotPayload(requestId);
@@ -545,7 +505,7 @@
         results.push({ ...entry, index: results.length });
       };
       if (needle) {
-        const bodyText = compact(document.body ? document.body.innerText : "", 12000);
+        const bodyText = compact(hands.pageText(), 12000);
         const haystack = bodyText.toLowerCase();
         let from = 0;
         while (results.length < cap && from < haystack.length) {
@@ -556,7 +516,7 @@
           push({ kind: "text", text: redactSecrets(bodyText.slice(start, end)), score: 20, matchStart: idx, tag: "body", visible: true, box: null });
           from = idx + Math.max(needle.length, 1);
         }
-        for (const el of Array.from(document.querySelectorAll(INTERACTIVE_SELECTOR))) {
+        for (const el of hands.queryAll(INTERACTIVE_SELECTOR)) {
           if (results.length >= cap) break;
           const box = rectOf(el);
           const tag = el.tagName.toLowerCase();

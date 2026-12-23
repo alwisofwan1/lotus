@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const inspect = readFileSync(join(here, "..", "canvas-inspect.js"), "utf8");
+const inspect = ["page-hands.js", "canvas-inspect.js"].map((file) => readFileSync(join(here, "..", file), "utf8")).join("\n");
 const agent = readFileSync(join(here, "..", "preview-agent.js"), "utf8");
 
 const WHO = { name: "Nami", color: "#6d4fd8" };
@@ -282,5 +282,88 @@ describe("preview-agent", () => {
     const up = await globalThis.__lotusAgent.perform("s2", { type: "scroll", direction: "up" }, WHO);
     expect(up.note).toMatch(/Did not move: already at the top/);
     delete page.scrollBy;
+  });
+
+  // ── Phase 2: honest clicks, keys, labels ─────────────────────────────────
+  it("sends the whole mouse sequence, so a menu that opens on pointerdown opens", async () => {
+    document.body.innerHTML = `<button id="m" aria-haspopup="menu">Menu</button>`;
+    const seen = [];
+    const m = document.querySelector("#m");
+    for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) m.addEventListener(type, () => seen.push(type));
+    m.addEventListener("pointerdown", () => document.body.insertAdjacentHTML("beforeend", `<div role="menuitem" tabindex="-1">Rename</div>`));
+    const out = await globalThis.__lotusAgent.perform("p", { type: "click", label: "menu" }, WHO);
+    expect(seen).toEqual(["pointerdown", "mousedown", "pointerup", "mouseup", "click"]);
+    expect(document.activeElement).toBe(m);
+    expect(out.snapshot.tree).toMatch(/menuitem "Rename" \[ref=e\d+\]/);
+  });
+
+  it("waits a moment for a disabled button, then says why it did not click", async () => {
+    let clicked = 0;
+    document.body.innerHTML = `<button id="b" disabled>Save</button>`;
+    document.querySelector("#b").addEventListener("click", () => (clicked += 1));
+    const out = await globalThis.__lotusAgent.perform("d", { type: "click", label: "Save" }, WHO);
+    expect(out).toMatchObject({ ok: false });
+    expect(out.error).toContain("disabled");
+    setTimeout(() => (document.querySelector("#b").disabled = false), 200);
+    expect((await globalThis.__lotusAgent.perform("d", { type: "click", label: "Save" }, WHO)).ok).toBe(true);
+    expect(clicked).toBe(1);
+  });
+
+  it("says when a click changed nothing, and stays quiet when it did", async () => {
+    document.body.innerHTML = `<button id="a">Dead</button><button id="b">Live</button>`;
+    document.querySelector("#b").addEventListener("click", (e) => e.currentTarget.setAttribute("aria-pressed", "true"));
+    const click = (label) => globalThis.__lotusAgent.perform("n", { type: "click", label }, WHO);
+    expect((await click("Dead")).note).toContain("Nothing on the page changed");
+    expect((await click("Live")).note).toBeUndefined();
+  });
+
+  it("asks before a key that writes in a password field, or presses a file link", () => {
+    document.body.innerHTML = `<input id="p" type="password" aria-label="Password"><a id="d" href="/r.pdf" download="r.pdf">Report</a>`;
+    const ask = (label, key) => globalThis.__lotusAgent.prepare("k", { type: "press_key", label, key }, WHO).sensitive;
+    expect(ask("Password", "x")).toBe("password");
+    expect(ask("Password", "Backspace")).toBe("password");
+    expect(ask("Password", "Tab")).toBeNull();
+    expect(ask("Report", "Enter")).toBe("file");
+    document.querySelector("#p").focus();
+    expect(globalThis.__lotusAgent.prepare("k", { type: "press_key", key: "x" }, WHO).sensitive).toBe("password");
+  });
+
+  it("refuses a sensitive step the human did not say yes to, even when prepare saw none", async () => {
+    document.body.innerHTML = `<input id="p" type="password" aria-label="Password">`;
+    const action = { type: "type", label: "Password", text: "hunter2" };
+    const refused = await globalThis.__lotusAgent.perform("r", action, WHO);
+    expect(refused).toMatchObject({ ok: false });
+    expect(document.querySelector("#p").value).toBe("");
+    const other = { cleared: { sensitive: "password", what: "type in the “Code” field" } };
+    expect((await globalThis.__lotusAgent.perform("r", action, WHO, 0, other)).ok).toBe(false);
+    const { sensitive, what } = globalThis.__lotusAgent.prepare("r", action, WHO);
+    const done = await globalThis.__lotusAgent.perform("r", action, WHO, 0, { cleared: { sensitive, what } });
+    expect(done.ok).toBe(true);
+    expect(JSON.stringify(done)).not.toContain("hunter2");
+  });
+
+  it("names every sensitive field of a form in the question", () => {
+    document.body.innerHTML = `<input name="cardnumber" aria-label="Card"><input name="cvc" aria-label="CVC">`;
+    const fields = [{ label: "Card", value: "1" }, { label: "CVC", value: "2" }];
+    expect(globalThis.__lotusAgent.prepare("f", { type: "fill_form", fields }, WHO).what).toBe("type in the “Card” and “CVC” fields");
+  });
+
+  it("a bare step leaves the refs of the last snapshot good for the next one", async () => {
+    document.body.innerHTML = `<input id="a" aria-label="Name"><button id="b">Save</button>`;
+    const [a, b] = refsOf("#a", "#b");
+    const first = await globalThis.__lotusAgent.perform("1", { type: "type", ref: a, text: "Acme" }, WHO, 0, { bare: true });
+    expect(first.snapshot).toBeUndefined();
+    expect((await globalThis.__lotusAgent.perform("2", { type: "click", ref: b }, WHO, 0, { bare: true })).ok).toBe(true);
+  });
+
+  it("presses Enter only after the page took the text in, and says when the form cannot be sent", async () => {
+    document.body.innerHTML = `<form id="f"><input id="q" aria-label="Search"><button id="go" disabled>Go</button></form>`;
+    let sent = 0;
+    document.querySelector("#f").addEventListener("submit", (e) => { e.preventDefault(); sent += 1; });
+    const type = (text) => globalThis.__lotusAgent.perform("s", { type: "type", label: "Search", text, submit: true }, WHO);
+    expect((await type("cat")).note).toContain("button is disabled");
+    document.querySelector("#q").addEventListener("input", () => setTimeout(() => (document.querySelector("#go").disabled = false), 5));
+    await type("cats");
+    expect(sent).toBe(1);
   });
 });

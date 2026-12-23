@@ -1,10 +1,12 @@
-// The agent's hand in a Chat or Code browser (audit step 7b). Runs after canvas-inspect.js, which
-// owns refs and the actions themselves; this file adds what the human sees and the safety check:
+// The agent's hand in a Chat or Code browser (audit step 7b). Runs after page-hands.js and
+// canvas-inspect.js, which own the clicks, the typing and the refs; this file adds what the human sees and the safety check:
 //
 //   prepare(requestId, action, who): finds the element, glides a named cursor to it, and says
 //     whether it is a password, payment or file step (those always ask the human first).
-//   perform(requestId, action, who, budgetMs): runs the action, leaves a short trace, rests the
-//   cursor. `budgetMs` is how long Lotus waits for the reply: the page answers within it.
+//   perform(requestId, action, who, budgetMs, { cleared, bare }): runs the action, leaves a short
+//     trace, rests the cursor. `budgetMs` is how long Lotus waits for the reply: the page answers
+//     within it. `cleared` is the sensitive step the human said yes to; any other one is refused.
+//     `bare` leaves the snapshot out, so the refs of the last one stay good for the next step.
 //   check(requestId, cond): the page's readyState, and whether a text shows (`text`) or has gone
 //     (`textGone`); a found text is marked for a moment. For `lotus_browser_wait_for`.
 //   send(payload): the reply, through a hidden frame, so it never cancels a navigation the action
@@ -14,9 +16,11 @@
 // The cursor is drawn in a closed shadow root on <html>, outside <body>, so the agent's own page
 // snapshot never sees it, and it never takes a click (pointer-events: none).
 (() => {
-  const VERSION = 5;
+  const VERSION = 6;
   if (globalThis.__lotusAgent && globalThis.__lotusAgent.version === VERSION) return;
 
+  const hands = globalThis.__lotusHands;
+  const inspect = () => globalThis.__lotusInspect;
   const SCHEME = "lotus-browser-annotation://selected?payload=";
   const SENSITIVE_TONE = "#b45309";
   const REST_MS = 2200;
@@ -46,11 +50,21 @@
     changes.observer = new MutationObserver((records) => {
       if (records.some((record) => !ours(record))) changes.last = performance.now();
     });
-    changes.observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    changes.seen = new WeakSet();
     globalThis.__lotusAgentChanges = changes;
   } catch {
     // No observer: quietMs then counts from now, and every wait ends at its cap.
   }
+  /** A frame's or a shadow root's changes do not reach the document's observer: each has its own. */
+  const watchRoots = () => {
+    if (!changes.seen) return;
+    for (const root of hands.roots()) {
+      if (changes.seen.has(root)) continue;
+      changes.seen.add(root);
+      changes.observer.observe(root.documentElement || root, { childList: true, subtree: true, characterData: true });
+    }
+  };
+  watchRoots();
   const quietMs = () => Math.round(performance.now() - changes.last);
 
   /** Resolves when the DOM has been still for `quiet` ms, or after `cap` ms. True when it went quiet. */
@@ -67,12 +81,7 @@
     });
 
   /** The page shows some text. A skeleton screen (grey boxes while an app loads) shows none. */
-  const hasContent = () => {
-    const body = document.body;
-    if (!body) return false;
-    const text = typeof body.innerText === "string" ? body.innerText : body.textContent;
-    return String(text || "").trim().length > 0;
-  };
+  const hasContent = () => hands.pageText().trim().length > 0;
 
   const send = (payload) => {
     const url = SCHEME + encodeURIComponent(JSON.stringify(payload));
@@ -125,11 +134,11 @@
   };
 
   const fileStep = (el) => {
-    if (!el || !el.closest) return null;
+    if (!el || !el.tagName) return null;
     if (el.tagName === "INPUT" && String(el.type).toLowerCase() === "file") return "upload a file";
-    const label = el.closest("label");
+    const label = hands.closest(el, "label");
     if (label && label.control && String(label.control.type).toLowerCase() === "file") return "upload a file";
-    const link = el.closest("a[download]");
+    const link = hands.closest(el, "a[download]");
     if (link) return `download “${clean(link.getAttribute("download") || textOf(link) || "a file", 40)}”`;
     return null;
   };
@@ -196,7 +205,7 @@
 
   /** Where the cursor points on `el`: a field near its start, anything else its middle. */
   const pointOn = (el, kind) => {
-    const r = el.getBoundingClientRect();
+    const r = hands.box(el);
     const typing = kind === "type" || kind === "fill_form";
     return {
       x: Math.round(typing ? r.left + Math.min(18, r.width / 2) : r.left + r.width / 2),
@@ -226,7 +235,7 @@
   };
 
   const box = (u, cls, el) => {
-    const r = el.getBoundingClientRect();
+    const r = hands.box(el);
     const span = document.createElement("span");
     span.className = cls;
     span.style.cssText = `left:${r.left - 2}px;top:${r.top - 2}px;width:${r.width + 4}px;height:${r.height + 4}px`;
@@ -266,21 +275,25 @@
 
   const ARROWS = { up: "↑", down: "↓", left: "←", right: "→" };
 
-  const refsOf = (action) =>
-    action.type === "fill_form" ? (Array.isArray(action.fields) ? action.fields.map((f) => f && f.ref) : []) : action.ref ? [action.ref] : [];
+  const targetsOf = (action) => {
+    if (action.type === "fill_form") return (Array.isArray(action.fields) ? action.fields : []).filter(Boolean);
+    return action.ref || action.label ? [action] : [];
+  };
 
   const resolveAll = (action) => {
-    if (action.type === "hover" && !action.ref) {
+    if (action.type === "hover" && !action.ref && !action.label) {
       const el = byText(action.text);
       return el ? { els: [el] } : { error: `No visible element shows "${String(action.text || "").trim()}". Take a new snapshot and use its exact text or a ref.` };
     }
     const els = [];
-    for (const ref of refsOf(action)) {
-      const found = globalThis.__lotusInspect.resolveRef(ref);
+    for (const target of targetsOf(action)) {
+      const found = inspect().resolveTarget(target);
       if (found.error) return { error: found.error };
       els.push(found.el);
     }
-    return { els };
+    // A key without a target goes to whatever has the keyboard.
+    const active = action.type === "press_key" && !els.length ? hands.activeElement() : null;
+    return { els: active && active !== document.body && active !== document.documentElement ? [active] : els };
   };
 
   /**
@@ -291,18 +304,38 @@
    */
   const byText = (text) => {
     const want = fold(text);
-    if (!want || !document.body) return null;
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    if (!want) return null;
     let partial = null;
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const have = fold(node.nodeValue);
-      if (!have.includes(want)) continue;
-      const el = node.parentElement;
-      if (!el || el.closest("lotus-agent-cursor") || !globalThis.__lotusInspect.isShown(el)) continue;
-      if (have === want || have.startsWith(`${want} `)) return el;
-      if (!partial) partial = el;
+    for (const root of hands.roots()) {
+      const top = root.body || root;
+      const walker = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const have = fold(node.nodeValue);
+        if (!have.includes(want)) continue;
+        const el = node.parentElement;
+        if (!el || !hands.isShown(el)) continue;
+        if (have === want || have.startsWith(`${want} `)) return el;
+        if (!partial) partial = el;
+      }
     }
     return partial;
+  };
+
+  /** The step that always asks the human, for these elements: `{ sensitive, what }`, or null. */
+  const sensitiveStep = (action, els) => {
+    const kind = action.type;
+    const types = kind === "type" || kind === "fill_form" || (kind === "press_key" && hands.editsText(action.key));
+    if (kind === "click" || (kind === "press_key" && hands.pressesElement(action.key))) {
+      const what = fileStep(els[0]);
+      if (what) return { sensitive: "file", what };
+    }
+    if (!types && kind !== "select_option") return null;
+    const found = els.map((el) => [sensitiveField(el), el]).filter(([sort]) => sort);
+    if (!found.length) return null;
+    if (found.some(([sort]) => sort === "file")) return { sensitive: "file", what: "upload a file" };
+    const names = [...new Set(found.map(([, el]) => `“${fieldName(el) || "secret"}”`))];
+    const verb = kind === "select_option" ? "choose in" : "type in";
+    return { sensitive: found[0][0], what: `${verb} the ${names.join(" and ")} ${names.length > 1 ? "fields" : "field"}` };
   };
 
   const prepare = (requestId, action, who) => {
@@ -310,28 +343,15 @@
     const kind = action && action.type;
     const { els, error } = resolveAll(action || {});
     if (error) return { ...base, error };
-    let sensitive = null;
-    let what = "";
-    if (kind === "click") {
-      const step = fileStep(els[0]);
-      if (step) [sensitive, what] = ["file", step];
-    } else if (kind === "type" || kind === "fill_form" || kind === "select_option") {
-      for (const el of els) {
-        const found = sensitiveField(el);
-        if (!found) continue;
-        sensitive = found;
-        what = found === "file" ? "upload a file" : `${kind === "select_option" ? "choose in" : "type in"} the “${fieldName(el) || "secret"}” field`;
-        break;
-      }
-    }
+    const { sensitive, what } = sensitiveStep(action || {}, els) || { sensitive: null, what: "" };
     if (kind === "scroll") {
       glide(middle(), who || {}, verbFor(kind, null, action), null);
       return { ...base, ok: true, sensitive: null, what: "" };
     }
-    const el = els[0] || (kind === "press_key" ? document.activeElement : null);
-    if (el && el !== document.body && el !== document.documentElement) {
+    const el = els[0];
+    if (el) {
       // A scroll to an element shows the scroll itself, so it does not jump there first.
-      if (kind !== "scroll" && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "center", inline: "nearest" });
+      if (kind !== "scroll") hands.intoView(el);
       glide(pointOn(el, kind), who || {}, sensitive ? "waiting for you" : verbFor(kind, el, action), sensitive ? SENSITIVE_TONE : null);
       if (sensitive) {
         const u = ui();
@@ -342,20 +362,45 @@
     return { ...base, ok: true, sensitive, what };
   };
 
-  const perform = (requestId, action, who, budgetMs) => {
+  /** How long a covered or disabled element may take to become free: a dialog that fades out, a
+   *  button that waits for the last field. */
+  const FREE_MS = 900;
+
+  const perform = async (requestId, action, who, budgetMs, { cleared = null, bare = false } = {}) => {
     const answerBy = performance.now() + (Number(budgetMs) > 0 ? Number(budgetMs) : Infinity) - REPLY_RESERVE_MS;
     const kind = action && action.type;
-    if (kind === "scroll") return scroll(requestId, action, who);
-    if (kind === "hover") return hover(requestId, action, who);
-    const { els } = resolveAll(action || {});
-    const el = (els && els[0]) || null;
-    const point = el ? pointOn(el, kind) : null;
+    const finish = (result) => (bare ? result : withSnapshot(requestId, result));
+    if (kind === "scroll") return finish(await scroll(requestId, action, who));
+    if (kind === "hover") return finish(await hover(requestId, action, who));
+    const { els, error } = resolveAll(action || {});
+    if (error) return finish(actionResult(requestId, { error }));
+    // The page may have moved the keyboard, or swapped the field, since the human was (not) asked.
+    const asks = sensitiveStep(action, els);
+    if (asks && !(cleared && cleared.sensitive === asks.sensitive && cleared.what === asks.what)) {
+      return finish(actionResult(requestId, { error: `This step now needs the human's yes (${asks.what}). Nothing was done. Send it again.` }));
+    }
+    const el = els[0] || null;
     clearHalo();
-    if (el && point) glide(point, who || {}, verbFor(kind, el), null);
+    if (el) {
+      if (kind !== "press_key") hands.intoView(el);
+      const freeBy = Math.min(answerBy, performance.now() + FREE_MS);
+      while (hands.blocked(el, kind) && el.isConnected && performance.now() + 80 < freeBy) await settle(80);
+    }
+    const point = el ? pointOn(el, kind) : null;
+    if (point) glide(point, who || {}, verbFor(kind, el), null);
+    watchRoots();
     const before = location.href;
     const leaving = watchLeaving();
-    const result = globalThis.__lotusInspect.performAction(requestId, action);
-    if (!result.ok || !mayMove(kind, action)) leaving.stop();
+    const effect = kind === "click" ? watchEffect(el) : null;
+    const submits = kind === "type" && Boolean(action.submit);
+    let done = inspect().execute(submits ? { ...action, submit: false } : action);
+    if (done.ok && submits) {
+      // The page takes the text in first: a button that waits for it is enabled by then.
+      await settle(30);
+      const pressed = el.isConnected ? hands.pressKey(el, "Enter") : {};
+      if (pressed.note) done = { ...done, note: pressed.note };
+    }
+    const result = actionResult(requestId, done);
     const u = globalThis.__lotusAgentUi;
     if (result.ok && u && el && el.isConnected) {
       if (kind === "click" && point) {
@@ -373,8 +418,40 @@
       }
     }
     rest();
-    if (!result.ok || !mayMove(kind, action)) return result;
-    return afterMove(requestId, result, before, leaving, answerBy);
+    if (!result.ok || !mayMove(kind, action)) {
+      leaving.stop();
+      effect?.stop();
+      return finish(result);
+    }
+    const after = await afterMove(requestId, result, before, leaving, answerBy);
+    const still = effect && !effect.stop() && !after.navigated;
+    if (still) after.note = [after.note, "Nothing on the page changed after this click."].filter(Boolean).join(" ");
+    // A page that is leaving has nothing worth describing.
+    return leaving.now ? after : finish(after);
+  };
+
+  /** Whether anything on the page changed: `stop()` says so. A tick box changes without its DOM. */
+  const watchEffect = (el) => {
+    let changed = false;
+    const mark = () => { changed = true; };
+    const observer = new MutationObserver((records) => {
+      if (records.some((record) => !own(record.target) && !ours(record))) mark();
+    });
+    const all = hands.roots();
+    for (const root of all) observer.observe(root.documentElement || root, { childList: true, subtree: true, characterData: true, attributes: true });
+    const signs = ["input", "change", "submit", "play", "pause", "scroll"];
+    for (const sign of signs) addEventListener(sign, mark, true);
+    const focused = hands.activeElement();
+    return {
+      stop: () => {
+        if (observer.takeRecords().some((record) => !own(record.target) && !ours(record))) mark();
+        observer.disconnect();
+        for (const sign of signs) removeEventListener(sign, mark, true);
+        // A click that gives a field the keyboard did its work.
+        const now = hands.activeElement();
+        return changed || !el.isConnected || (now !== focused && Boolean(now && now.matches("input, textarea, select, [contenteditable]")));
+      },
+    };
   };
 
   /** A click, a key, a pick or a submit can start a new page: the reply waits a moment to see. */
@@ -385,12 +462,11 @@
    *  "the link did not navigate" and opened the address by hand. The snapshot is taken after the
    *  page had a moment to move, and a page that is leaving says so instead of describing itself. */
   const afterMove = async (requestId, result, before, leaving, answerBy = Infinity) => {
+    const left = { ...result, navigated: true, note: "The page started loading another address. Take a new snapshot before the next step." };
     await settle(MOVE_SETTLE_MS);
-    const rest = { ...result };
-    delete rest.snapshot; // taken before the page could move
     if (leaving.now) {
       leaving.stop();
-      return { ...rest, navigated: true, note: "The page started loading another address. Take a new snapshot before the next step." };
+      return left;
     }
     // Seen 2026-12-02 on YouTube: after a search the address had changed but the results were not
     // drawn yet, so the snapshot showed the old page. Wait until the DOM stops changing.
@@ -398,19 +474,13 @@
     // only a page that does not answer at all times out.
     const quiet = await waitQuiet(QUIET_MS, Math.max(0, Math.min(QUIET_CAP_MS, answerBy - performance.now())));
     leaving.stop();
-    if (leaving.now) {
-      return { ...rest, navigated: true, note: "The page started loading another address. Take a new snapshot before the next step." };
-    }
+    if (leaving.now) return left;
     const moved = location.href !== before;
-    const notes = [];
+    const notes = [result.note];
     if (moved) notes.push(`The page moved to ${location.href}.`);
     if (!quiet) notes.push("The page is still changing; the snapshot may miss what comes next.");
-    return {
-      ...rest,
-      ...(moved ? { navigated: true } : {}),
-      ...(notes.length ? { note: notes.join(" ") } : {}),
-      snapshot: globalThis.__lotusInspect.buildSnapshot(requestId),
-    };
+    const note = notes.filter(Boolean).join(" ");
+    return { ...result, ...(moved ? { navigated: true } : {}), ...(note ? { note } : {}) };
   };
 
   /** Notes whether the document starts to unload while the action runs. */
@@ -436,7 +506,7 @@
     ok: false,
     ...fields,
   });
-  const withSnapshot = (requestId, result) => ({ ...result, snapshot: globalThis.__lotusInspect.buildSnapshot(requestId) });
+  const withSnapshot = (requestId, result) => ({ ...result, snapshot: inspect().buildSnapshot(requestId) });
 
   /** What scrolls at a point: the nearest scrollable box (a single-page app's main column), else the page. */
   const scrollerAt = (x, y, across) => {
@@ -452,7 +522,7 @@
   };
 
   const scroll = async (requestId, action, who) => {
-    const found = action.ref ? globalThis.__lotusInspect.resolveRef(action.ref) : null;
+    const found = action.ref || action.label ? inspect().resolveTarget(action) : null;
     if (found && found.error) return actionResult(requestId, { error: found.error });
     const dir = ARROWS[action.direction] ? action.direction : "down";
     const across = dir === "left" || dir === "right";
@@ -466,7 +536,7 @@
       const point = pointOn(found.el, "scroll");
       glide(point, who || {}, "here", null);
       rest();
-      return withSnapshot(requestId, actionResult(requestId, { ok: true, note: box.scrollTop === before ? "The element was already in view." : "Scrolled the element into view." }));
+      return actionResult(requestId, { ok: true, note: box.scrollTop === before ? "The element was already in view." : "Scrolled the element into view." });
     }
     const at = middle();
     box = scrollerAt(at.x, at.y, across);
@@ -485,7 +555,7 @@
     const note = moved === 0
       ? `Did not move: already at the ${sign < 0 ? (across ? "left edge" : "top") : across ? "right edge" : "bottom"}.`
       : `Scrolled ${moved}px ${dir}.${(sign > 0 ? after >= max - 1 : after <= 0) ? ` Now at the ${sign < 0 ? (across ? "left edge" : "top") : across ? "right edge" : "bottom"}.` : ""}`;
-    return withSnapshot(requestId, actionResult(requestId, { ok: true, note }));
+    return actionResult(requestId, { ok: true, note });
   };
 
   /** Rests the cursor on an element and sends the pointer events a mouse would. A menu opened only
@@ -494,9 +564,9 @@
     const found = resolveAll(action || {});
     if (found.error) return actionResult(requestId, { error: found.error });
     const el = found.els[0];
-    const point = pointOn(el, "hover");
-    glide(point, who || {}, verbFor("hover", el, action), null);
-    const init = { bubbles: true, cancelable: true, composed: true, clientX: point.x, clientY: point.y };
+    glide(pointOn(el, "hover"), who || {}, verbFor("hover", el, action), null);
+    const r = el.getBoundingClientRect();
+    const init = { bubbles: true, cancelable: true, composed: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
     const Pointer = typeof PointerEvent === "function" ? PointerEvent : MouseEvent;
     el.dispatchEvent(new Pointer("pointerover", init));
     el.dispatchEvent(new Pointer("pointerenter", { ...init, bubbles: false }));
@@ -507,10 +577,7 @@
     await settle(260);
     // The cursor stays a while: what it opened is what the agent looks at next.
     rest(6000);
-    return withSnapshot(
-      requestId,
-      actionResult(requestId, { ok: true, note: "Hovered. A menu that opens only by CSS :hover will not open; click it instead." }),
-    );
+    return actionResult(requestId, { ok: true, note: "Hovered. A menu that opens only by CSS :hover will not open; click it instead." });
   };
 
   // ── Waiting ──────────────────────────────────────────────────────────────
@@ -542,8 +609,7 @@
     const out = { action: "action-result", requestId, ok: true, ready: document.readyState, quietMs: quietMs() };
     if (cond && cond.settle) out.content = hasContent();
     if (!cond || (!cond.text && !cond.textGone)) return out;
-    const body = document.body;
-    const page = fold(body ? (typeof body.innerText === "string" ? body.innerText : body.textContent) : "");
+    const page = fold(hands.pageText());
     if (cond.text) {
       out.found = page.includes(fold(cond.text));
       if (out.found && cond.mark) markText(cond.text);
