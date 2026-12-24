@@ -967,7 +967,7 @@ span.chat-quote-review { cursor: default; }
 /* Work rows: one per run of steps (mockups/chat-work-card.html, "Proposed"). Ultra-minimal: no box,
    no chips, no icon tiles. A folded run is one quiet line; an open one hangs its steps on a single
    hairline under the mark. Gold only where the run is live; the live header line shimmers. */
-.chat-row.chat-work { margin-block: 2px; padding: 0; }
+.chat-row.chat-work { margin-block: 2px; padding-block: 0; }
 .chat-work-head {
   display: flex;
   align-items: center;
