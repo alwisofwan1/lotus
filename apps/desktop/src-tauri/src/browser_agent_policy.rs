@@ -127,7 +127,8 @@ pub enum Gate {
 }
 
 pub const OFF: &str = "The human turned agents off in Settings › Browser. Ask in chat instead.";
-pub const PAUSED: &str = "The human paused you in this browser. Ask in chat before you go on.";
+pub const PAUSED: &str = "The human paused you in this browser, or took it over to do a step themselves. \
+Do not retry. Say so in chat and end your turn; they hand it back when they are done.";
 pub const READ_ONLY: &str = "Settings › Browser lets agents only read pages. Ask the human to do this step, \
 or to set \"Agents can\" to \"Read and act\".";
 

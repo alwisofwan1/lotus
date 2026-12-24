@@ -5,6 +5,8 @@
 export interface ShownPage {
   url: string;
   title: string | null;
+  /** The browser it is in, as the agent names it: its own tab is another one. */
+  target?: string;
 }
 
 /** Per chat: the page whose chip was removed with ×, and the page last sent. */
@@ -26,7 +28,7 @@ const unattr = (v: string) => v.replace(/&lt;/g, "<").replace(/&gt;/g, ">").repl
 /** The message as sent: the page and the selection on one line, then the rest. */
 export function withPage(text: string, page: ShownPage | null, selected: string | null): string {
   const parts: string[] = [];
-  if (page) parts.push(`url="${attr(page.url)}"`, ...(page.title ? [`title="${attr(page.title)}"`] : []));
+  if (page) parts.push(`url="${attr(page.url)}"`, ...(page.title ? [`title="${attr(page.title)}"`] : []), ...(page.target ? [`target="${attr(page.target)}"`] : []));
   if (selected) parts.push(`selected="${attr(selected)}"`);
   if (parts.length === 0) return text;
   return `${TAG}${parts.join(" ")} />\n\n${text}`.trim();

@@ -113,7 +113,7 @@ async fn an_answer_reaches_the_question_and_a_closed_browser_ends_it() {
 
 #[test]
 fn names_and_colours() {
-    let bound = Bound { grantee: Grantee::Chat("c".into()), name: "Claude".into(), paused: false, mounted: true };
+    let bound = Bound { grantee: Grantee::Chat("c".into()), name: "Claude".into(), paused: false, mounted: true, aside: false };
     assert_eq!(agent_name(Some(" Nami ".into()), &bound), "Nami");
     assert_eq!(agent_name(Some(" ".into()), &bound), "Claude");
     assert_eq!(agent_color("Nami"), agent_color("Nami"));

@@ -96,11 +96,17 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
 vi.mock("../../view-model/useNoteDictation", () => ({ useNoteDictation: () => () => {} }));
 vi.mock("@/lib/tauri-api", () => ({ openExternalLink: vi.fn(), openPathReference: vi.fn() }));
 
-import { BrowserSurface, ChatStage, STALL_MS } from "../ChatPreview";
+import { BrowserSurface, STALL_MS } from "../ChatPreview";
 import { PageChips } from "../PageChips";
 import { SurfaceVisible } from "@/lib/surface-visible";
 import { answerBrowserDialog, goBackEmbeddedBrowserPreview, inspectEmbeddedBrowserPreview, openBrowserDialogs, openEmbeddedBrowserPreview, showBrowserDownload } from "@/lib/tauri/browser-preview";
-import { readQuotes } from "../../domain/quotes";
+import { readQuotes, writeQuotes } from "../../domain/quotes";
+
+/** One tab of a chat's Preview, as ChatStage draws it. */
+function ChatStage({ threadId, ...rest }: { threadId: string } & Omit<React.ComponentProps<typeof BrowserSurface>, "slot" | "reader">) {
+  const ask = (text: string) => writeQuotes(threadId, [...readQuotes(threadId), { id: "q", text, at: 1 }]);
+  return <BrowserSurface slot={threadId} reader={{ kind: "chat", id: threadId }} onAsk={ask} {...rest} />;
+}
 
 // jsdom has no layout: the page box and any popup report the rect they are given here.
 const rect = (x: number, y: number, width: number, height: number) =>

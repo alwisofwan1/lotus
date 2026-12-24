@@ -8,6 +8,7 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type
 
 import type { AgentStep } from "@/lib/tauri/browser-agent-steps";
 import { fixAsk, inRun, runsUnderRows, stepSays, stoppedAt, took, type StepRun } from "../domain/agent-steps";
+import { agentSlot } from "../domain/preview-tabs";
 import type { TimelineRow } from "../domain/timeline";
 import { hideSteps, newestRun, noteNewestRun, showSteps, useAgentSteps, useShownRun, useStepPicture } from "../view-model/agent-steps-store";
 import { BrowserAgentChip, type BrowserAgentDoing } from "./BrowserAgentControl";
@@ -209,7 +210,7 @@ export function StepsRow({ slot, run, steps, live }: { slot: string; run: StepRu
   const stopped = stoppedAt(steps);
   const failed = steps.filter((step) => step.failed).length;
   const open = () => {
-    actions?.preview?.();
+    actions?.preview?.(agentSlot(slot));
     showSteps(slot, run, live ? null : steps[stopped > 0 ? stopped - 1 : 0].id);
   };
   return (

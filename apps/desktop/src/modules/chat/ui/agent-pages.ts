@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { closeEmbeddedBrowserPreview, listenBrowserAgentOpen, listenBrowserAgentPage, type BrowserAgentOpenRequest } from "@/lib/tauri/browser-preview";
 import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 
+import { chatOfSlot } from "../domain/preview-tabs";
 import type { BrowserView } from "./BrowserViewStrip";
 import { dropLiveBrowsers, touchLiveBrowser } from "./live-browsers";
 
@@ -19,8 +20,13 @@ export const homeOf = new Map<string, string>();
 /** Each browser's viewport and zoom (#371), kept across hides like its page. */
 export const viewOf = new Map<string, BrowserView>();
 
+const closers = new Set<(slot: string) => void>();
+/** Runs `closed` for each browser closed to make room. */
+export const onBrowserClosed = (closed: (slot: string) => void): void => void closers.add(closed);
+
 function close(slot: string): void {
   openedAt.delete(slot);
+  closers.forEach((closed) => closed(slot));
   closeEmbeddedBrowserPreview(slot).catch((reason: unknown) => console.warn("[Preview]", reason));
 }
 
@@ -43,7 +49,7 @@ export function adoptAgentPage(slot: string, url: string): void {
  */
 export function pruneChatBrowsers(liveThreadIds: readonly string[]): void {
   const live = new Set(liveThreadIds);
-  for (const slot of dropLiveBrowsers((id) => id.startsWith("code-") || live.has(id))) {
+  for (const slot of dropLiveBrowsers((id) => id.startsWith("code-") || live.has(chatOfSlot(id)))) {
     homeOf.delete(slot);
     viewOf.delete(slot);
     close(slot);

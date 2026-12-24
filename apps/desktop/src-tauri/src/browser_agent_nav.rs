@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, Runtime, Url, Webview};
 use tokio::time::{Duration, Instant};
 
+use crate::browser_agent::tabs::{pick, said_no};
 use crate::browser_agent::{
     admit, agent_color, agent_name, agents, allowed_here, ask, choose_target, current_page, no_answer, page_call,
     page_script, Admitted, Answer, AskKind, AskView, Refused,
@@ -24,7 +25,7 @@ use crate::browser_page_rpc::PageRpc;
 use crate::browser_preview::{normalize_browser_preview_url, targets};
 use crate::browser_targets::{origin_of, Reader};
 
-pub use background::Home;
+pub use background::{agent_label, Home};
 
 /// To every window: open a browser for this chat or workspace. `{chat, workspace, paneId}`.
 pub const OPEN_EVENT: &str = "browser-preview-agent-open";
@@ -139,27 +140,37 @@ fn show<R: Runtime>(app: &AppHandle<R>, reader: &Reader, pane: Option<&str>) {
     let _ = app.emit(OPEN_EVENT, json!({ "chat": reader.chat, "workspace": reader.workspace, "paneId": pane }));
 }
 
-/// A browser next to the agent: the one there is, or one the Chat or Code workspace opens now. For
-/// a chat not on screen it is the one its Preview will use, which `background` makes.
+/// The browser the agent opens pages in. In a chat: its own tab, never one of the human's, also when
+/// the chat is not on screen (`background` makes the page then). In Code: the pane there is, or one
+/// the workspace opens now.
 async fn surface<R: Runtime>(
     app: &AppHandle<R>,
     reader: &Reader,
     pane: Option<&str>,
     asked: Option<&str>,
 ) -> Result<String, Refused> {
+    if let Some(own) = agent_label(reader) {
+        if agents(app).bound(&own).is_none() {
+            show(app, reader, pane);
+            let deadline = Instant::now() + background::CHAT_BAR_WAIT;
+            while agents(app).bound(&own).is_none() && Instant::now() < deadline {
+                tokio::time::sleep(POLL).await;
+            }
+        } else if !crate::browser_agent::has_bar(app, &own) {
+            // Closed by the human since: a page the agent moves is worth seeing, if its chat is on screen.
+            show(app, reader, pane);
+        }
+        return Ok(own);
+    }
     let mut shared = bound_surfaces(app, reader);
     if shared.is_empty() && asked.map(str::trim).filter(|t| !t.is_empty()).is_none() {
         show(app, reader, pane);
-        let unseen = background::chat_label(reader);
-        let deadline = Instant::now() + if unseen.is_some() { background::CHAT_BAR_WAIT } else { OPEN_WAIT };
+        let deadline = Instant::now() + OPEN_WAIT;
         while shared.is_empty() && Instant::now() < deadline {
             tokio::time::sleep(POLL).await;
             shared = bound_surfaces(app, reader);
         }
         if shared.is_empty() {
-            if let Some(label) = unseen {
-                return Ok(label);
-            }
             return Err((
                 StatusCode::CONFLICT,
                 "Lotus could not open a browser next to you. Ask the human to open a Browser pane in your workspace."
@@ -168,7 +179,6 @@ async fn surface<R: Runtime>(
         }
     }
     let label = choose_target(&shared, asked)?;
-    // Closed by the human since: a page the agent moves is worth seeing, if its chat is on screen.
     if !crate::browser_agent::has_bar(app, &label) {
         show(app, reader, pane);
     }
@@ -209,7 +219,9 @@ pub async fn navigate<R: Runtime>(
     let dest = match absolute {
         Some(url) => url,
         None => {
-            let current = app.get_webview(&label).and_then(|w| crate::browser_page_guard::page_url(&w));
+            // "/login" of the page it works on, which may still be the human's.
+            let from = pick(app, reader, req.target.as_deref()).unwrap_or_else(|_| label.clone());
+            let current = app.get_webview(&from).and_then(|w| crate::browser_page_guard::page_url(&w));
             resolve_relative(raw, current.as_ref()).map_err(|why| (StatusCode::BAD_REQUEST, why))?
         }
     };
@@ -241,7 +253,7 @@ pub async fn navigate<R: Runtime>(
         match ask(app, webview.as_ref(), view).await {
             Some(Answer::Here | Answer::Once) => grant = true,
             Some(Answer::Deny) => {
-                return Err((StatusCode::FORBIDDEN, format!("The human said no to {site}. Do not retry; ask in chat.")))
+                return Err(said_no(app, &label, format!("The human said no to {site}. Do not retry; ask in chat.")))
             }
             None => return Err(no_answer(app, &label)),
         }

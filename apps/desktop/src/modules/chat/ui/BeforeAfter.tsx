@@ -323,7 +323,7 @@ export function ProofRow({ proof }: { proof: PageProof }) {
         aria-pressed={on}
         title={where}
         onClick={() => {
-          actions?.preview?.();
+          actions?.preview?.(proof.slot, proof.url);
           hideSteps(proof.slot);
           showProof(proof);
         }}

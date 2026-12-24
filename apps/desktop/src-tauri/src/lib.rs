@@ -3144,6 +3144,7 @@ pub mod commands {
         grantee_kind: Option<String>,
         grantee_id: Option<String>,
         name: Option<String>,
+        aside: Option<bool>,
     ) -> Result<(), AppError> {
         let bound = match grantee_kind.as_deref() {
             None => None,
@@ -3152,7 +3153,7 @@ pub mod commands {
                 name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| "Agent".into()),
             )),
         };
-        crate::browser_agent::bind(&app, &window, slot.as_deref(), bound);
+        crate::browser_agent::bind(&app, &window, slot.as_deref(), bound, aside.unwrap_or(false));
         Ok(())
     }
 

@@ -8,7 +8,7 @@
 //! Who asks is what the MCP sidecar says (`LOTUS_CHAT_THREAD_ID`, or `LOTUS_PANE_ID` → the pane's
 //! Code workspace), the same trust every `/v1` route of the sidecar server has today.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use axum::http::StatusCode;
@@ -45,6 +45,8 @@ pub struct Bound {
     pub paused: bool,
     /// Its bar is in the window now, so a question has somewhere to show.
     pub mounted: bool,
+    /// ...but the human looks at another tab of the chat (`tabs`).
+    pub aside: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -92,6 +94,8 @@ struct PendingAsk {
 struct Inner {
     bound: HashMap<String, Bound>,
     asks: HashMap<String, PendingAsk>,
+    /// Agents' own tabs whose page was closed under them (`tabs::pick`).
+    lost: HashSet<String>,
     /// Woken when a browser starts loading a page: an action that moved the page is done.
     page_starts: HashMap<String, Arc<Notify>>,
 }
@@ -114,7 +118,7 @@ impl BrowserAgents {
             Some((grantee, name)) => {
                 // Same agent again (a re-render): keep its pause.
                 let paused = inner.bound.get(label).filter(|b| b.grantee == grantee).is_some_and(|b| b.paused);
-                inner.bound.insert(label.to_string(), Bound { grantee, name, paused, mounted: true });
+                inner.bound.insert(label.to_string(), Bound { grantee, name, paused, mounted: true, aside: false });
             }
         }
     }
@@ -133,7 +137,7 @@ impl BrowserAgents {
 
     /// Lotus made this page itself, with no bar. A bar that is there already stays as it is.
     pub fn bind_unseen(&self, label: &str, grantee: Grantee, name: &str) {
-        let bound = Bound { grantee, name: name.to_string(), paused: false, mounted: false };
+        let bound = Bound { grantee, name: name.to_string(), paused: false, mounted: false, aside: false };
         self.lock().bound.entry(label.to_string()).or_insert(bound);
     }
 
@@ -205,6 +209,9 @@ impl BrowserAgents {
     pub fn closed(&self, label: &str) {
         let mut inner = self.lock();
         inner.page_starts.remove(label);
+        if tabs::is_agents(label) {
+            inner.lost.insert(label.to_string());
+        }
         // Its binding goes too, unless its bar is still there: that bar binds only when it mounts,
         // so a page closed to make room and loaded again was lost to its agent.
         if inner.bound.get(label).is_some_and(|bound| !bound.mounted) {
@@ -221,10 +228,11 @@ pub(crate) fn agents<R: Runtime, M: Manager<R>>(manager: &M) -> tauri::State<'_,
 
 // ─── The human's side (Tauri commands) ───────────────────────────────────────
 
-pub fn bind<R: Runtime>(app: &AppHandle<R>, window: &Window<R>, slot: Option<&str>, bound: Option<(Grantee, String)>) {
+pub fn bind<R: Runtime>(app: &AppHandle<R>, window: &Window<R>, slot: Option<&str>, bound: Option<(Grantee, String)>, aside: bool) {
     let label = embedded_browser_preview_slot_label(window.label(), slot);
     match bound {
         None => agents(app).unmount(&label, app.get_webview(&label).is_some()),
+        Some((grantee, name)) if aside => agents(app).bind_aside(&label, grantee, name),
         bound => agents(app).bind(&label, bound),
     }
 }
@@ -322,6 +330,11 @@ pub struct SharedTarget {
     pub url: Option<String>,
     /// "yes" (trusted or allowed), "asks" (a question first), "paused", "off", "read-only".
     pub access: &'static str,
+    /// In a chat: "you" (your own tab) or "human".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner: Option<&'static str>,
+    /// The human looks at it now.
+    pub on_screen: bool,
 }
 
 pub fn shared_targets<R: Runtime>(app: &AppHandle<R>, reader: &Reader) -> Vec<SharedTarget> {
@@ -349,6 +362,8 @@ pub fn shared_targets<R: Runtime>(app: &AppHandle<R>, reader: &Reader) -> Vec<Sh
                 },
                 url: page.map(|u| u.to_string()),
                 access,
+                owner: matches!(bound.grantee, Grantee::Chat(_)).then(|| if tabs::is_agents(&label) { "you" } else { "human" }),
+                on_screen: bound.on_screen(),
                 id: label,
             })
         })
@@ -377,12 +392,7 @@ pub async fn admit<R: Runtime>(
     asked: Option<&str>,
     need: Need,
 ) -> Result<Admitted<R>, Refused> {
-    let shared: Vec<String> = agents(app)
-        .shared_with(reader)
-        .into_iter()
-        .filter(|label| app.get_webview(label).is_some())
-        .collect();
-    let label = choose_target(&shared, asked)?;
+    let label = tabs::pick(app, reader, asked)?;
     let webview = app.get_webview(&label).ok_or((StatusCode::NOT_FOUND, "That browser is closed.".to_string()))?;
     // A page that asks waits for the human (#374); any script now would hang until they answer.
     if let Some(dialog) = app.try_state::<crate::browser_dialog::PageDialogs>().and_then(|d| d.open_on(&label)) {
@@ -418,7 +428,7 @@ pub async fn admit<R: Runtime>(
                     targets(app).grant_read(&label, bound.grantee.clone(), &page);
                 }
                 Some(Answer::Deny) => {
-                    return Err((StatusCode::FORBIDDEN, format!("The human said no to {site}. Do not retry; ask in chat.")))
+                    return Err(tabs::said_no(app, &label, format!("The human said no to {site}. Do not retry; ask in chat.")))
                 }
                 None => return Err(no_answer(app, &label)),
             }
@@ -582,7 +592,7 @@ async fn carry_out<R: Runtime>(app: &AppHandle<R>, admitted: Admitted<R>, req: A
             }
             Some(Answer::Deny) => {
                 let _ = webview.eval("globalThis.__lotusAgent && globalThis.__lotusAgent.rest()");
-                return Err((StatusCode::FORBIDDEN, format!("The human denied: {what}. Do not retry; ask in chat.")));
+                return Err(tabs::said_no(app, &label, format!("The human denied: {what}. Do not retry; ask in chat.")));
             }
             None => return Err(no_answer(app, &label)),
         }
@@ -678,6 +688,7 @@ impl<R: Runtime> Drop for Working<'_, R> {
 
 pub mod run;
 pub mod steps;
+pub(crate) mod tabs;
 
 #[cfg(test)]
 mod tests;

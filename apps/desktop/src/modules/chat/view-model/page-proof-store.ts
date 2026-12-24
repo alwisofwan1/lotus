@@ -7,6 +7,7 @@ import { useSyncExternalStore } from "react";
 
 import { readPageProof } from "@/lib/tauri/browser-preview";
 import { changeKey, compareProof, readProof, restless, samePage, sameWindow, seenChanges, type AskedNote, type PageChange, type PageRead } from "../domain/page-proof";
+import { chatOfSlot } from "../domain/preview-tabs";
 import type { Pick } from "../domain/preview";
 
 export interface Shot {
@@ -175,6 +176,11 @@ export function hideProof(slot: string): void {
   if (showing?.slot !== slot) return;
   showing = null;
   tell();
+}
+
+/** Closes it in any tab of `chat`. */
+export function hideProofOf(chat: string): void {
+  if (showing && chatOfSlot(showing.slot) === chat) hideProof(showing.slot);
 }
 
 const list = () => proofs;

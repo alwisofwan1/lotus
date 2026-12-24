@@ -20614,7 +20614,7 @@ var TOOLS = [
   },
   {
     name: "lotus_browser_targets",
-    description: "List the Lotus browsers you may use, each with its `id`, whether it is `open`, and its URL. " + "Every other lotus_browser_* tool takes that id as `target`; leave `target` out to use this terminal's own browser. " + "In a Chat or a Code pane, this lists the Lotus browser next to you, with `access`: yes, asks (the human answers " + "a question in the browser bar first), read-only, paused or off. There you may read (snapshot, search, logs, wait_for), " + "act (click, type, fill_form, select_option, press_key, scroll, hover) on the page the human has open, signed in as them, " + "and move it (navigate, back, forward, reload). Passwords, payments and files always ask the human. " + "For automated or repeatable tests, use Playwright instead.",
+    description: "List the Lotus browsers you may use, each with its `id`, whether it is `open`, and its URL. " + "Every other lotus_browser_* tool takes that id as `target`; leave `target` out to use this terminal's own browser. " + "In a Chat or a Code pane, this lists the Lotus browser next to you, with `access`: yes, asks (the human answers " + "a question in the browser bar first), read-only, paused or off. There you may read (snapshot, search, logs, wait_for), " + "act (click, type, fill_form, select_option, press_key, scroll, hover) on the page the human has open, signed in as them, " + "and move it (back, forward, reload). Passwords, payments and files always ask the human. " + "In a Chat the human and you have separate tabs, told apart by `owner`: pages you open go in your own (`you`), and with no `target` " + "you use it once it is open, else the `human` tab on screen. To work on the human's page, name its id; a message about a page has it as `target`. " + "For automated or repeatable tests, use Playwright instead.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false }
   },
   {
@@ -20638,7 +20638,7 @@ var TOOLS = [
   },
   {
     name: "lotus_browser_navigate",
-    description: "Open a URL in a Lotus browser. In a Chat or a Code pane: the browser next to you; if none is on screen, Lotus opens " + "the chat's Preview (or a Browser pane in Code) first. Local sites and the human's trusted sites open at once; any " + "other site asks the human in the browser bar first (Deny means stop and ask in chat). Waits until the page has loaded. " + "In a Canvas terminal: navigates its Canvas Browser Node, which must be open. A relative path (/login, ?q=1) is read against the open page, so it works only after a page is open.",
+    description: "Open a URL in a Lotus browser. In a Chat: always your own tab of the chat's Preview, so the page the human reads stays. " + "In a Code pane: the browser next to you. If none is on screen, Lotus opens one first. Local sites and the human's trusted sites open at once; any " + "other site asks the human in the browser bar first (Deny means stop and ask in chat). Waits until the page has loaded. " + "In a Canvas terminal: navigates its Canvas Browser Node, which must be open. A relative path (/login, ?q=1) is read against the open page, so it works only after a page is open.",
     inputSchema: {
       type: "object",
       required: ["url"],
@@ -21659,7 +21659,7 @@ var TOOLS = [
 ];
 var BROWSER_TARGET_PROPERTY = {
   type: "string",
-  description: "Optional browser id from lotus_browser_targets. Leave it out to use this terminal's own browser " + "(in a Chat or a Code pane: the one browser next to you)."
+  description: "Optional browser id from lotus_browser_targets. Leave it out to use this terminal's own browser " + "(in a Chat: your own tab, or before you open one, the human's; in a Code pane: the one browser next to you)."
 };
 for (const tool of TOOLS) {
   if (!tool.name.startsWith("lotus_browser_") || tool.name === "lotus_browser_targets")

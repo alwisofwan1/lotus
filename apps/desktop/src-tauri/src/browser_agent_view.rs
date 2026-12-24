@@ -100,8 +100,8 @@ pub async fn set_view<R: Runtime>(
 ) -> Result<Value, Refused> {
     let change = checked(&req)?;
     let Admitted { label, agent, .. } = admit(app, reader, pane_name, req.target.as_deref(), Need::Act).await?;
-    if !crate::browser_agent::has_bar(app, &label) {
-        return Err((StatusCode::CONFLICT, "This chat's Preview is closed, and only an open one can change its size. The page still works; ask the human to open the Preview.".into()));
+    if !crate::browser_agent::agents(app).bound(&label).is_some_and(|b| b.on_screen()) {
+        return Err((StatusCode::CONFLICT, "The human does not look at this page now, and only a page on screen can change its size. The page still works; ask the human to open its tab in the Preview.".into()));
     }
     let _status = Status::start(app, &label, &agent, "changing the view");
     let replies = app.state::<ViewReplies>();

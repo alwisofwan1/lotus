@@ -71,8 +71,11 @@ import { FileLinksContext, FilesPane, type FileTarget } from "./ChatFiles";
 import { LotusBotFolderContext, LotusBotMark, useLotusBotAvatar } from "./LotusBotMark";
 import { AGENT_NAMES, currentOption, modelName, modelOptions, RunnerMark, useChatModels, type HandoffPick } from "./ChatModel";
 import { ChatData } from "./ChatData";
-import { openedAt, pruneChatBrowsers, useAgentOpen, useAgentPages } from "./agent-pages";
-import { ChatStage } from "./ChatPreview";
+import { pruneChatBrowsers, useAgentOpen, useAgentPages } from "./agent-pages";
+import { ChatStage } from "./ChatStage";
+import { AgentTabLine } from "./PreviewTabs";
+import { agentSlot } from "../domain/preview-tabs";
+import { agentPage, openAddress, revealTab, tabsOf, useAgentTab, usePreviewTabs } from "../view-model/preview-tabs-store";
 import { notesLabel } from "../domain/design-notes";
 import { notesSent, notesToSend, openNote, takeDesign } from "../view-model/design-notes-store";
 import { fixPrompt, RunBadge, RunLinksContext, RunsPane } from "./ChatRuns";
@@ -205,6 +208,11 @@ export function useChatRail(enabled = true): ChatRail {
 const REMOTE_TABS: readonly WorkbenchTab[] = ["changes", "files"];
 const NO_DATA_TABS: readonly WorkbenchTab[] = WORKBENCH_TABS.filter((t) => t !== "data");
 
+function handedBack() {
+  const text = "I'm done with your page in the Preview. Look at it again, then go on from there.";
+  return { clientRequestId: crypto.randomUUID(), text, shown: text, attachments: [] };
+}
+
 export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail; shown?: boolean; pane?: ChatPaneMode } = {}) {
   const own = useChatRail(!rail);
   const shortcut = useFormatShortcut();
@@ -288,8 +296,6 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
   // "Continue in …": the next message from this chat starts a new chat in `to` (handoff).
   const [handoff, setHandoff] = useState<(HandoffPick & { fromId: string }) | null>(null);
   const [fill, setFill] = useState<{ threadId: string; text: string; n: number; append?: boolean; attachments?: Attachment[] } | null>(null);
-  // Preview (#284): each chat's address.
-  const [urls, setUrls] = useState<Record<string, string>>(() => Object.fromEntries(openedAt));
   // "Ask about this page" (#377): the page each chat's Preview shows, and its chip's state.
   const [shownPages, setShownPages] = useState<Record<string, ShownPage | null>>({});
   const [pageStates, setPageStates] = useState<Record<string, PageChipState & { selection: string | null; sentSelection?: string | null }>>({});
@@ -378,7 +384,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
             ? undefined
             : (url: string) => {
                 workbench.show("preview");
-                setUrls((u) => ({ ...u, [active.id]: url }));
+                openAddress(active.id, url);
               },
           open: ({ path, line }: { path: string; line: number | null }) => {
             if (inPane) return inPane.openFile?.(absPath(cwd, path), line);
@@ -435,7 +441,11 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
               }
             },
         open: setActiveId,
-        slot: active.id, preview: () => staged || workbench.show("preview"),
+        slot: active.id,
+        preview: (slot, url) => {
+          if (slot) revealTab(slot, url);
+          if (!staged) workbench.show("preview");
+        },
         toWorktree: async () => {
           const moved = await forkChatToWorktree(active.id);
           setThreads((list) => list.map((t) => (t.id === moved.id ? moved : t)));
@@ -452,7 +462,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
     if (!active) return;
     if (staged) return workbench.patch({ open: false });
     workbench.show("preview");
-    if (!urls[active.id] && detected) setUrls((u) => ({ ...u, [active.id]: detected.url }));
+    if (detected && !tabsOf(active.id).tabs.some((tab) => tab.url)) openAddress(active.id, detected.url);
   };
   const toggleWorkbench = () => workbench.patch({ open: !wbOpen });
   const toggleRef = useRef(toggleStage);
@@ -466,7 +476,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
   };
   useAgentOpen(openForAgent);
   // Loaded while this chat was not on screen: its Preview opens at that page.
-  useAgentPages((slot, url) => setUrls((u) => ({ ...u, [slot]: url })));
+  useAgentPages(agentPage);
   useEffect(() => {
     toggleRef.current = toggleStage;
     workbenchRef.current = { toggle: toggleWorkbench, wb: workbench, open: wbOpen, wide };
@@ -725,6 +735,8 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
   const registerSend = inPane?.onRegisterSend;
   useEffect(() => registerSend?.((text) => fromBar.current(text)), [registerSend]);
   const working = status.mode !== "send";
+  const previewOn = usePreviewTabs(activeId ?? "").on;
+  const agentTab = useAgentTab(activeId, working, staged && previewOn === agentSlot(activeId ?? ""));
   const isWaiting = waiting.length > 0;
   const [startFill, setStartFill] = useState<{ text: string; n: number } | null>(null);
   // A fill is used once; see ChatComposer's `onFilled`.
@@ -989,6 +1001,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
                 {error ?? listError ?? view.error}
               </p>
             )}
+            {!inPane && <AgentTabLine chat={active.id} agent={active.agentName ?? agentName} state={agentTab} staged={staged} onShow={() => turnActions?.preview?.(agentSlot(active.id))} />}
             {!api && !inPane && <ChangesBar
               changes={changes.changes}
               agentName={agentName}
@@ -1085,6 +1098,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
               onOpenNote={(note) => {
                 // Shown first: a Preview that opens takes the note from there.
                 if (!staged) workbench.show("preview");
+                if (note.note) revealTab(note.note.slot, note.url);
                 openNote(note);
               }}
               page={pageChip(shownPages[active.id] ?? null, pageStateOf(active.id))}
@@ -1095,7 +1109,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
                 // Text selected on the page joins the message; a new selection replaces the last.
                 const threadId = active.id;
                 if (!shownPages[threadId]) return;
-                readBrowserPageSelection(threadId)
+                readBrowserPageSelection(tabsOf(threadId).on)
                   .then((text) =>
                     // Checked against the newest state: the focus right after a send must see `sentSelection`.
                     setPageStates((all) => {
@@ -1289,12 +1303,17 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
                 key={`stage:${active.id}`}
                 threadId={active.id}
                 agentName={active.agentName ?? agentName}
-                url={urls[active.id] ?? null}
+                agentState={agentTab}
                 // The chat's own folder, not the session's: that follows the agent's `cd` into a subfolder.
                 root={active.cwd ?? cwd ?? undefined}
                 detected={detected}
-                onNavigate={(url) => setUrls((u) => ({ ...u, [active.id]: url }))}
-                onNotes={(report) => takeDesign({ slot: active.id, owner: active.id, saveTo: active.id }, report)}
+                // It ends its turn when the page is taken, so it goes on from a message; one still at work reads it next.
+                onHandedBack={() => {
+                  const next = handedBack();
+                  if (working) updateQueue(active.id, (all) => enqueue(all, { id: next.clientRequestId, text: next.text, attachments: [] }));
+                  else void report(deliver(active.id, next, "send"));
+                }}
+                onNotes={(slot, report) => takeDesign({ slot, owner: active.id, saveTo: active.id }, report)}
                 working={working || queue.items.length > 0}
                 onShown={(page) => {
                   setShownPages((all) => ({ ...all, [active.id]: page }));

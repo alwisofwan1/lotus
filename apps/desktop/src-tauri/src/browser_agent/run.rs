@@ -135,8 +135,7 @@ pub async fn run<R: Runtime>(
 
 /// The page after the steps. It asks nobody: on a site the agent may not read it only says so.
 async fn look<R: Runtime>(app: &AppHandle<R>, reader: &Reader, pane_name: Option<String>, target: Option<String>) -> Result<(String, Value), String> {
-    let shared = super::agents(app).shared_with(reader).into_iter().filter(|l| app.get_webview(l).is_some()).collect::<Vec<_>>();
-    let label = super::choose_target(&shared, target.as_deref()).map_err(|(_, why)| why)?;
+    let label = super::tabs::pick(app, reader, target.as_deref()).map_err(|(_, why)| why)?;
     let webview = app.get_webview(&label).ok_or("that browser is closed.")?;
     let page = super::current_page(&webview).map_err(|(_, why)| why)?;
     let policy = crate::browser_agent_policy::load();

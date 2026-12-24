@@ -11,6 +11,7 @@ use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, Runtime, Url};
 use tokio::time::{Duration, Instant};
 
+use crate::browser_agent::tabs::agent_tab;
 use crate::browser_agent::{agents, Refused};
 use crate::browser_preview::any_file::{serve_local_file, Files};
 use crate::browser_preview::{
@@ -44,9 +45,9 @@ pub struct Home {
     pub name: Option<String>,
 }
 
-/// The browser a chat's Preview uses, whether or not it exists yet.
-pub(super) fn chat_label(reader: &Reader) -> Option<String> {
-    reader.chat.as_deref().map(|chat| embedded_browser_preview_slot_label(WINDOW, Some(chat)))
+/// The agent's own tab in its chat's Preview, whether or not it exists yet.
+pub fn agent_label(reader: &Reader) -> Option<String> {
+    reader.chat.as_deref().map(|chat| agent_tab(&embedded_browser_preview_slot_label(WINDOW, Some(chat))))
 }
 
 /// The slot in a label of the main window.
@@ -101,8 +102,9 @@ pub(super) async fn load<R: Runtime>(
     home: &Home,
     deadline: Instant,
 ) -> Result<(), Refused> {
+    agents(app).found(label);
     let exists = app.get_webview(label).is_some();
-    let mounted = agents(app).bound(label).is_some_and(|b| b.mounted);
+    let mounted = agents(app).bound(label).is_some_and(|b| b.on_screen());
     if bar_loads(mounted, exists, targets(app).is_parked(label)) {
         let _ = app.emit(super::NAVIGATE_EVENT, json!({ "label": label, "url": dest.to_string() }));
         let left = deadline.saturating_duration_since(Instant::now());
@@ -157,13 +159,13 @@ mod tests {
     }
 
     #[test]
-    fn a_chat_finds_the_browser_its_preview_uses() {
+    fn an_agent_has_its_own_tab_in_its_chat() {
         let reader = Reader { chat: Some("chat-1".into()), workspace: None };
-        let label = chat_label(&reader).unwrap();
-        assert_eq!(slot_of(&label), Some("chat-1"));
+        let label = agent_label(&reader).unwrap();
+        assert_eq!(slot_of(&label), Some("chat-1-agent"));
         assert_eq!(slot_of(&embedded_browser_preview_label(WINDOW)), None);
         assert_eq!(slot_of("canvas-browser-node-1"), None);
-        assert_eq!(chat_label(&Reader { chat: None, workspace: Some("w".into()) }), None);
+        assert_eq!(agent_label(&Reader { chat: None, workspace: Some("w".into()) }), None);
     }
 
     #[test]

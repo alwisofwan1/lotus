@@ -10,6 +10,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { VIEWPORT_PRESETS, type DeviceMode } from "@/lib/browser-viewport";
 import { runsUnderRows } from "../domain/agent-steps";
 import { columnWidths, fitAsk, fixWord, misfitSays, placeAt, problemsOf, rowOfTime, SIZES, stopsOf, topAt, type SizedPage, type SizeProblem } from "../domain/page-sizes";
+import { chatOfSlot } from "../domain/preview-tabs";
 import type { TimelineRow } from "../domain/timeline";
 import { hideSizes, openSizes, showSizes, sizesAgain, sizesAsked, useShownSizes, useSizeChecks, useSizesBusy, type SizeCheck, type SizedShot } from "../view-model/page-sizes-store";
 import { TurnActionsContext } from "./ChatTurnActions";
@@ -263,7 +264,7 @@ export function useSizeRows(slot: string | null, rows: readonly TimelineRow[]): 
   const checks = useSizeChecks();
   return useMemo(() => {
     const under = new Map<string, SizeCheck>();
-    const mine = checks.filter((check) => check.slot === slot && check.state === "done");
+    const mine = checks.filter((check) => chatOfSlot(check.slot) === slot && check.state === "done");
     if (mine.length === 0) return under;
     const runs = runsUnderRows(rows);
     for (const check of mine) {
@@ -286,7 +287,7 @@ export function SizesRow({ check }: { check: SizeCheck }) {
         className="al-row"
         aria-pressed={on}
         onClick={() => {
-          actions?.preview?.();
+          actions?.preview?.(check.slot);
           showSizes(check);
         }}
       >

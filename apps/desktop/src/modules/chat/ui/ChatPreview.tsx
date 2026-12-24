@@ -46,7 +46,8 @@ import { BrowserDialogCard } from "./BrowserDialogCard";
 import { ProblemsChip, ProblemsPanel, usePageLogs } from "./BrowserProblems";
 import { isDevAddress } from "@/modules/chat/domain/page-problems";
 import type { ShownPage } from "../domain/page-context";
-import { readQuotes, writeQuotes } from "../domain/quotes";
+import { isAgentSlot } from "../domain/preview-tabs";
+import { factsOf } from "../view-model/preview-tabs-store";
 import { BrowserViewStrip, DEFAULT_VIEW, MODE_ICON, STRIP_INLINE_MIN_WIDTH, type BrowserView } from "./BrowserViewStrip";
 import { applyViewChange, stepZoom, viewportCssSize, viewportFrame, zoomLabel, type ViewportFrame } from "@/lib/browser-viewport";
 
@@ -161,11 +162,11 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
   const [typed, setTyped] = useState(url ?? "");
   const [seenUrl, setSeenUrl] = useState(url);
   /** Where the page really is now: links and Back move it away from `url`, the address asked for. */
-  const [here, setHere] = useState<string | null>(null);
+  const [here, setHere] = useState<string | null>(() => factsOf(slot, url).here);
   /** The page's own name (`document.title`); cleared when another page starts loading. */
-  const [title, setTitle] = useState<string | null>(null);
+  const [title, setTitle] = useState<string | null>(() => factsOf(slot, url).title);
   /** A file is served from localhost; the bar shows its `file://` address instead. */
-  const [file, setFile] = useState<{ served: string; address: string } | null>(null);
+  const [file, setFile] = useState<{ served: string; address: string } | null>(() => factsOf(slot, url).file);
   const at = file && file.served === here ? file.address : here;
   const hereRef = useRef(here);
   useEffect(() => {
@@ -875,7 +876,8 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
           <MousePointerClick size={14} aria-hidden />
         </button>
         {devPage && <ProblemsChip entries={logs.entries} page={logs.page} open={problemsOpen} onToggle={() => setProblemsOpen((on) => !on)} />}
-        {reader && agent.enabled && <BrowserAgentEye agent={agent} reader={reader} ready={!waiting && !error} />}
+        {/* In its own tab the agent needs no leave: there the human takes over. */}
+        {reader && agent.enabled && !isAgentSlot(slot) && <BrowserAgentEye agent={agent} reader={reader} ready={!waiting && !error} />}
         {barExtra}
         <button
           ref={moreButton}
@@ -961,17 +963,6 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
       )}
     </section>
   );
-}
-
-interface ChatStageProps extends Omit<BrowserSurfaceProps, "slot" | "barSlot" | "barExtra" | "shortcut" | "onOpenBeside"> {
-  threadId: string;
-}
-
-/** Chat's Preview: one browser per chat, the last three kept loaded. */
-export function ChatStage({ threadId, ...rest }: ChatStageProps) {
-  // Ask agent: the problem waits as a quote in this chat's composer, as a Review note does.
-  const ask = (text: string) => writeQuotes(threadId, [...readQuotes(threadId), { id: crypto.randomUUID(), text, at: Date.now() }]);
-  return <BrowserSurface slot={threadId} reader={{ kind: "chat", id: threadId }} onAsk={ask} {...rest} />;
 }
 
 /** How often a covered Preview looks again for its popup having gone. */

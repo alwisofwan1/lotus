@@ -379,14 +379,15 @@ export async function listenBrowserReading(onChange: (reading: { label: string; 
 
 // ─── The agent uses this browser (audit step 7b) ─────────────────────────────
 
-/** Tells Lotus which agent(s) this browser sits beside; `null` unbinds it. */
-export async function bindBrowserAgent(slot: string, reader: BrowserReader | null, name?: string): Promise<void> {
+/** Tells Lotus which agent(s) this browser sits beside; `null` unbinds it. `aside`: the human looks at another tab. */
+export async function bindBrowserAgent(slot: string, reader: BrowserReader | null, name?: string, aside = false): Promise<void> {
   if (!isTauri()) return;
   await tauriInvoke("browser_preview_agent_bind", {
     slot,
     granteeKind: reader?.kind ?? null,
     granteeId: reader?.id ?? null,
     name: name ?? null,
+    aside,
   });
 }
 

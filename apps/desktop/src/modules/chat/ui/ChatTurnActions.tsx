@@ -19,8 +19,8 @@ export interface TurnActions {
   open: (threadId: string) => void;
   /** This chat's browser: the steps its agent took there. */
   slot?: string;
-  /** Shows this chat's Preview. */
-  preview?: () => void;
+  /** Shows this chat's Preview, at tab `slot` if it is open; with `url`, also when it was closed. */
+  preview?: (slot?: string, url?: string) => void;
   /** Moves this fork into its own worktree, its files as at the forked turn. */
   toWorktree: () => Promise<void>;
   /**

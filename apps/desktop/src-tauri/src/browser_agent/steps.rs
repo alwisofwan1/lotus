@@ -15,7 +15,8 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, Runtime, Url, Webview};
 use tokio::time::{Duration, Instant};
 
-use super::{agent_name, agents, choose_target, page_call, page_script, Refused};
+use super::tabs::{chat_of, pick};
+use super::{agent_name, agents, page_call, page_script, Refused};
 use crate::browser_page_rpc::PageRpc;
 use crate::browser_targets::Reader;
 use crate::canvas_browser_screenshot::small::{capture_small, paint_over};
@@ -79,7 +80,7 @@ struct Inner {
     turns: HashMap<String, u64>,
 }
 
-/// Managed as Tauri state.
+/// Managed as Tauri state. Kept per chat, whichever of its tabs a step was in.
 #[derive(Default)]
 pub struct AgentSteps(Mutex<Inner>);
 
@@ -90,6 +91,7 @@ impl AgentSteps {
 
     /// A step begins: the look at the last one's result was only a stop on the way.
     fn begin(&self, label: &str) -> u64 {
+        let label = chat_of(label);
         let mut inner = self.lock();
         if let Some(here) = inner.steps.get_mut(label) {
             if here.back().is_some_and(|kept| kept.step.result) {
@@ -102,10 +104,12 @@ impl AgentSteps {
     }
 
     fn turn(&self, label: &str) -> u64 {
+        let label = chat_of(label);
         self.lock().turns.get(label).copied().unwrap_or_default()
     }
 
     fn add(&self, label: &str, step: Step, picture: Option<Vec<u8>>) {
+        let label = chat_of(label);
         let mut inner = self.lock();
         let here = inner.steps.entry(label.to_string()).or_default();
         // Scrolling on is one step, however many calls it took.
@@ -126,10 +130,12 @@ impl AgentSteps {
     }
 
     pub fn list(&self, label: &str) -> Vec<Step> {
+        let label = chat_of(label);
         self.lock().steps.get(label).map(|all| all.iter().map(|kept| kept.step.clone()).collect()).unwrap_or_default()
     }
 
     pub fn picture(&self, label: &str, id: &str) -> Option<Arc<Vec<u8>>> {
+        let label = chat_of(label);
         self.lock().steps.get(label)?.iter().find(|kept| kept.step.id == id)?.picture.clone()
     }
 }
@@ -367,7 +373,7 @@ impl Recording {
 fn keep<R: Runtime>(app: &AppHandle<R>, label: &str, step: Step, picture: Option<Vec<u8>>) {
     let Some(steps) = app.try_state::<AgentSteps>() else { return };
     steps.add(label, step, picture);
-    let _ = app.emit(STEPS_EVENT, json!({ "label": label }));
+    let _ = app.emit(STEPS_EVENT, json!({ "label": chat_of(label) }));
 }
 
 /// The page a while after a click, if that click was the last step.
@@ -422,7 +428,7 @@ impl Began {
             return;
         }
         let named = done.as_ref().ok().and_then(|value| value["target"].as_str()).map(str::to_string);
-        let Some(label) = named.or_else(|| choose_target(&agents(app).shared_with(reader), target).ok()) else { return };
+        let Some(label) = named.or_else(|| pick(app, reader, target).ok()).or_else(|| crate::browser_agent_nav::agent_label(reader)) else { return };
         let Some(bound) = agents(app).bound(&label) else { return };
         let ms = self.begun.elapsed().as_millis() as u64;
         if let Some(steps) = app.try_state::<AgentSteps>() {

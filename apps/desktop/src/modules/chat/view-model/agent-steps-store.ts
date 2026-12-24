@@ -1,14 +1,16 @@
 "use client";
 
 // The steps agents took in the browsers. Lotus (Rust) keeps them, also for a chat that is not on
-// screen; here is a copy of the lists somebody looks at, and their pictures.
+// screen; here is a copy of the lists somebody looks at, and their pictures. They belong to the chat:
+// any of its Preview tabs may ask for them.
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 import { listenAgentSteps, readAgentStepPicture, readAgentSteps, type AgentStep } from "@/lib/tauri/browser-agent-steps";
 import { browserPreviewSlotSuffix } from "@/lib/tauri/browser-preview";
 import { lastRun, type StepRun } from "../domain/agent-steps";
-import { hideProof } from "./page-proof-store";
+import { chatOfSlot } from "../domain/preview-tabs";
+import { hideProofOf } from "./page-proof-store";
 
 /** The run a browser shows in place of its page. `at`: the step; null follows the newest. */
 export interface ShownRun extends StepRun {
@@ -69,7 +71,8 @@ function watch(slot: string): void {
   void load(slot);
 }
 
-export function useAgentSteps(slot: string | null): readonly AgentStep[] {
+export function useAgentSteps(tab: string | null): readonly AgentStep[] {
+  const slot = tab && chatOfSlot(tab);
   useEffect(() => {
     if (slot) watch(slot);
   }, [slot]);
@@ -94,26 +97,29 @@ export function useStepPicture(slot: string, step: AgentStep): string | null {
 }
 
 /** The chat's newest message began then: the chip shows the steps since. */
-export function noteNewestRun(slot: string, from: number | null): void {
+export function noteNewestRun(tab: string, from: number | null): void {
+  const slot = chatOfSlot(tab);
   if (from === null) newest.delete(slot);
   else newest.set(slot, from);
 }
-export function newestRun(slot: string): StepRun {
+export function newestRun(tab: string): StepRun {
+  const slot = chatOfSlot(tab);
   const from = newest.get(slot);
   return from === undefined ? lastRun(lists.get(slot) ?? NONE) : { from, to: null };
 }
 
-export function showSteps(slot: string, run: StepRun, at: string | null): void {
-  hideProof(slot);
+export function showSteps(tab: string, run: StepRun, at: string | null): void {
+  const slot = chatOfSlot(tab);
+  hideProofOf(slot);
   shown = { slot, from: run.from, to: run.to, at };
   tell();
 }
 export function hideSteps(slot: string): void {
-  if (shown?.slot !== slot) return;
+  if (shown?.slot !== chatOfSlot(slot)) return;
   shown = null;
   tell();
 }
-export const useShownRun = (slot: string): ShownRun | null => useSyncExternalStore(subscribe, () => (shown?.slot === slot ? shown : null), () => null);
+export const useShownRun = (slot: string): ShownRun | null => useSyncExternalStore(subscribe, () => (shown?.slot === chatOfSlot(slot) ? shown : null), () => null);
 
 export function resetAgentStepsForTest(): void {
   [...pictures.keys()].forEach(forget);
