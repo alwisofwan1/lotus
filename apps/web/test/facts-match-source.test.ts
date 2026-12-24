@@ -93,7 +93,8 @@ describe("every fact on the page is still true of the source it cites", () => {
   it(`${MCP_TOOL_COUNT} MCP tools, counted from the desktop sidecar and no other copy`, () => {
     // There are TWO sidecars with different surfaces. The site's claim is about the
     // desktop app's surface, so the count must come from that file specifically.
-    const desktop = read("apps/desktop/scripts/lotus-mcp-server.mjs");
+    // It is the shipped bundle, so a tool moved to another source file still counts.
+    const desktop = read("apps/desktop/scripts/lotus-mcp-server.bundle.mjs");
     expect(String(countUniqueMatches(desktop, '"lotus_[a-z_]*[a-z]"'))).toBe(MCP_TOOL_COUNT);
 
     const host = "packages/host/mcp/lotus-mcp-server.mjs";

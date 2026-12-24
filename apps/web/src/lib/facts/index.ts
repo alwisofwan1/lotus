@@ -36,7 +36,7 @@ export interface Fact {
   readonly probe: Probe;
 }
 
-export const MCP_TOOL_COUNT = "86";
+export const MCP_TOOL_COUNT = "88";
 export const MAX_SPAWN_DEPTH = "3";
 
 /**
@@ -87,7 +87,8 @@ export const proof: readonly Fact[] = [
     label: "MCP tools agents inside Lotus call to hand off work, drive the browser and keep notes.",
     probe: {
       kind: "unique-matches",
-      file: "apps/desktop/scripts/lotus-mcp-server.mjs",
+      // The bundle the app ships: the source is split over several files, and tools move between them.
+      file: "apps/desktop/scripts/lotus-mcp-server.bundle.mjs",
       pattern: '"lotus_[a-z_]*[a-z]"',
     },
   },
