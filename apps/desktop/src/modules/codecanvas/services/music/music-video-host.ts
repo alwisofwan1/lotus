@@ -20,6 +20,7 @@
  * suspending is exactly what we are here to prevent.
  */
 import { useSyncExternalStore } from "react";
+import { measureVideoCovers, videoCutoutClipPath, type Box } from "./music-video-covers";
 
 export const VIDEO_HOST_ID = "lotus-music-video-host";
 
@@ -28,10 +29,10 @@ export type VideoSlotKind = "node" | "dock";
 /** Node wins: when a music node is on screen the video belongs in it. */
 const SLOT_PRIORITY: Record<VideoSlotKind, number> = { node: 2, dock: 1 };
 /**
- * Stacking: over the canvas (its viewport is transformed, so node z-indexes stay
- * trapped inside it) but under every piece of floating chrome — tool rail (6),
- * corner controls (32), panels (100), toasts (120), modals (140+). The dock slot
- * needs to clear the dock's own surface (110) instead.
+ * Stacking: over the canvas, under the Top Bar (30) and modals (140+). `.canvas-center`
+ * is its own stacking context, so this is ALSO over the chrome inside it (Dock, command
+ * bar, tool rail, toasts), whatever z-index they carry: the video is cut out there
+ * instead (music-video-covers.ts). The dock slot clears the mini player's surface (110).
  */
 const SLOT_Z_INDEX: Record<VideoSlotKind, number> = { node: 2, dock: 111 };
 /** A canvas pane hidden in place (CanvasSpaceMinimizeLayer): its slot is not on screen, whatever its rect says. */
@@ -58,13 +59,6 @@ interface VideoSlot extends VideoSlotOptions {
   token: number;
 }
 
-interface Box {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-
 let host: HTMLDivElement | null = null;
 let player: HTMLIFrameElement | null = null;
 let active = false;
@@ -76,6 +70,8 @@ let rafHandle: number | null = null;
 let safetyTimer: ReturnType<typeof setInterval> | null = null;
 let unchangedFrames = 0;
 let appliedStyle = "";
+let appliedCutout = "none";
+let liveSlot: HTMLElement | null = null;
 let wakeBound = false;
 
 const WAKE_EVENTS = [
@@ -85,6 +81,7 @@ const WAKE_EVENTS = [
   "keydown",
   "resize",
   "transitionend",
+  "animationstart",
   "animationend",
 ] as const;
 
@@ -121,7 +118,6 @@ export function ensureVideoHost(): HTMLIFrameElement {
     host.style.left = "0";
     host.style.top = "0";
     host.style.overflow = "hidden";
-    host.style.background = "#000";
     host.style.contain = "strict";
   }
   hideHost();
@@ -135,6 +131,9 @@ export function ensureVideoHost(): HTMLIFrameElement {
   player.style.width = "100%";
   player.style.height = "100%";
   player.style.border = "0";
+  // On the player, not the host: a cut-out must show the page, not a black host behind it.
+  player.style.background = "#000";
+  player.style.pointerEvents = "auto";
   host.appendChild(player);
 
   bindWakeEvents();
@@ -220,6 +219,10 @@ function intersect(a: Box, b: Box): Box {
 interface Placement {
   slot: VideoSlot;
   style: string;
+  /** The player's own clip-path: what canvas chrome covers. */
+  cutout: string;
+  /** False while parked: the slot owns the video but does not show it. */
+  live: boolean;
 }
 
 /** Highest-priority slot that is actually on screen, with the style it implies. */
@@ -235,7 +238,7 @@ function resolvePlacement(): Placement | null {
     // this body-level host: without this the video kept playing over whatever pane now sits there. It still
     // OWNS the video (parked, audio on): its Top Bar chip stands for the player, and a dock owner would open
     // the mini player in that same top-right corner, right over the chip.
-    if (slot.element.closest(HIDDEN_PANE)) return { slot, style: PARKED_STYLE };
+    if (slot.element.closest(HIDDEN_PANE)) return { slot, style: PARKED_STYLE, cutout: "none", live: false };
     const rect = slot.element.getBoundingClientRect();
     if (rect.width < MIN_VISIBLE_PX || rect.height < MIN_VISIBLE_PX) continue;
 
@@ -274,14 +277,26 @@ function resolvePlacement(): Placement | null {
         `border-radius: ${slot.borderRadius ?? "0px"}`,
         `clip-path: inset(${inset.join(" ")}${radius})`,
         "opacity: 1",
-        "pointer-events: auto",
+        // The player takes the pointer itself, so a cut-out lets it through to the chrome.
+        "pointer-events: none",
       ].join("; "),
+      cutout: slot.kind === "node" ? videoCutoutClipPath(box, measureVideoCovers(clip)) : "none",
+      live: true,
     };
   }
   return null;
 }
 
+/** Marks the slot the video is drawn over, so its surface can drop the poster behind it. */
+function setLiveSlot(next: HTMLElement | null) {
+  if (liveSlot === next) return;
+  liveSlot?.removeAttribute("data-video-live");
+  next?.setAttribute("data-video-live", "");
+  liveSlot = next;
+}
+
 function hideHost() {
+  setLiveSlot(null);
   if (!host) return;
   if (appliedStyle === PARKED_STYLE) return;
   appliedStyle = PARKED_STYLE;
@@ -289,7 +304,7 @@ function hideHost() {
 }
 
 function baseHostStyle(): string {
-  return "position: fixed; left: 0; top: 0; overflow: hidden; background: #000; contain: strict";
+  return "position: fixed; left: 0; top: 0; overflow: hidden; contain: strict";
 }
 
 /** One positioning pass. Returns true when anything actually moved. */
@@ -309,7 +324,10 @@ function layoutPass(): boolean {
     return before !== appliedStyle;
   }
   setOwner(placement.slot.kind);
-  if (appliedStyle === placement.style) return false;
+  setLiveSlot(placement.live ? placement.slot.element : null);
+  if (appliedStyle === placement.style && appliedCutout === placement.cutout) return false;
+  if (player && appliedCutout !== placement.cutout) player.style.clipPath = placement.cutout;
+  appliedCutout = placement.cutout;
   appliedStyle = placement.style;
   host.setAttribute("style", `${baseHostStyle()}; ${placement.style}`);
   return true;
@@ -407,4 +425,6 @@ export function resetVideoHostForTests(): void {
   ownerListeners.clear();
   unchangedFrames = 0;
   appliedStyle = "";
+  appliedCutout = "none";
+  setLiveSlot(null);
 }

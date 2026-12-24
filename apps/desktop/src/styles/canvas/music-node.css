@@ -206,13 +206,21 @@
    design — the player element belongs to no surface, which is why unmounting this
    node cannot stop the audio. It stops 10px short of the bottom so the seek rail
    underneath stays clickable: the host is a body-level fixed element and would
-   otherwise swallow those pointer events. */
+   otherwise swallow those pointer events. Only its top corners are round: the seek
+   strip under it carries the bottom ones, so the two read as one frame. */
 .canvas-music-media-slot {
   position: absolute;
   inset: 0 0 10px 0;
   border-radius: inherit;
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
   pointer-events: none;
 }
+/* While the video plays here (the host marks the slot), the poster would show as a bright strip
+   under it. The strip takes the player's own black instead, on every theme, and its rail is light. */
+.canvas-music-media:has(> .canvas-music-media-slot[data-video-live]) { background: #000; }
+.canvas-music-media:has(> .canvas-music-media-slot[data-video-live]) img { visibility: hidden; }
+.canvas-music-media:has(> .canvas-music-media-slot[data-video-live]) .canvas-music-seek-rail { background: rgb(255 255 255 / 0.24); }
 .canvas-music-playback-fallback {
   position: absolute;
   inset: 0;
