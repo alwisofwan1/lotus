@@ -530,7 +530,17 @@ pub async fn act<R: Runtime>(
     if !ACTIONS.contains(&kind.as_str()) {
         return Err((StatusCode::BAD_REQUEST, format!("action.type must be one of: {}", ACTIONS.join(", "))));
     }
-    let Admitted { label, webview, page, agent } = admit(app, reader, pane_name, req.target.as_deref(), Need::Act).await?;
+    let admitted = admit(app, reader, pane_name, req.target.as_deref(), Need::Act).await?;
+    let (webview, agent) = (admitted.webview.clone(), admitted.agent.clone());
+    let _status = crate::browser_agent_nav::Status::start(app, &admitted.label, &agent, steps::doing(&kind));
+    let step = steps::Recording::begin(app, &webview, &agent, &kind, &req.action).await;
+    let done = carry_out(app, admitted, req).await;
+    step.end(app, &webview, &done).await;
+    done
+}
+
+async fn carry_out<R: Runtime>(app: &AppHandle<R>, admitted: Admitted<R>, req: ActRequest) -> Result<Value, Refused> {
+    let Admitted { label, webview, page, agent } = admitted;
     let rpc = app
         .try_state::<PageRpc>()
         .map(|rpc| rpc.inner().clone())
@@ -667,6 +677,7 @@ impl<R: Runtime> Drop for Working<'_, R> {
 }
 
 pub mod run;
+pub mod steps;
 
 #[cfg(test)]
 mod tests;

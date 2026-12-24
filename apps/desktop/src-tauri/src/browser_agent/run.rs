@@ -85,7 +85,11 @@ pub async fn run<R: Runtime>(
         let said = |key: &str| step.get(key).and_then(Value::as_str).map(str::to_string);
         let result = if kind == WAIT {
             let seconds = step.get("timeout").and_then(Value::as_f64).unwrap_or(10.0).clamp(0.5, 30.0);
-            wait(said("text"), said("textGone"), Some((seconds * 1000.0) as u64)).await
+            let (text, gone, began) = (said("text"), said("textGone"), super::steps::Began::now());
+            let words = super::steps::waiting(text.as_deref(), gone.as_deref());
+            let seen = wait(text, gone, Some((seconds * 1000.0) as u64)).await;
+            began.end(app, reader, pane_name.clone(), target.as_deref(), words, &seen).await;
+            seen
         } else {
             // The step before opened another page: let it draw first.
             if loading {

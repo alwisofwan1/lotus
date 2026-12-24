@@ -9,6 +9,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import type { TimelineRow } from "../domain/timeline";
 import { pagePath, seenChanges, undoAsk, type Box, type PageChange } from "../domain/page-proof";
 import { hideProof, showProof, useLatestProof, useProofs, useShownProof, type PageProof, type Shot } from "../view-model/page-proof-store";
+import { hideSteps } from "../view-model/agent-steps-store";
 import { TurnActionsContext } from "./ChatTurnActions";
 import "@/styles/before-after.css";
 
@@ -271,7 +272,11 @@ export function CompareButton({ slot, url }: { slot: string; url: string | null 
   const on = useShownProof(slot) !== null;
   if (!proof && !on) return null;
   return (
-    <button type="button" className="chat-stage-nav" aria-label="Before and after" aria-pressed={on} title="Before / after" data-on={on || undefined} onClick={() => (on || !proof ? hideProof(slot) : showProof(proof))}>
+    <button type="button" className="chat-stage-nav" aria-label="Before and after" aria-pressed={on} title="Before / after" data-on={on || undefined} onClick={() => {
+        hideSteps(slot);
+        if (on || !proof) hideProof(slot);
+        else showProof(proof);
+      }}>
       <SquareSplitHorizontal size={14} aria-hidden />
     </button>
   );
@@ -319,6 +324,7 @@ export function ProofRow({ proof }: { proof: PageProof }) {
         title={where}
         onClick={() => {
           actions?.preview?.();
+          hideSteps(proof.slot);
           showProof(proof);
         }}
       >

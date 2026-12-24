@@ -292,15 +292,25 @@ export function BrowserAgentEye({ agent, reader, ready }: { agent: BrowserAgent;
 const SENSITIVE_ICON = { password: LockKeyhole, payment: CreditCard, file: FileDown } as const;
 
 /** The agent's chip in the bar while it opens, moves or waits ("Nami · opening"). */
-export function BrowserAgentChip({ doing }: { doing: BrowserAgentDoing | null }) {
+export function BrowserAgentChip({ doing, onOpen }: { doing: BrowserAgentDoing | null; onOpen?: () => void }) {
   if (!doing) return null;
   const waiting = doing.verb.startsWith("waiting");
-  return (
-    <span className="chat-stage-agent" role="status" style={{ "--agent": doing.color } as CSSProperties} title={`${doing.agent} · ${doing.verb}`}>
+  const style = { "--agent": doing.color } as CSSProperties;
+  const inside = (
+    <>
       {waiting ? <span className="chat-stage-agent-spin" aria-hidden /> : <span className="chat-stage-agent-dot" aria-hidden />}
       <span className="chat-stage-agent-text">
         {doing.agent} · {doing.verb}
       </span>
+    </>
+  );
+  return onOpen ? (
+    <button type="button" className="chat-stage-agent" style={style} title="See the steps so far" onClick={onOpen}>
+      {inside}
+    </button>
+  ) : (
+    <span className="chat-stage-agent" role="status" style={style} title={`${doing.agent} · ${doing.verb}`}>
+      {inside}
     </span>
   );
 }

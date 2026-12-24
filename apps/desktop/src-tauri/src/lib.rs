@@ -3252,6 +3252,13 @@ pub mod commands {
         browser_preview::proof::read_page(&app, &window, slot.as_deref(), &marks, picture, size).await.map(tauri::ipc::Response::new)
     }
 
+    /// The steps an agent took here as JSON, or the picture of one (`browser_agent::steps`).
+    #[tauri::command]
+    pub fn browser_preview_agent_steps(app: tauri::AppHandle, window: tauri::Window, slot: Option<String>, picture: Option<String>) -> tauri::ipc::Response {
+        let label = browser_preview::embedded_browser_preview_slot_label(window.label(), slot.as_deref());
+        tauri::ipc::Response::new(browser_agent::steps::answer(&app, &label, picture.as_deref()))
+    }
+
     #[tauri::command]
     pub fn browser_preview_emit_annotation(
         window: tauri::Window,
@@ -7174,6 +7181,7 @@ pub fn run() {
             app.manage(crate::canvas_browser::CanvasBrowserPickGate::default());
             app.manage(crate::browser_targets::BrowserTargetRegistry::default());
             app.manage(crate::browser_agent::BrowserAgents::default());
+            app.manage(crate::browser_agent::steps::AgentSteps::default());
             app.manage(crate::browser_agent_view::ViewReplies::default());
             app.manage(crate::browser_download::SavedDownloads::default());
             app.manage(crate::browser_dialog::PageDialogs::default());
@@ -7731,6 +7739,7 @@ pub fn run() {
             commands::browser_preview_go_forward,
             commands::browser_preview_design,
             commands::browser_preview_proof,
+            commands::browser_preview_agent_steps,
             commands::browser_preview_emit_annotation,
             // Canvas Browser WebView
             commands::open_canvas_browser,

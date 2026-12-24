@@ -34,7 +34,9 @@ import {
 } from "@/lib/tauri/browser-preview";
 import { BeforeAfter, CompareButton } from "./BeforeAfter";
 import { useShownProof } from "../view-model/page-proof-store";
-import { BrowserAgentAskBar, BrowserAgentChip, BrowserAgentEye, useBrowserAgent } from "./BrowserAgentControl";
+import { AgentSteps, AgentStepsChip, StepsButton } from "./AgentSteps";
+import { useShownRun } from "../view-model/agent-steps-store";
+import { BrowserAgentAskBar, BrowserAgentEye, useBrowserAgent } from "./BrowserAgentControl";
 import { BrowserCommandList, commandOptionId, COMMAND_LIST_ID } from "./BrowserCommandList";
 import { BrowserFindField } from "./BrowserFindField";
 import { commandItems, type CommandItem } from "../domain/command-bar";
@@ -200,8 +202,9 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
   };
   // A page's question floats over the page, so the native page steps aside for a still of itself.
   const asking = dialog !== null;
-  // Before / after is two pictures in the page's place.
-  const comparing = useShownProof(slot) !== null;
+  // Before / after, and the steps of an agent, are pictures in the page's place.
+  const [proof, run] = [useShownProof(slot), useShownRun(slot)];
+  const comparing = proof !== null || run !== null;
   const covered = useCovered(page) || asking || comparing;
   const [view, setViewState] = useState<BrowserView>(() => viewOf.get(slot) ?? DEFAULT_VIEW);
   const [home, setHome] = useState<string | null>(() => homeOf.get(slot) ?? null);
@@ -720,7 +723,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
           <BrowserFindField slot={slot} pageKey={here ?? url ?? null} focusTurn={findTurn} initialQuery={findSeed} onClose={() => setFinding(false)} />
         ) : (
         <div ref={addressBox} className="chat-stage-addr" data-editing={editing || !url || undefined}>
-          {!editing && <BrowserAgentChip doing={agent.doing} />}
+          {!editing && <AgentStepsChip slot={slot} doing={agent.doing} />}
           {!editing && /^https:/i.test(here ?? url ?? "") && <Lock className="chat-stage-lock" size={11} aria-hidden />}
           {!editing && title && url && (
             // The page's name, with its address small beside it (#373). The input stays on top,
@@ -840,6 +843,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
           </button>
         )}
         <CompareButton slot={slot} url={here ?? url} />
+        {reader?.kind === "workspace" && <StepsButton slot={slot} />}
         <button
           type="button"
           className="chat-stage-nav chat-stage-pick"
@@ -931,6 +935,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
           )
         )}
         {url && !dialog && <BeforeAfter slot={slot} onAsk={onAsk} />}
+        {!dialog && <AgentSteps slot={slot} working={working ?? false} onAsk={onAsk} />}
         {dialog && <BrowserDialogCard dialog={dialog} value={dialogText} onValue={setDialogText} onAnswer={answerDialog} />}
       </div>
       {problemsOpen && devPage && url && !waiting && !error && (

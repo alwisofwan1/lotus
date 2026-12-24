@@ -111,7 +111,7 @@ pub(crate) fn budgets() -> Vec<(&'static str, Duration)> {
         // The proposal card waits as long as the gate's.
         ("/v1/lotusbot-propose", crate::chat_runtime::gate::TIMEOUT),
         ("/v1/browser/view", crate::browser_agent_view::VIEW_WAIT),
-        ("/v1/browser/wait", crate::browser_agent_nav::WAIT_MAX),
+        ("/v1/browser/wait", crate::browser_agent_nav::WAIT_MAX + crate::browser_agent::steps::PICTURE_BUDGET),
         // The site question, then the picture and one page call (a snapshot is the longest read).
         (
             "/v1/browser/read",
@@ -128,7 +128,8 @@ pub(crate) fn budgets() -> Vec<(&'static str, Duration)> {
                 + crate::browser_agent::run::LAST_LOOK
                 + crate::browser_agent::ASK_TIMEOUT * 2
                 + ms(crate::api_server::handlers::browser::CAPTURE_TIMEOUT_MAX_MS) * 2
-                + crate::browser_agent::GLIDE,
+                + crate::browser_agent::GLIDE
+                + crate::browser_agent::steps::PICTURE_BUDGET * 2,
         ),
         // The site question, then opening the page and checking it.
         (
@@ -136,7 +137,8 @@ pub(crate) fn budgets() -> Vec<(&'static str, Duration)> {
             crate::browser_agent::ASK_TIMEOUT
                 + crate::browser_agent_nav::OPEN_WAIT
                 + crate::browser_agent_nav::START_WAIT
-                + crate::browser_agent_nav::CHECK_BUDGET,
+                + crate::browser_agent_nav::CHECK_BUDGET
+                + crate::browser_agent::steps::PICTURE_BUDGET,
         ),
         // The site question, the element's place, then the native picture.
         (

@@ -9,7 +9,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
 
-use crate::browser_agent::{shared_targets, ActRequest};
+use crate::browser_agent::{shared_targets, steps, ActRequest};
 use crate::browser_agent_nav::{Home, NavRequest, WaitRequest};
 use crate::browser_agent_shot::ShotRequest;
 use crate::browser_agent_view::ViewRequest;
@@ -124,7 +124,11 @@ pub async fn navigate(State(state): State<SharedState>, Json(body): Json<NavBody
     let name = pane_name(&state, &body.caller);
     let pane = body.caller.caller_pane_id.as_deref().map(str::trim).filter(|p| !p.is_empty());
     let home = home_of(&app, &state, &body.caller, &reader);
-    match crate::browser_agent_nav::navigate(&app, &reader, pane, name, home, body.request).await {
+    let (target, url, history) = (body.request.target.clone(), body.request.url.clone(), body.request.history);
+    let began = steps::Began::now();
+    let done = crate::browser_agent_nav::navigate(&app, &reader, pane, name.clone(), home, body.request).await;
+    began.end(&app, &reader, name, target.as_deref(), steps::opening(url.as_deref(), history, &done), &done).await;
+    match done {
         Ok(value) => Json(value).into_response(),
         Err(refused) => refused.into_response(),
     }
@@ -144,7 +148,11 @@ pub async fn wait(State(state): State<SharedState>, Json(body): Json<WaitBody>) 
     };
     let reader = reader_of(&state, &body.caller);
     let name = pane_name(&state, &body.caller);
-    match crate::browser_agent_nav::wait_for(&app, &reader, name, body.request).await {
+    let target = body.request.target.clone();
+    let (words, began) = (steps::waiting(body.request.text.as_deref(), body.request.text_gone.as_deref()), steps::Began::now());
+    let done = crate::browser_agent_nav::wait_for(&app, &reader, name.clone(), body.request).await;
+    began.end(&app, &reader, name, target.as_deref(), words, &done).await;
+    match done {
         Ok(value) => Json(value).into_response(),
         Err(refused) => refused.into_response(),
     }

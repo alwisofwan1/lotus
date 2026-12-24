@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const inspect = ["page-hands.js", "canvas-inspect.js"].map((file) => readFileSync(join(here, "..", file), "utf8")).join("\n");
@@ -37,6 +37,39 @@ describe("preview-agent", () => {
   beforeEach(() => {
     document.body.innerHTML = "";
     globalThis.__lotusRefs = undefined;
+  });
+
+  it("tells a picture where the step lands and which secrets it must not show", () => {
+    document.body.innerHTML = `
+      <button id="go">Pay now</button>
+      <input id="p" type="password" value="hunter2" />
+      <input id="cc" name="cardnumber" value="4242" />
+      <input id="shown" name="password" type="text" value="hunter2" />
+      <input id="otp" autocomplete="one-time-code" />
+      <iframe title="Secure card payment" src="https://js.stripe.com/x"></iframe>
+      <input id="name" name="company" value="Acme" />`;
+    document.querySelectorAll("button, input, iframe").forEach((el, i) => {
+      el.getBoundingClientRect = () => ({ left: i * 10, top: 5, width: 8, height: 4 });
+    });
+    Object.defineProperty(document.querySelector("iframe"), "contentDocument", { value: null });
+    const out = globalThis.__lotusAgent.frame("1", { type: "click", ref: refOf("#go") });
+    expect(out).toMatchObject({ requestId: "1", ok: true, name: "Pay now", sensitive: null, target: { x: 0, y: 5, width: 8, height: 4 } });
+    // The dots of a password field say nothing; an empty field has nothing to hide.
+    expect(out.masks.map((mask) => mask.x)).toEqual([20, 30, 50]);
+    expect(JSON.stringify(out)).not.toMatch(/hunter2|4242/);
+    expect(globalThis.__lotusAgent.frame("2", { type: "type", ref: refOf("#shown"), text: "x" }).sensitive).toBe("password");
+  });
+
+  it("hides the cursor for the picture and shows it for the next step", () => {
+    document.body.innerHTML = `<button id="go">Go</button>`;
+    const click = { type: "click", ref: refOf("#go") };
+    globalThis.__lotusAgent.prepare("1", click, WHO);
+    const { host } = globalThis.__lotusAgentUi;
+    // Without an action: what the last step acted on.
+    expect(globalThis.__lotusAgent.frame("2", null).name).toBe("Go");
+    expect(host.style.visibility).toBe("hidden");
+    globalThis.__lotusAgent.prepare("3", click, WHO);
+    expect(host.style.visibility).toBe("");
   });
 
   it("asks for a password field, and never says the value", () => {
@@ -315,6 +348,40 @@ describe("preview-agent", () => {
     const click = (label) => globalThis.__lotusAgent.perform("n", { type: "click", label }, WHO);
     expect((await click("Dead")).note).toContain("Nothing on the page changed");
     expect((await click("Live")).note).toBeUndefined();
+  });
+
+  it("gives a followed link time to leave, and never calls it a dead click", async () => {
+    document.body.innerHTML = `<a id="a" href="https://example.com/next">Next</a><a id="b" href="https://example.com/app">App</a>`;
+    document.querySelector("#b").addEventListener("click", (e) => e.preventDefault());
+    const click = (label) => globalThis.__lotusAgent.perform("n", { type: "click", label }, WHO);
+    // The page hears that it leaves only after macOS said yes.
+    setTimeout(() => dispatchEvent(new Event("beforeunload")), 700);
+    expect((await click("Next")).navigated).toBe(true);
+    const slow = await click("Next");
+    expect(slow.note).toContain("may still be on its way");
+    expect(slow.note).not.toContain("Nothing on the page changed");
+    expect((await click("App")).note).toContain("Nothing on the page changed");
+  });
+
+  it("answers through the address when the site's CSP blocks the frame", () => {
+    const blocked = (blockedURI, effectiveDirective) => document.dispatchEvent(Object.assign(new Event("securitypolicyviolation"), { blockedURI, effectiveDirective }));
+    const went = [];
+    const real = globalThis.location;
+    vi.stubGlobal("location", { get href() { return real.href; }, set href(url) { went.push(url); } });
+    try {
+      vi.spyOn(performance, "now").mockReturnValue(1e9);
+      globalThis.__lotusAgent.send({ requestId: "r" });
+      blocked("null", "img-src");
+      blocked("https://ads.example.com", "frame-src");
+      expect(went).toEqual([]);
+      blocked("null", "frame-src");
+      blocked("null", "frame-src");
+      expect(went).toHaveLength(1);
+      expect(went[0]).toContain("lotus-browser-annotation://selected");
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("asks before a key that writes in a password field, or presses a file link", () => {

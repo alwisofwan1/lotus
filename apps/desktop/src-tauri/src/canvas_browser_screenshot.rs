@@ -16,6 +16,7 @@ use std::time::Duration;
 
 /// A picture of part of the app's own window (the Space Focus minimize chip).
 pub mod pane_snapshot;
+pub mod small;
 
 use tauri::{AppHandle, Runtime};
 

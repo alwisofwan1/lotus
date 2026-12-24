@@ -1,0 +1,57 @@
+/* The steps of an agent in the browser (mockups/browser-agent-steps.html, option A). The mark, the
+   cursor and the labels lie on a picture of the user's page: two-tone, the same in both themes. */
+
+.as { position: absolute; z-index: 3; inset: 0; display: flex; flex-direction: column; outline: 0; background: var(--ds-surface); color: var(--ds-text); --as-tint: color-mix(in srgb, var(--ds-text) 10%, transparent);
+  --as-ink: #181512; --as-paper: #fff; /* color-literal-ok: drawn on the user's own page, same in both themes */
+}
+.as button:focus-visible,
+button.as-row:focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: 1px; }
+.as-strip { display: flex; flex: none; align-items: center; gap: 6px; min-height: 36px; padding: 4px 8px; color: var(--ds-text-muted); font-size: var(--ds-t-meta); }
+.as-ic { display: grid; flex: none; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer; }
+.as-ic:hover:not(:disabled) { background: var(--as-tint); color: var(--ds-text); }
+.as-ic:disabled { opacity: 0.4; cursor: default; }
+.as-says { flex: 1; min-width: 0; padding-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-says b { color: var(--ds-text); font-weight: 600; }
+.as-count { flex: none; font-variant-numeric: tabular-nums; }
+.as-done { flex: none; height: 26px; padding: 0 11px; border: 0; border-radius: 8px; background: var(--ds-accent); color: var(--ds-accent-text); font: inherit; font-size: var(--ds-t-meta); font-weight: 600; cursor: pointer; }
+.as-done:disabled { opacity: 0.55; cursor: default; }
+
+.as-big { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--ds-bg); }
+.as-shot { position: absolute; max-width: none; border-radius: 8px; background: var(--as-paper); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ds-text) 12%, transparent); user-select: none; -webkit-user-select: none; }
+.as-none { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--ds-text-muted); font-size: var(--ds-t-body); }
+.as-target { position: absolute; border-radius: 5px; outline: 2px solid var(--as-ink); box-shadow: 0 0 0 4px color-mix(in srgb, var(--as-paper) 92%, transparent); pointer-events: none; }
+.as-target[data-bad] { outline-style: dashed; }
+.as-cur { position: absolute; z-index: 1; top: 0; left: 0; width: 26px; height: 26px; opacity: 0; pointer-events: none; transition: transform 420ms cubic-bezier(0.22, 0.8, 0.3, 1), opacity 200ms ease-out; }
+.as-cur[data-on] { opacity: 1; }
+.as-cur svg { display: block; width: 26px; height: 26px; fill: var(--as-ink); stroke: var(--as-paper); stroke-width: 1.6; stroke-linejoin: round; }
+.as-hid { position: absolute; right: 0; bottom: 12px; left: 0; text-align: center; pointer-events: none; }
+.as-hid > span { display: inline-block; padding: 3px 10px; border-radius: 7px; background: var(--as-ink); color: var(--as-paper); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--as-paper) 90%, transparent); font-size: var(--ds-t-meta); }
+.as-tell { position: absolute; z-index: 2; width: 262px; max-width: calc(100% - 16px); padding: 11px 12px; border-radius: 13px; background: var(--ds-surface); color: var(--ds-text); box-shadow: 0 0 0 1px var(--ds-workbench-popover-border), var(--ds-workbench-popover-shadow); font-size: var(--ds-t-body); line-height: 1.45; overflow-wrap: anywhere; }
+.as-tell b { font-weight: 600; }
+.as-tell p { margin: 2px 0 0; color: var(--ds-text-muted); font-size: var(--ds-t-meta); }
+.as-tell .as-done { margin-top: 10px; }
+
+/* Not stretched: a button puts its content in the middle, so a cell with one line would sink. */
+.as-film { display: flex; flex: none; align-items: flex-start; gap: 10px; padding: 10px 12px 12px; overflow-x: auto; scroll-padding: 14px; scrollbar-width: none; }
+.as-cell { flex: 1 0 104px; min-width: 0; max-width: 138px; padding: 0; border: 0; background: none; color: var(--ds-text-muted); font: inherit; font-size: var(--ds-t-micro); line-height: 1.35; text-align: left; cursor: pointer; }
+.as-th { position: relative; display: block; aspect-ratio: 3 / 2; margin-bottom: 6px; border-radius: 7px; background: var(--ds-bg); box-shadow: 0 0 0 1px var(--ds-border); overflow: hidden; }
+.as-th > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.as-cell:hover .as-th { box-shadow: 0 0 0 1.5px var(--ds-text-muted); }
+.as-cell[aria-current] { color: var(--ds-text); }
+.as-cell[aria-current] .as-th { box-shadow: 0 0 0 2px var(--ds-surface), 0 0 0 4px var(--ds-accent); }
+.as-cap { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-cap em { color: var(--ds-text); font-style: normal; font-weight: 600; }
+.as-badge { position: absolute; right: 5px; bottom: 5px; height: 18px; padding: 0 7px; border-radius: 99px; background: var(--as-ink); color: var(--as-paper); box-shadow: 0 0 0 1.5px var(--as-paper); font-weight: 600; line-height: 18px; }
+
+/* The line under the reply. */
+.as-row { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 8px; padding: 7px 10px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--ds-text) 6%, transparent); color: var(--ds-text-secondary); font: inherit; font-size: var(--ds-t-meta); text-align: left; cursor: pointer; }
+.as-row:hover { background: color-mix(in srgb, var(--ds-text) 10%, transparent); color: var(--ds-text); }
+.as-row b { color: var(--ds-text); font-weight: 600; }
+.as-row > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+button.chat-stage-agent { border: 0; font-family: inherit; cursor: pointer; }
+button.chat-stage-agent:hover { background: color-mix(in oklab, var(--agent) 22%, transparent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .as-cur { transition: none; }
+}

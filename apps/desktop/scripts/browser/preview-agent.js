@@ -7,6 +7,8 @@
 //     trace, rests the cursor. `budgetMs` is how long Lotus waits for the reply: the page answers
 //     within it. `cleared` is the sensitive step the human said yes to; any other one is refused.
 //     `bare` leaves the snapshot out, so the refs of the last one stay good for the next step.
+//   frame(requestId, action) / unframe(): for the human's picture of a step (`browser_agent::steps`):
+//     where the action lands, and where the page shows secrets. The cursor hides until `unframe`.
 //   check(requestId, cond): the page's readyState, and whether a text shows (`text`) or has gone
 //     (`textGone`); a found text is marked for a moment. For `lotus_browser_wait_for`.
 //   send(payload): the reply, through a hidden frame, so it never cancels a navigation the action
@@ -16,7 +18,7 @@
 // The cursor is drawn in a closed shadow root on <html>, outside <body>, so the agent's own page
 // snapshot never sees it, and it never takes a click (pointer-events: none).
 (() => {
-  const VERSION = 6;
+  const VERSION = 8;
   if (globalThis.__lotusAgent && globalThis.__lotusAgent.version === VERSION) return;
 
   const hands = globalThis.__lotusHands;
@@ -26,6 +28,9 @@
   const REST_MS = 2200;
   // How long a click, a key or a submit may take to start moving the page before the reply.
   const MOVE_SETTLE_MS = 320;
+  // macOS may think about a link to another site first: 450 ms, measured 2026-12-24. The page only
+  // learns that it leaves after that, so a followed link gets this long.
+  const LINK_MS = 1500;
   // A single-page app changes the address first and draws the new content later. The page counts
   // as settled once its DOM has not changed for QUIET_MS; a page that never stops (a ticker, a
   // feed) is given up on after QUIET_CAP_MS.
@@ -83,6 +88,10 @@
   /** The page shows some text. A skeleton screen (grey boxes while an app loads) shows none. */
   const hasContent = () => hands.pageText().trim().length > 0;
 
+  // When this page last began to leave for another one.
+  let leftAt = -Infinity;
+  addEventListener("beforeunload", () => { leftAt = performance.now(); });
+
   const send = (payload) => {
     const url = SCHEME + encodeURIComponent(JSON.stringify(payload));
     try {
@@ -91,9 +100,15 @@
       frame.setAttribute("aria-hidden", "true");
       frame.style.cssText = "display:none!important";
       const onViolation = (event) => {
-        if (String(event.blockedURI || "").startsWith("lotus-browser-annotation")) location.href = url;
+        // WebKit names our blocked frame "null" (measured 2026-12-24 with the CSP of iana.org).
+        const blocked = String(event.blockedURI || "null");
+        if (blocked !== "null" && !blocked.startsWith("lotus-browser-annotation")) return;
+        if (!/^(frame|child|default)-src/.test(event.effectiveDirective || event.violatedDirective || "")) return;
+        document.removeEventListener("securitypolicyviolation", onViolation);
+        // It would stop the page that is on its way; Lotus sees that page start by itself.
+        if (performance.now() - leftAt > 3000) location.href = url;
       };
-      document.addEventListener("securitypolicyviolation", onViolation, { once: true });
+      document.addEventListener("securitypolicyviolation", onViolation);
       frame.src = url;
       (document.body || document.documentElement).appendChild(frame);
       setTimeout(() => {
@@ -215,6 +230,7 @@
 
   const glide = (point, who, verb, tone) => {
     const u = ui();
+    unframe();
     const c = u.cursor;
     clearTimeout(u.timer);
     paint(u, tone || who.color || "#6d4fd8");
@@ -349,6 +365,7 @@
       return { ...base, ok: true, sensitive: null, what: "" };
     }
     const el = els[0];
+    framed = el || null;
     if (el) {
       // A scroll to an element shows the scroll itself, so it does not jump there first.
       if (kind !== "scroll") hands.intoView(el);
@@ -360,6 +377,63 @@
       }
     }
     return { ...base, ok: true, sensitive, what };
+  };
+
+  // ── A picture of the step ────────────────────────────────────────────────
+  /** What the last step acted on. */
+  let framed = null;
+  let unframeTimer = 0;
+  const unframe = () => {
+    clearTimeout(unframeTimer);
+    const u = globalThis.__lotusAgentUi;
+    if (u) u.host.style.removeProperty("visibility");
+  };
+
+  const SECRET_NAME = /passw|secret|token|api.?key/;
+  const PAY_FRAME = /stripe|adyen|braintree|checkout|payment|paypal|card/i;
+  /** What a picture must not show: a filled secret that is not drawn as dots, and a payment frame
+   *  of another site, which nobody here can look into. */
+  const secrets = () =>
+    hands.roots().flatMap((root) =>
+      [...root.querySelectorAll("input, textarea, iframe")].filter((el) => {
+        if (el.__lotusOwn || !hands.isShown(el)) return false;
+        if (el.tagName === "IFRAME") return !el.contentDocument && PAY_FRAME.test(`${el.src} ${el.name} ${el.title}`);
+        if (!el.value || String(el.type).toLowerCase() === "password") return false;
+        const sort = sensitiveField(el);
+        return sort === "password" || sort === "payment" || SECRET_NAME.test(hints(el));
+      }),
+    );
+
+  const rect = (el) => {
+    const r = hands.box(el);
+    return { x: r.left, y: r.top, width: r.width, height: r.height };
+  };
+
+  const frame = (requestId, action) => {
+    if (action) {
+      const { els } = resolveAll(action);
+      framed = (els && els[0]) || null;
+      if (framed) hands.intoView(framed);
+    }
+    const el = framed && framed.isConnected ? framed : null;
+    // Gone at once and back by itself, should Lotus never say `unframe`.
+    const u = globalThis.__lotusAgentUi;
+    if (u) u.host.style.setProperty("visibility", "hidden");
+    clearTimeout(unframeTimer);
+    unframeTimer = setTimeout(unframe, 1500);
+    const sort = el ? sensitiveField(el) || (SECRET_NAME.test(hints(el)) && el.matches("input, textarea") ? "password" : null) : null;
+    return {
+      action: "action-result",
+      requestId,
+      ok: true,
+      width: innerWidth,
+      height: innerHeight,
+      title: clean(document.title, 80),
+      name: el ? elementName(el) : "",
+      sensitive: sort,
+      target: el ? rect(el) : null,
+      masks: secrets().map(rect),
+    };
   };
 
   /** How long a covered or disabled element may take to become free: a dialog that fades out, a
@@ -392,6 +466,7 @@
     const before = location.href;
     const leaving = watchLeaving();
     const effect = kind === "click" ? watchEffect(el) : null;
+    const going = watchGoing();
     const submits = kind === "type" && Boolean(action.submit);
     let done = inspect().execute(submits ? { ...action, submit: false } : action);
     if (done.ok && submits) {
@@ -418,16 +493,39 @@
       }
     }
     rest();
+    const follows = going();
     if (!result.ok || !mayMove(kind, action)) {
       leaving.stop();
       effect?.stop();
       return finish(result);
     }
+    const until = Math.min(answerBy, performance.now() + LINK_MS);
+    while (follows && !leaving.now && performance.now() + 40 < until) await settle(40);
     const after = await afterMove(requestId, result, before, leaving, answerBy);
-    const still = effect && !effect.stop() && !after.navigated;
+    const still = effect && !effect.stop() && !after.navigated && !follows;
+    if (follows && !after.navigated) after.note = [after.note, "The next page may still be on its way. Take a new snapshot."].filter(Boolean).join(" ");
     if (still) after.note = [after.note, "Nothing on the page changed after this click."].filter(Boolean).join(" ");
     // A page that is leaving has nothing worth describing.
     return leaving.now ? after : finish(after);
+  };
+
+  /** Whether a step followed a link or sent a form that opens another page here: the call says so. */
+  const watchGoing = () => {
+    const seen = [];
+    const see = (event) => seen.push([event, event.composedPath()[0]]);
+    addEventListener("click", see);
+    addEventListener("submit", see);
+    return () => {
+      removeEventListener("click", see);
+      removeEventListener("submit", see);
+      return seen.some(([event, target]) => {
+        if (event.defaultPrevented) return false;
+        const from = event.type === "submit" ? target : target.closest?.("a[href]");
+        if (!from || from.hasAttribute("download") || !/^(_self|_top|_parent)?$/i.test(from.getAttribute("target") || "")) return false;
+        if (event.type === "submit") return (from.getAttribute("method") || "").toLowerCase() !== "dialog";
+        return /^https?:/.test(from.href) && from.href.split("#")[0] !== location.href.split("#")[0];
+      });
+    };
   };
 
   /** Whether anything on the page changed: `stop()` says so. A tick box changes without its DOM. */
@@ -618,5 +716,5 @@
     return out;
   };
 
-  globalThis.__lotusAgent = { version: VERSION, send, prepare, perform, rest, check, waitQuiet, quietMs };
+  globalThis.__lotusAgent = { version: VERSION, send, prepare, perform, rest, frame, unframe, check, waitQuiet, quietMs };
 })();

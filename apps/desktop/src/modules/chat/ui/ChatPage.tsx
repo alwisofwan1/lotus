@@ -435,7 +435,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
               }
             },
         open: setActiveId,
-        preview: () => staged || workbench.show("preview"),
+        slot: active.id, preview: () => staged || workbench.show("preview"),
         toWorktree: async () => {
           const moved = await forkChatToWorktree(active.id);
           setThreads((list) => list.map((t) => (t.id === moved.id ? moved : t)));
