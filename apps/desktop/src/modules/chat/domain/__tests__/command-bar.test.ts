@@ -13,6 +13,14 @@ describe("looksLikeAddress", () => {
     }
   });
 
+  it("knows a file, also one with spaces in its name", () => {
+    for (const value of ["/Users/dev/my site/a.html", "~/a.html", "file:///tmp/my page.html"]) {
+      expect(looksLikeAddress(value)).toBe(true);
+      expect(kinds(value)[0]).toBe("go");
+    }
+    expect(looksLikeAddress("/")).toBe(false);
+  });
+
   it("treats words and sentences as a search", () => {
     for (const value of ["", "react hooks", "acme", "what is 2.5", "node.js docs"]) {
       expect(looksLikeAddress(value)).toBe(false);

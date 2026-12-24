@@ -12,9 +12,10 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, Url};
 use tokio::time::{Duration, Instant};
 
 use crate::browser_agent::{agents, Refused};
+use crate::browser_preview::any_file::{serve_local_file, Files};
 use crate::browser_preview::{
     browser_preview_reachable, embedded_browser_preview_label, embedded_browser_preview_slot_label, lifecycle,
-    open_embedded_browser_preview, serve_local_file, targets, BrowserPreviewBounds,
+    open_embedded_browser_preview, targets, BrowserPreviewBounds,
 };
 use crate::browser_targets::{Grantee, Reader};
 use crate::canvas_browser_local_files::{is_file_url, map_local_file_url};
@@ -118,7 +119,7 @@ fn load_here<R: Runtime>(app: &AppHandle<R>, reader: &Reader, label: &str, dest:
     let slot = slot_of(label).ok_or_else(|| failed("Lotus cannot open a page in that browser.".into()))?;
     if let Some(webview) = app.get_webview(label) {
         let url = if is_file_url(dest.as_str()) {
-            serve_local_file(app, label, dest.as_str(), home.folder.as_deref()).map_err(|err| failed(err.to_string()))?.0
+            serve_local_file(app, label, dest.as_str(), Files::Inside(home.folder.as_deref())).map_err(|err| failed(err.to_string()))?.0
         } else {
             dest.clone()
         };
@@ -128,7 +129,7 @@ fn load_here<R: Runtime>(app: &AppHandle<R>, reader: &Reader, label: &str, dest:
     } else {
         let window = app.get_window(WINDOW).ok_or_else(|| failed("The Lotus window is closed.".into()))?;
         let bounds = BrowserPreviewBounds { x: lifecycle::PARKED_AT, y: lifecycle::PARKED_AT, width: SIZE.0, height: SIZE.1 };
-        open_embedded_browser_preview(app, &window, Some(slot), dest.as_str(), bounds, home.folder.as_deref())
+        open_embedded_browser_preview(app, &window, Some(slot), dest.as_str(), bounds, Files::Inside(home.folder.as_deref()))
             .map_err(|err| failed(err.to_string()))?;
         targets(app).park(label);
         if let Some(webview) = app.get_webview(label) {

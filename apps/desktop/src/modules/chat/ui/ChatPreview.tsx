@@ -36,6 +36,8 @@ import { BeforeAfter, CompareButton } from "./BeforeAfter";
 import { useShownProof } from "../view-model/page-proof-store";
 import { AgentSteps, AgentStepsChip, StepsButton } from "./AgentSteps";
 import { useShownRun } from "../view-model/agent-steps-store";
+import { AllSizes, AllSizesChip, useSizesView } from "./AllSizes";
+import { openSizes, sizesBusy } from "../view-model/page-sizes-store";
 import { BrowserAgentAskBar, BrowserAgentEye, useBrowserAgent } from "./BrowserAgentControl";
 import { BrowserCommandList, commandOptionId, COMMAND_LIST_ID } from "./BrowserCommandList";
 import { BrowserFindField } from "./BrowserFindField";
@@ -162,6 +164,9 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
   const [here, setHere] = useState<string | null>(null);
   /** The page's own name (`document.title`); cleared when another page starts loading. */
   const [title, setTitle] = useState<string | null>(null);
+  /** A file is served from localhost; the bar shows its `file://` address instead. */
+  const [file, setFile] = useState<{ served: string; address: string } | null>(null);
+  const at = file && file.served === here ? file.address : here;
   const hereRef = useRef(here);
   useEffect(() => {
     hereRef.current = here;
@@ -202,9 +207,10 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
   };
   // A page's question floats over the page, so the native page steps aside for a still of itself.
   const asking = dialog !== null;
-  // Before / after, and the steps of an agent, are pictures in the page's place.
+  // Before / after, the steps of an agent and all sizes are pictures in the page's place.
   const [proof, run] = [useShownProof(slot), useShownRun(slot)];
-  const comparing = proof !== null || run !== null;
+  const sizes = useSizesView(slot, working ?? false, proof !== null || run !== null);
+  const comparing = proof !== null || run !== null || sizes.shown;
   const covered = useCovered(page) || asking || comparing;
   const [view, setViewState] = useState<BrowserView>(() => viewOf.get(slot) ?? DEFAULT_VIEW);
   const [home, setHome] = useState<string | null>(() => homeOf.get(slot) ?? null);
@@ -273,7 +279,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
   const devPage = isDevAddress(here ?? url);
   const logs = usePageLogs(slot, devPage && active && !waiting && !error);
   // The page chip (#377) follows what is really on screen: the page's own address and name.
-  const shownUrl = url && active && !waiting && !error && title ? (here ?? url) : null;
+  const shownUrl = url && active && !waiting && !error && title ? (at ?? url) : null;
   const shownRef = useRef(onShown);
   useEffect(() => {
     shownRef.current = onShown;
@@ -324,7 +330,8 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
   const bounds = useCallback(() => placement().bounds, [placement]);
   /** Moves the native page to its box (or frame) and sets its zoom. */
   const place = useCallback(() => {
-    if (!page.current) return Promise.resolve();
+    // Being read at other sizes: placed when that is over.
+    if (!page.current || sizesBusy(slot)) return Promise.resolve();
     const { bounds: at, zoom, frame } = placement();
     // The caption follows the native page once it has moved.
     return syncEmbeddedBrowserPreviewBounds(at, slot).then(() => {
@@ -393,9 +400,9 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
 
   // A new viewport or zoom: the page moves into its frame (or back to the box) without a reload.
   useEffect(() => {
-    if (!url || !active || !isLoaded(slot)) return;
+    if (!url || !active || sizes.busy || !isLoaded(slot)) return;
     quietly(place());
-  }, [view, url, active, slot, place]);
+  }, [view, url, active, slot, place, sizes.busy]);
 
   // Leaving the chat (or closing the Preview) hides its browser but keeps it loaded.
   useEffect(() => () => quietly(setEmbeddedBrowserPreviewVisible(slot, false)), [slot]);
@@ -429,8 +436,9 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
     const suffix = browserPreviewSlotSuffix(slot);
     let unlisten: (() => void) | undefined;
     let live = true;
-    void listenBrowserPreviewLoad(({ label, phase, url: at }) => {
+    void listenBrowserPreviewLoad(({ label, phase, url: at, file: address }) => {
       if (!label.endsWith(suffix)) return;
+      setFile(at && address ? { served: at, address } : null);
       if (at && /^(https?|file):/i.test(at)) setHere(at);
       // A new document: the last page's name no longer fits. A same-page link keeps it, so it is
       // cleared only when the address really changes.
@@ -596,7 +604,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
   }, [slot, url, active, shortcut, openFind]);
 
   const openOutside = () => {
-    const now = here ?? url;
+    const now = at ?? url;
     const target = now ? externalTarget(now) : null;
     if (target?.kind === "web") tried("open it outside", () => openExternalLink(target.url));
     // The path is absolute, so the folder argument is never used to resolve it.
@@ -621,7 +629,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
   const go = (value: string) => {
     const next = addressOf(value);
     // The same address again is a reload: as state it changes nothing, so nothing would load.
-    if (next === (here ?? url)) reload();
+    if (next === (at ?? url)) reload();
     // Back to the address asked for after the page moved away: load it again.
     else if (next === url) {
       openedAt.delete(slot);
@@ -634,8 +642,8 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
     goRef.current = go;
   });
 
-  const away = Boolean(home && awayFromHome(here, home));
-  const commands = editing ? commandItems(typed, { here: here ?? url ?? null, home, away, mode: view.mode }, addressOf) : [];
+  const away = Boolean(home && awayFromHome(at, home));
+  const commands = editing ? commandItems(typed, { here: at ?? url ?? null, home, away, mode: view.mode }, addressOf) : [];
   const current = commands.length ? commands[Math.min(picked, commands.length - 1)] : null;
   const leaveAddress = () => (document.activeElement as HTMLElement | null)?.blur();
   const runCommand = (item: CommandItem) => {
@@ -653,15 +661,23 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
       view={view}
       onView={setView}
       onDone={closeStrip}
-      onMakeHome={
-        here && awayFromHome(here, home)
+      onAllSizes={
+        url && !waiting && !error && !busy
           ? () => {
-              homeOf.set(slot, here);
-              setHome(here);
+              setTuning(false);
+              openSizes(slot);
             }
           : undefined
       }
-      onOpenOutside={url && externalTarget(here ?? url) ? openOutside : undefined}
+      onMakeHome={
+        at && awayFromHome(at, home)
+          ? () => {
+              homeOf.set(slot, at);
+              setHome(at);
+            }
+          : undefined
+      }
+      onOpenOutside={url && externalTarget(at ?? url) ? openOutside : undefined}
       onInspect={url && !waiting && !error ? () => tried("open the inspector", () => inspectEmbeddedBrowserPreview(slot)) : undefined}
       inspectKeys={inspectKeys}
       onOpenBeside={
@@ -669,7 +685,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
           ? (here ?? url)
             ? () => {
                 closeStrip();
-                onOpenBeside((here ?? url)!);
+                onOpenBeside((at ?? url)!);
               }
             : null
           : undefined
@@ -730,7 +746,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
             // transparent, so a click or Tab still lands in the address.
             <span className="chat-stage-where" aria-hidden>
               <span className="chat-stage-where-title">{title}</span>
-              <span className="chat-stage-where-host">{addressHint(here ?? url, root)}</span>
+              <span className="chat-stage-where-host">{addressHint(at ?? url, root)}</span>
             </span>
           )}
           <input
@@ -744,10 +760,10 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
             aria-activedescendant={current ? commandOptionId(current) : undefined}
             spellCheck={false}
             placeholder="localhost:3000"
-            title={here ?? url ?? undefined}
-            value={editing ? typed : shownAddress(here ?? typed, root)}
+            title={at ?? url ?? undefined}
+            value={editing ? typed : shownAddress(at ?? typed, root)}
             onFocus={(event) => {
-              if (here) setTyped(here);
+              if (at) setTyped(at);
               setEditing(true);
               setPicked(0);
               // The full address, selected, as a browser's bar does.
@@ -768,7 +784,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
               } else if (event.key === "Escape") {
                 event.preventDefault();
                 event.stopPropagation();
-                setTyped(here ?? url ?? "");
+                setTyped(at ?? url ?? "");
                 event.currentTarget.blur();
               }
             }}
@@ -785,7 +801,8 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
             />
           )}
           {/* Chips say only what is not normal; each click undoes it (mockups/lotus-browser-chrome.html, #373). */}
-          {!editing && url && view.mode !== "auto" && (
+          {!editing && <AllSizesChip slot={slot} onAuto={() => setView({ ...view, mode: "auto", rotated: false })} />}
+          {!editing && url && view.mode !== "auto" && !sizes.shown && (
             <button type="button" className="chat-stage-chip" title="Back to Auto" onClick={() => setView({ ...view, mode: "auto", rotated: false })}>
               <ViewModeIcon mode={view.mode} />
               {device?.label ?? view.mode}
@@ -818,7 +835,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
               </button>
             )
           )}
-          {!editing && home && awayFromHome(here, home) && (
+          {!editing && home && awayFromHome(at, home) && (
             <button type="button" className="chat-stage-chip" aria-label="Home" title={`Home · ${shownAddress(home, root)}`} onClick={() => go(home)}>
               <House size={12} aria-hidden />
             </button>
@@ -936,6 +953,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
         )}
         {url && !dialog && <BeforeAfter slot={slot} onAsk={onAsk} />}
         {!dialog && <AgentSteps slot={slot} working={working ?? false} onAsk={onAsk} />}
+        {!dialog && <AllSizes slot={slot} agentName={agentName} onAsk={onAsk} onOpen={(mode) => setView({ ...view, mode, rotated: false })} />}
         {dialog && <BrowserDialogCard dialog={dialog} value={dialogText} onValue={setDialogText} onAnswer={answerDialog} />}
       </div>
       {problemsOpen && devPage && url && !waiting && !error && (

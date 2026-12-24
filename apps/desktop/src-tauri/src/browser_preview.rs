@@ -2,6 +2,7 @@
 //! embedded webview per slot, the annotation overlay, and capture. Labels start
 //! `lotus-browser-embed-`; the capability glob, the injected scripts and the reply scheme
 //! `lotus-browser-annotation://` must change together with them.
+pub(crate) mod any_file;
 pub(crate) mod design;
 pub(crate) mod lifecycle;
 pub(crate) mod proof;
@@ -118,28 +119,6 @@ fn sanitize_label(value: &str) -> String {
         .collect()
 }
 
-/// A `file://` page: WKWebView can't load it with its relative assets, so it goes through the
-/// localhost serve route the Canvas Browser uses, confined to `root` (the chat's folder). The
-/// address bar keeps the `file://` URL. The preview's label owns one random serve token,
-/// removed on close.
-pub(crate) fn serve_local_file<R: Runtime>(
-    app: &AppHandle<R>,
-    owner: &str,
-    value: &str,
-    root: Option<&str>,
-) -> Result<(Url, String), AppError> {
-    use crate::canvas_browser_local_files::{map_local_file_url, LocalFileServeStore};
-    let root =
-        root.ok_or_else(|| AppError::Other("Local files need a folder to open from.".into()))?;
-    let store = app
-        .try_state::<LocalFileServeStore>()
-        .ok_or_else(|| AppError::Other("Local file serving is unavailable.".into()))?;
-    let token = store.token_for(owner);
-    let served = map_local_file_url(value, std::path::Path::new(root), &token, store.port())?;
-    store.register(owner, std::path::PathBuf::from(root));
-    Ok((served.serve, served.display))
-}
-
 /// Grants pages the pointer lock WKWebView refuses (a game's mouse look). See the script's header.
 const POINTER_LOCK_SCRIPT: &str = include_str!("browser_preview_pointer_lock.js");
 const POINTER_LOCK_SCHEME: &str = "lotus-preview-lock";
@@ -170,12 +149,12 @@ pub fn open_embedded_browser_preview<R: Runtime>(
     slot: Option<&str>,
     value: &str,
     bounds: BrowserPreviewBounds,
-    root: Option<&str>,
+    files: any_file::Files<'_>,
 ) -> Result<BrowserPreview, AppError> {
     validate_browser_preview_bounds(bounds)?;
     let label = embedded_browser_preview_slot_label(window.label(), slot);
     let (url, url_string) = if crate::canvas_browser_local_files::is_file_url(value) {
-        serve_local_file(app, &label, value, root)?
+        any_file::serve_local_file(app, &label, value, files)?
     } else {
         // Whether a local server listens yet is asked first, off the main thread
         // (`browser_preview_reachable`): this command runs on it, and that probe blocks.
@@ -221,7 +200,7 @@ pub fn open_embedded_browser_preview<R: Runtime>(
             let _ = webview.emit_to(
                 webview.window().label(),
                 BROWSER_PREVIEW_LOAD_EVENT,
-                serde_json::json!({ "label": webview.label(), "phase": if started { "started" } else { "finished" }, "url": payload.url().as_str() }),
+                serde_json::json!({ "label": webview.label(), "phase": if started { "started" } else { "finished" }, "url": payload.url().as_str(), "file": any_file::file_address(webview.app_handle(), payload.url()) }),
             );
         })
         .on_navigation(move |url| {
@@ -267,14 +246,9 @@ pub fn open_embedded_browser_preview<R: Runtime>(
                     return false;
                 }
                 // A page's answer to an agent's read (step 7), for the request that waits for it.
-                if crate::canvas_browser::is_tool_result_payload(&payload) {
-                    if let Some(rpc) = annotation_app.try_state::<crate::browser_page_rpc::PageRpc>() {
-                        if let Err(why) = rpc.deliver(&annotation_webview_label, payload) {
-                            eprintln!("[Preview] read reply for {annotation_webview_label} not delivered: {why:?}");
-                        }
-                    }
+                let Some(payload) = design::deliver_reply(&annotation_app, &annotation_webview_label, payload) else {
                     return false;
-                }
+                };
                 if let Err(why) = design::deliver_design(&annotation_app, &annotation_window_label, &annotation_webview_label, payload) {
                     eprintln!("[Preview] dropped notes from {annotation_webview_label}: {why}");
                 }

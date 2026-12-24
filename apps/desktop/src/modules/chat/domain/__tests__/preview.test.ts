@@ -31,6 +31,10 @@ describe("addressOf", () => {
   it("keeps a local file as it is", () => {
     expect(addressOf("file:///repo/mockups/a.html")).toBe("file:///repo/mockups/a.html");
   });
+  it("makes a path a file address", () => {
+    expect(addressOf(" /Users/dev/my site/a#1.html ")).toBe("file:///Users/dev/my%20site/a%231.html");
+    expect(addressOf("~/a.html")).toBe("file:///~/a.html");
+  });
 });
 
 describe("touchBrowser", () => {

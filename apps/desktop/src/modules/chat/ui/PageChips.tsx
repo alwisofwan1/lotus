@@ -1,7 +1,10 @@
 import { Globe, Quote, X } from "lucide-react";
 
-/** "localhost:3000/orders": the address without its scheme. */
-const shownAddress = (url: string) => url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+import { addressHint } from "../domain/preview";
+
+/** "localhost:3000/orders": the address without its scheme; a file as its path. */
+const shownAddress = (url: string) =>
+  /^file:/i.test(url) ? addressHint(url) : url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
 
 // "Ask about this page" (#377): the page the Preview shows and the text selected on it, as chips —
 // in the composer with ×, in a sent message without.

@@ -146,6 +146,9 @@ pub struct LocalFileServeStore {
 struct ServeTokens {
     root_by_token: HashMap<String, PathBuf>,
     token_by_owner: HashMap<String, String>,
+    /// Folders of files the human opened from outside the owner's own folder, one token each, so
+    /// Back to an earlier file still loads. See `browser_preview::any_file`.
+    outside_by_owner: HashMap<String, HashMap<PathBuf, String>>,
 }
 
 impl LocalFileServeStore {
@@ -183,14 +186,29 @@ impl LocalFileServeStore {
         token
     }
 
+    /// The token for a folder outside the owner's own, which the token itself says.
+    pub fn register_outside(&self, owner: &str, folder: PathBuf) -> String {
+        let mut tokens = self.tokens();
+        let folders = tokens.outside_by_owner.entry(owner.to_string()).or_default();
+        let token = folders
+            .entry(folder.clone())
+            .or_insert_with(crate::browser_preview::any_file::new_outside_token)
+            .clone();
+        tokens.root_by_token.insert(token.clone(), folder);
+        token
+    }
+
     pub fn root_for(&self, token: &str) -> Option<PathBuf> {
         self.tokens().root_by_token.get(token).cloned()
     }
 
-    /// Forgets the owner's token, so its folder is no longer served.
+    /// Forgets the owner's tokens, so its folders are no longer served.
     pub fn remove(&self, owner: &str) {
         let mut tokens = self.tokens();
         if let Some(token) = tokens.token_by_owner.remove(owner) {
+            tokens.root_by_token.remove(&token);
+        }
+        for token in tokens.outside_by_owner.remove(owner).unwrap_or_default().into_values() {
             tokens.root_by_token.remove(&token);
         }
     }

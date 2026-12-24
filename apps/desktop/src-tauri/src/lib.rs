@@ -2983,7 +2983,8 @@ pub mod commands {
             slot.as_deref(),
             &url,
             bounds,
-            root.as_deref(),
+            // The human's own address: any file. An agent's was checked against its folder before.
+            browser_preview::any_file::Files::Anywhere(root.as_deref()),
         )
     }
 

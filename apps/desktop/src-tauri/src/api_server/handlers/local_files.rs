@@ -13,6 +13,7 @@ use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
 use crate::api_server::ApiState;
+use crate::browser_preview::any_file;
 use crate::canvas_browser_local_files::resolve_served_path;
 
 /// `GET /__local/:token/*path` — serve a confined local file.
@@ -29,6 +30,9 @@ pub async fn serve_local_file(
         // never leak whether a path exists outside the allowed root.
         return StatusCode::NOT_FOUND.into_response();
     };
+    if any_file::is_outside_token(&token) && !any_file::may_serve(&root, &file) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     match ServeFile::new(file).oneshot(request).await {
         Ok(response) => response.map(axum::body::Body::new).into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),

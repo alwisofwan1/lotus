@@ -26,6 +26,13 @@ pub(crate) fn exfiltrate_call(build_expr: &str, request: &str, terminal: &str) -
     // navigation-scheme intercept, for the rare case the IPC bridge isn't present
     // (proven pattern — see browser_preview.rs). on_navigation routes tool-result
     // payloads to the same result store the primary path writes to.
+    // Each kind of browser may call only its own command. The wrong one is denied, and the fallback
+    // is a navigation: it stops a page that is loading, so it must stay rare.
+    let answer = if terminal.starts_with(&format!("\"{}", crate::browser_preview::BROWSER_PREVIEW_EMBED_LABEL_PREFIX)) {
+        r#"invoke("browser_preview_emit_annotation", { payload: json })"#.to_string()
+    } else {
+        format!(r#"invoke("emit_canvas_browser_tool_result", {{ terminalId: {terminal}, requestId: {request}, payload: json }})"#)
+    };
     format!(
         r#"try {{
     const payload = {build_expr};
@@ -37,7 +44,7 @@ pub(crate) fn exfiltrate_call(build_expr: &str, request: &str, terminal: &str) -
       // the annotation capability doesn't grant). Route the rejection to the
       // navigation-scheme fallback so the result still reaches the waiting request,
       // instead of a silently-dropped promise the agent only sees as a timeout.
-      Promise.resolve(invoke("emit_canvas_browser_tool_result", {{ terminalId: {terminal}, requestId: {request}, payload: json }})).catch(fallback);
+      Promise.resolve({answer}).catch(fallback);
     }} else {{
       fallback();
     }}
@@ -353,5 +360,15 @@ mod tests {
         // Both exfiltration paths, same as snapshot/search/action.
         assert!(script.contains("emit_canvas_browser_tool_result"));
         assert!(script.contains("lotus-browser-annotation://selected"));
+    }
+
+    /// The wrong command is denied, and its fallback stopped every page that was loading (a
+    /// Preview reads its dev page's logs every two seconds).
+    #[test]
+    fn each_browser_answers_by_the_command_it_may_call() {
+        let preview = logs_script("r", &[], None, "lotus-browser-embed-main--chat");
+        assert!(preview.contains(r#"invoke("browser_preview_emit_annotation", { payload: json })"#));
+        assert!(!preview.contains("emit_canvas_browser_tool_result"));
+        assert!(!logs_script("r", &[], None, "node-1").contains("browser_preview_emit_annotation"));
     }
 }

@@ -31,11 +31,18 @@ export function detectedServer(state: ThreadState | null): { url: string; comman
   return null;
 }
 
-/** What was typed in the address bar as a URL: a local address is http, anything else https. */
+/** A path on this computer, as Finder copies it: `/Users/me/a b.html` or `~/a.html`. */
+export function isFilePath(typed: string): boolean {
+  return /^(\/(?!\/)|~\/)\S/.test(typed.trim());
+}
+
+/** What was typed in the address bar as a URL: a path is a file, a local address http, the rest https. */
 export function addressOf(typed: string): string | null {
   const value = typed.trim();
   if (!value) return null;
   if (/^(https?|file):\/\//i.test(value)) return value;
+  // `~` stays in the address: Rust knows the home folder.
+  if (isFilePath(value)) return `file://${value.startsWith("~") ? "/" : ""}${value.split("/").map(encodeURIComponent).join("/")}`;
   return `${/^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?(\/.*)?$/i.test(value) ? "http" : "https"}://${value}`;
 }
 

@@ -70,7 +70,25 @@ pub fn emit_design<R: Runtime>(webview: &Webview<R>, window: &Window<R>, payload
     if label != expected && !label.starts_with(&format!("{expected}--")) {
         return Err(AppError::Other("Notes are only accepted from the Lotus Browser.".to_string()));
     }
-    deliver_design(webview.app_handle(), window.label(), label, payload)
+    match deliver_reply(webview.app_handle(), label, payload) {
+        Some(notes) => deliver_design(webview.app_handle(), window.label(), label, notes),
+        None => Ok(()),
+    }
+}
+
+/// Gives a page's answer to the read that waits for it; anything else comes back. An answer that
+/// is too late is dropped without an error: the page would send it again as a navigation, which
+/// stops a page that is loading.
+pub(super) fn deliver_reply<R: Runtime>(app: &AppHandle<R>, label: &str, payload: String) -> Option<String> {
+    if !crate::canvas_browser::is_tool_result_payload(&payload) {
+        return Some(payload);
+    }
+    if let Some(rpc) = app.try_state::<crate::browser_page_rpc::PageRpc>() {
+        if let Err(why) = rpc.deliver(label, payload) {
+            eprintln!("[Preview] read reply for {label} not delivered: {why:?}");
+        }
+    }
+    None
 }
 
 pub(super) fn deliver_design<R: Runtime>(app: &AppHandle<R>, window: &str, label: &str, payload: String) -> Result<(), AppError> {
@@ -110,6 +128,20 @@ mod tests {
         assert!(own("file:///tmp/index.html"));
         assert!(!own("https://example.com/"));
         assert!(!own("https://localhost.example.com/"));
+    }
+
+    #[tokio::test]
+    async fn an_answer_to_a_read_is_not_taken_for_notes() {
+        let app = tauri::test::mock_app();
+        app.manage(crate::browser_page_rpc::PageRpc::default());
+        let label = "lotus-browser-embed-main--chat";
+        let read = app.state::<crate::browser_page_rpc::PageRpc>().call(label);
+        let answer = serde_json::json!({ "action": "logs", "requestId": read.id(), "entries": [] }).to_string();
+        assert_eq!(deliver_reply(app.handle(), label, answer.clone()), None);
+        assert_eq!(read.reply(std::time::Duration::from_secs(1)).await, Some(answer.clone()));
+        assert_eq!(deliver_reply(app.handle(), label, answer), None, "too late: dropped, not an error");
+        let notes = r#"{"action":"design"}"#.to_string();
+        assert_eq!(deliver_reply(app.handle(), label, notes.clone()), Some(notes));
     }
 
     #[test]

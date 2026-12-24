@@ -12,6 +12,7 @@ import { SelectionToChat } from "../SelectionToChat";
 import { TurnActionsContext } from "../ChatTurnActions";
 import { ProofRow, useProofRows } from "../BeforeAfter";
 import { StepsRow, useStepRows } from "../AgentSteps";
+import { SizesRow, useSizeRows } from "../AllSizes";
 
 /** Within this distance of the end counts as "at the bottom", so new text keeps it in view. */
 const BOTTOM_SLACK_PX = 48;
@@ -40,6 +41,7 @@ export function ChatTimeline({ rows, working }: ChatTimelineProps) {
   const proofs = useProofRows(rows);
   const slot = turnActions?.slot ?? null;
   const runs = useStepRows(slot, rows);
+  const sizes = useSizeRows(slot, rows);
   const canvasRef = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   // When the user last wheeled, touched, pressed a key or a pointer in the timeline.
@@ -240,6 +242,7 @@ export function ChatTimeline({ rows, working }: ChatTimelineProps) {
                 pending={working !== null && item.index === rows.length - 1}
               />
               {slot && runs.has(rows[item.index].id) && <StepsRow slot={slot} live={working !== null && item.index === rows.length - 1} {...runs.get(rows[item.index].id)!} />}
+              {sizes.has(rows[item.index].id) && <SizesRow check={sizes.get(rows[item.index].id)!} />}
               {proofs.has(rows[item.index].id) && <ProofRow proof={proofs.get(rows[item.index].id)!} />}
             </div>
           ))}

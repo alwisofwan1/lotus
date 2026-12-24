@@ -62,6 +62,17 @@
     return fills.find((fill) => fill && fill !== "transparent" && !/^rgba\(.*, 0\)$/.test(fill)) || "";
   };
 
+  const page = () => {
+    const root = document.documentElement;
+    return {
+      url: location.href.slice(0, 2000),
+      width: root.clientWidth,
+      view: innerHeight,
+      paper: paper(),
+      height: Math.max(root.scrollHeight, document.body ? document.body.scrollHeight : 0),
+    };
+  };
+
   /** `marks`: for each note, the selectors of its elements. */
   const digest = (marks) => {
     const marked = new Map();
@@ -105,24 +116,18 @@
       }
       return node;
     };
-    const root = document.documentElement;
-    return {
-      url: location.href.slice(0, 2000),
-      width: root.clientWidth,
-      view: innerHeight,
-      paper: paper(),
-      height: Math.max(root.scrollHeight, document.body ? document.body.scrollHeight : 0),
-      styles,
-      root: document.body ? walk(document.body) : null,
-    };
+    return { ...page(), root: document.body ? walk(document.body) : null, styles };
   };
 
   globalThis.__lotusProof = {
     STYLES,
-    read(marks) {
+    /** `fits`: what does not fit at this width (page-fits.js), instead of every element. */
+    read(marks, fits) {
       bare(true);
       try {
-        return JSON.stringify(digest(marks));
+        if (!fits) return JSON.stringify(digest(marks));
+        const now = page();
+        return JSON.stringify({ ...now, ...globalThis.__lotusFits(now.width, now.height) });
       } catch (error) {
         bare(false);
         throw error;

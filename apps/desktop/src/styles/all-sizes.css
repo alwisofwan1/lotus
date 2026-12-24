@@ -1,0 +1,47 @@
+/* One page at three sizes (mockups/browser-all-sizes.html, option A). The marks lie on a picture of
+   the user's page: two-tone, the same in both themes. */
+
+.al { position: absolute; z-index: 3; inset: 0; display: flex; flex-direction: column; outline: 0; background: var(--ds-surface); color: var(--ds-text); --al-tint: color-mix(in srgb, var(--ds-text) 7%, transparent); --al-tint-2: color-mix(in srgb, var(--ds-text) 11%, transparent);
+  --al-ink: #181512; --al-paper: #fff; /* color-literal-ok: drawn on the user's own page, same in both themes */
+}
+.al button:focus-visible,
+button.al-row:focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: 1px; }
+.al-strip { display: flex; flex: none; align-items: center; gap: 6px; min-height: 36px; padding: 4px 8px; color: var(--ds-text-muted); font-size: var(--ds-t-meta); }
+.al-ic { display: grid; flex: none; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer; }
+.al-ic:hover:not(:disabled) { background: var(--al-tint-2); color: var(--ds-text); }
+.al-ic:disabled { opacity: 0.4; cursor: default; }
+.al-says { flex: 1; min-width: 0; padding-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.al-says b { color: var(--ds-text); font-weight: 600; }
+.al-count { flex: none; font-variant-numeric: tabular-nums; }
+.al-ask,
+.al-done { flex: none; height: 26px; padding: 0 11px; border: 0; border-radius: 8px; font: inherit; font-size: var(--ds-t-meta); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.al-ask { background: var(--al-tint); color: var(--ds-text); }
+.al-ask:hover:not(:disabled) { background: var(--al-tint-2); }
+.al-ask:disabled { opacity: 0.55; cursor: default; }
+.al-done { background: var(--ds-accent); color: var(--ds-accent-text); }
+
+.al-stage { display: flex; flex: 1; justify-content: center; justify-content: safe center; gap: 14px; min-height: 0; padding: 14px; overflow-x: auto; overflow-y: hidden; scroll-padding: 14px; scrollbar-width: none; background: var(--ds-bg); }
+.al-col { display: flex; flex: none; flex-direction: column; min-width: 0; min-height: 0; }
+.al-glass { position: relative; flex: none; overflow: hidden; border-radius: 9px; background: var(--al-paper); box-shadow: 0 0 0 1px var(--ds-border); }
+.al-glass[data-reading] { background: var(--al-tint); animation: al-reading 1.4s ease-in-out infinite alternate; }
+@keyframes al-reading { to { opacity: 0.55; } }
+.al-layer { position: absolute; top: 0; left: 0; width: 100%; will-change: transform; }
+.al-layer > img { display: block; width: 100%; height: auto; max-width: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
+.al-mark { position: absolute; border-radius: 5px; outline: 1.5px dashed var(--al-ink); box-shadow: 0 0 0 4px color-mix(in srgb, var(--al-paper) 92%, transparent); opacity: 0.55; pointer-events: none; }
+.al-mark[data-on] { outline-width: 2px; opacity: 1; }
+.al-cap { display: flex; flex: none; align-items: baseline; gap: 7px; width: 100%; height: 27px; padding: 8px 2px 0; border: 0; background: none; color: var(--ds-text-muted); font: inherit; font-size: var(--ds-t-meta); line-height: 19px; text-align: left; white-space: nowrap; overflow: hidden; cursor: pointer; }
+.al-cap b { color: var(--ds-text); font-weight: 600; }
+.al-cap span { font-variant-numeric: tabular-nums; }
+.al-cap i { margin-left: auto; font-style: normal; }
+.al-cap i[data-bad] { color: var(--ds-text); font-weight: 600; }
+.al-cap:hover b { text-decoration: underline; text-underline-offset: 3px; }
+
+/* The line under the reply. */
+.al-row { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 8px; padding: 7px 10px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--ds-text) 6%, transparent); color: var(--ds-text-secondary); font: inherit; font-size: var(--ds-t-meta); text-align: left; cursor: pointer; }
+.al-row:hover { background: color-mix(in srgb, var(--ds-text) 10%, transparent); color: var(--ds-text); }
+.al-row b { color: var(--ds-text); font-weight: 600; }
+.al-row > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  .al-glass[data-reading] { animation: none; }
+}

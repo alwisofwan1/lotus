@@ -4797,7 +4797,8 @@ button.chat-run-more:hover { color: var(--ds-text); }
   cursor: pointer;
   transition: background 120ms ease-out, color 120ms ease-out;
 }
-.chat-stage-strip-seg button:hover { color: var(--ds-text); }
+.chat-stage-strip-seg button:hover:not(:disabled) { color: var(--ds-text); }
+.chat-stage-strip-seg button:disabled { opacity: 0.4; cursor: default; }
 .chat-stage-strip-seg button[aria-checked="true"] { padding: 0 8px 0 6px; background: var(--ds-surface-raised); color: var(--ds-text); box-shadow: 0 1px 2px color-mix(in srgb, var(--ds-shadow-ink) 14%, transparent); }
 .chat-stage-strip .chat-stage-nav { flex: none; width: 26px; height: 26px; }
 .chat-stage-strip-hair { flex: none; width: 1px; height: 14px; margin: 0 3px; background: var(--ds-border); }

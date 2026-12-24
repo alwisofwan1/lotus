@@ -3,6 +3,8 @@
 
 import { VIEWPORT_PRESETS, type ViewportMode } from "@/lib/browser-viewport";
 
+import { isFilePath } from "./preview";
+
 export type CommandItem =
   | { id: string; kind: "go"; url: string }
   | { id: string; kind: "search"; query: string; url: string }
@@ -22,8 +24,10 @@ export interface CommandContext {
 /** Text a browser would open as an address rather than search for. */
 export function looksLikeAddress(typed: string): boolean {
   const value = typed.trim();
+  // A file's name may hold spaces.
+  if (/^file:\/\//i.test(value) || isFilePath(value)) return true;
   if (!value || /\s/.test(value)) return false;
-  if (/^(https?|file):\/\//i.test(value)) return true;
+  if (/^https?:\/\//i.test(value)) return true;
   if (/^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?(\/\S*)?$/i.test(value)) return true;
   if (/^\d{1,3}(\.\d{1,3}){3}(:\d+)?(\/\S*)?$/.test(value)) return true;
   return /^[\w-]+(\.[\w-]+)*\.[a-z]{2,}(:\d+)?(\/\S*)?$/i.test(value);

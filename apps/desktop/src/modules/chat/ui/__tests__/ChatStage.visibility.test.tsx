@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The native browser, as calls in order: what the user would see is the last show/hide.
 const calls: string[] = [];
-type Load = { label: string; phase: "started" | "finished"; url?: string };
+type Load = { label: string; phase: "started" | "finished"; url?: string; file?: string };
 const loadListeners: ((load: Load) => void)[] = [];
 const titleListeners: ((label: string, title: string) => void)[] = [];
 type AgentView = { label: string; id: string; view: Record<string, unknown> };
@@ -96,7 +96,8 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
 vi.mock("../../view-model/useNoteDictation", () => ({ useNoteDictation: () => () => {} }));
 vi.mock("@/lib/tauri-api", () => ({ openExternalLink: vi.fn(), openPathReference: vi.fn() }));
 
-import { ChatStage, STALL_MS } from "../ChatPreview";
+import { BrowserSurface, ChatStage, STALL_MS } from "../ChatPreview";
+import { PageChips } from "../PageChips";
 import { SurfaceVisible } from "@/lib/surface-visible";
 import { answerBrowserDialog, goBackEmbeddedBrowserPreview, inspectEmbeddedBrowserPreview, openBrowserDialogs, openEmbeddedBrowserPreview, showBrowserDownload } from "@/lib/tauri/browser-preview";
 import { readQuotes } from "../../domain/quotes";
@@ -661,5 +662,23 @@ describe("a page faster than the call that opens it", () => {
     expect(loadListeners.length).toBeGreaterThan(0);
     expect(calls.at(-1)).toBe("show fast-page");
     expect(container.ownerDocument.querySelector(".chat-stage-progress")).toBeNull();
+  });
+});
+
+describe("a file from this computer", () => {
+  it("shows its own address in the bar and on the page card, never the localhost one", async () => {
+    const file = "file:///Users/dev/my%20site/a.html";
+    const onShown = vi.fn();
+    render(<BrowserSurface slot="t-file" url={file} detected={null} onNavigate={vi.fn()} onNotes={vi.fn()} onShown={onShown} />);
+    await act(async () => {});
+    const label = "lotus-browser-embed-main--t-file";
+    act(() => {
+      loadListeners.forEach((on) => on({ label, phase: "finished", url: "http://127.0.0.1:9877/__local/out-1/a.html", file }));
+      titleListeners.forEach((on) => on(label, "My site"));
+    });
+    expect(onShown).toHaveBeenLastCalledWith({ url: file, title: "My site" });
+    expect(document.body.innerHTML).not.toContain("__local");
+    render(<PageChips page={{ url: file, title: "My site" }} selected={null} />);
+    expect(screen.getAllByText("/Users/dev/my site/a.html").length).toBeGreaterThan(0);
   });
 });

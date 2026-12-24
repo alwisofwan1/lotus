@@ -279,7 +279,7 @@ export async function designCommand(slot: string, command: { do: string } & Reco
  * The page as data, and pictures of its whole length (`domain/page-proof.ts` reads the bytes).
  * `size`: laid out at this size for the reading, whatever size the browser has now.
  */
-export async function readPageProof(slot: string, marks: string[][], picture: boolean, size: { width: number; height: number; zoom: number } | null = null): Promise<ArrayBuffer> {
+export async function readPageProof(slot: string, marks: string[][], picture: boolean, size: { width: number; height: number; zoom: number; check?: boolean } | null = null): Promise<ArrayBuffer> {
   if (!isTauri()) throw new Error("Before / after needs the desktop app.");
 
   return tauriInvoke<ArrayBuffer>("browser_preview_proof", { slot, marks, picture, size });
@@ -314,12 +314,12 @@ export function browserPreviewSlotSuffix(slot: string): string {
 
 /** A Preview page started or finished loading; failures never arrive, so a start without a finish is a stall. */
 export async function listenBrowserPreviewLoad(
-  onLoad: (load: { label: string; phase: "started" | "finished"; url?: string }) => void,
+  onLoad: (load: { label: string; phase: "started" | "finished"; url?: string; file?: string | null }) => void,
 ): Promise<() => void> {
   if (!isTauri()) return () => {};
 
   const { listen } = await import("@tauri-apps/api/event");
-  return listen<{ label: string; phase: "started" | "finished"; url?: string }>(BROWSER_PREVIEW_LOAD_EVENT, (event) => onLoad(event.payload));
+  return listen<{ label: string; phase: "started" | "finished"; url?: string; file?: string | null }>(BROWSER_PREVIEW_LOAD_EVENT, (event) => onLoad(event.payload));
 }
 
 // ─── An agent reads this browser (audit step 7, read only) ───────────────────

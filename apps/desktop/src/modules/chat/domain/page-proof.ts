@@ -62,9 +62,9 @@ export interface PageChange {
 
 // ── Reading the answer: the page says it, so every field is checked ────────
 type Raw = Record<string, unknown>;
-const isRaw = (value: unknown): value is Raw => typeof value === "object" && value !== null && !Array.isArray(value);
-const words = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
-const number = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+export const isRaw = (value: unknown): value is Raw => typeof value === "object" && value !== null && !Array.isArray(value);
+export const words = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
+export const number = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
 const MAX_DEPTH = 200;
 
 function readNode(raw: unknown, depth = 0): PageNode | null {
@@ -85,16 +85,20 @@ function readNode(raw: unknown, depth = 0): PageNode | null {
 }
 
 /** The bytes of `browser_preview_proof`: the page as JSON, then its pictures from the top down, each after its length. */
+export function unpackProof(bytes: ArrayBuffer): { raw: unknown; pictures: Blob[] } {
+  const parts: ArrayBuffer[] = [];
+  for (let at = 0; at < bytes.byteLength; ) {
+    const end = at + 4 + new DataView(bytes).getUint32(at, true);
+    parts.push(bytes.slice(at + 4, end));
+    at = end;
+  }
+  const [json, ...pdfs] = parts;
+  return { raw: JSON.parse(new TextDecoder().decode(json)), pictures: pdfs.map((pdf) => new Blob([pdf], { type: "application/pdf" })) };
+}
+
 export function readProof(bytes: ArrayBuffer): { page: PageRead; pictures: Blob[] } | null {
   try {
-    const parts: ArrayBuffer[] = [];
-    for (let at = 0; at < bytes.byteLength; ) {
-      const end = at + 4 + new DataView(bytes).getUint32(at, true);
-      parts.push(bytes.slice(at + 4, end));
-      at = end;
-    }
-    const [json, ...pdfs] = parts;
-    const raw: unknown = JSON.parse(new TextDecoder().decode(json));
+    const { raw, pictures } = unpackProof(bytes);
     if (!isRaw(raw) || typeof raw.url !== "string" || !Array.isArray(raw.styles)) return null;
     const page: PageRead = {
       url: raw.url,
@@ -106,7 +110,7 @@ export function readProof(bytes: ArrayBuffer): { page: PageRead; pictures: Blob[
       styles: raw.styles.map((looks) => (Array.isArray(looks) ? LOOKS.map((_, i) => words(looks[i], 160)) : LOOKS.map(() => ""))),
       root: readNode(raw.root),
     };
-    return { page, pictures: pdfs.map((pdf) => new Blob([pdf], { type: "application/pdf" })) };
+    return { page, pictures };
   } catch {
     return null;
   }

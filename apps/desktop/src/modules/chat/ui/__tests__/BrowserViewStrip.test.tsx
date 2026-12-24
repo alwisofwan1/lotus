@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { BrowserViewStrip, DEFAULT_VIEW } from "../BrowserViewStrip";
@@ -70,6 +70,16 @@ describe("BrowserViewStrip", () => {
     strip({ onOpenBeside });
     fireEvent.click(screen.getByRole("button", { name: "Open beside" }));
     expect(onOpenBeside).toHaveBeenCalledOnce();
+  });
+
+  it("opens all sizes, and not without a page", () => {
+    const onAllSizes = vi.fn();
+    strip({ onAllSizes });
+    fireEvent.click(screen.getByRole("button", { name: "All sizes" }));
+    expect(onAllSizes).toHaveBeenCalledOnce();
+    cleanup();
+    strip();
+    expect(screen.getByRole("button", { name: "All sizes" })).toBeDisabled();
   });
 
   it("ends on Done and on Escape", () => {

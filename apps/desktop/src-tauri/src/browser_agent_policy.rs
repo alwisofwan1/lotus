@@ -100,9 +100,10 @@ fn site_matches(pattern: &str, host: &str, port: Option<u16>) -> bool {
     }
 }
 
-/// Whether `url` is a trusted site: local, or listed in Settings.
+/// Whether `url` is a trusted site: local, or listed in Settings. A file the human opened from
+/// outside the agent's folder is served from this machine too, but never trusted.
 pub fn is_trusted(policy: &Policy, url: &Url) -> bool {
-    if !matches!(url.scheme(), "http" | "https") {
+    if !matches!(url.scheme(), "http" | "https") || crate::browser_preview::any_file::is_outside_page(url) {
         return false;
     }
     let Some(host) = url.host_str().map(str::to_ascii_lowercase) else {
@@ -199,6 +200,8 @@ mod tests {
         assert!(!is_trusted(&policy, &url("https://github.com/acme/acme-web")));
         assert!(!is_trusted(&policy, &url("https://localhost.example.com/")));
         assert!(!is_trusted(&policy, &url("file:///tmp/a.html")));
+        assert!(is_trusted(&policy, &url("http://127.0.0.1:9877/__local/0a1b/a.html")));
+        assert!(!is_trusted(&policy, &url("http://127.0.0.1:9877/__local/out-0a1b/a.html")));
     }
 
     #[test]

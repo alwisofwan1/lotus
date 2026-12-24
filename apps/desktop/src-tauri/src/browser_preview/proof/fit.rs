@@ -9,6 +9,9 @@ pub struct PageSize {
     pub width: f64,
     pub height: f64,
     pub zoom: f64,
+    /// All sizes side by side: tell what does not fit at this size, not every element.
+    #[serde(default)]
+    pub check: bool,
 }
 
 /// The view's width and height that give the page `want`. `bar`: the scroll bar, which does not zoom.
@@ -20,7 +23,7 @@ fn view_size(want: PageSize, bar: f64) -> Option<(f64, f64)> {
 }
 
 #[cfg(target_os = "macos")]
-pub use mac::{fit, put_back};
+pub use mac::{fit, put_back, wait_for_images};
 
 #[cfg(target_os = "macos")]
 mod mac {
@@ -75,9 +78,9 @@ mod mac {
         tokio::time::timeout(STEP, rx).await.ok()?.ok()
     }
 
-    /// `[width without the bar, window width, window height, scroll x, scroll y]`
-    async fn measure<R: Runtime>(webview: &Webview<R>) -> Option<[f64; 5]> {
-        let text = on_view(webview, |view, tx: oneshot::Sender<Option<String>>| {
+    /// What `script` gives as text.
+    async fn ask<R: Runtime>(webview: &Webview<R>, script: &'static str) -> Option<String> {
+        on_view(webview, move |view, tx: oneshot::Sender<Option<String>>| {
             let tx = std::cell::Cell::new(Some(tx));
             let done = RcBlock::new(move |value: *mut AnyObject, _: *mut NSError| {
                 // SAFETY: WebKit hands the handler a live object or null.
@@ -86,11 +89,28 @@ mod mac {
                     let _ = tx.send(text);
                 }
             });
-            let ask = "JSON.stringify([document.documentElement.clientWidth, innerWidth, innerHeight, scrollX, scrollY])";
-            unsafe { view.evaluateJavaScript_completionHandler(&NSString::from_str(ask), Some(&done)) };
+            unsafe { view.evaluateJavaScript_completionHandler(&NSString::from_str(script), Some(&done)) };
         })
-        .await??;
+        .await?
+    }
+
+    /// `[width without the bar, window width, window height, scroll x, scroll y]`
+    async fn measure<R: Runtime>(webview: &Webview<R>) -> Option<[f64; 5]> {
+        let text = ask(webview, "JSON.stringify([document.documentElement.clientWidth, innerWidth, innerHeight, scrollX, scrollY])").await?;
         serde_json::from_str(&text).ok()
+    }
+
+    /// The picture shows the whole page, so pictures further down that wait for a scroll load now.
+    pub async fn wait_for_images<R: Runtime>(webview: &Webview<R>) {
+        const ASK: &str = "document.querySelectorAll('img[loading=lazy]').forEach((img) => { img.loading = 'eager'; });\
+            Array.from(document.images).every((img) => img.complete) ? 'yes' : 'no'";
+        let there = async {
+            while ask(webview, ASK).await.as_deref() == Some("no") {
+                tokio::time::sleep(TICK * 4).await;
+            }
+        };
+        // A slow picture stays white.
+        let _ = tokio::time::timeout(Duration::from_millis(1500), there).await;
     }
 
     async fn wait_for_width<R: Runtime>(webview: &Webview<R>, width: f64) -> bool {
@@ -109,6 +129,9 @@ mod mac {
         // The still first, so the change under it is never seen. No still (it is not on screen): no matter.
         let label = webview.label().to_string();
         let _ = on_view(webview, move |view, tx: oneshot::Sender<()>| {
+            if view.frame().origin.x <= crate::browser_preview::lifecycle::PARKED_AT / 2.0 {
+                return;
+            }
             let tx = std::cell::Cell::new(Some(tx));
             let below = view.clone();
             let done = RcBlock::new(move |image: *mut NSImage, _: *mut NSError| {
@@ -197,7 +220,7 @@ mod tests {
 
     #[test]
     fn the_view_takes_the_earlier_size_and_no_odd_one() {
-        let want = PageSize { width: 800.0, height: 600.0, zoom: 0.5 };
+        let want = PageSize { width: 800.0, height: 600.0, zoom: 0.5, check: false };
         assert_eq!(view_size(want, 0.0), Some((400.0, 300.0)));
         // The scroll bar keeps its width.
         assert_eq!(view_size(want, 16.0), Some((416.0, 300.0)));

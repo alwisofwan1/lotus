@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Code, Columns2, Maximize2, Minus, Monitor, Pin, Plus, RotateCw, Smartphone, Tablet, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Code, Columns2, Maximize2, Minus, Monitor, MonitorSmartphone, Pin, Plus, RotateCw, Smartphone, Tablet, type LucideIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { VIEWPORT_MODES, VIEWPORT_PRESETS, ZOOM_STEPS, stepZoom, zoomLabel, type ViewportMode } from "@/lib/browser-viewport";
@@ -24,7 +24,7 @@ export const MODE_ICON: Record<ViewportMode, LucideIcon> = { auto: Maximize2, de
 const MODE_NAME: Record<ViewportMode, string> = { auto: "Auto", desktop: "Desktop", tablet: "Tablet", mobile: "Mobile" };
 
 /** Below this bar width the strip takes its own row under the bar. */
-export const STRIP_INLINE_MIN_WIDTH = 460;
+export const STRIP_INLINE_MIN_WIDTH = 490;
 
 function modeTitle(mode: ViewportMode): string {
   if (mode === "auto") return "Auto · fills the panel";
@@ -35,6 +35,8 @@ function modeTitle(mode: ViewportMode): string {
 interface BrowserViewStripProps {
   view: BrowserView;
   onView: (next: BrowserView) => void;
+  /** Desktop, tablet and mobile together. Absent: no page to show. */
+  onAllSizes?: () => void;
   /** Absent: this page is home already, or there is no page. */
   onMakeHome?: () => void;
   /** Absent: the page cannot open outside (no page, or an address the system browser cannot take). */
@@ -49,7 +51,7 @@ interface BrowserViewStripProps {
   onDone: () => void;
 }
 
-export function BrowserViewStrip({ view, onView, onMakeHome, onOpenOutside, onInspect, inspectKeys = "⌥⌘I", onOpenBeside, onDone }: BrowserViewStripProps) {
+export function BrowserViewStrip({ view, onView, onAllSizes, onMakeHome, onOpenOutside, onInspect, inspectKeys = "⌥⌘I", onOpenBeside, onDone }: BrowserViewStripProps) {
   const strip = useRef<HTMLDivElement>(null);
   const doneRef = useRef(onDone);
   useEffect(() => {
@@ -88,6 +90,9 @@ export function BrowserViewStrip({ view, onView, onMakeHome, onOpenOutside, onIn
             </button>
           );
         })}
+        <button type="button" aria-label="All sizes" title="All sizes · desktop, tablet and mobile together" disabled={!onAllSizes} onClick={onAllSizes}>
+          <MonitorSmartphone size={14} aria-hidden />
+        </button>
       </div>
       <button type="button" className="chat-stage-nav" aria-label="Rotate" title={device ? "Rotate" : "Rotate · Tablet or Mobile"} disabled={!device} onClick={() => onView({ ...view, rotated: !view.rotated })}>
         <RotateCw size={14} aria-hidden />

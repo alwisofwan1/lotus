@@ -23,6 +23,8 @@ const MAX_PROOF_BYTES: usize = 48 * 1024 * 1024;
 const SCRIPT: &str = concat!(
     include_str!("../../../scripts/browser/design-describe.js"),
     "\n",
+    include_str!("../../../scripts/browser/page-fits.js"),
+    "\n",
     include_str!("../../../scripts/browser/page-proof.js"),
 );
 
@@ -72,9 +74,9 @@ fn pack(page: &[u8], pdfs: &[Vec<u8>]) -> Result<Vec<u8>, AppError> {
 }
 
 #[cfg(any(target_os = "macos", test))]
-fn read_call(marks: &[Vec<String>]) -> Result<String, AppError> {
+fn read_call(marks: &[Vec<String>], check: bool) -> Result<String, AppError> {
     let marks = serde_json::to_string(marks).map_err(|err| AppError::Other(err.to_string()))?;
-    Ok(format!("{SCRIPT}\nglobalThis.__lotusProof.read({marks});"))
+    Ok(format!("{SCRIPT}\nglobalThis.__lotusProof.read({marks}, {check});"))
 }
 
 /// Reads the page without anything Lotus drew on it. `marks`: the selectors of each note's elements.
@@ -94,11 +96,19 @@ pub async fn read_page<R: Runtime>(
     let webview = get_embedded_browser_preview(app, window, slot)
         .ok_or_else(|| AppError::Other("The preview browser is not open.".into()))?;
     let _turn = TURN.lock().await;
+    let check = size.is_some_and(|size| size.check);
+    if check {
+        // The human looks at the pictures, so the page is hidden, and a hidden page lays out late.
+        super::lifecycle::wake(&webview);
+    }
     let was = match size {
         Some(size) => fit::fit(&webview, size).await,
         None => None,
     };
-    let answer = read_now(&webview, marks, picture).await;
+    if check {
+        fit::wait_for_images(&webview).await;
+    }
+    let answer = read_now(&webview, marks, picture, check).await;
     if let Some(was) = was {
         fit::put_back(&webview, was).await;
     }
@@ -106,7 +116,7 @@ pub async fn read_page<R: Runtime>(
 }
 
 #[cfg(target_os = "macos")]
-async fn read_now<R: Runtime>(webview: &tauri::Webview<R>, marks: &[Vec<String>], picture: bool) -> Result<Vec<u8>, AppError> {
+async fn read_now<R: Runtime>(webview: &tauri::Webview<R>, marks: &[Vec<String>], picture: bool, check: bool) -> Result<Vec<u8>, AppError> {
     use std::time::Duration;
 
     use block2::RcBlock;
@@ -118,7 +128,7 @@ async fn read_now<R: Runtime>(webview: &tauri::Webview<R>, marks: &[Vec<String>]
     const BUDGET: Duration = Duration::from_secs(8);
     type Answer = Result<(Vec<u8>, Vec<Vec<u8>>), String>;
 
-    let script = read_call(marks)?;
+    let script = read_call(marks, check)?;
     let (tx, rx) = tokio::sync::oneshot::channel::<Answer>();
 
     let said = |error: *mut NSError, otherwise: &str| {
@@ -235,7 +245,7 @@ mod tests {
 
     #[test]
     fn selectors_reach_the_page_as_data() {
-        let call = read_call(&[vec!["\");alert(1)//".to_string()]]).unwrap();
-        assert!(call.ends_with(r#"read([["\");alert(1)//"]]);"#));
+        let call = read_call(&[vec!["\");alert(1)//".to_string()]], false).unwrap();
+        assert!(call.ends_with(r#"read([["\");alert(1)//"]], false);"#));
     }
 }
