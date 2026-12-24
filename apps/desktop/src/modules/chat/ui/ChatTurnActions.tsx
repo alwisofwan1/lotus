@@ -13,6 +13,8 @@ import { useAriaKeyShortcuts, useFormatShortcut } from "@/lib/hooks/useShortcutL
 export interface TurnActions {
   /** Adds the text to the composer as a quote card; it goes with the next message. */
   quote: (text: string) => void;
+  /** Sends the text as the user's next message: a card's button that speaks for them. */
+  say?: (text: string) => Promise<void>;
   /** Makes a new chat holding the conversation through this turn, and opens it. */
   fork: (turnId: string) => Promise<void>;
   /** Opens another chat, e.g. the one a fork came from. */

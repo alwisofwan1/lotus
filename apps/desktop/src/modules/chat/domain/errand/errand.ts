@@ -1,5 +1,6 @@
 import "@/lib/zod-jitless";
 import { z } from "zod";
+import { idsIn, type ToolCall } from "../tool-ids";
 
 /**
  * Something LotusBot keeps for the user until a day, or until something happens (ADR-0072). Rust
@@ -117,21 +118,10 @@ export interface TouchedErrands {
   list: boolean;
 }
 
-/**
- * Read from the tools' answers, which each provider names differently (a prefix before the name). Only the
- * ids: the cards show what each errand is now, not what it was then.
- */
-export function touchedErrands(calls: readonly { name: string; output: string | null }[]): TouchedErrands | null {
-  const ids = (tool: RegExp) => [
-    ...new Set(
-      calls
-        .filter((c) => tool.test(c.name))
-        // A list can hold outside text, so it comes wrapped; and a long one can be cut.
-        .flatMap((c) => [...(c.output ?? "").matchAll(/"id":("(?:[^"\\]|\\.)*")/g)].map((m) => JSON.parse(m[1]) as string)),
-    ),
-  ];
-  const changed = ids(/lotus_remind_(set|end)$/);
+/** Only the ids: the cards show what each errand is now, not what it was then. */
+export function touchedErrands(calls: readonly ToolCall[]): TouchedErrands | null {
+  const changed = idsIn(calls, /lotus_remind_(set|end)$/);
   if (changed.length) return { ids: changed, list: false };
-  const listed = ids(/lotus_remind_list$/);
+  const listed = idsIn(calls, /lotus_remind_list$/);
   return listed.length ? { ids: listed, list: true } : null;
 }

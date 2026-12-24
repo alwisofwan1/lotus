@@ -15,11 +15,11 @@ describe("lotus_remind_*", () => {
     ]);
   });
 
-  it("is offered in a chat only", () => {
+  it("is offered to every agent: the skill lotus-remind is, too", () => {
     const names = (env) => __testables.toolsForEnv(env, null).map((tool) => tool.name);
     for (const { name } of REMIND_TOOLS) {
       expect(names({ LOTUS_CHAT_THREAD_ID: "c1" })).toContain(name);
-      expect(names({ LOTUS_PANE_ID: "p1" })).not.toContain(name);
+      expect(names({ LOTUS_PANE_ID: "p1" })).toContain(name);
     }
   });
 });

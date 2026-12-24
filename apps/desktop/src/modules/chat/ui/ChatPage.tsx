@@ -417,6 +417,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
             if (list.some((q) => q.text === text)) return all;
             return { ...all, [active.id]: [...list, { id: crypto.randomUUID(), text, at: Date.now() }] };
           }),
+        say: (text) => deliver(active.id, { clientRequestId: crypto.randomUUID(), text, shown: text, attachments: [] }, status.mode),
         fork: async (turnId) => {
           const thread = await forkChat(active.id, turnId);
           setThreads((list) => [thread, ...list]);

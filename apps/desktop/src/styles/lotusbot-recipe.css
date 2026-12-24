@@ -1,0 +1,49 @@
+/* A way of working the user taught (ADR-0074, mockups/lotusbot-teach.html). Shares the buttons and
+   lines of lotusbot-story.css. */
+.recipe-cards { margin-top: 10px; }
+.recipe-card { margin: 0 0 12px; padding: 16px 18px 14px; border-radius: 16px; background: var(--ds-surface); box-shadow: 0 0 0 1px var(--ds-border-subtle); }
+.recipe-title { width: 100%; padding: 0 0 2px; border: 0; border-bottom: 1px solid transparent; outline: 0; background: none; color: var(--ds-text); font: inherit; font-size: 16px; font-weight: 600; }
+.recipe-title:focus { border-color: var(--ds-text); outline: 0; }
+.recipe-card p.recipe-use { margin: 0 0 12px; color: var(--ds-text-muted); font-size: 13px; line-height: 1.5; }
+.recipe-card p.recipe-warning { margin: 0 0 12px; color: var(--ds-warning); font-size: 13px; line-height: 1.5; }
+.recipe-foot { display: flex; gap: 4px; align-items: center; margin: 6px 0 12px; }
+
+/* The steps, to correct or live */
+.recipe-steps { margin: 0 0 12px; padding: 0; list-style: none; }
+.recipe-steps li { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 6px 0; color: var(--ds-text); font-size: 14.5px; line-height: 24px; transition: opacity 0.2s; }
+.recipe-steps li:not(:last-child)::before { position: absolute; top: 32px; bottom: -4px; left: 11.5px; width: 1px; background: var(--ds-border); content: ""; }
+.recipe-n { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--ds-bg-soft); color: var(--ds-text-secondary); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.recipe-steps small { display: block; color: var(--ds-text-muted); font-size: 12.5px; line-height: 1.45; }
+.recipe-text { display: grid; border-radius: 6px; }
+.recipe-text::after { visibility: hidden; content: attr(data-text) " "; }
+.recipe-text::after, .recipe-text textarea { grid-area: 1 / 1; min-width: 0; margin: 0; padding: 0; border: 0; font: inherit; overflow-wrap: anywhere; white-space: pre-wrap; }
+.recipe-text textarea { outline: 0; background: none; color: inherit; resize: none; overflow: hidden; }
+.recipe-text:focus-within { background: var(--ds-bg-soft); box-shadow: 0 0 0 4px var(--ds-bg-soft); }
+.recipe-tools { display: flex; gap: 4px; align-items: center; }
+.recipe-wait { padding: 0; border: 0; background: none; color: var(--ds-text-muted); font: inherit; font-size: 12px; white-space: nowrap; }
+button.recipe-wait { cursor: pointer; }
+/* Off: offered only on the step the pointer or the keyboard is at. */
+button.recipe-wait[aria-pressed="false"] { opacity: 0; text-decoration: line-through; }
+.recipe-steps li:is(:hover, :focus-within) button.recipe-wait[aria-pressed="false"] { opacity: 0.7; }
+.recipe-remove { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ds-text-quiet); font: inherit; cursor: pointer; }
+.recipe-remove:hover { background: var(--ds-bg-soft); color: var(--ds-text); }
+.recipe-steps li[data-fresh] { margin: 0 -8px; padding: 6px 8px; border-radius: 10px; background: var(--ds-bg-soft); }
+.recipe-steps li[data-fresh]::before { left: 19.5px; }
+.recipe-steps li[data-fresh] .recipe-n { background: var(--ds-surface); }
+.recipe-steps li[data-state="done"] .recipe-n { background: var(--ds-text); color: var(--ds-bg); }
+.recipe-steps li:is([data-state="doing"], [data-state="ask"]) .recipe-n { background: none; box-shadow: 0 0 0 1.5px var(--ds-text); }
+.recipe-steps li[data-state="failed"] .recipe-n { background: none; box-shadow: 0 0 0 1.5px var(--ds-danger); color: var(--ds-danger); }
+.recipe-steps li:is([data-state="todo"], [data-state="skipped"]) { opacity: 0.55; }
+
+/* All of them */
+.recipe-list { margin: 0 0 12px; padding: 0; list-style: none; }
+.recipe-list > li { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--ds-border-subtle); color: var(--ds-text); font-size: 14.5px; }
+.recipe-list > li[data-forgotten] { color: var(--ds-text-muted); }
+.recipe-list small { display: block; color: var(--ds-text-muted); font-size: 12.5px; }
+.recipe-list .story-links { flex: none; }
+.recipe-edit { flex: 1; min-width: 0; }
+:is(.recipe-cards, .recipe-list) button:focus-visible { outline: 2px solid var(--ds-text); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .recipe-steps li { transition: none; }
+}

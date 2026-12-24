@@ -74,6 +74,11 @@ pub const TOOLS: &[ToolClass] = &[
     t("lotus_remind_set", Safe, false),
     t("lotus_remind_list", Safe, true),
     t("lotus_remind_end", Safe, false),
+    // Ways of working (ADR-0074): an agent only drafts; the user's click on the card saves.
+    t("lotus_recipe_propose", Safe, false),
+    t("lotus_recipe_list", Safe, false),
+    t("lotus_recipe_start", Safe, false),
+    t("lotus_recipe_step", Safe, false),
     t("lotus_automation_list", Safe, false),
     t("lotus_automation_options", Safe, false),
     t("lotus_automation_create", Safe, false),
@@ -201,7 +206,7 @@ mod tests {
         let read = |file: &str| {
             std::fs::read_to_string(format!("{}/../scripts/{file}", env!("CARGO_MANIFEST_DIR"))).expect("the sidecar source")
         };
-        let source = ["lotus-mcp-server.mjs", "lotus-mcp-browser-tools.mjs", "lotus-mcp-remind-tools.mjs"].map(read).join("\n");
+        let source = ["lotus-mcp-server.mjs", "lotus-mcp-browser-tools.mjs", "lotus-mcp-remind-tools.mjs", "lotus-mcp-recipe-tools.mjs"].map(read).join("\n");
         let mut names: Vec<String> = source
             .lines()
             .filter_map(|line| line.trim().strip_prefix("name: \"lotus_"))

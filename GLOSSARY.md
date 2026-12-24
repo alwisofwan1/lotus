@@ -720,6 +720,14 @@ _Avoid_: task (a Lotus Task), reminder (a **Reminder** repeats a **Story**), tod
 A place that can say whether the event an **Errand** waits for has happened: GitHub is the first.
 _Avoid_: watch source (that finds messages), poller, webhook
 
+**Recipe**:
+A way of working the user taught once: a name, the words that start it, and steps, some of which wait for the user. An agent only drafts one; the user's click saves it. Lotus also writes it as a skill, so any agent can follow it. The user reads "your way" ("cara").
+_Avoid_: workflow, playbook, automation (an **Automation** starts by itself), macro, routine
+
+**Recipe Run**:
+One use of a **Recipe**: which step it is at and what came of each. It is a record for the user, not a lock.
+_Avoid_: job, execution, Factory Run
+
 **Huddle**:
 A short discussion **LotusBot** runs on one topic with several agents that already exist: it asks each of them, relays what the others said when useful, and brings the user the agreement and the disagreements. The agents never see each other's messages directly. Not yet built.
 _Avoid_: team, crew, swarm, board, group chat

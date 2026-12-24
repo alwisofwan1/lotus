@@ -1345,6 +1345,7 @@ fn router(state: SharedState) -> Router {
         .route("/v1/canvas-collaboration", post(canvas_collaboration))
         .route("/v1/canvas-memory", post(crate::mcp_canvas_memory::canvas_memory))
         .route("/v1/errands", post(crate::automation_host::errand::errands_tool))
+        .route("/v1/recipes", post(crate::automation_host::recipe::recipes_tool))
         .route("/v1/notes", post(crate::mcp_notes::notes))
         .route("/v1/browser/targets", post(crate::mcp_browser_read::targets))
         .route("/v1/browser/read", post(crate::mcp_browser_read::read))

@@ -24,6 +24,8 @@ const SKILLS: &[Skill] = &[
     Skill { name: "swarm", text: include_str!("../../scripts/lotus-swarm-skill.md"), readers: For::ClaudeAndCodex },
     // ADR-0072: the reminders LotusBot keeps, for every agent.
     Skill { name: "lotus-remind", text: include_str!("../../scripts/lotus-remind-skill.md"), readers: For::ClaudeAndCodex },
+    // ADR-0074: a way of working the user teaches once, from any chat.
+    Skill { name: "lotus-teach", text: include_str!("../../scripts/lotus-teach-skill.md"), readers: For::ClaudeAndCodex },
 ];
 
 /// Writes them all. One that fails is reported and does not stop the others.
@@ -61,15 +63,20 @@ mod tests {
         }
     }
 
-    /// A tool that is renamed or added must reach the skill too.
+    /// A tool that is renamed or added must reach its skill too.
     #[test]
-    fn the_remind_skill_names_every_remind_tool() {
-        let skill = SKILLS.iter().find(|s| s.name == "lotus-remind").unwrap().text;
-        let tools = include_str!("../../scripts/lotus-mcp-remind-tools.mjs");
-        let names: Vec<&str> = tools.split("name: \"").skip(1).filter_map(|t| t.split('"').next()).collect();
-        assert_eq!(names.len(), 3);
-        for name in names {
-            assert!(skill.contains(&format!("`{name}`")), "the skill misses {name}");
+    fn a_skill_names_every_tool_it_is_for() {
+        let pairs = [
+            ("lotus-remind", include_str!("../../scripts/lotus-mcp-remind-tools.mjs"), 3),
+            ("lotus-teach", include_str!("../../scripts/lotus-mcp-recipe-tools.mjs"), 4),
+        ];
+        for (skill, tools, count) in pairs {
+            let text = SKILLS.iter().find(|s| s.name == skill).unwrap().text;
+            let names: Vec<&str> = tools.split("name: \"").skip(1).filter_map(|t| t.split('"').next()).collect();
+            assert_eq!(names.len(), count, "{skill}");
+            for name in names {
+                assert!(text.contains(&format!("`{name}`")), "{skill} misses {name}");
+            }
         }
     }
 }

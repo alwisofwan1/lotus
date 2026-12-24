@@ -164,4 +164,12 @@ pub(super) const MIGRATIONS: &[&str] = &[
         id TEXT PRIMARY KEY, state TEXT NOT NULL, created_ms INTEGER NOT NULL, body_json TEXT NOT NULL
     );
     CREATE INDEX errands_by_state ON errands(state, created_ms);",
+    // v19: the ways of working the user taught, and each use of one (ADR-0074).
+    "CREATE TABLE recipes (
+        id TEXT PRIMARY KEY, state TEXT NOT NULL, created_ms INTEGER NOT NULL, body_json TEXT NOT NULL
+    );
+    CREATE INDEX recipes_by_state ON recipes(state, created_ms);
+    CREATE TABLE recipe_runs (
+        id TEXT PRIMARY KEY, recipe_id TEXT NOT NULL, started_ms INTEGER NOT NULL, body_json TEXT NOT NULL
+    );",
 ];

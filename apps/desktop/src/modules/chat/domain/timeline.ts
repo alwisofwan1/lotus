@@ -6,6 +6,7 @@
 
 import type { MorningBrief } from "./morning-brief";
 import { touchedErrands, type TouchedErrands } from "./errand/errand";
+import { recipesByTurn, type TouchedRecipes } from "./recipe/recipe";
 import type { Story } from "./story/story";
 import { isPlanItem } from "./plan";
 import type { Attachment, ItemStatus, ThreadItem } from "./thread-event";
@@ -56,7 +57,11 @@ export type TimelineRow =
       changedPaths?: string[];
       /** On the same closing reply: the reminders the turn set, ended or listed (ADR-0072). */
       errands?: TouchedErrands;
+      /** On the same closing reply: the ways of working the turn drafted, listed or followed (ADR-0074). */
+      recipes?: TouchedRecipes;
     }
+  // The steps of a way of working, while its turn goes on or when the turn ended without a reply.
+  | { kind: "recipes"; id: string; turnId: string; touched: TouchedRecipes; live: boolean }
   | {
       kind: "work";
       id: string;
@@ -151,6 +156,7 @@ export function buildTimelineRows(state: ThreadState): TimelineRow[] {
     if (turnIndex > 0 && !turns[turnIndex - 1].forkPoint) return "Can't edit this message";
     return true;
   };
+  const recipeTurns = recipesByTurn(turns.map((t) => ({ id: t.id, calls: t.items.flatMap(({ item }) => (item.kind === "tool" ? [item] : [])) })));
   for (const [turnIndex, turn] of turns.entries()) {
     if (lastActive !== null && turn.startedAt - lastActive >= GAP_MS) {
       rows.push({ kind: "gap", id: `${turn.id}:gap`, turnId: turn.id, at: turn.startedAt, afterMs: turn.startedAt - lastActive });
@@ -241,6 +247,7 @@ export function buildTimelineRows(state: ThreadState): TimelineRow[] {
       const row = rows[at] as Extract<TimelineRow, { kind: "assistant" }> | undefined;
       if (row && !row.streaming) rows[at] = { ...row, filesSince: turn.startedAt };
     }
+    const recipes = recipeTurns.get(turn.id);
     if (turn.status === "completed") {
       // Only the closing reply: the narration between steps names every file it reads.
       const at = rows.findLastIndex((r) => r.turnId === turn.id && r.kind === "assistant");
@@ -255,7 +262,10 @@ export function buildTimelineRows(state: ThreadState): TimelineRow[] {
       const changedPaths = changed.length ? { changedPaths: changed } : {};
       const touched = touchedErrands(turn.items.flatMap(({ item }) => (item.kind === "tool" ? [item] : [])));
       const errands = touched ? { errands: touched } : {};
-      if (at >= 0) rows[at] = { ...(rows[at] as Extract<TimelineRow, { kind: "assistant" }>), filesSince: turn.startedAt, turnEnd, ...changedPaths, ...errands };
+      if (at >= 0) rows[at] = { ...(rows[at] as Extract<TimelineRow, { kind: "assistant" }>), filesSince: turn.startedAt, turnEnd, ...changedPaths, ...errands, ...(recipes && { recipes }) };
+    } else if (recipes?.runs.length) {
+      // A draft waits for the end of its turn: its card has a button.
+      rows.push({ kind: "recipes", id: `${turn.id}:recipes`, turnId: turn.id, touched: { ...recipes, drafts: [], list: [] }, live: turn.status === "running" });
     }
     if (turn.status === "interrupted") {
       rows.push({ kind: "notice", id: `${turn.id}:end`, turnId: turn.id, tone: "warning", text: "Stopped." });
@@ -625,6 +635,7 @@ export function sameTimelineRow(a: TimelineRow, b: TimelineRow): boolean {
         a.filesSince === other.filesSince &&
         a.changedPaths?.join("\n") === other.changedPaths?.join("\n") &&
         a.errands?.ids.join("\n") === other.errands?.ids.join("\n") &&
+        JSON.stringify(a.recipes) === JSON.stringify(other.recipes) &&
         a.turnEnd?.forkable === other.turnEnd?.forkable &&
         a.turnEnd?.endedAt === other.turnEnd?.endedAt
       );
@@ -638,6 +649,8 @@ export function sameTimelineRow(a: TimelineRow, b: TimelineRow): boolean {
         a.steps.every((s, i) => s.item === other.steps[i].item && s.interaction === other.steps[i].interaction)
       );
     }
+    case "recipes":
+      return a.live === (b as typeof a).live && JSON.stringify(a.touched) === JSON.stringify((b as typeof a).touched);
     case "approval":
       return a.interaction === (b as typeof a).interaction;
     case "notice":

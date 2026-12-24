@@ -206,6 +206,11 @@ impl ChatRuntime {
         Ok(ToolGate { verdict: self.ask_user(Some(caller), ask).await?, outside })
     }
 
+    /// Whether this chat's turn has read text from outside Lotus so far.
+    pub fn has_read_outside(&self, thread_id: &str) -> bool {
+        self.inner.core.lock().outside_seen.contains(thread_id)
+    }
+
     /// Asked by the sidecar after `lotus_chat_wait` or `lotus_chat_read` ran (#401): a chat's own
     /// words are outside content when that chat brought in outside text. Only the result says so:
     /// before the wait, the child may not have read anything yet. True marks the caller as having

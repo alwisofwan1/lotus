@@ -33,6 +33,7 @@ use crate::{paths, shell_env};
 
 pub mod errand;
 mod errand_github;
+pub mod recipe;
 pub mod lotusbot;
 pub mod morning;
 pub mod watch;
@@ -100,6 +101,8 @@ pub struct AutomationRuntime {
     requests: Arc<lotus_automation::sources::Poller>,
     /// What LotusBot watches for the user, and what they did with its stories (ADR-0072).
     watch: watch::WatchHost,
+    /// The ways of working the user taught (ADR-0074).
+    recipes: lotus_automation::recipe::Recipes,
     /// Runs the last shutdown cut off, run again once the app is up.
     resumable: std::sync::Mutex<Vec<lotus_automation::Resumable>>,
     /// Review worktrees, counted for the UI.
@@ -297,6 +300,7 @@ pub fn start(app: &AppHandle) -> Result<AutomationRuntime, lotus_automation::Err
     ));
     Ok(AutomationRuntime {
         watch: watch::WatchHost::new(&store, slack.as_user(), &github),
+        recipes: recipe::shelf(&store),
         store,
         panes,
         engine: Arc::new(engine),

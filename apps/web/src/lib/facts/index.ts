@@ -36,7 +36,7 @@ export interface Fact {
   readonly probe: Probe;
 }
 
-export const MCP_TOOL_COUNT = "91";
+export const MCP_TOOL_COUNT = "95";
 export const MAX_SPAWN_DEPTH = "3";
 
 /**

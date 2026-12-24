@@ -10,6 +10,7 @@ import { LotusBotErrandsSection } from "./LotusBotErrandsSection";
 import { LotusBotMemorySection } from "./LotusBotMemorySection";
 import { LotusBotMorningSection } from "./LotusBotMorningSection";
 import { LotusBotProfileSection } from "./LotusBotProfileSection";
+import { LotusBotRecipesSection } from "./LotusBotRecipesSection";
 import { LotusBotSoulSection } from "./LotusBotSoulSection";
 import { LotusBotWatchSection } from "./LotusBotWatchSection";
 
@@ -43,6 +44,7 @@ export function LotusBotSection() {
             <LotusBotMorningSection />
             <LotusBotWatchSection />
             <LotusBotErrandsSection />
+            <LotusBotRecipesSection />
             <SettingsSection label="Runs on" description="Claude. A change applies from LotusBot's next message.">
               <SettingSelectRow
                 title="Model"

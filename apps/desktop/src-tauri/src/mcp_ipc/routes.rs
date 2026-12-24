@@ -64,6 +64,7 @@ pub(crate) const LOCAL: &[&str] = &[
     "/v1/chat-read",
     "/v1/chat-list",
     "/v1/automation-submit",
+    "/v1/recipes",
 ];
 
 /// Routes whose longest Rust wait is not traced to a named constant yet, so the sidecar's

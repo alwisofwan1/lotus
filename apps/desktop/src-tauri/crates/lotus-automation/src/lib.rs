@@ -28,6 +28,7 @@ mod ports;
 pub mod pane;
 pub mod pr_review;
 pub mod ratelimit;
+pub mod recipe;
 mod registry;
 mod schema_check;
 pub mod schedule;

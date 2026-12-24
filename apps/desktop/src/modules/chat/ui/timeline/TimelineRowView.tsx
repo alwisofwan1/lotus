@@ -23,6 +23,7 @@ import { PickChip } from "../ChatPreview";
 import { SentNotes } from "../DesignNotes";
 import { KawungMark, kawungFadeUrl } from "../Kawung";
 import { ErrandCards } from "../errand/ErrandCards";
+import { RecipeCards } from "../recipe/RecipeCards";
 import { RememberedChips } from "../LotusBotMark";
 import { RunChip } from "../ChatRuns";
 import { ForkMarker, MessageEditor, TurnActionsContext, TurnFoot, UserFoot } from "../ChatTurnActions";
@@ -151,8 +152,15 @@ function TimelineRowViewImpl({ row, expanded, onToggle, pending = false }: Timel
           <ChatMarkdown text={row.text} streaming={row.streaming || pending} />
           {row.filesSince !== undefined && <ReplyFiles text={row.text} since={row.filesSince} endedAt={row.turnEnd?.endedAt} />}
           {row.errands && <ErrandCards touched={row.errands} />}
+          {row.recipes && <RecipeCards touched={row.recipes} />}
           {row.changedPaths && <RememberedChips paths={row.changedPaths} />}
           {row.turnEnd && row.turnId && <TurnFoot text={row.text} turnId={row.turnId} end={row.turnEnd} />}
+        </div>
+      );
+    case "recipes":
+      return (
+        <div className="chat-row">
+          <RecipeCards touched={row.touched} live={row.live} />
         </div>
       );
     case "work":

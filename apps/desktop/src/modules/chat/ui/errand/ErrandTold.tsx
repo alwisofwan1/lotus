@@ -5,6 +5,7 @@ import { dayOf, daysBetween, waiting, type Errand, type ErrandAct, type ErrandDa
 import { dayName, draftTo, errandWords, inside, soonTime, timeOf } from "../../domain/errand/words";
 import { railState } from "../../domain/story/shape";
 import { wordsFor } from "../../domain/story/words";
+import { StartRecipe } from "../recipe/StartRecipe";
 import { SendBox } from "../story/SendBox";
 import { SentNote } from "../story/SentNote";
 import { useStoryDesk, useStoryPart } from "../story/story-context";
@@ -54,6 +55,7 @@ export function ErrandTold({ errand, busy, act }: { errand: Errand; busy: boolea
     <>
       {theDay && !day.allDay && <DayRail day={day} title={errand.title} lang={errand.lang} now={now} />}
       <div className="story-picks">
+        {theDay && <StartRecipe task={errand.title} lang={errand.lang} />}
         <button type="button" className="story-pill" disabled={busy} onClick={() => void act({ type: theDay ? "done" : "ready" })}>
           {theDay ? words.doneIt : words.ready}
         </button>

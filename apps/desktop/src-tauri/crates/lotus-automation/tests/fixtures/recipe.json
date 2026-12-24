@@ -1,0 +1,63 @@
+{
+  "recipe": {
+    "id": "r1",
+    "title": "Deploy Orbit",
+    "when": "siapkan deploy",
+    "steps": [
+      {
+        "text": "Pastikan CI hijau",
+        "ask": false
+      },
+      {
+        "text": "Coba di staging",
+        "ask": false
+      },
+      {
+        "text": "Deploy ke production",
+        "ask": true
+      }
+    ],
+    "lang": "id",
+    "state": "saved",
+    "from": "",
+    "outside": false,
+    "offer": false,
+    "base": null,
+    "fresh": [],
+    "skill": "deploy-orbit",
+    "uses": 0,
+    "usedMs": null,
+    "createdMs": 1798000000000
+  },
+  "run": {
+    "id": "run-1",
+    "recipe": "r1",
+    "title": "Deploy Orbit",
+    "lang": "id",
+    "steps": [
+      {
+        "text": "Pastikan CI hijau",
+        "ask": false,
+        "state": "doing",
+        "note": "",
+        "go": ""
+      },
+      {
+        "text": "Coba di staging",
+        "ask": false,
+        "state": "todo",
+        "note": "",
+        "go": ""
+      },
+      {
+        "text": "Deploy ke production",
+        "ask": true,
+        "state": "todo",
+        "note": "",
+        "go": ""
+      }
+    ],
+    "stopped": false,
+    "startedMs": 1798000000000
+  }
+}

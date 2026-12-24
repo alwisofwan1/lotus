@@ -1,6 +1,4 @@
-use std::path::Path;
-use std::sync::Mutex;
-use std::time::Duration;
+use std::{path::Path, sync::Mutex, time::Duration};
 
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 
@@ -8,6 +6,7 @@ use crate::error::{Error, Result};
 use crate::model::{Automation, ClaimOutcome, Draft, DraftStatus, NewAutomation, NewDraft, Run, RunStatus, Spec};
 mod errands;
 mod migrations;
+mod recipes;
 mod reminders;
 mod slack_claims;
 use migrations::MIGRATIONS;
