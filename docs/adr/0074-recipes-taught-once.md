@@ -15,6 +15,9 @@ the user. The rules are in `crates/lotus-automation/src/recipe/`, the state in t
 - **The click saves what was on the screen.** The save carries the words themselves, not the draft's id
   alone, so a draft that changed meanwhile is never saved unseen. Characters that draw as nothing (control,
   zero-width, direction, tag) are taken out, because the user could not have read them.
+- **A risky step waits by itself.** Agents forget to mark them, so Lotus turns the wait on in a draft for a
+  step that sends, publishes, deletes or pays (`recipe/wait.rs`, a list of words). It is a first guess: the
+  user can turn it off on the card, and a later change of the recipe leaves that choice alone.
 - **Where the steps come from is shown.** The card warns when the agent says the steps are another person's
   (`from`), and when that turn had read text from outside Lotus (`outside`, set by Lotus itself).
 - **An offer is made once.** An agent may offer a recipe by itself (`offer`). A no is remembered.

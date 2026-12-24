@@ -104,6 +104,20 @@ fn a_change_marks_what_is_new_and_keeps_one_recipe() {
 }
 
 #[test]
+fn a_risky_step_waits_unless_the_user_turned_that_off() {
+    let desk = desk();
+    let steps = json!([{ "text": "Pastikan CI hijau" }, { "text": "Kabari Andi" }, { "text": "Deploy Orbit" }]);
+    let asks = |r: &Recipe| r.steps.iter().map(|s| s.ask).collect::<Vec<_>>();
+    let mut draft = desk.propose(json!({ "title": "Deploy Orbit", "when": "deploy", "steps": steps }), "r1").unwrap();
+    assert_eq!(asks(&draft), [false, true, true], "the agent left it out");
+
+    draft.steps[1].ask = false;
+    assert_eq!(asks(&desk.recipes.act("r1", save(&draft)).unwrap()), [false, false, true], "the click wins");
+    let change = desk.propose(json!({ "id": "r1", "steps": steps }), "r2").unwrap();
+    assert_eq!((asks(&change), change.fresh), (vec![false, false, true], vec![]));
+}
+
+#[test]
 fn a_corrected_draft_stays_one_card_and_keeps_its_warning() {
     let desk = desk();
     let mut first = deploy();

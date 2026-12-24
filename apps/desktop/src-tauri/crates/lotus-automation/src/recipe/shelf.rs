@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::run::{Run, RunAct, StepReport};
-use super::{line, skill, Proposal, Recipe, RecipeAct, RecipeState, Words};
+use super::{line, skill, wait, Proposal, Recipe, RecipeAct, RecipeState, Words};
 use crate::Store;
 
 pub struct Recipes {
@@ -103,11 +103,14 @@ impl Recipes {
         }
         draft.outside |= outside;
         draft.take(words);
-        draft.fresh = match &draft.base {
-            Some(base) => {
-                let old = self.need(base)?.steps;
-                (0..draft.steps.len()).filter(|i| !old.contains(&draft.steps[*i])).collect()
-            }
+        let old = draft.base.as_deref().map(|base| self.need(base)).transpose()?.map(|base| base.steps);
+        for step in &mut draft.steps {
+            // One the user saved without the wait stays as they left it.
+            let chosen = old.as_ref().is_some_and(|old| old.contains(step));
+            step.ask |= !chosen && wait::needs_go(&step.text);
+        }
+        draft.fresh = match &old {
+            Some(old) => (0..draft.steps.len()).filter(|i| !old.contains(&draft.steps[*i])).collect(),
             None => vec![],
         };
         self.put(&draft)?;

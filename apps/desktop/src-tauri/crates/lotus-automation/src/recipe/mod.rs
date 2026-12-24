@@ -5,6 +5,7 @@
 pub mod run;
 pub mod shelf;
 pub mod skill;
+mod wait;
 
 use serde::{Deserialize, Serialize};
 
