@@ -118,7 +118,7 @@ export interface TouchedErrands {
 }
 
 /**
- * Read from the tools' answers, which Claude and Codex name differently (`mcp__lotus__…`). Only the
+ * Read from the tools' answers, which each provider names differently (a prefix before the name). Only the
  * ids: the cards show what each errand is now, not what it was then.
  */
 export function touchedErrands(calls: readonly { name: string; output: string | null }[]): TouchedErrands | null {
