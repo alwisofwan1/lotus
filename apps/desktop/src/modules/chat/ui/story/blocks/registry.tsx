@@ -2,6 +2,8 @@ import type { ComponentType } from "react";
 import type { BlockOf, StoryBlock, StoryBlockType } from "../../../domain/story/story";
 import { CheerBlock } from "./CheerBlock";
 import { DeadlineBlock } from "./DeadlineBlock";
+import { ErrandBlock } from "./ErrandBlock";
+import { MoveBlock } from "./MoveBlock";
 import { ReplyBlock } from "./ReplyBlock";
 import { SlotsBlock } from "./SlotsBlock";
 import { TaskBlock } from "./TaskBlock";
@@ -16,6 +18,8 @@ const BLOCKS: { [T in StoryBlockType]: ComponentType<{ block: BlockOf<T> }> } = 
   slots: SlotsBlock,
   task: TaskBlock,
   cheer: CheerBlock,
+  errand: ErrandBlock,
+  move: MoveBlock,
 };
 
 export function StoryBlockView({ block }: { block: StoryBlock }) {

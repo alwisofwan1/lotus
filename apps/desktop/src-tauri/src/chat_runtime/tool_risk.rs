@@ -70,6 +70,10 @@ pub const TOOLS: &[ToolClass] = &[
     t("lotus_request_task_review", Safe, false),
     t("lotus_append_task_feedback_event", Safe, false),
     // Automations: saved switched off, and a run's output is a draft the user sends.
+    // Reminders: Lotus's own list, told only to the user; a title can quote Slack or GitHub.
+    t("lotus_remind_set", Safe, false),
+    t("lotus_remind_list", Safe, true),
+    t("lotus_remind_end", Safe, false),
     t("lotus_automation_list", Safe, false),
     t("lotus_automation_options", Safe, false),
     t("lotus_automation_create", Safe, false),
@@ -197,7 +201,7 @@ mod tests {
         let read = |file: &str| {
             std::fs::read_to_string(format!("{}/../scripts/{file}", env!("CARGO_MANIFEST_DIR"))).expect("the sidecar source")
         };
-        let source = [read("lotus-mcp-server.mjs"), read("lotus-mcp-browser-tools.mjs")].join("\n");
+        let source = ["lotus-mcp-server.mjs", "lotus-mcp-browser-tools.mjs", "lotus-mcp-remind-tools.mjs"].map(read).join("\n");
         let mut names: Vec<String> = source
             .lines()
             .filter_map(|line| line.trim().strip_prefix("name: \"lotus_"))

@@ -204,6 +204,12 @@ describe("Profile and Memory (#386)", () => {
     expect(turnInstructions(null, { profile: null, memoryIndex: "" })).toBeNull();
   });
 
+  it("tells LotusBot to keep reminders with its tools, and to let the chat draw them (ADR-0072)", () => {
+    for (const tool of ["lotus_remind_set", "lotus_remind_list", "lotus_remind_end"]) expect(LOTUSBOT_NOTE).toContain(tool);
+    expect(LOTUSBOT_NOTE).toMatch(/never keep a date in Memory/);
+    expect(LOTUSBOT_NOTE).toMatch(/one short sentence/);
+  });
+
   it("tells LotusBot where Memory lives, to announce each write, and to shorten first when full", () => {
     expect(LOTUSBOT_NOTE).toContain("memory/MEMORY.md");
     expect(LOTUSBOT_NOTE).toMatch(/say so in your reply/);

@@ -18,31 +18,8 @@ use tauri::Manager;
 use crate::automation_host::AutomationRuntime;
 use crate::mcp_ipc::SharedState;
 
+/// So any agent (Bridge, a pane) knows the kinds and the "saved OFF" rule; written by `builtin_skills`.
 pub(crate) const SKILL: &str = include_str!("../../scripts/lotus-automation-skill.md");
-
-/// Writes the `lotus-automation` skill where Claude Code finds it, so any
-/// agent (Bridge, a pane) knows the kinds and the "saved OFF" rule.
-pub fn install_skill() -> std::io::Result<std::path::PathBuf> {
-    let dir = crate::paths::claude_dir().join("skills").join("lotus-automation");
-    std::fs::create_dir_all(&dir)?;
-    let path = dir.join("SKILL.md");
-    std::fs::write(&path, SKILL)?;
-    Ok(path)
-}
-
-const SWARM_SKILL: &str = include_str!("../../scripts/lotus-swarm-skill.md");
-
-/// Writes the `/swarm` skill (ADR-0066: delegate + verify, no Board) where both Chat agents find
-/// it: Claude Code reads `~/.claude/skills`, Codex reads `~/.agents/skills`.
-pub fn install_swarm_skill() -> std::io::Result<()> {
-    let home = crate::paths::home_dir();
-    for root in [crate::paths::claude_dir(), home.join(".agents")] {
-        let dir = root.join("skills").join("swarm");
-        std::fs::create_dir_all(&dir)?;
-        std::fs::write(dir.join("SKILL.md"), SWARM_SKILL)?;
-    }
-    Ok(())
-}
 
 /// Sent by the sidecar when its process carries `LOTUS_AUTOMATION_RUN`.
 pub const AUTOMATION_RUN_HEADER: &str = "x-lotus-automation-run";

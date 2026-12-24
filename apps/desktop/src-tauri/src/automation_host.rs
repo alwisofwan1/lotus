@@ -31,6 +31,8 @@ use tauri::{AppHandle, Emitter};
 
 use crate::{paths, shell_env};
 
+pub mod errand;
+mod errand_github;
 pub mod lotusbot;
 pub mod morning;
 pub mod watch;
@@ -283,7 +285,7 @@ pub fn start(app: &AppHandle) -> Result<AutomationRuntime, lotus_automation::Err
             )
             .with_lotusbot(Arc::new(ChatLotusBot(app.clone()))),
         )
-        .with_action(watch::action(app));
+        .with_action(watch::action(app, &store));
     let ask_notice = Arc::new(lotus_automation::ask::AskNotice::default());
     let engine = Engine::new(Arc::clone(&store), registry, Arc::new(SystemClock), EngineConfig::default())
         .with_notifier(Arc::new(TauriNotifier(app.clone(), Arc::clone(&ask_notice))));
@@ -294,7 +296,7 @@ pub fn start(app: &AppHandle) -> Result<AutomationRuntime, lotus_automation::Err
         vec![Arc::new(lotus_automation::sources::GitHubRequests::new(gh))],
     ));
     Ok(AutomationRuntime {
-        watch: watch::WatchHost::new(&store, slack.as_user()),
+        watch: watch::WatchHost::new(&store, slack.as_user(), &github),
         store,
         panes,
         engine: Arc::new(engine),

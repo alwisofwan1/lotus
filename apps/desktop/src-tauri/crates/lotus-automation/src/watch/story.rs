@@ -7,6 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::errand::NudgeKind;
 use super::signal::Signal;
 
 pub const VERSION: u32 = 1;
@@ -119,6 +120,15 @@ pub enum Block {
     Task { title: String, detail: String, tell: String },
     /// News that needs no answer, each with an optional one-tap emoji.
     Cheer { rows: Vec<CheerRow> },
+    /// Something LotusBot keeps in mind; the chat reads how it stands now by its id. `told`: this
+    /// story is that reminder, so it offers what to do next.
+    Errand {
+        errand: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        told: Option<NudgeKind>,
+    },
+    /// Somebody asks to move a kept errand to another day. The user decides.
+    Move { errand: String, from_ms: i64, at_ms: i64, all_day: bool },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -157,6 +167,13 @@ impl Choice {
 }
 
 impl Story {
+    /// Without the errands in `ids`: a story must not promise a day that is not kept.
+    pub(super) fn drop_errands(&mut self, ids: &[String]) {
+        for part in &mut self.parts {
+            part.blocks.retain(|b| !matches!(b, Block::Errand { errand, .. } if ids.contains(errand)));
+        }
+    }
+
     /// The story as text: what LotusBot reads on its next turn, and what a client that cannot draw
     /// it shows. Holds the original messages, so LotusBot can answer questions about them.
     pub fn text(&self) -> String {

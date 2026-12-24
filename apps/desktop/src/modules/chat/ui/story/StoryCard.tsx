@@ -58,6 +58,7 @@ export function StoryCard({ story, runId }: { story: Story; runId: string }) {
   const desk = useMemo<StoryDesk>(
     () => ({
       words,
+      at: story.at,
       reminder: story.reminder,
       signal: (key) => story.signals.find((s) => s.key === key) ?? null,
       outcome: (key) => outcomes?.[key] ?? NOTHING,

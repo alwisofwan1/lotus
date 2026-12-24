@@ -158,4 +158,10 @@ pub(super) const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (run_id, signal)
     );
     CREATE INDEX reminders_by_state ON reminders(state, at_ms);",
+    // v18: what LotusBot keeps in mind for a date or until something happens (ADR-0072). No link
+    // to runs: an errand outlives the story it came from.
+    "CREATE TABLE errands (
+        id TEXT PRIMARY KEY, state TEXT NOT NULL, created_ms INTEGER NOT NULL, body_json TEXT NOT NULL
+    );
+    CREATE INDEX errands_by_state ON errands(state, created_ms);",
 ];

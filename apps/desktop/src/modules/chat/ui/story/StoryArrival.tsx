@@ -2,10 +2,12 @@
 import "@/styles/lotusbot-story.css";
 import { useRef, useState } from "react";
 import { openLink } from "@/lib/link-router";
+import { errandWords } from "../../domain/errand/words";
 import { firstSignal } from "../../domain/story/shape";
 import { SNOOZE_MS, sayTime } from "../../domain/story/remind";
 import { sourceName, wordsFor } from "../../domain/story/words";
 import { briefWaiting, useBrief } from "../../runtime/brief-store";
+import { actOnErrand } from "../../runtime/errand-client";
 import { actOnStory, type LatestStory } from "../../runtime/story-client";
 import { sawStory, useStorySlip } from "../../runtime/story-store";
 import { useLotusBotFace } from "../LotusBotMark";
@@ -15,10 +17,21 @@ import { useBesideBrowser } from "../use-beside-browser";
 /** How long the slip shows that it understood, before it goes. */
 const SAID_MS = 1800;
 
-/** Reminds of all of it again in ten minutes, and says so. */
-async function putOff({ story, runId }: LatestStory): Promise<string> {
+const HOUR_MS = 3_600_000;
+
+/** The errands a story reminds of. */
+const errandsIn = ({ story }: LatestStory): string[] => story.parts.flatMap((p) => p.blocks.flatMap((b) => (b.type === "errand" && b.told ? [b.errand] : [])));
+
+/** Reminds of all of it again, and says when: an errand has a whole day, so it comes back in an hour. */
+async function putOff(latest: LatestStory): Promise<string> {
+  const { story, runId } = latest;
   const now = Date.now();
   const words = wordsFor(story.lang);
+  const errands = errandsIn(latest);
+  if (errands.length) {
+    for (const id of errands) await actOnErrand(id, { type: "snooze", atMs: now + HOUR_MS });
+    return words.willRemindAgain(sayTime(now + HOUR_MS, words, now));
+  }
   for (const part of story.parts) {
     if (part.signal) await actOnStory(runId, part.signal, { type: "remind", atMs: now + SNOOZE_MS });
   }
@@ -76,7 +89,7 @@ export function StoryArrival() {
         </button>
         {story.reminder && (
           <button type="button" className="story-btn story-btn--ghost" onClick={() => void snooze()}>
-            {words.tenMinutes}
+            {errandsIn(latest).length ? errandWords(story.lang).oneHour : words.tenMinutes}
           </button>
         )}
         {signal && !story.reminder && (

@@ -12,12 +12,15 @@ use lotus_automation::slack::SlackApi;
 use lotus_automation::watch::desk::{Deed, Outcomes};
 use lotus_automation::watch::story::Emoji;
 use lotus_automation::watch::writer::AgentStoryWriter;
-use lotus_automation::watch::{new_watch, Act, Reminders, StoryDesk, WatchAction, WatchConfig, WatchSource, Watcher, KIND};
+use lotus_automation::github::GhCli;
+use lotus_automation::watch::errand::errand_id;
+use lotus_automation::watch::{new_watch, Act, ErrandAct, ErrandClock, Errands, Reminders, StoryDesk, WatchAction, WatchConfig, WatchSource, Watcher, KIND};
 use lotus_automation::{BoxFuture, Clock, Engine, Store, SystemClock};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 
+use super::errand_github::GitHubLookout;
 use super::lotusbot::{ChatLotusBot, LastRunView};
 use super::{cheap_runner, runtime, system_timezone, AutomationRuntime};
 use crate::automation_slack::SlackAsUser;
@@ -28,28 +31,43 @@ pub struct WatchHost {
     watcher: Watcher,
     desk: StoryDesk,
     reminders: Reminders,
+    errand_clock: ErrandClock,
+    pub(super) errands: Errands,
+    pub(super) github: Arc<GitHubLookout>,
 }
 
 impl WatchHost {
-    pub fn new(store: &Arc<Store>, slack: SlackAsUser) -> Self {
+    pub fn new(store: &Arc<Store>, slack: SlackAsUser, gh: &Arc<GhCli>) -> Self {
         let inbox = HostSlackInbox { slack: Arc::new(slack), people: Arc::default() };
         let sources: Vec<Arc<dyn WatchSource>> = vec![Arc::new(SlackSource::new(Arc::new(inbox), Arc::clone(store)))];
-        Self { watcher: Watcher::new(Arc::clone(store), sources), desk: StoryDesk::new(Arc::clone(store)), reminders: Reminders::new(Arc::clone(store)) }
+        let errands = Errands::new(Arc::clone(store), &system_timezone());
+        let github = Arc::new(GitHubLookout::new(Arc::clone(gh)));
+        // As Settings first offers it, so that a watch made for an errand reads well when turned on.
+        let fallback = WatchConfig { sources: [("slack".to_string(), json!({ "mentions": true, "dms": true }))].into(), slip: true };
+        Self {
+            watcher: Watcher::new(Arc::clone(store), sources),
+            desk: StoryDesk::new(Arc::clone(store)),
+            reminders: Reminders::new(Arc::clone(store)),
+            errand_clock: ErrandClock::new(Arc::clone(store), errands.clone(), vec![github.clone()], fallback),
+            errands,
+            github,
+        }
     }
 
     pub async fn tick(&self, engine: &Engine, now_ms: i64) -> usize {
-        self.watcher.tick(engine, now_ms).await + self.reminders.tick(engine, &self.watcher, now_ms).await
+        self.watcher.tick(engine, now_ms).await + self.reminders.tick(engine, &self.watcher, now_ms).await + self.errand_clock.tick(engine, &self.watcher, now_ms).await
     }
 }
 
 /// The run behind each story: the cheap model writes, LotusBot's chat shows.
-pub fn action(app: &AppHandle) -> WatchAction {
+pub fn action(app: &AppHandle, store: &Arc<Store>) -> WatchAction {
     WatchAction::new(
         Arc::new(AgentStoryWriter::new(Arc::new(cheap_runner()), "claude")),
         Arc::new(ChatLotusBot(app.clone())),
         &system_timezone(),
     )
     .with_voice(Arc::new(voice))
+    .with_errands(Errands::new(Arc::clone(store), &system_timezone()))
 }
 
 /// LotusBot's Soul and the user's Profile, so a story sounds like the LotusBot they know.
@@ -134,6 +152,9 @@ pub enum StoryAct {
         text: String,
         #[serde(rename = "remindAt", default)]
         remind_at: Option<i64>,
+        /// The answer says no, so what the message asked for is not kept.
+        #[serde(default)]
+        declines: bool,
     },
     React { emoji: Emoji },
     Task {
@@ -226,12 +247,19 @@ impl AutomationRuntime {
         let desk = &self.watch.desk;
         let gone = "LotusBot no longer watches the place this came from";
         let done = match act {
-            StoryAct::Reply { text, remind_at } => {
+            StoryAct::Reply { text, remind_at, declines } => {
+                let errands = &self.watch.errands;
                 desk.once(run_id, signal, Deed::Reply, |s| async move {
                     watcher.source(&s.source).ok_or(gone)?.act(&s, Act::Reply { text: text.clone() }).await?;
                     // It went out: a reminder that cannot be kept must not make it look unsent.
                     if let Err(e) = desk.answered(run_id, signal, remind_at, at_ms) {
                         eprintln!("[automation] no reminder for a sent answer: {e}");
+                    }
+                    let asked = errand_id(run_id, signal);
+                    if declines && matches!(errands.get(&asked), Ok(Some(_))) {
+                        if let Err(e) = errands.act(&asked, ErrandAct::Cancel {}, at_ms) {
+                            eprintln!("[automation] a declined request is still kept: {e}");
+                        }
                     }
                     Ok(json!({ "text": text, "atMs": at_ms }))
                 })
@@ -328,8 +356,9 @@ mod tests {
     #[test]
     fn a_click_reads_as_the_chat_sends_it() {
         let read = |act: Value| serde_json::from_value::<StoryAct>(act);
-        assert!(matches!(read(json!({ "type": "reply", "text": "ok" })), Ok(StoryAct::Reply { remind_at: None, .. })));
+        assert!(matches!(read(json!({ "type": "reply", "text": "ok" })), Ok(StoryAct::Reply { remind_at: None, declines: false, .. })));
         assert!(matches!(read(json!({ "type": "reply", "text": "ok", "remindAt": 5 })), Ok(StoryAct::Reply { remind_at: Some(5), .. })));
+        assert!(matches!(read(json!({ "type": "reply", "text": "no", "declines": true })), Ok(StoryAct::Reply { declines: true, .. })));
         assert!(matches!(read(json!({ "type": "remind", "atMs": 5 })), Ok(StoryAct::Remind { at_ms: 5 })));
         assert!(matches!(read(json!({ "type": "forget" })), Ok(StoryAct::Forget {})));
         assert!(read(json!({ "type": "reply", "text": "ok", "channel": "C1" })).is_err());

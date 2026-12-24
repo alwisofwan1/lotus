@@ -17,6 +17,8 @@ export function PartFoot({ signal, blocks }: { signal: StorySignal; blocks: Stor
   const settled = Boolean(done.reply || done.task);
   // The send box has its own way to the message.
   const answers = blocks.some((b) => (b.type === "reply" && !b.ask) || b.type === "slots");
+  // Its date is kept already, with its own reminders and its own way out.
+  const kept = blocks.some((b) => b.type === "errand" || b.type === "move");
   const deadline = blocks.find((b) => b.type === "deadline");
 
   const run = async (what: StoryAct) => {
@@ -48,12 +50,12 @@ export function PartFoot({ signal, blocks }: { signal: StorySignal; blocks: Stor
             {words.openIn(sourceName(signal.source))}
           </button>
         )}
-        {!settled && asked === null && done.remind?.state !== "waiting" && (
+        {!kept && !settled && asked === null && done.remind?.state !== "waiting" && (
           <button type="button" className="story-link" disabled={busy} onClick={() => setAsked(Date.now())}>
             {reminder ? words.remindAgain : words.remindMe}
           </button>
         )}
-        {!settled && (reminder || !answers) && (
+        {!kept && !settled && (reminder || !answers) && (
           <button type="button" className="story-link" disabled={busy} onClick={() => void run({ type: "skip" })}>
             {reminder ? words.noMore : words.skip}
           </button>

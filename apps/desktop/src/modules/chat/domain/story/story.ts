@@ -1,5 +1,6 @@
 import "@/lib/zod-jitless";
 import { z } from "zod";
+import { nudgeKindSchema } from "../errand/errand";
 
 /**
  * A told story with small tools (ADR-0072): the structured part of a `thread/posted` event,
@@ -26,6 +27,10 @@ export const storyBlockSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("slots"), options: z.array(z.object({ title: z.string(), note: z.string(), draft: z.string() })).min(1) }),
   z.object({ type: z.literal("task"), title: z.string(), detail: z.string(), tell: z.string() }),
   z.object({ type: z.literal("cheer"), rows: z.array(z.object({ signal: z.string(), text: z.string(), emoji: emojiSchema.nullable() })) }),
+  /** What LotusBot keeps until a day. `told`: the story is its reminder, and why now. */
+  z.object({ type: z.literal("errand"), errand: z.string(), told: nudgeKindSchema.nullish() }),
+  /** Somebody asked to move it; the user decides. */
+  z.object({ type: z.literal("move"), errand: z.string(), fromMs: z.number(), atMs: z.number(), allDay: z.boolean() }),
 ]);
 export type StoryBlock = z.infer<typeof storyBlockSchema>;
 export type StoryBlockType = StoryBlock["type"];
@@ -71,7 +76,8 @@ export type Story = z.infer<typeof storySchema>;
 /** What the user can do about one message. It names the message; Rust knows where it goes. */
 export type StoryAct =
   /** `remindAt`: the later time this answer promises; LotusBot reminds the user then. */
-  | { type: "reply"; text: string; remindAt?: number }
+  /** `declines`: the answer says no, so what the message asked for is not kept. */
+  | { type: "reply"; text: string; remindAt?: number; declines?: true }
   | { type: "react"; emoji: StoryEmoji }
   | { type: "task"; title: string; workspaceId: string }
   | { type: "skip" }

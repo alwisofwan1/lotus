@@ -362,7 +362,7 @@ fn a_v8_database_keeps_what_slack_saw_and_loses_the_review_team() {
         // Fixture: turn the file back into v8 as it shipped.
         let conn = rusqlite::Connection::open(&path).unwrap();
         conn.execute_batch(
-            "DROP TABLE reminders; DROP TABLE slack_reply_holds; DROP TABLE run_slack_threads; DROP TABLE slack_retries; DROP TABLE pr_slack_threads; CREATE TABLE pr_slack_threads (automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE, pr TEXT NOT NULL, context_json TEXT NOT NULL, at_ms INTEGER NOT NULL, PRIMARY KEY (automation_id, pr)); DROP TABLE slack_thread_cursors; DROP TABLE review_feedback; ALTER TABLE runs DROP COLUMN payload_json; ALTER TABLE runs DROP COLUMN resumed;
+            "DROP TABLE errands; DROP TABLE reminders; DROP TABLE slack_reply_holds; DROP TABLE run_slack_threads; DROP TABLE slack_retries; DROP TABLE pr_slack_threads; CREATE TABLE pr_slack_threads (automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE, pr TEXT NOT NULL, context_json TEXT NOT NULL, at_ms INTEGER NOT NULL, PRIMARY KEY (automation_id, pr)); DROP TABLE slack_thread_cursors; DROP TABLE review_feedback; ALTER TABLE runs DROP COLUMN payload_json; ALTER TABLE runs DROP COLUMN resumed;
              ALTER TABLE trigger_seen RENAME TO slack_seen; PRAGMA user_version = 8;",
         )
         .unwrap();

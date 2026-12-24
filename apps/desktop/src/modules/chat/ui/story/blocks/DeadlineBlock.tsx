@@ -1,18 +1,14 @@
 "use client";
-import { useEffect, useState } from "react";
 import { clock, railState } from "../../../domain/story/shape";
 import type { BlockOf } from "../../../domain/story/story";
 import { useStoryDesk, useStoryPart } from "../story-context";
+import { useNow } from "../use-now";
 
 /** How much time is left, and where the picked answer lands in it. */
 export function DeadlineBlock({ block }: { block: BlockOf<"deadline"> }) {
   const { words, outcome } = useStoryDesk();
   const { signal, choice } = useStoryPart();
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const tick = window.setInterval(() => setNow(Date.now()), 60_000);
-    return () => window.clearInterval(tick);
-  }, []);
+  const now = useNow();
   if (!signal || outcome(signal.key).reply) return null;
   const { percent, tone } = railState(block.fromMs, block.dueMs, choice, now);
   const mark = tone === "passed" ? words.passed : choice?.mark || words.now;

@@ -23,6 +23,7 @@ mod editor_watcher;
 mod git_graph;
 mod worktree_cleanup;
 mod browser_helper;
+mod builtin_skills;
 mod browser_mcp;
 mod canvas_browser;
 mod canvas_browser_approval;
@@ -6676,12 +6677,7 @@ pub fn run() {
             if let Err(err) = browser_helper::install_lotus_browser_skill() {
                 eprintln!("[lotus-browser] skill install failed: {err}");
             }
-            if let Err(err) = mcp_automation::install_skill() {
-                eprintln!("[automation] skill install failed: {err}");
-            }
-            if let Err(err) = mcp_automation::install_swarm_skill() {
-                eprintln!("[swarm] skill install failed: {err}");
-            }
+            builtin_skills::install();
             // Cross-provider discovery: drop a managed instruction block into
             // each installed non-Claude agent's global instructions (Codex
             // AGENTS.md, Gemini GEMINI.md, Cursor rules) so they know the
@@ -7438,6 +7434,8 @@ pub fn run() {
             automation_host::watch::lotusbot_story_outcomes,
             automation_host::watch::lotusbot_story_act,
             automation_host::watch::lotusbot_story_projects,
+            automation_host::errand::lotusbot_errands,
+            automation_host::errand::lotusbot_errand_act,
             commands::automation_run_scheduled_now,
             commands::automation_update_prompt,
             commands::automation_update_agent,

@@ -11,6 +11,7 @@
     "/v1/lotusbot-propose": 1860000,
     "/v1/github-read": 90000,
     "/v1/github": 90000,
+    "/v1/errands": 40000,
     "/v1/spawn-cell": 12000,
     "/v1/close-cell": 8000,
     "/v1/canvas-control": 8000,

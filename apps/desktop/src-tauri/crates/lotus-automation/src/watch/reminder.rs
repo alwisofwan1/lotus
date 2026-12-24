@@ -25,7 +25,7 @@ pub const PROMISE_AHEAD_MS: i64 = 5 * MINUTE;
 /// What the user writes this soon after asking is still the same talk, not news about it.
 const SAME_TALK_MS: i64 = 5 * MINUTE;
 /// The host looks every 30 seconds, so later than this means that Lotus did not run.
-const LATE_MS: i64 = 3 * MINUTE;
+pub(super) const LATE_MS: i64 = 3 * MINUTE;
 /// At start a source may not be connected yet. After this long the user is reminded anyway.
 const SOURCE_WAIT_MS: i64 = 2 * MINUTE;
 const SAID_CHARS: usize = 160;
@@ -248,14 +248,14 @@ fn blocks(due: &Due, signal: &Signal, words: &Words) -> Vec<Block> {
 }
 
 /// LotusBot's fixed words for a reminder.
-struct Words {
-    lang: Lang,
-    now_ms: i64,
-    tz: chrono_tz::Tz,
+pub(super) struct Words {
+    pub(super) lang: Lang,
+    pub(super) now_ms: i64,
+    pub(super) tz: chrono_tz::Tz,
 }
 
 impl Words {
-    fn say(&self, en: impl Into<String>, id: impl Into<String>) -> String {
+    pub(super) fn say(&self, en: impl Into<String>, id: impl Into<String>) -> String {
         match self.lang {
             Lang::En => en.into(),
             Lang::Id => id.into(),
@@ -263,7 +263,7 @@ impl Words {
     }
 
     /// "at 14:30", with its day when that is not today.
-    fn at(&self, ms: i64) -> String {
+    pub(super) fn at(&self, ms: i64) -> String {
         let local = |ms| self.tz.timestamp_millis_opt(ms).single();
         let (Some(at), Some(now)) = (local(ms), local(self.now_ms)) else { return String::new() };
         let time = at.format("%H:%M");

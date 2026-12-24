@@ -1,0 +1,25 @@
+/* What LotusBot keeps until a day (ADR-0072, mockups/lotusbot-dates.html). Shares the buttons and
+   lines of lotusbot-story.css. */
+.errand-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 4px 0 14px; padding: 0; list-style: none; }
+.errand-week li { position: relative; padding: 8px 2px 22px; border-radius: 10px; color: var(--ds-text-muted); font-size: 12px; line-height: 1.35; text-align: center; white-space: nowrap; }
+.errand-week b { display: block; color: var(--ds-text-secondary); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.errand-week span { position: absolute; inset: auto 0 5px; color: var(--ds-text); font-size: 11px; font-variant-numeric: tabular-nums; }
+.errand-week li[data-weekend] { opacity: 0.55; }
+.errand-week li[data-today] { box-shadow: inset 0 0 0 1px var(--ds-border); }
+.errand-week li[data-big] { background: var(--ds-text); color: var(--ds-bg); opacity: 1; }
+.errand-week li[data-big] :is(b, span) { color: inherit; }
+.errand-kept, .errand-edit { margin: 0 0 14px; }
+.errand-move { margin: 0 0 14px; }
+
+/* Under LotusBot's own reply, and in Settings */
+.errand-cards { margin-top: 10px; }
+:is(.errand-cards, .errand-list) :is(button, input):focus-visible { outline: 2px solid var(--ds-text); outline-offset: 2px; }
+.story-body section.errand-list { margin: 0 0 22px; }
+.errand-list h3 { margin: 0 0 4px; color: var(--ds-text-muted); font-size: 12.5px; font-weight: 600; }
+.errand-list ul { margin: 0; padding: 0; list-style: none; }
+.errand-list li { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 11px 0; border-top: 1px solid var(--ds-border-subtle); color: var(--ds-text); font-size: 14.5px; }
+.errand-list li[data-ended] { color: var(--ds-text-muted); }
+.errand-list time { color: var(--ds-text-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.errand-list small { display: block; color: var(--ds-text-muted); font-size: 12.5px; }
+.errand-list [role="status"] { font-size: 13px; }
+

@@ -105,6 +105,8 @@ pub(crate) fn budgets() -> Vec<(&'static str, Duration)> {
         ("/v1/chat-stop", crate::chat_runtime::bridge::REQUEST_TIMEOUT),
         ("/v1/notion-read", crate::mcp_automation::NOTION_READ_BUDGET),
         ("/v1/github-read", crate::mcp_automation::GITHUB_READ_BUDGET),
+        // "Tell me when it is merged" first looks the pull request up.
+        ("/v1/errands", crate::automation_host::errand::LOOK_UP_BUDGET),
         // A missing pane makes it ask the window to push the fleet again, once.
         ("/v1/list-fleet", ms(super::FLEET_PULL_ON_MISS_WAIT_MS)),
         ("/v1/gate", crate::chat_runtime::gate::TIMEOUT),

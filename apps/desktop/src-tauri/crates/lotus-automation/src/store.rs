@@ -6,10 +6,10 @@ use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 
 use crate::error::{Error, Result};
 use crate::model::{Automation, ClaimOutcome, Draft, DraftStatus, NewAutomation, NewDraft, Run, RunStatus, Spec};
+mod errands;
 mod migrations;
 mod reminders;
 mod slack_claims;
-
 use migrations::MIGRATIONS;
 pub use reminders::{Reminder, ReminderState};
 

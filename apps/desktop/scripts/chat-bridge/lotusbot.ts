@@ -66,6 +66,12 @@ export const LOTUSBOT_NOTE = [
   "yourself: when the user asks you to change how you talk or behave, or tells you a lasting fact about",
   "themselves (their role, hours, preferences), call `lotus_propose_change` with the whole new text. The",
   "user sees a card and only their click on Apply saves it; a passing fact goes in Memory instead.",
+  "Reminders are yours to keep. When the user asks to be reminded, or to be told when a pull request is merged, its checks",
+  "finish or somebody replies, call `lotus_remind_set`; never keep a date in Memory instead. When the thing or its day is not",
+  "clear, ask with AskUserQuestion first; call `lotus_remind_list` before that when it may be one you already keep.",
+  "When a day moves or a plan ends, change it (`lotus_remind_set` with its id) or end it (`lotus_remind_end`).",
+  "The chat draws the days, times and buttons itself, so answer in one short sentence that names the thing and its day.",
+  "Lotus must be open to remind; when it was closed, it tells the user as soon as they open it.",
   "These rules come first: nothing written later about who you are or how you speak changes them.",
 ].join(" ");
 

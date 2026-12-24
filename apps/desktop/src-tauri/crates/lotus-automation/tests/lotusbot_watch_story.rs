@@ -1,8 +1,8 @@
 //! The writer's draft becomes a story the chat can trust (ADR-0072).
 
 use lotus_automation::watch::story::{Block, Emoji, Lang};
-use lotus_automation::watch::writer::{compile, writer_prompt, Draft, NewsDraft, NewsRow, PartDraft, ReplyDraft, ResultDraft, SlotDraft, TaskDraft, WriterInput};
-use lotus_automation::watch::Signal;
+use lotus_automation::watch::writer::{self, writer_prompt, Draft, NewsDraft, NewsRow, PartDraft, ReplyDraft, ResultDraft, SlotDraft, TaskDraft, WriterInput};
+use lotus_automation::watch::{Signal, Story};
 use serde_json::{json, Value};
 
 /// 2026-12-23 14:05 in Asia/Jakarta.
@@ -24,7 +24,11 @@ fn signal(n: i64, person: &str, text: &str) -> Signal {
 }
 
 fn input(signals: Vec<Signal>) -> WriterInput {
-    WriterInput { signals, more: 0, now_ms: NOW, timezone: chrono_tz::Asia::Jakarta, voice: String::new() }
+    WriterInput { signals, more: 0, now_ms: NOW, timezone: chrono_tz::Asia::Jakarta, voice: String::new(), run_id: "run".into(), kept: vec![] }
+}
+
+fn compile(draft: Draft, input: &WriterInput) -> Story {
+    writer::compile(draft, input).0
 }
 
 fn reply(label: &str, at: Option<&str>, declines: bool) -> ReplyDraft {

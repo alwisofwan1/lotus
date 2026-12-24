@@ -29,6 +29,7 @@ export function ReplyBlock({ block }: { block: BlockOf<"reply"> }) {
           signal={signal}
           draft={picked[tone]}
           remindAt={picked.atMs}
+          declines={picked.declines}
           // One draft for both tones leaves nothing to choose.
           {...(picked.casual === picked.formal ? {} : { tone, onTone: setTone })}
           link

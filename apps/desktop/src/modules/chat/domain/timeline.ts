@@ -5,6 +5,7 @@
 // Grouping rule: inside a turn, every run of items between two agent messages is one work row.
 
 import type { MorningBrief } from "./morning-brief";
+import { touchedErrands, type TouchedErrands } from "./errand/errand";
 import type { Story } from "./story/story";
 import { isPlanItem } from "./plan";
 import type { Attachment, ItemStatus, ThreadItem } from "./thread-event";
@@ -53,6 +54,8 @@ export type TimelineRow =
       turnEnd?: TurnEnd;
       /** On the same closing reply: every file the turn changed, for LotusBot's "Remembered" chips (#386). */
       changedPaths?: string[];
+      /** On the same closing reply: the reminders the turn set, ended or listed (ADR-0072). */
+      errands?: TouchedErrands;
     }
   | {
       kind: "work";
@@ -250,7 +253,9 @@ export function buildTimelineRows(state: ThreadState): TimelineRow[] {
       };
       const changed = [...new Set(turn.items.flatMap(({ item }) => (item.kind === "fileChange" ? [item.path] : [])))];
       const changedPaths = changed.length ? { changedPaths: changed } : {};
-      if (at >= 0) rows[at] = { ...(rows[at] as Extract<TimelineRow, { kind: "assistant" }>), filesSince: turn.startedAt, turnEnd, ...changedPaths };
+      const touched = touchedErrands(turn.items.flatMap(({ item }) => (item.kind === "tool" ? [item] : [])));
+      const errands = touched ? { errands: touched } : {};
+      if (at >= 0) rows[at] = { ...(rows[at] as Extract<TimelineRow, { kind: "assistant" }>), filesSince: turn.startedAt, turnEnd, ...changedPaths, ...errands };
     }
     if (turn.status === "interrupted") {
       rows.push({ kind: "notice", id: `${turn.id}:end`, turnId: turn.id, tone: "warning", text: "Stopped." });
@@ -619,6 +624,7 @@ export function sameTimelineRow(a: TimelineRow, b: TimelineRow): boolean {
         a.streaming === other.streaming &&
         a.filesSince === other.filesSince &&
         a.changedPaths?.join("\n") === other.changedPaths?.join("\n") &&
+        a.errands?.ids.join("\n") === other.errands?.ids.join("\n") &&
         a.turnEnd?.forkable === other.turnEnd?.forkable &&
         a.turnEnd?.endedAt === other.turnEnd?.endedAt
       );

@@ -19951,6 +19951,7 @@ var lotus_mcp_routes_default = {
     "/v1/lotusbot-propose": 1860000,
     "/v1/github-read": 90000,
     "/v1/github": 90000,
+    "/v1/errands": 40000,
     "/v1/spawn-cell": 12000,
     "/v1/close-cell": 8000,
     "/v1/canvas-control": 8000,
@@ -20096,6 +20097,75 @@ function browserHandsHandlers({ callLotus, body, read, untrusted }) {
       return untrusted(await read(args, "inspect", { element }));
     }
   };
+}
+
+// scripts/lotus-mcp-remind-tools.mjs
+var ID = "Its id, from an earlier answer or lotus_remind_list.";
+var REMIND_TOOLS = [
+  {
+    name: "lotus_remind_set",
+    description: "Remind the user of something on its day, or tell them once when something happens on GitHub. For a day, Lotus reminds twice by itself: " + "the working day before at 16:30 and that morning at 09:00; something today is told at its time. Give `title` with `at` or `waitFor`. " + "To change one that is kept, give its `id` with a new `at` or `reminders`. Lotus tells it in LotusBot's chat and keeps it across restarts. " + "The chat draws the days, the times and the buttons under your reply, so do not list them again.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: {
+          type: "string",
+          description: `In the user's language, short. For a day: what the user does, the verb first ("Deploy Orbit"). For waitFor: a name for the item ("Login PR").`
+        },
+        at: { type: "string", description: "The user's local time: YYYY-MM-DDTHH:MM, or YYYY-MM-DD when no time was said. Work the date out from today's date." },
+        exact: { type: "boolean", description: 'True only when the user named the moment to be reminded ("remind me Friday at 3"), not the day of the thing itself. Then Lotus tells it once, at `at`.' },
+        person: { type: "string", description: "Who asked for it, when it was not the user." },
+        lang: { type: "string", enum: ["en", "id"], description: "The language the user writes in (default en)." },
+        waitFor: {
+          type: "object",
+          required: ["ref", "what"],
+          description: "Tell the user when this happens, instead of on a day. Lotus stops by itself after 14 days and says so.",
+          properties: {
+            ref: { type: "string", description: "owner/repo#12, or the GitHub URL. Find it with lotus_github_search first when the user only described it." },
+            what: { type: "string", enum: ["merged", "checks", "reply"], description: "merged: the PR is merged. checks: all its checks finished. reply: another person wrote on the PR or issue." }
+          },
+          additionalProperties: false
+        },
+        reminders: {
+          type: "object",
+          description: "Only when the user asks for other times than the usual two: turn each on or off.",
+          properties: {
+            dayBefore: { type: "boolean", description: "The working day before, 16:30." },
+            morning: { type: "boolean", description: "That morning, 09:00." },
+            halfHour: { type: "boolean", description: "30 minutes before." }
+          },
+          additionalProperties: false
+        },
+        id: { type: "string", description: `Change this one instead of keeping a new one. ${ID}` }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: "lotus_remind_list",
+    description: "Everything Lotus will remind the user of or waits for: id, title, who asked, the day, the reminder times. Call it when the user asks what you keep, " + "and before you set, change or end one that may already be there. The chat draws the list under your reply, so do not repeat it.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false }
+  },
+  {
+    name: "lotus_remind_end",
+    description: "End one reminder or wait: the user did it (`done: true`), or no longer wants it.",
+    inputSchema: {
+      type: "object",
+      required: ["id"],
+      properties: {
+        id: { type: "string", description: ID },
+        done: { type: "boolean", description: "True when the user did it; leave out when they only want no reminder." }
+      },
+      additionalProperties: false
+    }
+  }
+];
+function remindHandlers({ callLotus, textResult }) {
+  const call = (tool) => async (args) => {
+    const data = await callLotus("/v1/errands", { tool, args: args ?? {} });
+    return textResult(data.body ?? data);
+  };
+  return Object.fromEntries(REMIND_TOOLS.map(({ name }) => [name, call(name)]));
 }
 
 // scripts/lotus-mcp-server.mjs
@@ -20858,6 +20928,7 @@ var TOOLS = [
     }
   },
   ...BROWSER_HANDS_TOOLS,
+  ...REMIND_TOOLS,
   {
     name: "lotus_canvas_list_participants",
     description: "List participants for the active CodeCanvas collaboration run. " + "Use this before recording assignment evidence or blockers. When projectId+runId are supplied, " + "Lotus can read the project-backed ledger/mailbox and refresh task context from the native task store even if the Canvas UI is not open.",
@@ -22954,6 +23025,7 @@ var handlers = {
   lotus_github_search: async (args) => githubTool("lotus_github_search", { query: requireString(args, "query") }),
   lotus_github_notifications: async () => githubTool("lotus_github_notifications", {}),
   ...Object.fromEntries(GITHUB_WRITE_TOOLS.map((name) => [name, async (args) => githubTool(name, args ?? {})])),
+  ...remindHandlers({ callLotus: (...a) => callLotus(...a), textResult: (value) => textResult(value) }),
   lotus_notion_read: async (args) => {
     const data = await callLotus("/v1/notion-read", { reference: requireString(args, "reference") });
     return textResult(data.body ?? data);
@@ -22980,6 +23052,7 @@ var CHAT_ONLY_TOOLS = new Set([
   "lotus_chat_discard",
   "lotus_chat_answer",
   "lotus_propose_change",
+  ...REMIND_TOOLS.map((tool) => tool.name),
   "lotus_github_review_queue",
   "lotus_github_read_item",
   "lotus_github_search",

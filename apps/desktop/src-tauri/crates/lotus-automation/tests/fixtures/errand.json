@@ -1,0 +1,82 @@
+{
+  "blocks": [
+    {
+      "errand": "run/place:Andi",
+      "type": "errand"
+    },
+    {
+      "errand": "run/place:Andi",
+      "told": "morning",
+      "type": "errand"
+    },
+    {
+      "allDay": false,
+      "atMs": 1798700400000,
+      "errand": "run/place:Andi",
+      "fromMs": 1798527600000,
+      "type": "move"
+    }
+  ],
+  "day": {
+    "createdMs": 1798081920000,
+    "exact": false,
+    "id": "run/place:Andi",
+    "keptFrom": [],
+    "lang": "id",
+    "link": "https://acme.example/1",
+    "movedMs": null,
+    "news": null,
+    "nudges": [
+      {
+        "atMs": 1798450200000,
+        "kind": "day_before",
+        "state": "waiting"
+      },
+      {
+        "atMs": 1798509600000,
+        "kind": "morning",
+        "state": "waiting"
+      },
+      {
+        "atMs": 1798525800000,
+        "kind": "half_hour",
+        "state": "off"
+      }
+    ],
+    "occasion": {
+      "allDay": false,
+      "atMs": 1798527600000,
+      "type": "day"
+    },
+    "person": "Andi",
+    "personLang": "en",
+    "ready": false,
+    "state": "open",
+    "title": "Deploy Orbit"
+  },
+  "event": {
+    "createdMs": 1798081920000,
+    "exact": false,
+    "id": "own",
+    "keptFrom": [],
+    "lang": "id",
+    "link": "https://acme.example/412",
+    "movedMs": null,
+    "news": null,
+    "nudges": [],
+    "occasion": {
+      "happening": "merged",
+      "link": "https://acme.example/412",
+      "name": "Fix login redirect",
+      "source": "hub",
+      "target": "acme/acme-web#412",
+      "type": "event",
+      "untilMs": 1799291520000
+    },
+    "person": "",
+    "personLang": "id",
+    "ready": false,
+    "state": "open",
+    "title": "PR login"
+  }
+}

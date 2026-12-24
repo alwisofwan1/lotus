@@ -15,9 +15,17 @@
 //!
 //! [`reminder::Reminders`] tells a message again at a time the user promised or picked. It is a run
 //! of the same action, so its story has the same tools.
+//!
+//! [`errand::Errand`] is something for another day, or for when something happens. It lives longer
+//! than its story: [`errand_clock::ErrandClock`] tells it when its time comes, and a
+//! [`lookout::Lookout`] says what happened elsewhere.
 
 pub mod action;
 pub mod desk;
+pub mod errand;
+pub mod errand_clock;
+pub mod errand_words;
+pub mod lookout;
 pub mod reminder;
 pub mod signal;
 pub mod story;
@@ -31,6 +39,9 @@ use serde_json::Value;
 
 pub use action::WatchAction;
 pub use desk::StoryDesk;
+pub use errand::{Errand, ErrandAct, Errands};
+pub use errand_clock::ErrandClock;
+pub use lookout::Lookout;
 pub use reminder::Reminders;
 pub use signal::{Act, Signal, Verdict, WatchSource};
 pub use story::Story;

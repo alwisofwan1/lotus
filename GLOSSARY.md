@@ -712,6 +712,14 @@ _Avoid_: card, notification, digest
 A **Story** told again at a time the user promised in an answer or picked. It stays quiet when the user already wrote to that person.
 _Avoid_: alarm, notification, snooze (snooze is one way to move it)
 
+**Errand**:
+One thing **LotusBot** keeps for the user until a day or until something happens: a deploy on Tuesday, a pull request being merged. It is told even when the user already wrote to the person who asked. Settings shows the list under "Reminders".
+_Avoid_: task (a Lotus Task), reminder (a **Reminder** repeats a **Story**), todo, event
+
+**Lookout**:
+A place that can say whether the event an **Errand** waits for has happened: GitHub is the first.
+_Avoid_: watch source (that finds messages), poller, webhook
+
 **Huddle**:
 A short discussion **LotusBot** runs on one topic with several agents that already exist: it asks each of them, relays what the others said when useful, and brings the user the agreement and the disagreements. The agents never see each other's messages directly. Not yet built.
 _Avoid_: team, crew, swarm, board, group chat

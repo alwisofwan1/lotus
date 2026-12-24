@@ -5,11 +5,13 @@ use std::sync::Arc;
 
 use serde_json::{json, Value};
 
+use super::errand::{Errand, Errands};
+use super::errand_clock::DueErrand;
 use super::reminder::{self, Due};
 use super::signal::Signal;
 use super::story::Story;
 use super::writer::{compile, StoryWriter, WriterInput};
-use super::{cut, KIND};
+use super::{cut, errand_words, KIND};
 use crate::lotusbot::{LotusBotCard, LotusBotPost, LotusBotPoster};
 use crate::ports::{Clock, SystemClock};
 use crate::registry::{ActionContext, ActionKind, ActionResult, BoxFuture};
@@ -24,6 +26,7 @@ pub struct WatchAction {
     voice: Arc<dyn Fn() -> String + Send + Sync>,
     timezone: chrono_tz::Tz,
     clock: Arc<dyn Clock>,
+    errands: Option<Errands>,
 }
 
 impl WatchAction {
@@ -34,6 +37,7 @@ impl WatchAction {
             voice: Arc::new(String::new),
             timezone: timezone.parse().unwrap_or(chrono_tz::UTC),
             clock: Arc::new(SystemClock),
+            errands: None,
         }
     }
 
@@ -44,6 +48,14 @@ impl WatchAction {
 
     pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
         self.clock = clock;
+        self
+    }
+}
+
+impl WatchAction {
+    /// Lets it keep what is asked for another day. Without it, a story only tells.
+    pub fn with_errands(mut self, errands: Errands) -> Self {
+        self.errands = Some(errands);
         self
     }
 }
@@ -69,10 +81,27 @@ impl ActionKind for WatchAction {
                 post(poster.as_ref(), &ctx, story, told).await
             });
         }
+        let due = DueErrand::of(&ctx.payload);
+        if !due.is_empty() {
+            let story = errand_words::compose(&due, self.clock.now_ms(), self.timezone);
+            return Box::pin(async move {
+                let told = format!("kept {} in mind; posted to LotusBot", story.needs_you);
+                post(poster.as_ref(), &ctx, story, told).await
+            });
+        }
         let more = signals.len().saturating_sub(MAX_TOLD);
         // Oldest first, so the ones dropped to a count are the oldest.
         signals.drain(..more);
-        let input = WriterInput { signals, more, now_ms: self.clock.now_ms(), timezone: self.timezone, voice: (self.voice)() };
+        let errands = self.errands.clone();
+        let input = WriterInput {
+            signals,
+            more,
+            now_ms: self.clock.now_ms(),
+            timezone: self.timezone,
+            voice: (self.voice)(),
+            run_id: ctx.run_id.clone(),
+            kept: errands.as_ref().and_then(|e| e.open().ok()).unwrap_or_default(),
+        };
         let writer = Arc::clone(&self.writer);
         Box::pin(async move {
             if input.signals.is_empty() {
@@ -83,7 +112,9 @@ impl ActionKind for WatchAction {
                 Ok(draft) => (draft, None),
                 Err(e) => (Default::default(), Some(e)),
             };
-            let story = compile(draft, &input);
+            let (mut story, new) = compile(draft, &input);
+            let not_kept = keep(errands.as_ref(), &new);
+            story.drop_errands(&not_kept);
             if story.needs_you == 0 {
                 return ActionResult::NothingToReport { reason: format!("{} new, none needs you", input.signals.len()) };
             }
@@ -95,6 +126,19 @@ impl ActionKind for WatchAction {
             post(poster.as_ref(), &ctx, story, told).await
         })
     }
+}
+
+/// Keeps each errand before the story says so. Returns the ids of those that could not be kept.
+fn keep(errands: Option<&Errands>, new: &[Errand]) -> Vec<String> {
+    let failed = |errand: &&Errand| match errands.map(|e| e.keep(errand)) {
+        Some(Ok(())) => false,
+        Some(Err(e)) => {
+            eprintln!("[automation] errand not kept: {e}");
+            true
+        }
+        None => true,
+    };
+    new.iter().filter(failed).map(|e| e.id.clone()).collect()
 }
 
 /// Posts `story` into LotusBot's chat and keeps it as the run's result.

@@ -5,6 +5,8 @@ import type { StoryWords } from "../../domain/story/words";
 /** What every block can use, whatever it draws. */
 export interface StoryDesk {
   words: StoryWords;
+  /** When the story was told. */
+  at: number;
   /** The story reminds the user of an earlier one. */
   reminder: boolean;
   signal: (key: string) => StorySignal | null;

@@ -518,6 +518,8 @@ commands.allow = [
   "lotusbot_story_outcomes",
   "lotusbot_story_act",
   "lotusbot_story_projects",
+  "lotusbot_errands",
+  "lotusbot_errand_act",
   "automation_run_scheduled_now",
   "automation_update_prompt",
   "automation_update_agent",

@@ -32,6 +32,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import ROUTE_TIMEOUTS from "./lotus-mcp-routes.json" with { type: "json" };
 import { BROWSER_HANDS_TOOLS, browserHandsHandlers } from "./lotus-mcp-browser-tools.mjs";
+import { REMIND_TOOLS, remindHandlers } from "./lotus-mcp-remind-tools.mjs";
 
 const DEFAULT_IPC_CONFIG_PATH = join(homedir(), ".claude", "lotus-mcp-ipc.json");
 
@@ -965,6 +966,7 @@ const TOOLS = [
     },
   },
   ...BROWSER_HANDS_TOOLS,
+  ...REMIND_TOOLS,
   {
     name: "lotus_canvas_list_participants",
     description:
@@ -3402,6 +3404,7 @@ export const handlers = {
   lotus_github_notifications: async () => githubTool("lotus_github_notifications", {}),
   // Lotus checks the arguments again and runs exactly what the approved card said.
   ...Object.fromEntries(GITHUB_WRITE_TOOLS.map((name) => [name, async (args) => githubTool(name, args ?? {})])),
+  ...remindHandlers({ callLotus: (...a) => callLotus(...a), textResult: (value) => textResult(value) }),
   lotus_notion_read: async (args) => {
     const data = await callLotus("/v1/notion-read", { reference: requireString(args, "reference") });
     return textResult(data.body ?? data);
@@ -3431,6 +3434,7 @@ export const handlers = {
 const CHAT_ONLY_TOOLS = new Set([
   "lotus_chat_delegate", "lotus_chat_stop", "lotus_chat_tell", "lotus_chat_merge", "lotus_chat_discard", "lotus_chat_answer",
   "lotus_propose_change",
+  ...REMIND_TOOLS.map((tool) => tool.name),
   // GitHub as the user's own login: for Chat (LotusBot and its chats), not for every pane (#390).
   "lotus_github_review_queue", "lotus_github_read_item", "lotus_github_search", "lotus_github_notifications",
   ...GITHUB_WRITE_TOOLS,

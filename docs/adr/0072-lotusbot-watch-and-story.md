@@ -17,7 +17,7 @@ with Slack, without a second voice beside the review Automation, and in a form t
 - **`StoryWriter`** makes one sealed model call with a JSON schema. `compile()` checks the answer and
   never loses a message; when the call fails, plain words are posted.
 - **`Story` v1** is data: parts of text with optional blocks (`deadline`, `reply`, `slots`, `task`,
-  `cheer`). The model picks from the list and never writes markup. The UI draws each block from a
+  `cheer`, `errand`, `move`). The model picks from the list and never writes markup. The UI draws each block from a
   registry (`src/modules/chat/ui/story/blocks/registry.tsx`). A block a build does not know is
   dropped and its words stay. `tests/fixtures/story.json` is read by both the Rust and the zod tests.
 - **`StoryDesk`** carries out a click. The page sends only the run, the message key and the act; Rust
@@ -42,6 +42,25 @@ the `reminders` table holds one time per message of a story.
   talk. A source that does not answer delays a reminder for two minutes and never loses it.
 - When Lotus was not running at that time, the reminder comes at the next start and says that it is late.
 - A reminder comes even when the watch was switched off since. No reminder sends anything to anyone.
+
+**Errands.** An errand is one thing kept until a day (a deploy on Tuesday) or until something happens (a
+pull request is merged). `watch/errand.rs` holds the rules, the `errands` table the state.
+
+- It comes from a message (the `errand` block, installed without a click) or from the chat with
+  `lotus_remind_set`, `lotus_remind_list` and `lotus_remind_end`.
+- A day is told twice: 16:30 on the last working day before, and 09:00 that morning. When the event is at
+  09:00 or earlier, the morning one comes an hour before it. The user can change or cancel each.
+- Unlike a reminder it is never silenced because the user wrote to that person: the day has not come yet.
+- `ErrandClock` tells it as a run of the same action, in fixed words and without a model call.
+- When the person names another day, LotusBot asks (the `move` block). Only a click moves it.
+- A `Lookout` answers whether an event happened. GitHub is the first: merged, checks done, a reply. It is
+  asked every two minutes. A wait ends after 14 days, and LotusBot says so.
+- The chat reads only the ids from the tool's answer and draws the live errand, so an old message never
+  shows an old state. Settings › LotusBot shows the same list.
+- Any agent in Lotus can keep one, not only LotusBot: the tools and the cards are the same in every chat,
+  and the built-in skill `lotus-remind` (`builtin_skills.rs`) says when to use them. LotusBot's chat is
+  always where it is told.
+- Lotus must be running. A time that passed while it was closed is told late, and says so.
 
 **The slip in the corner.** A browser page is a native view that the OS draws above the app. The slip
 makes it give way (`data-covers-browser`), but only for 12 seconds, so a page the user works in is not
