@@ -7,8 +7,6 @@ import { closeTerminalSession } from "@/modules/codespace/services/terminal-sess
 import { resetTerminalActivity } from "@/modules/codespace/services/terminal-activity-registry";
 import { canvasRuntimePaneId } from "../services/canvas-runtime-scope";
 import { stopHeadlessAgent } from "../services/headless-agent-sessions";
-import { detachNodeSessions } from "../services/session-mutations";
-import { canvasSessionStore } from "../services/session-store";
 import { detachOrphanedMembers, frameIdOf } from "../services/canvas-frames";
 import { endBrowsersOf } from "../services/canvas-browser";
 import { canvasFrameRetileStore } from "../services/canvas-frame-retile-store";
@@ -45,7 +43,6 @@ export function useCanvasNodeClose({ nodesRef, edgesRef, projectIdRef, autosaveR
         const runtimePaneId = typeof node.data.runtimePaneId === "string" ? node.data.runtimePaneId : nodeId;
         closeTerminalSession(runtimePaneId);
         resetTerminalActivity(runtimePaneId);
-        if (projectId) await detachNodeSessions(canvasSessionStore, projectId, nodeId);
         if (animation) await animation;
         // A stop receipt from an outgoing board must never mutate the incoming board.
         if (projectIdRef.current !== projectId) return true;

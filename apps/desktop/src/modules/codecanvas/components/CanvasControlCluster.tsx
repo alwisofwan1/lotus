@@ -66,13 +66,13 @@ interface Props {
   projectAdornment?: ReactNode;
   /** Shown instead of the project label while projects are still being restored. */
   projectRestoring?: boolean;
-  /** Where Memory / Sessions draw: their rows in the project menu, their popovers under the project pill. */
+  /** Where Memory draws: its row in the project menu, its popover under the project pill. */
   slots?: { pop: (el: HTMLElement | null) => void; menu: (el: HTMLElement | null) => void };
 }
 
 /**
  * The Top Bar's three zones (mockups/canvas-frames-dock-redesign.html): where you are on the left
- * (project menu, which also holds Memory, Sessions, Settings and Home), the Spaces in the centre with
+ * (project menu, which also holds Memory, Settings and Home), the Spaces in the centre with
  * the Overview at their end, and the Dock on the right. Nothing else is drawn on the top edge, except
  * the Space Focus slot left of the Dock while a Space is in Focus (canvas-space-focus-slot.ts).
  *

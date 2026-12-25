@@ -48,7 +48,6 @@ export type CanvasHotkeyCommandId =
   | "frame-go-1" | "frame-go-2" | "frame-go-3" | "frame-go-4" | "frame-go-5" | "frame-go-6" | "frame-go-7" | "frame-go-8" | "frame-go-9"
   | "frame-move-1" | "frame-move-2" | "frame-move-3" | "frame-move-4" | "frame-move-5" | "frame-move-6" | "frame-move-7" | "frame-move-8" | "frame-move-9"
   | "jump-labels" | "jump-needs-you" | "fleet-briefing" | "dive-into-node" | "exit-layer" | "toggle-focus-mode" | "toggle-space-focus" | "toggle-overview" | "close-node"
-  | "session-next" | "session-prev"
   | "arrange"
   | "palette" | "group" | "settings"
   | "toggle-dock" | "widen-dock"
@@ -129,8 +128,6 @@ export const CANVAS_HOTKEY_COMMANDS: readonly CanvasHotkeyCommand[] = [
   // Move between the focused node's own conversations without opening anything
   // (`plans/codecanvas-session-widget/`, Slice 04). Remappable: the chord carries no structural
   // meaning, and alt+arrow is free here because the DIRECTIONAL focus commands take mod+alt+arrow.
-  { id: "session-prev", title: "Previous session on this node", group: "layers", defaultChord: "alt+arrowup" },
-  { id: "session-next", title: "Next session on this node", group: "layers", defaultChord: "alt+arrowdown" },
   { id: "arrange", title: "Auto-arrange canvas", group: "layers", defaultChord: "mod+shift+a" },
   { id: "voice-command", title: "Voice: force Command", group: "voice", defaultChord: "mod+shift+v" },
   { id: "voice-dictate", title: "Voice: force Dictate", group: "voice", defaultChord: "mod+shift+d" },

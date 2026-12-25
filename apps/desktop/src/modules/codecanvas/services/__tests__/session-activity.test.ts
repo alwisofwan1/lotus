@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAskToSession, recordSessionAsk, refineSessionTitle, titleFromAsk } from "../session-activity";
+import { nameSessionFromAsk, refineSessionTitle, renameSession, titleFromAsk } from "../session-activity";
 import { createInMemoryCanvasSessionStore } from "../session-store";
 import type { CanvasSessionRecord } from "../session-record";
 
@@ -21,44 +21,6 @@ function session(overrides: Partial<CanvasSessionRecord> = {}): CanvasSessionRec
   };
 }
 
-describe("applyAskToSession", () => {
-  it("names an untitled conversation after the first thing asked of it", () => {
-    const next = applyAskToSession(session(), "perbaiki resume yang putus di tengah", 5_000);
-    expect(next.title).toBe("perbaiki resume yang putus di tengah");
-    expect(next.titleSource).toBe("prompt");
-  });
-
-  it("keeps the first ask as the title while the preview follows the latest one", () => {
-    const first = applyAskToSession(session(), "perbaiki resume", 5_000);
-    const second = applyAskToSession(first, "sekarang tambahkan tesnya", 6_000);
-    expect(second.title).toBe("perbaiki resume");
-    expect(second.lastPrompt).toBe("sekarang tambahkan tesnya");
-  });
-
-  it("never overwrites a title a human chose", () => {
-    const renamed = session({ title: "Refactor sesi", titleSource: "manual" });
-    const next = applyAskToSession(renamed, "apa kabar", 5_000);
-    expect(next.title).toBe("Refactor sesi");
-    expect(next.titleSource).toBe("manual");
-  });
-
-  it("counts the turn and moves the activity clock", () => {
-    const next = applyAskToSession(session({ turnCount: 2 }), "lanjut", 9_000);
-    expect(next.turnCount).toBe(3);
-    expect(next.lastActivityAt).toBe(9_000);
-  });
-
-  it("ignores an empty ask rather than blanking a good title", () => {
-    const row = session({ title: "perbaiki resume", lastPrompt: "perbaiki resume" });
-    expect(applyAskToSession(row, "   \n ", 9_000)).toBe(row);
-  });
-
-  it("flattens a pasted block into one line", () => {
-    const next = applyAskToSession(session(), "baris satu\n\n  baris dua", 5_000);
-    expect(next.title).toBe("baris satu baris dua");
-  });
-});
-
 describe("titleFromAsk", () => {
   it("truncates at a word boundary", () => {
     const title = titleFromAsk(
@@ -74,53 +36,43 @@ describe("titleFromAsk", () => {
   });
 });
 
-describe("recordSessionAsk", () => {
-  it("persists the updated row", async () => {
-    const store = createInMemoryCanvasSessionStore();
-    const row = session();
-    await store.upsert(row);
+/** The row after `ask`, as it is stored, and how many times it was written. */
+async function named(row: CanvasSessionRecord, ask: string) {
+  const store = createInMemoryCanvasSessionStore();
+  await store.upsert(row);
+  let writes = 0;
+  const counting = { ...store, upsert: async (s: CanvasSessionRecord) => { writes += 1; await store.upsert(s); } };
+  await nameSessionFromAsk(counting, row, ask);
+  return { ...(await store.list("cp_1"))[0], writes };
+}
 
-    await recordSessionAsk(store, row, "perbaiki resume", 5_000);
-
-    const [saved] = await store.list("cp_1");
-    expect(saved.title).toBe("perbaiki resume");
-    expect(saved.lastPrompt).toBe("perbaiki resume");
-    expect(saved.turnCount).toBe(1);
+describe("nameSessionFromAsk", () => {
+  it("names an untitled conversation after the first thing asked of it", async () => {
+    expect(await named(session(), "perbaiki resume\n\n  yang putus")).toMatchObject({ title: "perbaiki resume yang putus", titleSource: "prompt" });
   });
 
-  it("does not write at all for an empty ask", async () => {
-    const store = createInMemoryCanvasSessionStore();
-    const row = session();
-    await store.upsert(row);
-    let writes = 0;
-    const counting = { ...store, upsert: async (s: CanvasSessionRecord) => { writes += 1; await store.upsert(s); } };
-
-    await recordSessionAsk(counting, row, "", 5_000);
-
-    expect(writes).toBe(0);
-  });
-});
-
-describe("escape residue never becomes a title", () => {
-  it("ignores a mouse report that reached the ask buffer", () => {
-    const row = session();
-    expect(applyAskToSession(row, "<0;50;20M<0;50;20m<0;41;21M", 5_000)).toBe(row);
+  it.each([
+    ["a title that is already real", session({ title: "perbaiki resume", titleSource: "prompt" }), "lanjut"],
+    ["a title a person chose", session({ titleSource: "manual" }), "apa kabar"],
+    ["an empty ask", session(), "  \n "],
+    ["a mouse report that reached the ask buffer", session(), "<0;50;20M<0;50;20m<0;41;21M"],
+  ])("writes nothing for %s", async (_name, row, ask) => {
+    expect(await named(row, ask)).toMatchObject({ title: row.title, writes: 0 });
   });
 
-  it("heals a row already titled with residue, on the next real ask", () => {
-    const stuck = session({ title: "<0;50;20M<0;50;20m<0;41;21M", titleSource: "auto" });
-    expect(applyAskToSession(stuck, "perbaiki resume", 5_000).title).toBe("perbaiki resume");
-  });
-
-  it("still accepts a short numeric answer", () => {
-    expect(applyAskToSession(session(), "2", 5_000).lastPrompt).toBe("2");
+  it("heals a title stuck on such a report, also in its shortened form", async () => {
+    expect((await named(session({ title: "<0;50;20M<0;50;20m<0;41;21M<0;4…" }), "buatkan pantun")).title).toBe("buatkan pantun");
   });
 });
 
-describe("a title stuck on residue heals even after truncation", () => {
-  it("recognises the truncated form the row actually stores", () => {
-    const stuck = session({ title: "<0;50;20M<0;50;20m<0;41;21M<0;4…", titleSource: "auto" });
-    expect(applyAskToSession(stuck, "buatkan pantun", 5_000).title).toBe("buatkan pantun");
+describe("renameSession", () => {
+  it("keeps the title a person typed, and ignores an empty one", async () => {
+    const store = createInMemoryCanvasSessionStore();
+    await store.upsert(session());
+    await renameSession(store, session(), "  ");
+    expect((await store.list("cp_1"))[0].titleSource).toBe("auto");
+    await renameSession(store, session(), " Resume fix ");
+    expect((await store.list("cp_1"))[0]).toMatchObject({ title: "Resume fix", titleSource: "manual" });
   });
 });
 

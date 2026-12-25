@@ -23,13 +23,8 @@ import { InspectorPanel, type ArrangeAction } from "../components/InspectorPanel
 import { resolveToolShortcut, shapeForTool, type CanvasTool } from "../services/canvas-tool";
 import { recordCapturedSession } from "../services/session-sync";
 import { canvasSessionStore } from "../services/session-store";
-import { agentSessionControlRegistry } from "../services/session-control-registry";
-import type { CanvasSessionRecord } from "../services/session-record";
-import { attachSessionToNode } from "../services/session-mutations";
-import type { SessionNotice } from "../services/session-verdict-copy";
 import { boundsWithRunMargin, fitInsideRunMargin, nodeRect, runGroupArrangeMargin, runGroupDrop, runGroupsOf, runMemberLabel } from "../services/run-group";
 import { isRunNodeActive } from "../services/run-node-activity";
-import { useSessionDispatch } from "../hooks/useSessionDispatch";
 import { CanvasAddProjectPanel } from "../components/panels/CanvasAddProjectPanel";
 import { applyShapeStylePatch, cycleSelectBehind, textToolEditTarget } from "../services/canvas-shape";
 import { applySelectionElevation } from "../services/canvas-node-elevation";
@@ -482,54 +477,33 @@ export function CanvasPage() {
 
   // Read through a ref, never a dep: `persistAgentSession` must keep a stable identity (see below),
   // and it only ever runs after a capture, long after the current render committed.
-  // Handles by node id, so a session row can say "Rowan · …" instead of a bare session title.
-  const agentNamesByNodeId = useMemo(() => {
-    const names: Record<string, string | undefined> = {};
-    for (const node of nodes) {
-      if (node.type !== "agent") continue;
-      const name = (node.data as { name?: string }).name;
-      if (name) names[node.id] = name;
-    }
-    return names;
-  }, [nodes]);
-
   const nodesRefForSessions = useRef(nodes);
   nodesRefForSessions.current = nodes;
   const activeProjectIdRefForSessions = useRef(activeProjectId);
   activeProjectIdRefForSessions.current = activeProjectId;
 
-  // Persist a live agent's freshly minted session id onto its node so the next reopen resumes it
-  // (ADR-0027 Phase 5). Stable identity so LiveAgentNode's one-shot persist effect doesn't re-fire.
-  //
-  // Dual-write (`plans/codecanvas-session-widget/`, Slice 01): the same fact also goes to
-  // `codecanvas_sessions`, where it can be listed, titled, and counted. The node pointer stays the
-  // one LiveAgentNode reads to decide on `--resume`; the table is not load-bearing yet. A failure
-  // here must therefore never disturb the pointer write, which is why it is fired and forgotten.
+  // Keep the conversation a live agent is in on its node, so the next reopen resumes it (ADR-0027
+  // Phase 5), and keep a row for its title. Stable identity so LiveAgentNode's effects don't re-fire.
   const persistAgentSession = useCallback(
-    async (nodeId: string, sessionId: string): Promise<boolean> => {
+    async (nodeId: string, sessionId: string, exact = false): Promise<boolean> => {
       const projectId = activeProjectIdRefForSessions.current;
       const node = nodesRefForSessions.current.find((n) => n.id === nodeId);
       const data = (node?.data ?? {}) as {
         runner?: string;
-        runnerCommand?: string;
-        account?: string;
         cwd?: string;
         name?: string;
         assignedWorktreePath?: string | null;
       };
 
-      if (projectId) {
+      if (projectId && sessionId) {
         try {
           const outcome = await recordCapturedSession({
             store: canvasSessionStore,
             projectId,
             nodeId,
             providerSessionId: sessionId,
+            exact,
             runner: data.runner,
-            // A `custom` runner's type cannot name its command, so the row has to carry it or no
-            // node can ever be rebuilt from it (`plans/codecanvas-session-refactor/issues/03`).
-            runnerCommand: data.runnerCommand ?? null,
-            account: data.account ?? null,
             cwd: data.assignedWorktreePath || data.cwd || "",
             worktreePath: data.assignedWorktreePath ?? null,
             agentName: data.name,
@@ -538,8 +512,7 @@ export function CanvasPage() {
           // Writing the pointer anyway would make both nodes resume the same transcript.
           if (outcome.kind === "claimed-elsewhere") return false;
         } catch (error) {
-          // Any other failure is the table's problem, not the node's. The pointer is still what
-          // drives resume today (Slice 01), so a store outage must not cost the user their session.
+          // Any other failure costs a title. The id on the node is what resumes.
           console.warn("[canvas] session row not recorded:", error);
         }
       }
@@ -550,91 +523,10 @@ export function CanvasPage() {
     [patchNodeData],
   );
 
-  /**
-   * Point a node at a different conversation (Session Widget, Slice 04).
-   *
-   * Deliberately NOT `persistAgentSession`: that one records an id a CLI just created, and its
-   * empty-string case marks a session dead. Switching away from a conversation must leave it
-   * resumable — you are stepping out of it, not losing it.
-   */
-  const switchAgentSession = useCallback(
-    (nodeId: string, providerSessionId: string | null) => {
-      patchNodeData(nodeId, { resumeSessionId: providerSessionId ?? "" });
-
-      const projectId = activeProjectIdRefForSessions.current;
-      if (!projectId) return;
-      void (async () => {
-        try {
-          const rows = await canvasSessionStore.list(projectId);
-          for (const row of rows.filter((r) => r.nodeId === nodeId)) {
-            const isTarget = Boolean(providerSessionId) && row.providerSessionId === providerSessionId;
-            const next = isTarget ? "live" : row.status === "live" ? "resumable" : row.status;
-            if (next !== row.status) await canvasSessionStore.upsert({ ...row, status: next });
-          }
-        } catch (error) {
-          // Status is a cache; a failure here costs a label, never the switch itself.
-          console.warn("[canvas] session status not updated after switch:", error);
-        }
-      })();
-    },
-    [patchNodeData],
-  );
-
-  /**
-   * Move a Claude node to another account. The node relaunches on it and resumes the same
-   * conversation; the live session row follows, so a node rebuilt from it keeps the new account.
-   */
+  /** Move a Claude node to another account. The node relaunches on it and resumes the same conversation. */
   const switchAgentAccount = useCallback(
-    (nodeId: string, account: string) => {
-      patchNodeData(nodeId, { account });
-      const projectId = activeProjectIdRefForSessions.current;
-      if (!projectId) return;
-      void (async () => {
-        try {
-          const rows = await canvasSessionStore.list(projectId);
-          for (const row of rows.filter((r) => r.nodeId === nodeId && r.status === "live")) {
-            await canvasSessionStore.upsert({ ...row, account });
-          }
-        } catch (error) {
-          // The node holds the account the next launch uses; the row only matters for a rebuild.
-          console.warn("[canvas] session row account not updated:", error);
-        }
-      })();
-    },
+    (nodeId: string, account: string) => patchNodeData(nodeId, { account }),
     [patchNodeData],
-  );
-
-  /**
-   * Step the focused agent node to its previous/next conversation.
-   *
-   * Silent no-ops on purpose when there is nothing to do: a node with one session, a node that is
-   * not an agent, or no selection at all. A hotkey that beeps at you for pressing it on the wrong
-   * node teaches you not to press it.
-   */
-  /**
-   * Filled in below, once the dispatcher exists. A ref and not a dependency because this callback is
-   * registered as a hotkey handler and must keep a stable identity.
-   */
-  const dispatchSessionRef = useRef<((session: CanvasSessionRecord) => Promise<void>) | null>(null);
-  const cycleFocusedNodeSession = useCallback(
-    (direction: 1 | -1) => {
-      const nodeId = selectedNodeIdRef.current;
-      if (!nodeId) return;
-      const control = agentSessionControlRegistry.get(nodeId);
-      if (!control) return;
-
-      const sessions = control.sessions().filter((s) => s.status !== "dead");
-      if (sessions.length < 2) return;
-
-      const activeId = control.activeSessionId();
-      const index = sessions.findIndex((s) => s.id === activeId);
-      // Wraps, so a two-session node toggles between them with the same key.
-      const nextIndex = index < 0 ? 0 : (index + direction + sessions.length) % sessions.length;
-      const next = sessions[nextIndex];
-      // Through the dispatcher like every other surface, so a refusal here speaks too.
-      if (next && next.id !== activeId) void dispatchSessionRef.current?.(next);
-    },
-    [],
   );
 
   // ── Frames (Cmd+G creates one around the selection, any node kind; Cmd+Shift+G dissolves) ──
@@ -784,95 +676,9 @@ export function CanvasPage() {
   const viewportMotion = useCanvasViewportMotionSnapshot();
   const { focusCanvasNodes, focusCanvasNode, revealCanvasNodes } = useCanvasFocusCommands({ flowInstance, focusNode, readDock });
 
-  /**
-   * Give a detached conversation a node to run on (Session Widget, Slice 05).
-   *
-   * The node is rebuilt from what the session itself remembers — its runner and the handle its
-   * title carries — so attaching does not require the deleted node to still exist anywhere. The
-   * session id is written straight onto the new node, which is what makes its first launch a
-   * resume rather than a fresh start.
-   *
-   * **Declared here, below `useCanvasFocusCommands`, and not beside the other session callbacks.**
-   * A `useCallback` dependency array is evaluated during render, so listing `focusCanvasNode` above
-   * the hook that produces it throws "Cannot access 'focusCanvasNode' before initialization" — a
-   * temporal dead zone, not a hoisting-friendly function declaration. Moving the callback up to sit
-   * with its siblings would reintroduce it.
-   */
-  const createNodeForSession = useCallback(
-    (session: CanvasSessionRecord): string | null => {
-      const handle = session.title.split(" · ")[0]?.trim();
-      const nodeId = addAgentNode({
-        id: crypto.randomUUID(),
-        name: handle && handle.length <= 24 ? handle : "Agent",
-        model: "",
-        prompt: "",
-        appliedSkills: [],
-        updatedAt: Date.now(),
-      });
-      if (!nodeId) return null;
-      patchNodeData(nodeId, {
-        runner: session.runner,
-        ...(session.runnerCommand ? { runnerCommand: session.runnerCommand } : {}),
-        ...(session.account ? { account: session.account } : {}),
-        cwd: session.cwd,
-        ...(session.worktreePath ? { assignedWorktreePath: session.worktreePath } : {}),
-        ...(session.providerSessionId ? { resumeSessionId: session.providerSessionId } : {}),
-      });
-      focusCanvasNode(nodeId);
-      return nodeId;
-    },
-    [addAgentNode, patchNodeData, focusCanvasNode],
-  );
-
-  /**
-   * One owner for "what happens when a session row is pressed"
-   * (`plans/codecanvas-session-refactor/issues/02` and `/03`).
-   *
-   * The popover, the ⌘K rows and the cycle hotkeys all call `dispatchSession` and nothing else.
-   * Refusals arrive as a sentence in the shared canvas notice strip — deliberately an
-   * existing channel, not a second toast system — and `needs-you` is asked inside the pressed row of
-   * the Sessions list before anything is destroyed.
-   */
-  const [sessionNotice, setSessionNotice] = useState<SessionNotice | null>(null);
-  useEffect(() => { if (closeError) setSessionNotice({ kind: "error", text: closeError }); }, [closeError]);
-  const [sessionConfirm, setSessionConfirm] = useState<{
-    session: CanvasSessionRecord;
-    settle: (go: boolean) => void;
-  } | null>(null);
-  const adoptSession = useCallback(
-    async (session: CanvasSessionRecord): Promise<string | null> => {
-      const nodeId = createNodeForSession(session);
-      if (!nodeId) return null;
-      try {
-        await attachSessionToNode(canvasSessionStore, session, nodeId);
-      } catch (error) {
-        // The node exists and carries the pointer either way; only the row's ownership is unsaved.
-        console.warn("[canvas] session not attached:", error);
-      }
-      return nodeId;
-    },
-    [createNodeForSession],
-  );
-  const { dispatch: dispatchSession } = useSessionDispatch({
-    projectId: activeProjectId,
-    focusNode: focusCanvasNode,
-    adoptSession,
-    notify: setSessionNotice,
-    confirmNeedsYou: useCallback(
-      (session: CanvasSessionRecord) =>
-        new Promise<boolean>((resolve) =>
-          setSessionConfirm({
-            session,
-            settle: (go) => {
-              setSessionConfirm(null);
-              resolve(go);
-            },
-          }),
-        ),
-      [],
-    ),
-  });
-  dispatchSessionRef.current = dispatchSession;
+  /** One line about the board, in the shared notice strip. */
+  const [canvasNotice, setCanvasNotice] = useState<{ kind: "info" | "error"; text: string } | null>(null);
+  useEffect(() => { if (closeError) setCanvasNotice({ kind: "error", text: closeError }); }, [closeError]);
 
   // A run requested from the Agents page (which cannot call `addAgentNode` — that is a canvas
   // hook) arrives as a one-shot intent and is consumed here, then focused: starting something
@@ -1305,11 +1111,6 @@ export function CanvasPage() {
       const current = selectedNodeIdRef.current;
       if (current) runCanvasCommand({ kind: "close-node", nodeId: current });
     },
-    // Move between the focused node's own conversations without opening anything
-    // (`plans/codecanvas-session-widget/`, Slice 04). Read from the registry at press time — a
-    // keystroke is an event, not a view, so there is nothing to subscribe to.
-    "session-prev": () => cycleFocusedNodeSession(-1),
-    "session-next": () => cycleFocusedNodeSession(1),
     // Walks the needs-you queue, oldest ask first (plans/honest-agent-status/ Slice 5).
     //
     // The queue is read from the registries HERE, at press time, rather than from the live-ticking
@@ -1722,7 +1523,7 @@ export function CanvasPage() {
     for (const change of changes) {
       runCanvasCommand({ kind: "patch-node", nodeId: change.runId, patch: { memberIds: change.memberIds } });
     }
-    if (notice) setSessionNotice({ kind: "info", text: notice });
+    if (notice) setCanvasNotice({ kind: "info", text: notice });
   }, [runCanvasCommand]);
   const {
     spaceNotice, commitFrameDrop,
@@ -2000,8 +1801,8 @@ export function CanvasPage() {
   // otherwise paint above the modal (native child webviews ignore DOM stacking).
   useCanvasOcclusionLock(settingsOpen, "lotus-settings-modal");
 
-  // Memory and Sessions draw from the corner's state into the Top Bar: their rows in the project
-  // menu, their popovers under the project pill. Elements, not refs: a portal needs to re-render when
+  // Memory draws from the corner's state into the Top Bar: its row in the project menu, its popover
+  // under the project pill. Elements, not refs: a portal needs to re-render when
   // its target mounts, and the menu's slot mounts only while that menu is open.
   const [topBarPopSlot, setTopBarPopSlot] = useState<HTMLElement | null>(null);
   const [projectMenuSlot, setProjectMenuSlot] = useState<HTMLElement | null>(null);
@@ -2166,7 +1967,6 @@ export function CanvasPage() {
                 listAppliedSkills: listApplied,
                 hasBrowserNode: hasBrowserNodeCb,
                 persistAgentSession,
-                switchAgentSession,
                 switchAgentAccount,
               })}
               edges={flowInjector.edges(edges, { onDelete: removeEdge, onLabelChange: updateEdgeLabel })}
@@ -2242,10 +2042,6 @@ export function CanvasPage() {
                 bounds={viewportZoomBounds}
                 nodeCount={nodes.length}
                 projectId={activeProjectId}
-                agentNames={agentNamesByNodeId}
-                onFocusNode={focusCanvasNode}
-                onDispatchSession={dispatchSession}
-                sessionConfirm={sessionConfirm}
                 slots={{ pop: topBarPopSlot, menu: projectMenuSlot }}
               />
             </ReactFlow>
@@ -2313,7 +2109,6 @@ export function CanvasPage() {
               // always wired, independent of the docked-layout preference below — so switch_project
               // etc. resolve for typed NL AND voice regardless of where the top controls live.
               appNav={canvasAppNav}
-              onDispatchSession={dispatchSession}
             />
             <CanvasDock
               dock={dock}
@@ -2375,13 +2170,13 @@ export function CanvasPage() {
                 {intake.notice}
               </div>
             ) : null}
-            {sessionNotice ? (
+            {canvasNotice ? (
               <div
-                className={`canvas-workflow-save-notice canvas-workflow-save-notice--${sessionNotice.kind}`}
-                role={sessionNotice.kind === "error" ? "alert" : "status"}
-                onClick={() => setSessionNotice(null)}
+                className={`canvas-workflow-save-notice canvas-workflow-save-notice--${canvasNotice.kind}`}
+                role={canvasNotice.kind === "error" ? "alert" : "status"}
+                onClick={() => setCanvasNotice(null)}
               >
-                {sessionNotice.text}
+                {canvasNotice.text}
               </div>
             ) : null}
             {addProjectOpen ? (

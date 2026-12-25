@@ -55,7 +55,7 @@ import { liveAgentPresentation } from "../../services/live-agent-presentation";
 import { shouldPublishStalled } from "../../services/stalled-guard";
 import { noteAgentAsk } from "../../services/agent-ask";
 import { paneAskBuffer } from "../../services/pane-ask-buffer";
-import { recordSessionAsk, refineSessionTitle } from "../../services/session-activity";
+import { nameSessionFromAsk, refineSessionTitle } from "../../services/session-activity";
 import { agentTurnRegistry } from "../../services/agent-turn-registry";
 import { runnerTurnCapability } from "../../services/runner-capability";
 import { useAgentAnsweredAt, useAgentTurnFact } from "../../hooks/useAgentTurnFact";
@@ -73,12 +73,10 @@ import { destroyPersistentPty, hasPersistentPty, hasRunnerLaunched, markRunnerLa
 import { canvasWritePersona } from "@/lib/tauri/codecanvas";
 import { shouldStartDormant } from "../../services/session-dormancy";
 import { resumeCapability } from "../../services/session-resume-capability";
-import { agentSessionControlRegistry } from "../../services/session-control-registry";
 import { canvasSessionStore } from "../../services/session-store";
 import { CanvasDormantAgentCard } from "../sessions/CanvasDormantAgentCard";
-import type { RelaunchIntent } from "../../services/session-relaunch";
-import { createSessionControlHandle } from "../../services/session-control-handle";
-import { useNodeSessions } from "../../hooks/useNodeSessions";
+import { conversationFollow } from "../../services/conversation-follow";
+import { useNodeConversation } from "../../hooks/useNodeConversation";
 import { ChatAccountPicker, useClaudeAccountChoices } from "@/modules/chat/ui/ChatAccount";
 import { runnerRegistryCache } from "@/lib/runner-registry-cache";
 import {
@@ -133,7 +131,7 @@ const LIVE_AGENT_READY_QUIET_MS = 4_000;
  * surface is the shared `<CanvasPtyViewport>`; the header is the persona identity + coordination handle.
  */
 export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }: NodeProps) {
-  const { name, model, cwd, permissionMode, runner, initialTask, resumeSessionId, account, projectId, onPersistSession, onSwitchSession, onSwitchAccount, dispatchCommand, onClose } =
+  const { name, model, cwd, permissionMode, runner, initialTask, resumeSessionId, account, projectId, onPersistSession, onSwitchAccount, dispatchCommand, onClose } =
     data as CanvasAgentNodeData;
   // Set only by a spawn that chose one (the phone's summon sheet); the blank draft carries none.
   const effort = (data as Record<string, unknown>).effort as string | undefined;
@@ -197,13 +195,13 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
   );
   // A fresh launch on a resume-enabled runner: capture the session id the CLI creates so reopen resumes.
   // Capture diffs Claude's transcript dir, so only a Claude-family runner may use it.
-  const shouldCaptureSession = !resumeSessionId && resumeEnabled
-    && capturesFromClaudeTranscripts(runnerType, Boolean(runnerConfig?.claude_family));
+  // Codex is left out of both: its hooks run in one shared daemon and can name another pane.
+  const readsClaudeConversations = resumeEnabled && capturesFromClaudeTranscripts(runnerType, Boolean(runnerConfig?.claude_family));
+  const shouldCaptureSession = !resumeSessionId && readsClaudeConversations;
   const assignedWorktreePath = (data as Record<string, unknown>).assignedWorktreePath as string | undefined;
   const runCwd = assignedWorktreePath || cwd;
   const projectMemory = useCodeCanvasAgentMemoryPrompt({ projectId, nodeId: id, limit: 16 });
-  // This node's own conversations, for the header chip and its list (Session Widget, Slice 03).
-  const nodeSessions = useNodeSessions(projectId, id, { activeProviderSessionId: resumeSessionId });
+  const { conversation: activeSession, refresh: refreshConversation } = useNodeConversation(projectId, resumeSessionId);
 
   const lodTier = useCanvasLodTier();
   const collapsed = lodTier !== "full";
@@ -622,9 +620,7 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
       const ask = paneAskBuffer.note(agentPaneId, data);
       if (!ask) return;
       noteAgentAsk(agentPaneId, ask);
-      // The same ask, made durable on the session row (`services/session-activity.ts`). Without
-      // this the corner popover lists every conversation as "sesi baru" with no turns, forever —
-      // the row is written at capture and nothing ever touched it again.
+      // The same ask names the conversation (`services/session-activity.ts`).
       rememberAskRef.current(ask);
     };
     ptyWriteRef.current = (data: string) => {
@@ -650,45 +646,31 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
   shiftEnterSequenceRef.current = resolveLiveAgentShiftEnterSequence(runnerType, runnerConfig?.claude_family);
 
   /**
-   * Point this node at another conversation and start its runner again (Session Widget, Slice 04).
+   * Start the runner again on a fresh conversation: the one it was asked to resume is gone.
    *
-   * The order below is the whole safety of the move, and each step is load-bearing:
+   * The order is the safety of the move:
    *
-   * 1. **hold first.** `usePtySession`'s connect effect re-runs on a `hold` change; holding stops it
-   *    before the thing it is attached to disappears.
-   * 2. **destroy the pooled PTY.** Without this the effect would find the key still pooled and
-   *    REATTACH to the old CLI, handing the node new arguments and the previous process.
-   * 3. **re-arm the launch guards.** They are one-shot per mount by design, and this is the one
-   *    place that legitimately un-fires them. `capturedRef` and the baseline matter as much as
-   *    `startedRef`: a fresh conversation writes a new transcript, and a stale baseline would make
-   *    the capture think it had already seen it.
-   * 4. **ask the board for the new pointer**, then release the hold only once that value has come
-   *    back down as props — so the relaunch spawns against the arguments we actually intended.
-   *
-   * `rejectedSessionIdsRef` is deliberately NOT cleared: an id that belongs to another node still
-   * belongs to it after a relaunch.
+   * 1. **hold first**, so `usePtySession`'s connect effect stops before its PTY disappears.
+   * 2. **destroy the pooled PTY**, or the effect would reattach to the old CLI.
+   * 3. **re-arm the launch guards.** They are one-shot per mount; a stale capture baseline would
+   *    also make the new transcript look like an old one.
+   * 4. **ask the board to drop the id**, and release the hold only once that came back as props.
    */
-  const commitRelaunch = useCallback(
-    (intent: RelaunchIntent) => {
-      // Judging happens in `createSessionControlHandle` now, before anything here runs — that split
-      // is what makes `needs-you` enforceable (`plans/codecanvas-session-refactor/issues/02`).
-      if (!onSwitchSession) return;
+  const restartFresh = useCallback(() => {
+    if (!onPersistSession) return;
+    setRelaunching(true);
+    destroyPersistentPty(agentPaneId);
+    startedRef.current = false;
+    capturedRef.current = false;
+    captureBaselineRef.current = null;
+    preArmBufferRef.current = "";
+    controllerRef.current = null;
+    pendingRelaunchRef.current = "";
+    void onPersistSession(id, "");
+  }, [onPersistSession, agentPaneId, id]);
 
-      const nextPointer =
-        intent.kind === "resume" ? intent.session.providerSessionId ?? "" : "";
-
-      setRelaunching(true);
-      destroyPersistentPty(agentPaneId);
-      startedRef.current = false;
-      capturedRef.current = false;
-      captureBaselineRef.current = null;
-      preArmBufferRef.current = "";
-      controllerRef.current = null;
-      pendingRelaunchRef.current = nextPointer;
-      onSwitchSession(id, intent.kind === "resume" ? intent.session.providerSessionId ?? null : null);
-    },
-    [onSwitchSession, agentPaneId, id],
-  );
+  const restartFreshRef = useRef(restartFresh);
+  restartFreshRef.current = restartFresh;
 
   // The other half of the handshake: the hold lifts only when the pointer we asked for has actually
   // arrived as props. Releasing it on a timer instead would race the board's state update and spawn
@@ -700,13 +682,12 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
       pendingRelaunchRef.current = null;
       pendingAccountRef.current = null;
       setRelaunching(false);
-      void nodeSessions.refresh();
     }
-  }, [relaunching, resumeSessionId, account, nodeSessions]);
+  }, [relaunching, resumeSessionId, account]);
 
   /**
    * Move this node to another Claude account (mockups/account-picker-everywhere.html, decision 5):
-   * the same sequence as `commitRelaunch`, keeping the conversation pointer and changing the account,
+   * the same sequence as `restartFresh`, keeping the conversation pointer and changing the account,
    * so the runner comes back with `--resume` on the new login. A dormant node has no process; it
    * only takes the account for its next start.
    */
@@ -733,19 +714,6 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
   const [claudeAccounts, refreshAccounts] = useClaudeAccountChoices(account ?? null, Boolean(resumeSessionId));
   const currentAccount = account ?? claudeAccounts.find((a) => a.inUse)?.account ?? null;
 
-  /**
-   * Publish this node's session controls so the corner popover, ⌘K, and the cycle hotkeys can act on
-   * it. Registered through refs so the handle identity stays stable — a handle that changed on every
-   * render would churn the registry on a busy pane.
-   */
-  const dormantRef = useRef(dormant);
-  dormantRef.current = dormant;
-  const activeSession = nodeSessions.activeSessionId
-    ? nodeSessions.sessions.find((s) => s.id === nodeSessions.activeSessionId)
-    : undefined;
-  const nodeSessionsRef = useRef(nodeSessions);
-  nodeSessionsRef.current = nodeSessions;
-
   // The first reply settled on a title that is still the raw first ask: a model names it, once per
   // conversation, from the same transcript a Code pane is named from. Silent on failure — the ask
   // stays up, and Regenerate in the title menu is the manual retry.
@@ -759,119 +727,50 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
     refinedRef.current.add(activeSession.id);
     const provider = runnerType === "codex" ? "codex" : "claude";
     void refineSessionTitle(canvasSessionStore, activeSession, async () => (await generatePaneTitle({ paneId: agentPaneId, provider })).title)
-      .then((next) => { if (next) void nodeSessionsRef.current.refresh(); })
+      .then((next) => { if (next) refreshConversation(); })
       .catch((error: unknown) => console.warn("[canvas] session title not refined:", error));
-  }, [presentation.status, activeSession, runnerType, agentPaneId]);
+  }, [presentation.status, activeSession, runnerType, agentPaneId, refreshConversation]);
 
   /**
-   * Fold the operator's ask into the session row this node is running.
-   *
-   * Held in a ref because the write choke point is rebuilt on every render and must not carry a
-   * stale session list. Silent on failure by design: a title is never worth disturbing a live agent
-   * over, and the row is rewritten by the next ask anyway.
+   * Name an untitled conversation after its first ask. Held in a ref because the write choke point is
+   * rebuilt on every render. Silent on failure: a title is never worth disturbing a live agent over.
    */
   const rememberAskRef = useRef<(ask: string) => void>(() => {});
   /**
-   * The ask made before the conversation had a row to write it to.
-   *
-   * Session-id capture works by diffing the CLI's transcript directory, and the CLI writes that
-   * transcript in response to the FIRST prompt — so on a brand-new node the opening ask always
-   * arrives before there is any session to attach it to. That ask is precisely the one worth
-   * keeping: it is what the thread gets named after. Held here until the row appears.
+   * The ask that opens a conversation always comes before its row: the CLI makes the transcript in
+   * answer to it. It waits here for the row, because it is what the conversation is named after.
    */
   const pendingAskRef = useRef<string | null>(null);
-  const writeAsk = useCallback((ask: string) => {
-    const { sessions, activeSessionId } = nodeSessionsRef.current;
-    const active = activeSessionId ? sessions.find((s) => s.id === activeSessionId) : undefined;
-    if (!active) {
-      // Only the first unattached ask is held. A later one would overwrite the title the operator
-      // will recognise the thread by, and the preview is refreshed from the live row anyway.
-      pendingAskRef.current ??= ask;
-      return;
-    }
-    const queued = pendingAskRef.current;
-    pendingAskRef.current = null;
-    void (async () => {
-      let row = active;
-      if (queued) row = await recordSessionAsk(canvasSessionStore, row, queued);
-      const next = await recordSessionAsk(canvasSessionStore, row, ask);
-      if (next !== active) void nodeSessionsRef.current.refresh();
-    })().catch(() => {});
-  }, []);
-  rememberAskRef.current = writeAsk;
-
-  // Flush the held opening ask the moment capture gives the conversation a row.
+  const lastAskRef = useRef<string | null>(null);
+  rememberAskRef.current = (ask) => {
+    lastAskRef.current = ask;
+    if (!activeSession) pendingAskRef.current ??= ask;
+  };
   useEffect(() => {
-    if (!pendingAskRef.current) return;
-    const { sessions, activeSessionId } = nodeSessions;
-    const active = activeSessionId ? sessions.find((s) => s.id === activeSessionId) : undefined;
-    if (!active) return;
-    const queued = pendingAskRef.current;
+    const ask = pendingAskRef.current;
+    if (!ask || !activeSession) return;
     pendingAskRef.current = null;
-    void recordSessionAsk(canvasSessionStore, active, queued)
-      .then((next) => {
-        if (next !== active) void nodeSessions.refresh();
-      })
+    void nameSessionFromAsk(canvasSessionStore, activeSession, ask)
+      .then((next) => { if (next !== activeSession) refreshConversation(); })
       .catch(() => {});
-  }, [nodeSessions]);
-  const relaunchRef = useRef(commitRelaunch);
-  relaunchRef.current = commitRelaunch;
-  const canSwitchRef = useRef(Boolean(onSwitchSession));
-  canSwitchRef.current = Boolean(onSwitchSession);
-  const projectIdRef = useRef(projectId);
-  projectIdRef.current = projectId;
-  const sessionControl = useMemo(
-    () =>
-      createSessionControlHandle({
-        sessions: () => nodeSessionsRef.current.sessions,
-        activeSessionId: () => nodeSessionsRef.current.activeSessionId,
-        // A node the board cannot hand a new pointer to is as unrunnable as one with no project,
-        // and `no-project` is the verdict that already says so.
-        facts: () => ({
-          projectId: canSwitchRef.current ? projectIdRef.current : null,
-          activeSessionId: nodeSessionsRef.current.activeSessionId,
-          awaitingAnswer: needsYouRef.current,
-        }),
-        isDormant: () => dormantRef.current,
-        wake: () => setDormant(false),
-        relaunch: (intent) => relaunchRef.current(intent),
-      }),
-    [],
-  );
-  useEffect(() => agentSessionControlRegistry.register(id, sessionControl), [id, sessionControl]);
+  }, [activeSession, refreshConversation]);
 
-  /**
-   * Keep the session row's status honest about this node's process.
-   *
-   * Only the CAPTURE path used to write `live`, and capture never runs for a resume — so continuing
-   * a conversation left its row saying "tersimpan" while it was demonstrably running, and the corner
-   * popover kept offering to resume something that already had a CLI. The node is the only place
-   * that knows the truth, so it says so.
-   *
-   * `status` stays a cache, never a durable fact: a force-quit writes nothing, which is what the
-   * startup reconciliation exists to clean up.
-   */
+  // `/clear` and `/resume` move the CLI to another conversation; the node follows it, so Resume opens
+  // the one that was really there (services/conversation-follow.ts).
+  const followRef = useRef<(conversationId: string) => void>(() => {});
   useEffect(() => {
-    if (!projectId || !resumeSessionId) return;
-    const connected = pty.status === "connected";
-    const ended = pty.status === "ended" || pty.status === "error";
-    if (!connected && !ended) return;
-    let active = true;
-    void canvasSessionStore
-      .list(projectId)
-      .then(async (rows) => {
-        if (!active) return;
-        const row = rows.find((r) => r.nodeId === id && r.providerSessionId === resumeSessionId);
-        if (!row) return;
-        const next = connected ? "live" : row.status === "live" ? "resumable" : row.status;
-        if (next === row.status) return;
-        await canvasSessionStore.upsert({ ...row, status: next, lastActivityAt: Date.now() });
-      })
-      .catch(() => {
-        // A status label is not worth disturbing a running agent over.
-      });
-    return () => { active = false; };
-  }, [projectId, resumeSessionId, pty.status, id]);
+    followRef.current = (conversationId) => {
+      if (!readsClaudeConversations || relaunching || conversationId === resumeSessionId) return;
+      // Its row does not exist yet, and the last ask is the one that opened it.
+      if (resumeSessionId) pendingAskRef.current = lastAskRef.current;
+      void onPersistSession?.(id, conversationId, true);
+    };
+  });
+  const followable = Boolean(projectId) && runnerConfig !== undefined;
+  useEffect(
+    () => (followable ? conversationFollow.follow(agentPaneId, (conversationId) => followRef.current(conversationId)) : undefined),
+    [followable, agentPaneId],
+  );
 
   // The line a dormant card shows: read once, when the node comes up asleep. A node that is running
   // has its terminal, so this never runs for it.
@@ -1275,12 +1174,7 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
       fallbackCommand,
       // The resumed conversation is gone. Clear the dead pointer, then relaunch: a direct spawn has
       // no shell to type a bare command into, so recovery is a fresh process, not a fresh line.
-      // `commitRelaunch` owns that sequence already — destroy the pooled PTY, re-arm the guards,
-      // and ask the board for the new (empty) pointer.
-      onResumeFailed: () => {
-        onPersistSession?.(id, "");
-        relaunchRef.current({ kind: "new" });
-      },
+      onResumeFailed: () => restartFreshRef.current(),
     });
     controllerRef.current = controller;
     // The one piece of launch traffic that IS an ask, taken from the spec rather than the stream.
@@ -1502,7 +1396,7 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
                 store={canvasSessionStore}
                 paneId={agentPaneId}
                 provider={runnerType === "codex" ? "codex" : "claude"}
-                onChanged={() => void nodeSessions.refresh()}
+                onChanged={refreshConversation}
               />
             ) : undefined
           }
@@ -1552,10 +1446,9 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
         <span ref={deliveryTargetRef} className="canvas-live-agent-delivery-target" data-canvas-agent-delivery-target={id} aria-hidden />
         {dormant && (
           <CanvasDormantAgentCard
-            title={nodeSessions.sessions.find((sx) => sx.id === nodeSessions.activeSessionId)?.title}
+            title={activeSession?.title}
             preview={dormantPreview.text}
             loadingPreview={dormantPreview.loading}
-            meta={nodeSessions.sessions.length > 1 ? `${nodeSessions.sessions.length} saved sessions` : null}
             onResume={() => setDormant(false)}
           />
         )}

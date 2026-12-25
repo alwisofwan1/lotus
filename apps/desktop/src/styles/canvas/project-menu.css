@@ -27,7 +27,7 @@
 }
 .canvas-project-now > .canvas-project-btn { height: 24px; font-size: var(--ds-t-meta); }
 
-/* The active project's own tools. Memory and Sessions are portalled into the slot. */
+/* The active project's own tools. Memory is portalled into the slot. */
 .canvas-project-tools { display: flex; gap: 4px; }
 .canvas-project-slot { display: contents; }
 .canvas-project-tool {

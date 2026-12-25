@@ -57,9 +57,7 @@ export interface CanvasNodeCallbacks {
   listAppliedSkills: (id: string) => string[];
   hasBrowserNode: (terminalId: string) => boolean;
   /** Persists a live agent's freshly minted session id onto its node for resume-on-reopen (ADR-0027 Phase 5). */
-  persistAgentSession?: (nodeId: string, sessionId: string) => void | Promise<boolean>;
-  /** Switch a node to another conversation and relaunch its runner (Session Widget, Slice 04). */
-  switchAgentSession?: (nodeId: string, providerSessionId: string | null) => void;
+  persistAgentSession?: (nodeId: string, sessionId: string, exact?: boolean) => void | Promise<boolean>;
   /** Move a Claude node to another account (mockups/account-picker-everywhere.html, decision 5). */
   switchAgentAccount?: (nodeId: string, account: string) => void;
 }
@@ -104,7 +102,6 @@ export function injectCanvasNodeCallbacks(nodes: Node[], edges: Edge[], cb: Canv
           // Definition skills ∪ skills dragged onto this node (Applied-Skill Guard).
           appliedSkills: [...new Set([...base, ...cb.listAppliedSkills(n.id)])],
           onPersistSession: cb.persistAgentSession,
-          onSwitchSession: cb.switchAgentSession,
           onSwitchAccount: cb.switchAgentAccount,
         },
       };

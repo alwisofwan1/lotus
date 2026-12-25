@@ -1,6 +1,5 @@
 import { isTauri } from "@/lib/tauri/runtime";
 import {
-  codecanvasDeleteSession,
   codecanvasListSessions,
   codecanvasUpsertSession,
 } from "@/lib/tauri/codecanvas";
@@ -25,7 +24,6 @@ export interface CanvasSessionStore {
    * (issue 07).
    */
   upsert(session: CanvasSessionRecord): Promise<void>;
-  remove(id: string): Promise<void>;
 }
 
 /** SQLite-backed store (production) — survives app restart and project close. */
@@ -33,7 +31,6 @@ export function createTauriCanvasSessionStore(): CanvasSessionStore {
   return {
     list: (projectId) => codecanvasListSessions(projectId),
     upsert: (session) => codecanvasUpsertSession(session),
-    remove: (id) => codecanvasDeleteSession(id),
   };
 }
 
@@ -59,9 +56,6 @@ export function createInMemoryCanvasSessionStore(): CanvasSessionStore {
         }
       }
       byId.set(session.id, { ...session });
-    },
-    async remove(id) {
-      byId.delete(id);
     },
   };
 }

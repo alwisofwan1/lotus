@@ -2,8 +2,7 @@
 
 import { generatePaneTitle } from "@/lib/tauri-api";
 import { ConversationTitle } from "@/modules/conversation-title/ConversationTitle";
-import { refineSessionTitle } from "../../services/session-activity";
-import { renameNodeSession } from "../../services/session-mutations";
+import { refineSessionTitle, renameSession } from "../../services/session-activity";
 import type { CanvasSessionRecord } from "../../services/session-record";
 import type { CanvasSessionStore } from "../../services/session-store";
 
@@ -13,7 +12,7 @@ interface NodeConversationTitleProps {
   /** The node's PTY pane id: Rust reads the conversation's transcript from it. */
   paneId: string;
   provider: "claude" | "codex";
-  /** Re-read the node's sessions after a write. */
+  /** Re-read the title after a write. */
   onChanged: () => void;
 }
 
@@ -34,7 +33,7 @@ export function NodeConversationTitle({ session, store, paneId, provider, onChan
       source={session.titleSource ?? "auto"}
       onRename={(title) => {
         const write = title
-          ? renameNodeSession(store, session, title)
+          ? renameSession(store, session, title)
           : // Back to automatic: unpinned now, named by the model when it answers.
             store.upsert({ ...session, titleSource: "auto" }).then(regenerate);
         void write.then(onChanged, (error: unknown) => console.warn("[conversation-title] node title failed:", error));

@@ -85,6 +85,9 @@ export function usePtySession(options: UsePtySessionOptions): PtyHandle {
   const { cwd, cols = 80, rows = 24, onOutput, onExit, location, paneId, canvasTerminalId, command, hold = false, persistKey, persistScope, claudeAccount = null } = options;
   // Stable key so a re-render with an identical argv array does not reconnect the PTY.
   const commandKey = command && command.length > 0 ? JSON.stringify(command) : "";
+  // A pooled session is started once: a later argv (the conversation it would resume moved) must not
+  // detach and attach it, which writes the whole transcript over a screen that already shows it.
+  const reconnectKey = persistKey ? "" : commandKey;
   // Track location via a stable JSON key so changes to nested fields trigger
   // reconnection without rerunning the effect on every parent render.
   const locationKey = location ? JSON.stringify(location) : "";
@@ -247,7 +250,7 @@ export function usePtySession(options: UsePtySessionOptions): PtyHandle {
     // location is captured via locationKey so deep changes to host/port/cwd
     // trigger reconnection while object identity churn alone does not.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cols, cwd, rows, locationKey, paneId, canvasTerminalId, commandKey, hold, persistKey, persistScope, claudeAccount]);
+  }, [cols, cwd, rows, locationKey, paneId, canvasTerminalId, reconnectKey, hold, persistKey, persistScope, claudeAccount]);
 
   return useMemo(
     () => ({

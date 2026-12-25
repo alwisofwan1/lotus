@@ -46,13 +46,6 @@ import { currentNamePool } from "@/lib/agent-naming";
 import type { DetectedCli } from "@/lib/tauri-api";
 import { adoptionShapeFor, cellLabel, type RemoteHostCell } from "../remote-host";
 import { buildRecentProjects, projectDisplayName } from "../recent-projects";
-import type { CanvasSessionRecord } from "../session-record";
-import { sessionMetaLine, sessionRowTitle } from "../session-view";
-import {
-  dispatchActionLabel,
-  planSessionDispatch,
-  type SessionBoardFacts,
-} from "../session-dispatch";
 import type { CodeCanvasProjectMeta } from "@/lib/tauri/codecanvas";
 import { GROUP_ORDER, HUE, type SheetItem } from "./command-sheet-model";
 
@@ -78,15 +71,6 @@ export interface CommandSheetInput {
   projects?: CodeCanvasProjectMeta[];
   activeProjectId?: string | null;
   onSelectProject?: (projectId: string) => void;
-  /** Sessions of the active project (`plans/codecanvas-session-widget/`, Slice 02). */
-  sessions?: CanvasSessionRecord[];
-  /**
-   * Press a session row. One entry point, because what a press means is the dispatcher's decision
-   * (`plans/codecanvas-session-refactor/issues/03`).
-   */
-  onDispatchSession?: (session: CanvasSessionRecord) => void;
-  /** Facts about the canvas being looked at, so a row's verb matches what will happen. */
-  sessionBoard?: SessionBoardFacts;
   /**
    * Cells the project's machine is already running under its own Standalone Host (ticket 11).
    *
@@ -183,9 +167,6 @@ export function buildCommandSheetItems({
   projects,
   activeProjectId,
   onSelectProject,
-  sessions,
-  onDispatchSession,
-  sessionBoard,
   hostCells,
   onAdoptCell,
   factoryRuns,
@@ -384,44 +365,6 @@ export function buildCommandSheetItems({
       hue: HUE.info,
       action: { kind: "custom", run: onOpenCanvases },
     });
-  }
-
-  // Sessions as ⌘K rows. The corner segment answers "what is there right now"; this answers "take
-  // me to that one" — typed and filtered, so it is not capped at what fits in a popover.
-  //
-  // Only sessions whose node is still on the board get a row: both actions act on a node, and a row
-  // that could not act would be a dead entry in the palette. Sessions detached from their node get
-  // rows when attaching one back exists (Slice 05).
-  if (sessions && sessions.length && onDispatchSession && sessionBoard) {
-    const dispatch = onDispatchSession;
-    const board = sessionBoard;
-    const nodeById = new Map(nodes.map((n) => [n.id, n]));
-    const now = Date.now();
-    for (const session of sessions) {
-      // The label comes from the same plan that decides what the row does, so a session whose node is
-      // not on this canvas gets a row too (it used to be skipped from the list entirely).
-      const plan = planSessionDispatch(session, board);
-      const label = dispatchActionLabel(plan);
-      if (!label) continue;
-      const node = session.nodeId ? nodeById.get(session.nodeId) : undefined;
-      const agentName = typeof node?.data?.name === "string" ? node.data.name : undefined;
-      const title = sessionRowTitle(session, agentName);
-      items.push({
-        id: `resume-session-${session.id}`,
-        title: `${label} ${title}`,
-        detail: sessionMetaLine(session, now),
-        // Indonesian words kept for search only: people type what they are used to.
-        keywords: `session conversation sesi ${session.runner} ${agentName ?? ""} ${session.title} open resume buka lanjut`,
-        group: "navigate",
-        tag: "GO",
-        Icon: MessagesSquare,
-        hue: HUE.agent,
-        action: {
-          kind: "custom",
-          run: () => dispatch(session),
-        },
-      });
-    }
   }
 
   if (projects && projects.length && onSelectProject) {

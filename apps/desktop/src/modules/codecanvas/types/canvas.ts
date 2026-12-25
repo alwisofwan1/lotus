@@ -865,16 +865,10 @@ export interface CanvasAgentNodeData {
    * adopt a conversation it does not own (Session Widget, Slice 07). Anything else means the id was
    * accepted; a caller may treat `undefined` (a listener that predates this contract) as accepted.
    */
-  onPersistSession?: (nodeId: string, sessionId: string) => void | Promise<boolean>;
   /**
-   * Point this node at a different conversation and relaunch its runner against it
-   * (`plans/codecanvas-session-widget/`, Slice 04). `null` starts a fresh conversation.
-   *
-   * Separate from {@link CanvasAgentNodeData.onPersistSession} on purpose: that one records an id
-   * the CLI just created, while this is a deliberate switch — and switching away from a session
-   * must leave it resumable, never mark it dead.
+   * `exact`: the CLI named the id itself, so it is never refused. An empty id clears it.
    */
-  onSwitchSession?: (nodeId: string, providerSessionId: string | null) => void;
+  onPersistSession?: (nodeId: string, sessionId: string, exact?: boolean) => void | Promise<boolean>;
   /** Move this Claude node to another account; the node relaunches and resumes its conversation there. */
   onSwitchAccount?: (nodeId: string, account: string) => void;
   dispatchCommand?: DispatchCanvasNodeCommand;

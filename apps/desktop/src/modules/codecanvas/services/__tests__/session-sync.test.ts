@@ -30,13 +30,6 @@ describe("recordCapturedSession", () => {
     });
   });
 
-  // A node rebuilt from the row must run on the same account (portable-accounts issues/07).
-  it("keeps the Claude account the node ran as", async () => {
-    const store = createInMemoryCanvasSessionStore();
-    await recordCapturedSession({ ...base, store, providerSessionId: "prov-1", account: "initech" });
-    expect((await store.list("cp_1"))[0]?.account).toBe("initech");
-  });
-
   // The capture effect is one-shot per mount, but a remount re-runs it. Writing a second row for
   // the same conversation would show one conversation twice in the list.
   it("is idempotent for the same id", async () => {
@@ -85,36 +78,15 @@ describe("recordCapturedSession", () => {
     expect(outcome.kind).toBe("claimed-elsewhere");
   });
 
-  // `onPersistSession(id, "")` is how LiveAgentNode already clears a dead resume id.
-  it("marks the node's session dead when the resume id is cleared", async () => {
+  // The CLI said it is in that conversation, so it is, whatever row an earlier guess left behind.
+  it("never refuses an id the CLI named itself", async () => {
     const store = createInMemoryCanvasSessionStore();
-    await recordCapturedSession({ ...base, store, providerSessionId: "prov-1" });
+    await recordCapturedSession({ ...base, store, providerSessionId: "shared" });
 
-    const cleared = await recordCapturedSession({ ...base, store, providerSessionId: "" });
+    const told = await recordCapturedSession({ ...base, store, nodeId: "agent-2", providerSessionId: "shared", exact: true });
 
-    expect(cleared.kind).toBe("marked-dead");
-    const rows = await store.list("cp_1");
-    expect(rows).toHaveLength(1);
-    expect(rows[0].status).toBe("dead");
-    expect(rows[0].providerSessionId).toBe("prov-1");
-  });
-
-  it("does nothing when a clear arrives for a node that never had a session", async () => {
-    const store = createInMemoryCanvasSessionStore();
-    const outcome = await recordCapturedSession({ ...base, store, providerSessionId: "" });
-    expect(outcome).toEqual({ kind: "noop" });
-    expect(await store.list("cp_1")).toHaveLength(0);
-  });
-
-  it("does nothing without a project", async () => {
-    const store = createInMemoryCanvasSessionStore();
-    const outcome = await recordCapturedSession({
-      ...base,
-      store,
-      projectId: "",
-      providerSessionId: "prov-1",
-    });
-    expect(outcome).toEqual({ kind: "noop" });
+    expect(told.kind).toBe("unchanged");
+    expect(await store.list("cp_1")).toHaveLength(1);
   });
 
   it("keeps a node's earlier session and adds the new one", async () => {

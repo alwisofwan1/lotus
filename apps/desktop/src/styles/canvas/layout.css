@@ -226,7 +226,7 @@
 .canvas-cc .canvas-cc-btn { width: var(--cc-control); height: var(--cc-control); }
 .canvas-topbar .canvas-topnav { height: var(--cc-bar-h); }
 .canvas-topnav .canvas-project-trigger { max-width: 14rem; }
-/* Memory / Sessions popovers open under the project pill (portalled in by CanvasCornerControls). */
+/* The Memory popover opens under the project pill (portalled in by CanvasCornerControls). */
 .canvas-topbar-pop-anchor { position: absolute; left: 0; top: 100%; width: 0; height: 0; }
 .canvas-topbar-pop { position: absolute; left: 0; top: 0.625rem; z-index: 40; }
 /* Narrow windows: drop the quiet extras first, then the Spaces (the Overview still reaches every Space). */

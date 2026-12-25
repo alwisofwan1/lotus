@@ -1,22 +1,14 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Panel } from "@xyflow/react";
-import { Brain, MessagesSquare } from "lucide-react";
+import { Brain } from "lucide-react";
 import { codecanvasMemoryArchiveExpired } from "@/lib/tauri/codecanvas";
 import { isTauri } from "@/lib/tauri/runtime";
 import { useCanvasZoomActions } from "./CanvasZoomControl";
 import { CanvasCornerControlBar } from "./CanvasCornerControlBar";
 import { CanvasProjectMemoryPanel } from "./memory/CanvasProjectMemoryPanel";
-import { CanvasSessionsPanel } from "./sessions/CanvasSessionsPanel";
 import { PROJECT_PANEL_DISMISS_ATTR } from "./CanvasProjectPanel";
-import { SESSION_LIST_TOGGLE_ATTR } from "./sessions/CanvasSessionList";
-import { useCanvasSessions } from "../hooks/useCanvasSessions";
-import { useNeedsYouQueue } from "../hooks/useNeedsYouQueue";
-import { useAgentStatusSnapshots } from "../hooks/useAgentStatusSnapshots";
-import { needsYouConfirmText } from "../services/session-verdict-copy";
-import type { CanvasSessionRecord } from "../services/session-record";
-import { agentSessionControlRegistry } from "../services/session-control-registry";
 import { useCodeCanvasProjectMemory } from "../hooks/useCodeCanvasProjectMemory";
 import type { CanvasViewportZoomBounds } from "../services/canvas-viewport-store";
 
@@ -24,36 +16,21 @@ interface Props {
   bounds: CanvasViewportZoomBounds;
   nodeCount: number;
   projectId: string | null | undefined;
-  /** Node handles by id, for naming session rows whose node is still on the board. */
-  agentNames?: Record<string, string | undefined>;
-  /** Takes the user to a node. Sessions use it to reach a running conversation. */
-  onFocusNode?: (nodeId: string) => void;
   /**
-   * Press a session row. The corner only decides where to look; what a press means belongs to the
-   * single dispatcher (`hooks/useSessionDispatch.ts`).
-   */
-  onDispatchSession: (session: CanvasSessionRecord) => void | Promise<void>;
-  /**
-   * A switch the dispatcher is holding until the user answers. It opens the Sessions list and is
-   * asked inside the pressed row, wherever the press came from (list, ⌘K, cycle hotkey).
-   */
-  sessionConfirm?: { session: CanvasSessionRecord; settle: (go: boolean) => void } | null;
-  /**
-   * Where Memory and Sessions draw: their rows go into the project menu's `menu` slot (null while
-   * that menu is closed) and their popovers into the Top Bar's `pop` slot. The corner itself keeps
-   * only zoom. Elements, not refs: a portal must re-render when its target mounts.
+   * Where Memory draws: its row goes into the project menu's `menu` slot (null while that menu is
+   * closed) and its popover into the Top Bar's `pop` slot. The corner itself keeps only zoom.
+   * Elements, not refs: a portal must re-render when its target mounts.
    */
   slots: { pop: HTMLElement | null; menu: HTMLElement | null };
 }
 
 /**
- * Zoom in the bottom-right corner, plus the project's Memory and Sessions, which live in the
- * project menu (Top Bar) and open as popovers under it. One owner for their state, wherever they draw.
+ * Zoom in the bottom-right corner, plus the project's Memory, which lives in the project menu (Top
+ * Bar) and opens as a popover under it.
  */
-export function CanvasCornerControls({ bounds, nodeCount, projectId, agentNames, onFocusNode, onDispatchSession, sessionConfirm, slots }: Props) {
+export function CanvasCornerControls({ bounds, nodeCount, projectId, slots }: Props) {
   const { zoom, handleFitAll, handleZoomIn, handleZoomOut } = useCanvasZoomActions(bounds, nodeCount);
   const [memoryOpen, setMemoryOpen] = useState(false);
-  const [sessionsOpen, setSessionsOpen] = useState(false);
   const hasProject = typeof projectId === "string" && projectId.length > 0;
   const memory = useCodeCanvasProjectMemory(hasProject ? projectId : null);
   const { refresh } = memory;
@@ -68,92 +45,9 @@ export function CanvasCornerControls({ bounds, nodeCount, projectId, agentNames,
     return () => { cancelled = true; };
   }, [hasProject, projectId, refresh]);
 
-  const sessions = useCanvasSessions(hasProject ? projectId : null);
-  const { refresh: refreshSessions } = sessions;
-
-  // Read from the registry at press time, not at render: a node can mount or leave while the
-  // popover is open, and a row must never promise something the board can no longer do.
-  const board = useMemo(
-    () => ({
-      projectId: hasProject ? projectId : null,
-      isRegistered: (nodeId: string) => Boolean(agentSessionControlRegistry.get(nodeId)),
-      isDormant: (nodeId: string) => agentSessionControlRegistry.get(nodeId)?.isDormant() ?? false,
-      activeSessionId: (nodeId: string) =>
-        agentSessionControlRegistry.get(nodeId)?.activeSessionId() ?? null,
-    }),
-    [hasProject, projectId],
-  );
-
-  // Agents waiting on a human, by node — the same queue as the Needs-you lane, nothing persisted.
-  const waiting = useNeedsYouQueue(useAgentStatusSnapshots());
-  const needsYouByNode = new Map(
-    waiting.filter((entry) => (entry.source ?? "agent") === "agent").map((entry) => [entry.id, entry]),
-  );
-
   const open = memoryOpen && hasProject;
-  const sessionsPopoverOpen = (sessionsOpen || Boolean(sessionConfirm)) && hasProject;
-  const confirmNodeId = sessionConfirm?.session.nodeId;
-  const confirm = sessionConfirm
-    ? {
-        sessionId: sessionConfirm.session.id,
-        text: needsYouConfirmText(
-          confirmNodeId ? agentNames?.[confirmNodeId] : undefined,
-          confirmNodeId ? needsYouByNode.get(confirmNodeId)?.headline : undefined,
-        ),
-        onAnswer: (go: boolean) => {
-          sessionConfirm.settle(go);
-          // Stay keeps the list open, so another row can be picked; Switch closes it.
-          setSessionsOpen(!go);
-        },
-      }
-    : null;
-  // Closing the list with a question pending is an answer: Stay.
-  const closeSessions = () => {
-    sessionConfirm?.settle(false);
-    setSessionsOpen(false);
-  };
-
-  // Read on open rather than on a timer: sessions change when an agent launches or a capture lands,
-  // which is rare next to how often this canvas re-renders.
-  useEffect(() => {
-    if (sessionsPopoverOpen) void refreshSessions();
-  }, [sessionsPopoverOpen, refreshSessions]);
-
-  const toggleMemory = () => { setMemoryOpen((value) => !value); setSessionsOpen(false); };
-  const toggleSessions = () => {
-    if (sessionsPopoverOpen) closeSessions();
-    else setSessionsOpen(true);
-    setMemoryOpen(false);
-  };
-  const popovers = (
-    <>
-      {sessionsPopoverOpen ? (
-        <div className="canvas-corner-memory-pop">
-          <CanvasSessionsPanel
-            sessions={sessions.sessions}
-            loading={sessions.loading}
-            error={sessions.error}
-            agentNames={agentNames}
-            board={board}
-            needsYouByNode={needsYouByNode}
-            confirm={confirm}
-            onTogglePinned={(session, pinned) => void sessions.setPinned(session, pinned)}
-            onDeleteSession={sessions.deleteSession}
-            onUndoDelete={sessions.undoDelete}
-            pendingDelete={sessions.pendingDelete}
-            onDispatchSession={(session) => {
-              // Take the user there first: work they cannot see reads as nothing happening.
-              if (session.nodeId && agentSessionControlRegistry.get(session.nodeId)) {
-                onFocusNode?.(session.nodeId);
-              }
-              setSessionsOpen(false);
-              void Promise.resolve(onDispatchSession(session)).then(() => refreshSessions());
-            }}
-            onClose={closeSessions}
-          />
-        </div>
-      ) : null}
-      {open ? (
+  const toggleMemory = () => setMemoryOpen((value) => !value);
+  const popover = open ? (
         <div className="canvas-corner-memory-pop">
           <CanvasProjectMemoryPanel
             open
@@ -171,30 +65,20 @@ export function CanvasCornerControls({ bounds, nodeCount, projectId, agentNames,
             onClose={() => setMemoryOpen(false)}
           />
         </div>
-      ) : null}
-    </>
-  );
+  ) : null;
 
-  // occlusion-exempt: the rows land inside the project menu (which holds the lock) and the popovers
+  // occlusion-exempt: the row lands inside the project menu (which holds the lock) and the popover
   // under the Top Bar, never over a node's native WebView by themselves.
   const hosted = (
     <>
-      {slots.pop && (open || sessionsPopoverOpen) ? createPortal(<div className="canvas-topbar-pop">{popovers}</div>, slots.pop) : null}
+      {slots.pop && popover ? createPortal(<div className="canvas-topbar-pop">{popover}</div>, slots.pop) : null}
       {slots.menu && hasProject
         ? createPortal(
-            <>
-              <button type="button" aria-expanded={sessionsPopoverOpen} className="canvas-project-tool" {...{ [PROJECT_PANEL_DISMISS_ATTR]: "", [SESSION_LIST_TOGGLE_ATTR]: "" }} onClick={toggleSessions}>
-                <MessagesSquare size={14} strokeWidth={1.9} aria-hidden />
-                <span>Sessions</span>
-                {needsYouByNode.size > 0 ? <i className="canvas-project-dot" data-tone="needs-you" role="img" aria-label="An agent needs you" /> : null}
-                {sessions.sessions.length > 0 ? <span className="canvas-project-tool-count">{sessions.sessions.length}</span> : null}
-              </button>
               <button type="button" aria-expanded={open} className="canvas-project-tool" {...{ [PROJECT_PANEL_DISMISS_ATTR]: "" }} onClick={toggleMemory}>
                 <Brain size={14} strokeWidth={1.9} aria-hidden />
                 <span>Memory</span>
                 {memory.items.length > 0 ? <span className="canvas-project-tool-count">{memory.items.length}</span> : null}
-              </button>
-            </>,
+              </button>,
             slots.menu,
           )
         : null}

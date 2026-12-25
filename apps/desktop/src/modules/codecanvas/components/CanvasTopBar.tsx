@@ -27,7 +27,7 @@ interface Props {
   dock?: Pick<CanvasAppNav, "onToggleDock" | "dockOpen" | "dockWaiting" | "dockChord">;
   onToggleFrameOverview?: () => void;
   frameOverviewOpen?: boolean;
-  /** Where Memory / Sessions draw (CanvasCornerControls portals into these). */
+  /** Where Memory draws (CanvasCornerControls portals into these). */
   slots?: ComponentProps<typeof CanvasControlCluster>["slots"];
 }
 

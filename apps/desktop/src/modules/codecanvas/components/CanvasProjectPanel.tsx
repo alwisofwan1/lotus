@@ -80,7 +80,7 @@ export function CanvasProjectPanel({
 
   useEffect(() => inputRef.current?.focus({ preventScroll: true }), []);
 
-  // Memory and Sessions are React children of another component, so their click is seen natively.
+  // Memory is a React child of another component, so its click is seen natively.
   useEffect(() => {
     const panel = panelRef.current;
     if (!panel) return;

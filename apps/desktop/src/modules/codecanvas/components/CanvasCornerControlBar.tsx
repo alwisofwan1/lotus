@@ -13,7 +13,7 @@ export interface CanvasCornerControlBarProps {
 }
 
 /**
- * The bottom-right zoom instrument, and nothing else: Memory and Sessions live in the project menu
+ * The bottom-right zoom instrument, and nothing else: Memory lives in the project menu
  * (Top Bar), so the corner stays quiet. Quiet-at-rest opacity is CSS-driven on the bar.
  */
 export const CanvasCornerControlBar = memo(function CanvasCornerControlBar({ zoom, bounds, onFitAll, onZoomIn, onZoomOut }: CanvasCornerControlBarProps) {

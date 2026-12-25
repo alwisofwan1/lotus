@@ -3,24 +3,14 @@ import type { CanvasSessionStore } from "./session-store";
 import { titleIsAssistantChatter } from "@/modules/codespace/services/pane-title/pane-title-normalizer";
 
 /**
- * What an ask does to a session row (2026-09-14).
+ * The title of a saved conversation: its first ask, then a model's, or a person's.
  *
- * **Why this exists.** The row was written once, at capture, and never touched again: every
- * conversation in the corner popover read `<agent> · sesi baru` with `0 turn`, days after the work
- * was done. The list was therefore unusable for its one job — telling one conversation from
- * another. Nothing was missing from the app, only from the row: `LiveAgentNode` already reconstructs
- * every ask from the PTY write stream for the headline (`pane-ask-buffer.ts`), and that is the one
- * choke point typing, paste, the submit queue and MCP dispatch all pass through. This module is
- * where that ask becomes durable.
- *
- * Pure on purpose. The writer below is four lines; the decisions — what the title becomes, when it
- * may be overwritten, how a prompt is shortened — are testable without a store, a node, or a PTY.
+ * The ask comes from the PTY write stream (`pane-ask-buffer.ts`), the one place that typing, paste,
+ * the submit queue and MCP dispatch all go through.
  */
 
 /** How much of an ask becomes the title. Long enough to be specific, short enough for one line. */
 export const SESSION_TITLE_MAX = 64;
-/** How much of an ask is kept as the preview line under it. */
-export const SESSION_PROMPT_MAX = 240;
 
 /**
  * Terminal escape residue that reached the ask buffer, not something anyone typed.
@@ -83,54 +73,27 @@ export function titleFromAsk(ask: string): string {
 }
 
 /**
- * Fold a new ask into a session row.
- *
- * Returns the same object when there is nothing to record, so a caller can skip the write — an
- * empty buffer must never cost a round trip to SQLite, and must never blank a good title.
- *
- * **A human's title is never overwritten.** `titleSource: "manual"` is a rename someone chose, and
- * the tenth ask of a conversation has no business undoing it. An `auto` title tracks only the FIRST
- * ask: a thread is named by what it was opened for, not by whatever was last said in it — that is
- * what the preview line underneath is for.
+ * Name a conversation after its first ask. Returns the same object when nothing was written: the
+ * title is a person's or already real, or the ask is not something a person typed.
  */
-export function applyAskToSession(
-  session: CanvasSessionRecord,
-  ask: string,
-  now: number = Date.now(),
-): CanvasSessionRecord {
-  const prompt = flatten(ask);
-  // Nothing typed, or nothing a person typed. Either way the row keeps what it had.
-  if (!prompt || looksLikeEscapeResidue(prompt)) return session;
-
-  const renameable = session.titleSource !== "manual" && isPlaceholderTitle(session.title);
-  return {
-    ...session,
-    title: renameable ? titleFromAsk(prompt) : session.title,
-    // `prompt` until the first reply settles; then a model refines it (`refineSessionTitle`).
-    titleSource: renameable ? "prompt" : session.titleSource ?? null,
-    lastPrompt: truncate(prompt, SESSION_PROMPT_MAX),
-    turnCount: (session.turnCount ?? 0) + 1,
-    lastActivityAt: now,
-  };
-}
-
-/**
- * Persist an ask against the row a node is currently running.
- *
- * Failures are swallowed by the caller, never here: bookkeeping must not be able to disturb an agent
- * mid-turn, but a silent catch inside this function would also hide a genuinely broken store from
- * its tests.
- */
-export async function recordSessionAsk(
+export async function nameSessionFromAsk(
   store: CanvasSessionStore,
   session: CanvasSessionRecord,
   ask: string,
-  now: number = Date.now(),
 ): Promise<CanvasSessionRecord> {
-  const next = applyAskToSession(session, ask, now);
-  if (next === session) return session;
+  const prompt = flatten(ask);
+  if (!prompt || looksLikeEscapeResidue(prompt)) return session;
+  if (session.titleSource === "manual" || !isPlaceholderTitle(session.title)) return session;
+  // `prompt` until the first reply settles; then a model refines it (`refineSessionTitle`).
+  const next: CanvasSessionRecord = { ...session, title: titleFromAsk(prompt), titleSource: "prompt" };
   await store.upsert(next);
   return next;
+}
+
+/** Give a conversation the title a person typed; nothing overwrites it later. */
+export async function renameSession(store: CanvasSessionStore, session: CanvasSessionRecord, title: string): Promise<void> {
+  const trimmed = title.trim();
+  if (trimmed && trimmed !== session.title) await store.upsert({ ...session, title: trimmed, titleSource: "manual" });
 }
 
 /**

@@ -6,8 +6,6 @@ export interface CanvasDormantAgentCardProps {
   title?: string | null;
   /** The last thing the agent said, read from the runner's own transcript. */
   preview?: string | null;
-  /** Runner + turns + age, the same one line the session lists use. */
-  meta?: string | null;
   loadingPreview?: boolean;
   onResume: () => void;
 }
@@ -24,7 +22,6 @@ export interface CanvasDormantAgentCardProps {
 export function CanvasDormantAgentCard({
   title,
   preview,
-  meta,
   loadingPreview = false,
   onResume,
 }: CanvasDormantAgentCardProps) {
@@ -37,7 +34,6 @@ export function CanvasDormantAgentCard({
           ? "Reading the last conversation…"
           : preview?.trim() || "The previous conversation is saved."}
       </p>
-      {meta ? <p className="canvas-dormant-meta">{meta}</p> : null}
       <button type="button" className="canvas-dormant-resume" onClick={onResume}>
         <Play size={11} aria-hidden /> Resume
       </button>

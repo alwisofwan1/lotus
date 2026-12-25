@@ -4,7 +4,6 @@ import { Sparkles, Loader2 } from "lucide-react";
 import type { CanvasAppNav } from "./CanvasControlCluster";
 import { CANVAS_SHEET_LISTBOX_ID, CanvasCommandSheet, sheetRowId } from "./CanvasCommandSheet";
 import { useCanvasCommandSheet } from "../hooks/useCanvasCommandSheet";
-import type { CanvasSessionRecord } from "../services/session-record";
 import { LiveVoiceComposerRow } from "./LiveVoiceComposerRow";
 import { NlBarDialogs } from "./NlBarDialogs";
 import { VoiceToolTrace } from "./VoiceToolTrace";
@@ -45,12 +44,6 @@ interface Props {
   edges?: Edge[];
   /** Working directory for the NL parse model call. */
   cwd: string;
-  /**
-   * Press a session row in ⌘K. Threaded from the page rather than decided here: making a node for a
-   * session is a board effect, and every surface has to route through the one dispatcher
-   * (`plans/codecanvas-session-refactor/issues/03`).
-   */
-  onDispatchSession?: (session: CanvasSessionRecord) => void | Promise<void>;
   /** Injectable model caller (tests); defaults to the canvas agent runner. */
   callModel?: (prompt: string, schema?: Record<string, unknown>, options?: { signal?: AbortSignal }) => Promise<string>;
   /** Speaks a confirmation through the active TTS provider (voice feedback). Optional / no-op in
@@ -74,7 +67,7 @@ interface Props {
  * canonical command center / agent messaging. Safe actions apply immediately with a visible
  * trace; destructive ones (close) ask for confirmation first.
  */
-export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, speak, stopSpeaking, onCommandDelivery, appNav, onDispatchSession }: Props) {
+export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, speak, stopSpeaking, onCommandDelivery, appNav }: Props) {
   // The app-effect channel: switch_project/open_page/new_project/close_project resolve against it.
   const appNavView = useNlAppNav(appNav);
   const { nav, projectRefs } = appNavView;
@@ -193,7 +186,6 @@ export function CanvasNlCommandBar({ runCommand, nodes, edges, cwd, callModel, s
     nodes,
     nav,
     runCommand,
-    onDispatchSession,
     // The escape hatch row: hand the raw words to the pipeline the bar has always used.
     onSend: () => { void submit(); },
     onClearQuery: () => setText(""),

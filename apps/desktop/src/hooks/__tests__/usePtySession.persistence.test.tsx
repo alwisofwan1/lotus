@@ -74,6 +74,28 @@ describe("usePtySession persistence", () => {
     expect(abort).not.toHaveBeenCalled(); // still alive after another switch-away
   });
 
+  it("leaves a running session and its screen alone when only its command changes, and uses the new one for the next start", async () => {
+    const onOutput = vi.fn();
+    const h = renderHook(
+      ({ command, hold }: { command: string[]; hold: boolean }) => usePtySession({ ...baseOpts, command, hold, persistKey: "moved", onOutput }),
+      { initialProps: { command: ["claude", "--resume", "c1"], hold: false } },
+    );
+    await act(async () => {});
+    act(() => (connectPreferCommand.mock.calls[0][4] as (data: string) => void)("hello"));
+
+    h.rerender({ command: ["claude", "--resume", "c2"], hold: false });
+    await act(async () => {});
+    expect(connectPreferCommand).toHaveBeenCalledTimes(1);
+    expect(onOutput.mock.calls).toEqual([["hello"]]);
+
+    h.rerender({ command: ["claude", "--resume", "c2"], hold: true });
+    destroyPersistentPty("moved");
+    h.rerender({ command: ["claude", "--resume", "c2"], hold: false });
+    await act(async () => {});
+    expect(connectPreferCommand.mock.calls[1][1]).toEqual(["claude", "--resume", "c2"]);
+    h.unmount();
+  });
+
   it("retries a failed persistent spawn on remount", async () => {
     connectPreferCommand.mockRejectedValueOnce(new Error("spawn unavailable"));
     const opts = { ...baseOpts, persistKey: "retry", onOutput: vi.fn() };

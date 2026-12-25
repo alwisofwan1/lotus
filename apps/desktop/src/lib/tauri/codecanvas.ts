@@ -309,10 +309,6 @@ export function codecanvasUpsertSession(session: CanvasSessionRecord): Promise<v
   return tauriInvoke<void>("codecanvas_upsert_session", { session });
 }
 
-export function codecanvasDeleteSession(id: string): Promise<void> {
-  return tauriInvoke<void>("codecanvas_delete_session", { id });
-}
-
 export function codecanvasSaveGraphRun(record: GraphRunRecord): Promise<void> {
   return tauriInvoke<void>("codecanvas_save_graph_run", { record });
 }

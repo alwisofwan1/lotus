@@ -16,7 +16,7 @@ function baseProps(overrides: Partial<CanvasCornerControlBarProps> = {}): Canvas
 }
 
 describe("CanvasCornerControlBar", () => {
-  it("is the zoom instrument only: Memory and Sessions moved to the project menu", () => {
+  it("is the zoom instrument only: Memory moved to the project menu", () => {
     render(<CanvasCornerControlBar {...baseProps({ zoom: 0.5 })} />);
     const group = screen.getByRole("group", { name: /canvas controls/i });
     expect(group).toHaveTextContent("50%");

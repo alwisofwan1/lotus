@@ -23,9 +23,6 @@ import {
 import { cycleAccount } from "@/modules/workspace-shell/services/agent-catalog";
 import { factoryNextStep, factoryRunDetail, useSharedFactoryRuns } from "@/modules/factory";
 import type { CodeCanvasProjectMeta } from "@/lib/tauri/codecanvas";
-import { useCanvasSessions } from "./useCanvasSessions";
-import type { CanvasSessionRecord } from "../services/session-record";
-import { agentSessionControlRegistry } from "../services/session-control-registry";
 
 /**
  * The ⌘K command sheet, merged into the NL command bar (2026-08-28).
@@ -92,11 +89,6 @@ interface Options {
   enabled: boolean;
   /** Called when ⌘K is pressed, before opening: focus the bar, end a live voice session. */
   onInvoke?: () => void;
-  /**
-   * Press a session row. The sheet decides nothing about sessions itself — every surface routes
-   * through the one dispatcher (`plans/codecanvas-session-refactor/issues/03`).
-   */
-  onDispatchSession?: (session: CanvasSessionRecord) => void | Promise<void>;
 }
 
 /** No row is selected. An auto-opened sheet rests here; see `activeIndex` in the hook. */
@@ -133,7 +125,6 @@ export function useCanvasCommandSheet({
   onClearQuery,
   enabled,
   onInvoke,
-  onDispatchSession,
 }: Options): CanvasCommandSheet {
   /**
    * Openness is DERIVED, not stored — see `isOpen` below. Only two things are real state: whether
@@ -241,24 +232,6 @@ export function useCanvasCommandSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- machineKeyValue stands in for the machine
   }, [open, machineKeyValue]);
 
-  // Sessions are read here rather than threaded down through the bar's props: the sheet already
-  // knows the active project, and `runCommand` already reaches the canvas. Adding two more fields
-  // to the nav channel would have made three components carry data only this catalog uses.
-  const { sessions } = useCanvasSessions(nav?.activeProjectId ?? null);
-
-  // Read through the registry at build time so a row's verb reflects the canvas as it is now: a
-  // session whose node lives on another canvas says "Pasang", not "Lanjutkan".
-  const sessionBoard = useMemo(
-    () => ({
-      projectId: nav?.activeProjectId ?? null,
-      isRegistered: (nodeId: string) => Boolean(agentSessionControlRegistry.get(nodeId)),
-      isDormant: (nodeId: string) => agentSessionControlRegistry.get(nodeId)?.isDormant() ?? false,
-      activeSessionId: (nodeId: string) =>
-        agentSessionControlRegistry.get(nodeId)?.activeSessionId() ?? null,
-    }),
-    [nav?.activeProjectId],
-  );
-
   // Read the same way the Factory nodes read them: one shared list, live on every run change.
   const { rows: factoryRows } = useSharedFactoryRuns();
   const factoryRuns = useMemo<SheetFactoryRun[]>(
@@ -280,8 +253,6 @@ export function useCanvasCommandSheet({
         projects: nav?.projects,
         activeProjectId: nav?.activeProjectId,
         onSelectProject: nav?.onSelectProject,
-        sessions,
-        sessionBoard,
         hostCells,
         onAdoptCell: (cell) => nav?.onAdoptHostCell?.(cell),
         factoryRuns,
@@ -292,16 +263,8 @@ export function useCanvasCommandSheet({
         onOpenFleet: nav?.onOpenFleet,
         trackerTasks: nav?.trackerTasks,
         onPlaceTask: nav?.onPlaceTask,
-        onDispatchSession: (session) => {
-          // Focus first: work the user cannot see reads as the row having done nothing. Only for a
-          // node that is actually here — the dispatcher does its own focusing when it makes one.
-          if (session.nodeId && agentSessionControlRegistry.get(session.nodeId)) {
-            runCommand({ kind: "focus-node", nodeId: session.nodeId });
-          }
-          void onDispatchSession?.(session);
-        },
       }),
-    [nodes, clis, claudeAccounts, launchAccount, machineProfile, hostCells, factoryRuns, nav?.onAddFactoryRun, nav?.onOpenFactoryRun, nav?.onNewFactoryRun, nav?.onOpenAutomation, nav?.onOpenFleet, nav?.trackerTasks, nav?.onPlaceTask, nav?.onAdoptHostCell, nav?.onOpenSettings, nav?.onOpenCanvases, nav?.onStopAllSpeech, nav?.projects, nav?.activeProjectId, nav?.onSelectProject, sessions, sessionBoard, onDispatchSession, runCommand],
+    [nodes, clis, claudeAccounts, launchAccount, machineProfile, hostCells, factoryRuns, nav?.onAddFactoryRun, nav?.onOpenFactoryRun, nav?.onNewFactoryRun, nav?.onOpenAutomation, nav?.onOpenFleet, nav?.trackerTasks, nav?.onPlaceTask, nav?.onAdoptHostCell, nav?.onOpenSettings, nav?.onOpenCanvases, nav?.onStopAllSpeech, nav?.projects, nav?.activeProjectId, nav?.onSelectProject, runCommand],
   );
 
   // Files are ranked per query (a project can hold 100k+), so they sit beside the catalog rather
