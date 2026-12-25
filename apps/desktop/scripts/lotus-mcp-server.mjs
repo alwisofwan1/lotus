@@ -672,8 +672,8 @@ const TOOLS = [
       "a question in the browser bar first), read-only, paused or off. There you may read (snapshot, search, logs, wait_for), " +
       "act (click, type, fill_form, select_option, press_key, scroll, hover) on the page the human has open, signed in as them, " +
       "and move it (back, forward, reload). Passwords, payments and files always ask the human. " +
-      "In a Chat the human and you have separate tabs, told apart by `owner`: pages you open go in your own (`you`), and with no `target` " +
-      "you use it once it is open, else the `human` tab on screen. To work on the human's page, name its id; a message about a page has it as `target`. " +
+      "The human and you have separate tabs, told apart by `owner`: pages you open go in your own (`you`), and with no `target` " +
+      "you use it once it is open, else the `human` tab on screen. lotus_browser_tabs opens, shows and closes tabs. To work on the human's page, name its id; a message about a page has it as `target`. " +
       "For automated or repeatable tests, use Playwright instead.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
@@ -702,8 +702,8 @@ const TOOLS = [
   {
     name: "lotus_browser_navigate",
     description:
-      "Open a URL in a Lotus browser. In a Chat: always your own tab of the chat's Preview, so the page the human reads stays. " +
-      "In a Code pane: the browser next to you. If none is on screen, Lotus opens one first. Local sites and the human's trusted sites open at once; any " +
+      "Open a URL in a Lotus browser. In a Chat or a Code pane: in your own tab of the browser next to you, so the page the human reads stays; " +
+      "with `target`, in that tab (the human's only when they ask). For a new tab the human sees, use lotus_browser_tabs. If none is on screen, Lotus opens one first. Local sites and the human's trusted sites open at once; any " +
       "other site asks the human in the browser bar first (Deny means stop and ask in chat). Waits until the page has loaded. " +
       "In a Canvas terminal: navigates its Canvas Browser Node, which must be open. A relative path (/login, ?q=1) is read against the open page, so it works only after a page is open.",
     inputSchema: {

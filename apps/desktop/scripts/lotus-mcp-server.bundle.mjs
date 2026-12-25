@@ -19971,7 +19971,8 @@ var lotus_mcp_routes_default = {
     "/v1/gather-results": 80000,
     "/v1/browser/read": 150000,
     "/v1/browser/act": 335000,
-    "/v1/browser/navigate": 160000,
+    "/v1/browser/navigate": 165000,
+    "/v1/browser/tabs": 180000,
     "/v1/browser/wait": 40000,
     "/v1/browser/view": 15000,
     "/v1/browser/screenshot": 150000,
@@ -19984,7 +19985,24 @@ var lotus_mcp_routes_default = {
 var STEP_TYPES = ["click", "type", "fill_form", "select_option", "press_key", "scroll", "hover", "wait_for"];
 var MAX_STEPS = 20;
 var LABEL = "The control's visible name, when you have no ref for it yet (a menu item that shows after a click). It must match one control only.";
+var TABS_ACTIONS = ["list", "new", "select", "close"];
 var BROWSER_HANDS_TOOLS = [
+  {
+    name: "lotus_browser_tabs",
+    description: "Manage the tabs of the Lotus browser next to your Chat or Code pane, the human's too. `list`: every tab with its id, title, URL, " + "`owner` (`human`, `you`, `another agent`), whether it is on screen, and whether it is asleep. `new`: open a new tab for the human, with " + '`url`, and show it ("open YouTube in a new tab"); with `background: true` they stay on the tab they look at. `select`: show the tab ' + '`target` ("go to tab 2"). `close`: close `target`, or all of `targets`; the human gets an Undo. Close or change a tab of the human\'s only when ' + "they ask. For your own work use lotus_browser_navigate: it opens in your own tab. Then name a tab as `target` in any other lotus_browser_* tool to work in it.",
+    inputSchema: {
+      type: "object",
+      required: ["action"],
+      properties: {
+        action: { type: "string", enum: TABS_ACTIONS },
+        url: { type: "string", description: "new: the address to open there. Without it the tab is empty." },
+        background: { type: "boolean", description: "new: leave the human on the tab they look at." },
+        target: { type: "string", description: "select, close: the tab's id, from `list`." },
+        targets: { type: "array", items: { type: "string" }, description: "close: several ids at once." }
+      },
+      additionalProperties: false
+    }
+  },
   {
     name: "lotus_browser_run",
     description: "Do several steps in the Lotus browser next to your Chat or Code pane in one call, in order: click, type, fill_form, select_option, " + "press_key, scroll, hover, wait_for. It stops at the first step that fails and says which one. Prefer it to single calls when you " + "already know the next steps (fill a form, submit, wait for a text). Refs from your last snapshot stay good for every step until " + "the page itself moves; name what appears later by `label`. The human is still asked for each password, payment or file step. " + "Returns what each step did and one fresh snapshot, wrapped in UNTRUSTED WEB CONTENT markers.",
@@ -20080,6 +20098,24 @@ function cleanStep(step, i) {
 }
 function browserHandsHandlers({ callLotus, body, read, untrusted }) {
   return {
+    async lotus_browser_tabs(args) {
+      const action = said(args?.action);
+      if (!TABS_ACTIONS.includes(action))
+        throw new Error(`action must be one of ${TABS_ACTIONS.join(", ")}`);
+      const tabs = [args.target, ...Array.isArray(args.targets) ? args.targets : []].map(said).filter(Boolean);
+      if (action === "select" && tabs.length !== 1)
+        throw new Error('select needs one target, an id from action "list".');
+      if (action === "close" && !tabs.length)
+        throw new Error('close needs target or targets, ids from action "list".');
+      const step = { action };
+      if (action === "select" || action === "close")
+        step.tabs = [...new Set(tabs)];
+      if (action === "new" && said(args.url))
+        step.url = said(args.url);
+      if (action === "new" && args.background === true)
+        step.background = true;
+      return untrusted(await callLotus("/v1/browser/tabs", body({}, step)));
+    },
     async lotus_browser_run(args) {
       if (!Array.isArray(args?.steps) || !args.steps.length || args.steps.length > MAX_STEPS)
         throw new Error(`steps must hold 1 to ${MAX_STEPS} steps`);
@@ -20757,7 +20793,7 @@ var TOOLS = [
   },
   {
     name: "lotus_browser_targets",
-    description: "List the Lotus browsers you may use, each with its `id`, whether it is `open`, and its URL. " + "Every other lotus_browser_* tool takes that id as `target`; leave `target` out to use this terminal's own browser. " + "In a Chat or a Code pane, this lists the Lotus browser next to you, with `access`: yes, asks (the human answers " + "a question in the browser bar first), read-only, paused or off. There you may read (snapshot, search, logs, wait_for), " + "act (click, type, fill_form, select_option, press_key, scroll, hover) on the page the human has open, signed in as them, " + "and move it (back, forward, reload). Passwords, payments and files always ask the human. " + "In a Chat the human and you have separate tabs, told apart by `owner`: pages you open go in your own (`you`), and with no `target` " + "you use it once it is open, else the `human` tab on screen. To work on the human's page, name its id; a message about a page has it as `target`. " + "For automated or repeatable tests, use Playwright instead.",
+    description: "List the Lotus browsers you may use, each with its `id`, whether it is `open`, and its URL. " + "Every other lotus_browser_* tool takes that id as `target`; leave `target` out to use this terminal's own browser. " + "In a Chat or a Code pane, this lists the Lotus browser next to you, with `access`: yes, asks (the human answers " + "a question in the browser bar first), read-only, paused or off. There you may read (snapshot, search, logs, wait_for), " + "act (click, type, fill_form, select_option, press_key, scroll, hover) on the page the human has open, signed in as them, " + "and move it (back, forward, reload). Passwords, payments and files always ask the human. " + "The human and you have separate tabs, told apart by `owner`: pages you open go in your own (`you`), and with no `target` " + "you use it once it is open, else the `human` tab on screen. lotus_browser_tabs opens, shows and closes tabs. To work on the human's page, name its id; a message about a page has it as `target`. " + "For automated or repeatable tests, use Playwright instead.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false }
   },
   {
@@ -20781,7 +20817,7 @@ var TOOLS = [
   },
   {
     name: "lotus_browser_navigate",
-    description: "Open a URL in a Lotus browser. In a Chat: always your own tab of the chat's Preview, so the page the human reads stays. " + "In a Code pane: the browser next to you. If none is on screen, Lotus opens one first. Local sites and the human's trusted sites open at once; any " + "other site asks the human in the browser bar first (Deny means stop and ask in chat). Waits until the page has loaded. " + "In a Canvas terminal: navigates its Canvas Browser Node, which must be open. A relative path (/login, ?q=1) is read against the open page, so it works only after a page is open.",
+    description: "Open a URL in a Lotus browser. In a Chat or a Code pane: in your own tab of the browser next to you, so the page the human reads stays; " + "with `target`, in that tab (the human's only when they ask). For a new tab the human sees, use lotus_browser_tabs. If none is on screen, Lotus opens one first. Local sites and the human's trusted sites open at once; any " + "other site asks the human in the browser bar first (Deny means stop and ask in chat). Waits until the page has loaded. " + "In a Canvas terminal: navigates its Canvas Browser Node, which must be open. A relative path (/login, ?q=1) is read against the open page, so it works only after a page is open.",
     inputSchema: {
       type: "object",
       required: ["url"],

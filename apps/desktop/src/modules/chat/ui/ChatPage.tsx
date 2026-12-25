@@ -74,7 +74,8 @@ import { useAgentOpen } from "@/modules/browser/native/page-events";
 import { ChatStage } from "./ChatStage";
 import { AgentTabLine } from "@/modules/browser/ui/PreviewTabs";
 import { agentSlot } from "@/modules/browser/domain/page-id";
-import { openAddress, pruneChatPages, revealTab, tabsOf, useAgentTab, usePreviewTabs } from "@/modules/browser/store/preview-tabs-store";
+import { openAddress, pruneChatPages, revealTab, tabsOf, usePreviewTabs } from "@/modules/browser/store/preview-tabs-store";
+import { useChatAgentTab } from "@/modules/browser/store/agent-tabs";
 import { notesLabel } from "@/modules/browser/domain/design-notes";
 import { usePageChips } from "@/modules/browser/store/use-page-chips";
 import { notesSent, notesToSend, openNote, takeDesign } from "@/modules/browser/store/design-notes-store";
@@ -729,7 +730,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
   useEffect(() => registerSend?.((text) => fromBar.current(text)), [registerSend]);
   const working = status.mode !== "send";
   const previewOn = usePreviewTabs(activeId ?? "").on;
-  const agentTab = useAgentTab(activeId, working, staged && previewOn === agentSlot(activeId ?? ""));
+  const agentTab = useChatAgentTab(activeId, working, staged && previewOn === agentSlot(activeId ?? ""));
   const isWaiting = waiting.length > 0;
   const [startFill, setStartFill] = useState<{ text: string; n: number } | null>(null);
   // A fill is used once; see ChatComposer's `onFilled`.
@@ -1282,7 +1283,6 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
                 key={`stage:${active.id}`}
                 threadId={active.id}
                 agentName={active.agentName ?? agentName}
-                agentState={agentTab}
                 // The chat's own folder, not the session's: that follows the agent's `cd` into a subfolder.
                 root={active.cwd ?? cwd ?? undefined}
                 detected={detected}

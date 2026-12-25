@@ -6,7 +6,7 @@ fn label(slot: &str) -> String {
     embedded_browser_preview_slot_label(WINDOW, Some(slot))
 }
 fn page(place: Place, id: &str, agent: bool) -> Option<PageId> {
-    Some(PageId { place, id: id.into(), agent })
+    Some(PageId { place, id: id.into(), agent, by: None })
 }
 fn never(_: &str) -> bool {
     false

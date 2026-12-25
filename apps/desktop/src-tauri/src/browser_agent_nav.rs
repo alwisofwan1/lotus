@@ -8,6 +8,7 @@
 //! Trusted sites open at once; any other site asks in the bar first, as `browser_agent` does.
 
 mod background;
+pub mod tabs;
 
 use axum::http::StatusCode;
 use serde::Deserialize;
@@ -25,7 +26,8 @@ use crate::browser_page_rpc::PageRpc;
 use crate::browser_preview::{normalize_browser_preview_url, targets};
 use crate::browser_targets::{origin_of, Reader};
 
-pub use background::{agent_label, Home};
+pub use background::{own_label, Home};
+pub(crate) use background::CHAT_BAR_WAIT as BAR_WAIT;
 
 /// To every window: open a browser for this chat or workspace. `{chat, workspace, paneId}`.
 pub const OPEN_EVENT: &str = "browser-preview-agent-open";
@@ -130,59 +132,51 @@ impl<R: Runtime> Drop for Status<'_, R> {
     }
 }
 
-/// The agent's own browser list, with or without a page in it.
-fn bound_surfaces<R: Runtime>(app: &AppHandle<R>, reader: &Reader) -> Vec<String> {
-    agents(app).shared_with(reader)
-}
-
 /// Asks the Chat or Code workspace to show the agent's browser. A chat not on screen does nothing.
 fn show<R: Runtime>(app: &AppHandle<R>, reader: &Reader, pane: Option<&str>) {
     let _ = app.emit(OPEN_EVENT, json!({ "chat": reader.chat, "workspace": reader.workspace, "paneId": pane }));
 }
 
-/// The browser the agent opens pages in. In a chat: its own tab, never one of the human's, also when
-/// the chat is not on screen (`background` makes the page then). In Code: the pane there is, or one
-/// the workspace opens now.
+/// The browser the agent opens a page in: the tab it names, else its own one, never the human's. Also
+/// when nobody looks at that browser (`background` makes the page then).
 async fn surface<R: Runtime>(
     app: &AppHandle<R>,
     reader: &Reader,
     pane: Option<&str>,
+    agent: &str,
     asked: Option<&str>,
 ) -> Result<String, Refused> {
-    if let Some(own) = background::agent_begins(app, reader) {
-        if agents(app).bound(&own).is_none() {
-            show(app, reader, pane);
-            let deadline = Instant::now() + background::CHAT_BAR_WAIT;
-            while agents(app).bound(&own).is_none() && Instant::now() < deadline {
-                tokio::time::sleep(POLL).await;
-            }
-        } else if !crate::browser_agent::has_bar(app, &own) {
-            // Closed by the human since: a page the agent moves is worth seeing, if its chat is on screen.
-            show(app, reader, pane);
-        }
-        return Ok(own);
+    if asked.is_some_and(|t| !t.trim().is_empty()) {
+        return choose_target(&agents(app).shared_with(reader), asked);
     }
-    let mut shared = bound_surfaces(app, reader);
-    if shared.is_empty() && asked.map(str::trim).filter(|t| !t.is_empty()).is_none() {
+    let Some(own) = background::agent_begins(app, reader) else {
+        return tabs::own(app, reader, agent).await;
+    };
+    if agents(app).bound(&own).is_none() {
         show(app, reader, pane);
-        let deadline = Instant::now() + OPEN_WAIT;
-        while shared.is_empty() && Instant::now() < deadline {
+        let deadline = Instant::now() + background::CHAT_BAR_WAIT;
+        while agents(app).bound(&own).is_none() && Instant::now() < deadline {
             tokio::time::sleep(POLL).await;
-            shared = bound_surfaces(app, reader);
         }
-        if shared.is_empty() {
-            return Err((
-                StatusCode::CONFLICT,
-                "Lotus could not open a browser next to you. Ask the human to open a Browser pane in your workspace."
-                    .into(),
-            ));
-        }
-    }
-    let label = choose_target(&shared, asked)?;
-    if !crate::browser_agent::has_bar(app, &label) {
+    } else if !crate::browser_agent::has_bar(app, &own) {
+        // Closed by the human since: a page the agent moves is worth seeing, if its chat is on screen.
         show(app, reader, pane);
     }
-    Ok(label)
+    Ok(own)
+}
+
+/// The address `raw` means, checked. A relative one ("/login") is of the page the agent works on, which
+/// may still be the human's.
+fn address<R: Runtime>(app: &AppHandle<R>, reader: &Reader, home: &Home, raw: &str, target: Option<&str>) -> Result<Url, Refused> {
+    let bad = |why: String| (StatusCode::BAD_REQUEST, why);
+    if is_relative(raw) {
+        let from = pick(app, reader, target).ok().and_then(|label| app.get_webview(&label));
+        return resolve_relative(raw, from.and_then(|w| crate::browser_page_guard::page_url(&w)).as_ref()).map_err(bad);
+    }
+    if crate::canvas_browser_local_files::is_file_url(raw) {
+        return background::local_file(raw, home.folder.as_deref());
+    }
+    normalize_browser_preview_url(raw).map_err(|err| bad(err.to_string()))
 }
 
 /// Opens `url` in the browser next to the agent, asking first for a site that is not trusted.
@@ -201,30 +195,16 @@ pub async fn navigate<R: Runtime>(
     if raw.is_empty() {
         return Err((StatusCode::BAD_REQUEST, "url is required".into()));
     }
-    // An address is checked before any browser opens; a relative path needs the open page first.
-    let absolute = if is_relative(raw) {
-        None
-    } else if crate::canvas_browser_local_files::is_file_url(raw) {
-        Some(background::local_file(raw, home.folder.as_deref())?)
-    } else {
-        Some(normalize_browser_preview_url(raw).map_err(|err| (StatusCode::BAD_REQUEST, err.to_string()))?)
-    };
+    // Checked before any browser opens.
+    let dest = address(app, reader, &home, raw, req.target.as_deref())?;
     let policy = policy::load();
     // The mode first, before any browser is opened for nothing.
     if let Gate::Refuse(why) = gate(policy.mode, Need::Act, true, true, false) {
         return Err((StatusCode::FORBIDDEN, why.into()));
     }
 
-    let label = surface(app, reader, pane, req.target.as_deref()).await?;
-    let dest = match absolute {
-        Some(url) => url,
-        None => {
-            // "/login" of the page it works on, which may still be the human's.
-            let from = pick(app, reader, req.target.as_deref()).unwrap_or_else(|_| label.clone());
-            let current = app.get_webview(&from).and_then(|w| crate::browser_page_guard::page_url(&w));
-            resolve_relative(raw, current.as_ref()).map_err(|why| (StatusCode::BAD_REQUEST, why))?
-        }
-    };
+    let caller = pane_name.clone().or_else(|| home.name.clone()).unwrap_or_else(|| "Agent".into());
+    let label = surface(app, reader, pane, &caller, req.target.as_deref()).await?;
     // No binding: a page nobody has opened yet, so nobody paused it either.
     let bound = agents(app).bound(&label);
     if bound.as_ref().is_some_and(|b| b.paused) {
@@ -232,7 +212,7 @@ pub async fn navigate<R: Runtime>(
     }
     let agent = match &bound {
         Some(bound) => agent_name(pane_name, bound),
-        None => pane_name.or_else(|| home.name.clone()).unwrap_or_else(|| "Agent".into()),
+        None => caller,
     };
     let site = policy::site_of(&dest).unwrap_or_else(|| dest.to_string());
     // A file is inside the agent's own folder (`local_file`), which it can read anyway.

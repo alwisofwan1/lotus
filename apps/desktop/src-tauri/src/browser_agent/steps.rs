@@ -427,7 +427,7 @@ impl Began {
             return;
         }
         let named = done.as_ref().ok().and_then(|value| value["target"].as_str()).map(str::to_string);
-        let Some(label) = named.or_else(|| pick(app, reader, target).ok()).or_else(|| crate::browser_agent_nav::agent_label(reader)) else { return };
+        let Some(label) = named.or_else(|| pick(app, reader, target).ok()).or_else(|| crate::browser_agent_nav::own_label(app, reader)) else { return };
         let Some(bound) = agents(app).bound(&label) else { return };
         let ms = self.begun.elapsed().as_millis() as u64;
         if let Some(steps) = app.try_state::<AgentSteps>() {

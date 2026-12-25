@@ -30,6 +30,7 @@ fn rust_routes() -> BTreeSet<String> {
 /// The IPC paths the sidecar calls, read from its source.
 fn sidecar_routes() -> BTreeSet<String> {
     let mut paths = paths_in(include_str!("../../../../scripts/lotus-mcp-server.mjs"));
+    paths.extend(paths_in(include_str!("../../../../scripts/lotus-mcp-browser-tools.mjs")));
     paths.extend(paths_in(include_str!("../../../../scripts/lotus-mcp-remind-tools.mjs")));
     paths.extend(paths_in(include_str!("../../../../scripts/lotus-mcp-recipe-tools.mjs")));
     paths

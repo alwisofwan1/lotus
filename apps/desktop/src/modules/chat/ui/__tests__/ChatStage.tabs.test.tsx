@@ -4,12 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Every event of the native browser, by its listener's name.
 const on = vi.hoisted(() => new Map<string, ((...args: never[]) => void)[]>());
 const calls = vi.hoisted(() => [] as string[]);
+const answers = vi.hoisted(() => [] as { slot: string | null; closed: number; tabs: { slot: string; owner: string; onScreen: boolean; title: string }[] }[]);
 vi.mock("@/lib/tauri/browser-preview", () => {
   const listen = (name: string) => async (fn: (...args: never[]) => void) => {
     on.set(name, [...(on.get(name) ?? []), fn]);
     return () => on.set(name, (on.get(name) ?? []).filter((it) => it !== fn));
   };
-  const names = ["PreviewFindKey", "Download", "Dialog", "PreviewZoomKey", "PreviewTitle", "PreviewLoad", "ReadGrant", "Reading", "AgentNavigate", "AgentPage", "AgentOpen", "AgentView", "AgentStatus", "AgentAsk", "AgentAskDone", "Design", "PageClosed", "PageMade"];
+  const names = ["PreviewFindKey", "Download", "Dialog", "PreviewZoomKey", "PreviewTitle", "PreviewLoad", "ReadGrant", "Reading", "AgentNavigate", "AgentPage", "AgentOpen", "AgentView", "AgentTabs", "AgentStatus", "AgentAsk", "AgentAskDone", "Design", "PageClosed", "PageMade"];
   const quiet = ["syncEmbeddedBrowserPreviewBounds", "setEmbeddedBrowserPreviewZoom", "setEmbeddedBrowserPreviewVisible", "reloadEmbeddedBrowserPreview", "designCommand", "holdBrowserPage"];
   return {
     ...Object.fromEntries(names.map((name) => [`listenBrowser${name}`, listen(name)])),
@@ -26,6 +27,7 @@ vi.mock("@/lib/tauri/browser-preview", () => {
     closeEmbeddedBrowserPreview: async (slot: string) => void calls.push(`close ${slot}`),
     bindBrowserAgent: async (slot: string, reader: unknown, _name?: string, aside = false) => void calls.push(`${reader ? (aside ? "aside" : "bind") : "unbind"} ${slot}`),
     pauseBrowserAgent: async (slot: string, paused: boolean) => void calls.push(`${paused ? "pause" : "resume"} ${slot}`),
+    answerBrowserAgentView: async (_id: string, view: never) => void answers.push(view),
     answerBrowserAgent: async (id: string, answer: string) => void calls.push(`${answer} ${id}`),
   };
 });
@@ -35,7 +37,8 @@ vi.mock("@/lib/tauri-api", () => ({ openExternalLink: vi.fn(), openPathReference
 
 import { ChatStage } from "../ChatStage";
 import { AgentTabLine } from "@/modules/browser/ui/PreviewTabs";
-import { agentPage, openAddress, resetPreviewTabsForTest, revealTab, tabsOf, useAgentTab } from "@/modules/browser/store/preview-tabs-store";
+import { agentPage, navigateTab, newTab, openAddress, resetPreviewTabsForTest, revealTab, tabsOf } from "@/modules/browser/store/preview-tabs-store";
+import { resetAgentTabsForTest, useChatAgentTab } from "@/modules/browser/store/agent-tabs";
 
 const label = (slot: string) => `lotus-browser-embed-main--${slot}`;
 const flush = () => act(async () => {
@@ -47,11 +50,11 @@ const say = async (name: string, ...args: unknown[]) => {
 };
 const back = vi.fn();
 function Chat({ working = true }: { working?: boolean }) {
-  const state = useAgentTab("c1", working, tabsOf("c1").on === "c1-agent");
+  const state = useChatAgentTab("c1", working, tabsOf("c1").on === "c1-agent");
   return (
     <div className="chat-changes">
       <div className="chat-drawer-slot" data-testid="head" />
-      <ChatStage threadId="c1" agentName="Mio" agentState={state} detected={null} working={working} onNotes={() => {}} onShown={() => {}} onHandedBack={back} />
+      <ChatStage threadId="c1" agentName="Mio" detected={null} working={working} onNotes={() => {}} onShown={() => {}} onHandedBack={back} />
       <AgentTabLine chat="c1" agent="Mio" state={state} staged onShow={() => revealTab("c1-agent")} />
     </div>
   );
@@ -63,6 +66,8 @@ beforeEach(() => {
   calls.length = 0;
   back.mockClear();
   resetPreviewTabsForTest();
+  resetAgentTabsForTest();
+  answers.length = 0;
   Element.prototype.scrollIntoView = () => {};
 });
 
@@ -133,5 +138,66 @@ describe("tabs in the Preview", () => {
     expect(calls).toContain("close c1");
     expect(tabs()).toEqual([]);
     expect(tabsOf("c1").on).toBe("c1-t2");
+  });
+
+  // `lotus_browser_tabs`: Rust asks, the tabs answer (browser_agent_nav/tabs.rs).
+  const agentAsks = async (action: string, more: object = {}) => {
+    await say("AgentTabs", { id: "r1", chat: "c1", workspace: null, paneId: null, agent: "Mio", action, slots: [], show: true, ...more });
+    return answers.at(-1)!;
+  };
+
+  it("lets an agent open a tab for the human, and show another", async () => {
+    openAddress("c1", "http://localhost:5173/pricing");
+    render(<Chat />);
+    await flush();
+    const made = await agentAsks("new");
+    expect(made.slot).toBe("c1-t2");
+    expect(tabsOf("c1").on).toBe("c1-t2");
+    expect(made.tabs.map((tab) => [tab.slot, tab.owner, tab.onScreen])).toEqual([["c1", "human", false], ["c1-t2", "human", true]]);
+    await agentAsks("select", { slots: ["c1"] });
+    expect(tabsOf("c1").on).toBe("c1");
+    await agentAsks("new", { show: false });
+    expect(tabsOf("c1").on).toBe("c1");
+    expect((await agentAsks("select", { slots: ["nobody"] })).slot).toBeNull();
+  });
+
+  it("gives back the tabs an agent closed, and forgets them when the human goes on", async () => {
+    openAddress("c1", "http://localhost:5173/pricing");
+    render(<Chat />);
+    await flush();
+    await agentAsks("new");
+    await act(async () => navigateTab("c1-t2", "http://localhost:5173/checkout"));
+    const done = await agentAsks("close", { slots: ["c1", "c1-t2"] });
+    expect(done.closed).toBe(2);
+    expect(calls).toEqual(expect.arrayContaining(["close c1", "close c1-t2"]));
+    expect(screen.getByRole("status").textContent).toBe("Mio closed 2 tabsUndo");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await flush();
+    expect(tabsOf("c1")).toMatchObject({ on: "c1-t2", tabs: [{ slot: "c1", url: "http://localhost:5173/pricing" }, { slot: "c1-t2", url: "http://localhost:5173/checkout" }] });
+    expect(screen.queryByRole("status")).toBeNull();
+    await agentAsks("close", { slots: ["c1-t2"] });
+    fireEvent.click(screen.getByRole("button", { name: "New tab" }));
+    await flush();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("has its tabs again after Lotus starts", async () => {
+    openAddress("c1", "http://localhost:5173/pricing");
+    const view = render(<Chat />);
+    await flush();
+    await act(async () => newTab("c1"));
+    await act(async () => navigateTab(tabsOf("c1").on, "http://localhost:5173/checkout"));
+    window.dispatchEvent(new Event("pagehide"));
+    const kept = localStorage.getItem("lotus-browser-tabs-v1")!;
+    view.unmount();
+    resetPreviewTabsForTest();
+    localStorage.setItem("lotus-browser-tabs-v1", kept);
+    calls.length = 0;
+    render(<Chat />);
+    await flush();
+    expect(tabs()).toEqual(["Ppricing", "Ccheckout"]);
+    // Only the one on screen loads; the other sleeps.
+    expect(calls.filter((call) => call.startsWith("open"))).toEqual(["open c1-t2 http://localhost:5173/checkout"]);
+    expect(document.querySelectorAll("[data-asleep]")).toHaveLength(1);
   });
 });

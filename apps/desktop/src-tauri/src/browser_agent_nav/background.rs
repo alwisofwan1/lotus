@@ -17,14 +17,14 @@ use crate::browser_preview::{
     browser_preview_reachable, embedded_browser_preview_label, lifecycle, note_sent,
     open_embedded_browser_preview, targets, BrowserPreviewBounds,
 };
-use crate::browser_targets::{Grantee, Reader};
+use crate::browser_targets::Reader;
 use crate::canvas_browser_local_files::{is_file_url, map_local_file_url};
 
 /// To every window: Lotus loaded `url` in browser `label` itself. `{label, slot, url}`.
 pub const PAGE_EVENT: &str = "browser-preview-agent-page";
 
 /// The window every Chat and Code browser lives in.
-const WINDOW: &str = "main";
+pub(super) const WINDOW: &str = "main";
 /// How long a chat on screen has to show its Preview before Lotus loads the page without it.
 pub(crate) const CHAT_BAR_WAIT: Duration = Duration::from_millis(1500);
 /// How long a bar on screen has to make its first page.
@@ -49,6 +49,11 @@ pub fn agent_label(reader: &Reader) -> Option<String> {
     reader.chat.as_deref().map(|chat| crate::browser_pages::agent_label(WINDOW, chat))
 }
 
+/// The own tab of the agent that asks, in its chat or in Code; it may be closed.
+pub fn own_label<R: Runtime>(app: &AppHandle<R>, reader: &Reader) -> Option<String> {
+    agent_label(reader).or_else(|| crate::browser_pages::code_agent_label(app, WINDOW, reader.pane.as_deref()?))
+}
+
 /// [`agent_label`], now that the agent uses that tab.
 pub(super) fn agent_begins<R: Runtime>(app: &AppHandle<R>, reader: &Reader) -> Option<String> {
     crate::browser_pages::agent_begins(app, WINDOW, reader.chat.as_deref()?);
@@ -56,7 +61,7 @@ pub(super) fn agent_begins<R: Runtime>(app: &AppHandle<R>, reader: &Reader) -> O
 }
 
 /// The slot in a label of the main window.
-fn slot_of(label: &str) -> Option<&str> {
+pub(super) fn slot_of(label: &str) -> Option<&str> {
     label.strip_prefix(&embedded_browser_preview_label(WINDOW))?.strip_prefix("--").filter(|slot| !slot.is_empty())
 }
 
@@ -143,8 +148,8 @@ fn load_here<R: Runtime>(app: &AppHandle<R>, reader: &Reader, label: &str, dest:
         if let Some(webview) = app.get_webview(label) {
             lifecycle::wake(&webview);
         }
-        if let Some(chat) = &reader.chat {
-            agents(app).bind_unseen(label, Grantee::Chat(chat.clone()), home.name.as_deref().unwrap_or("Agent"));
+        if let Some(grantee) = super::tabs::grantee(reader) {
+            agents(app).bind_unseen(label, grantee, home.name.as_deref().unwrap_or("Agent"));
         }
     }
     let _ = app.emit(PAGE_EVENT, json!({ "label": label, "slot": slot, "url": dest.to_string() }));
@@ -166,12 +171,12 @@ mod tests {
 
     #[test]
     fn an_agent_has_its_own_tab_in_its_chat() {
-        let reader = Reader { chat: Some("chat-1".into()), workspace: None };
+        let reader = Reader { chat: Some("chat-1".into()), ..Reader::default() };
         let label = agent_label(&reader).unwrap();
         assert_eq!(slot_of(&label), Some("chat-1-agent"));
         assert_eq!(slot_of(&embedded_browser_preview_label(WINDOW)), None);
         assert_eq!(slot_of("canvas-browser-node-1"), None);
-        assert_eq!(agent_label(&Reader { chat: None, workspace: Some("w".into()) }), None);
+        assert_eq!(agent_label(&Reader { workspace: Some("w".into()), ..Reader::default() }), None);
     }
 
     #[test]

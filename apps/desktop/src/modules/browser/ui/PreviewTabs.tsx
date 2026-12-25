@@ -1,20 +1,21 @@
 "use client";
 
 import { Plus, X } from "lucide-react";
-import { useEffect, useRef, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 
 import "@/styles/preview-tabs.css";
 import { agentSlot } from "../domain/page-id";
 import { agentColour, siteHue } from "../domain/preview-tabs";
-import { closePreviewTab, selectTab, useAgentTabTitle, usePreviewTabs, useTabViews, type AgentTabState, type TabView } from "../store/preview-tabs-store";
+import { closePreviewTab, selectTab, undoClose, useAgentClosed, useAgentTabTitle, usePreviewTabs, useTabViews, type AgentOf, type AgentTabState, type TabView } from "../store/preview-tabs-store";
 
-// Mockup: mockups/browser-tabs.html, layout A. The row is there only when there is something to choose.
+// Mockup: mockups/browser-tabs-agent.html, layout A, the same in Chat and in Code. The row is there
+// only when there is something to choose, or to undo.
 
 const toneOf = (agent: string) => ({ "--agent": agentColour(agent) }) as CSSProperties;
 
-function AgentMark({ state }: { state: AgentTabState | null }) {
+function AgentMark({ state }: { state: AgentTabState }) {
   return (
-    <span className="pt-dot" data-state={state ?? "idle"} aria-hidden>
+    <span className="pt-dot" data-state={state} aria-hidden>
       <i />
     </span>
   );
@@ -28,13 +29,11 @@ function SiteMark({ title, url }: { title: string; url: string | null }) {
   );
 }
 
-function hintOf(tab: TabView, agent: string, state: AgentTabState | null): string {
-  const says = tab.agent
-    ? { work: `${agent} is working here`, need: `${agent} needs you`, idle: `${agent} is done here`, taken: `You took this page from ${agent}` }[state ?? "idle"]
-    : tab.asleep
-      ? "Asleep. It loads again when you open it"
-      : null;
-  return [tab.title, tab.url, says].filter(Boolean).join(" · ");
+function hintOf({ title, url, agent, asleep }: TabView): string {
+  const says = agent
+    ? { work: `${agent.name} is working here`, need: `${agent.name} needs you`, idle: `${agent.name} is done here`, taken: `You took this page from ${agent.name}` }[agent.state]
+    : null;
+  return [title, url, says ?? (asleep ? "Asleep. It loads again when you open it" : null)].filter(Boolean).join(" · ");
 }
 
 export function NewTabButton({ onNew }: { onNew: () => void }) {
@@ -45,9 +44,29 @@ export function NewTabButton({ onNew }: { onNew: () => void }) {
   );
 }
 
-export function PreviewTabRow({ chat, agent, state, onNew }: { chat: string; agent: string; state: AgentTabState | null; onNew: () => void }) {
-  const { views, on } = useTabViews(chat);
+/** An agent closed tabs of the human: said once, with the way back. */
+function ClosedByAgent({ browser }: { browser: string }) {
+  const closed = useAgentClosed(browser);
+  if (!closed) return null;
+  const { who, tabs } = closed;
+  const what = tabs.length === 1 ? (tabs[0].tab.title ?? "a tab") : `${tabs.length} tabs`;
+  return (
+    <div className="pt-undo" role="status">
+      <span>
+        {who} closed {what}
+      </span>
+      <button type="button" title={`${who} closed ${what}. Open ${tabs.length === 1 ? "it" : "them"} again`} onClick={() => undoClose(browser)}>
+        Undo
+      </button>
+    </div>
+  );
+}
+
+export function PreviewTabRow({ browser, agentOf, onNew }: { browser: string; agentOf: AgentOf; onNew: () => void }) {
+  const { views, on } = useTabViews(browser, agentOf);
   const list = useRef<HTMLDivElement>(null);
+  // Only a tab that comes while the row is there slides in.
+  const [first] = useState(() => new Set(views.map((tab) => tab.slot)));
   useEffect(() => {
     list.current?.querySelector("[data-on]")?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
   }, [on, views.length]);
@@ -60,18 +79,18 @@ export function PreviewTabRow({ chat, agent, state, onNew }: { chat: string; age
     list.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
   };
   return (
-    <div className="pt-row" style={toneOf(agent)}>
+    <div className="pt-row">
       <div ref={list} className="pt-list" role="tablist" aria-label="Pages" onKeyDown={onKeyDown}>
         {views.map((tab) => {
-          const mine = tab.agent && state !== "taken";
+          const agent = tab.agent && tab.agent.state !== "taken" ? tab.agent : null;
           return (
-            <div key={tab.slot} className="pt-tab" role="presentation" data-on={tab.slot === on || undefined} data-asleep={tab.asleep || undefined}>
-              <button type="button" className="pt-go" role="tab" aria-selected={tab.slot === on} tabIndex={tab.slot === on ? 0 : -1} title={hintOf(tab, agent, state)} onClick={() => selectTab(tab.slot)}>
-                {mine ? <AgentMark state={state} /> : <SiteMark title={tab.title} url={tab.url} />}
+            <div key={tab.slot} className="pt-tab" role="presentation" data-on={tab.slot === on || undefined} data-asleep={tab.asleep || undefined} data-new={!first.has(tab.slot) || undefined} style={agent ? toneOf(agent.name) : undefined}>
+              <button type="button" className="pt-go" role="tab" aria-selected={tab.slot === on} tabIndex={tab.slot === on ? 0 : -1} title={hintOf(tab)} onClick={() => selectTab(tab.slot)}>
+                {agent ? <AgentMark state={agent.state} /> : <SiteMark title={tab.title} url={tab.url} />}
                 <span className="pt-title">{tab.title}</span>
-                {mine && (
-                  <span className="pt-who" data-need={state === "need" || undefined}>
-                    {state === "need" ? "Needs you" : agent}
+                {agent && (
+                  <span className="pt-who" data-need={agent.state === "need" || undefined}>
+                    {agent.state === "need" ? "Needs you" : agent.name}
                   </span>
                 )}
               </button>
@@ -85,11 +104,12 @@ export function PreviewTabRow({ chat, agent, state, onNew }: { chat: string; age
         })}
       </div>
       <NewTabButton onNew={onNew} />
+      <ClosedByAgent browser={browser} />
     </div>
   );
 }
 
-/** In the bar of the agent's page: the human does a step there, then gives it back. */
+/** In the bar of an agent's page: the human does a step there, then gives it back. */
 export function TakeOverButton({ agent, state, onTake, onGive }: { agent: string; state: AgentTabState | null; onTake: () => void; onGive: () => void }) {
   if (state === "taken") {
     return (

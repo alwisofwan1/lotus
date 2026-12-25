@@ -232,6 +232,8 @@ export interface BrowserPageId {
   place: "chat" | "code";
   id: string;
   agent: boolean;
+  /** Which agent, by its pane (Code). */
+  by?: string;
 }
 /** One browser as Lotus keeps it (`PageView` in browser_pages.rs). */
 export interface BrowserPageRecord {
@@ -550,7 +552,29 @@ export async function listenBrowserAgentView(onView: (request: BrowserAgentViewR
   return listen<BrowserAgentViewRequest>(BROWSER_AGENT_VIEW_EVENT, (event) => onView(event.payload));
 }
 
-/** What the bar shows now, for the agent that asked; `{ error }` when it could not. */
+/** An agent looks at, opens, shows or closes tabs (`lotus_browser_tabs`); answer `id`. */
+export interface BrowserAgentTabsRequest {
+  id: string;
+  chat: string | null;
+  workspace: string | null;
+  /** The agent's own pane, in Code. */
+  paneId: string | null;
+  /** What it calls itself. */
+  agent: string;
+  /** `own`: the tab its pages open in, made when it has none. `drop`: a new tab that came to nothing. */
+  action: "list" | "own" | "new" | "select" | "close" | "drop";
+  slots: string[];
+  /** `new`: the human sees it at once. */
+  show: boolean;
+}
+
+export async function listenBrowserAgentTabs(onTabs: (request: BrowserAgentTabsRequest) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<BrowserAgentTabsRequest>("browser-preview-agent-tabs", (event) => onTabs(event.payload));
+}
+
+/** What the browser shows now, for the agent that asked; `{ error }` when it could not. */
 export async function answerBrowserAgentView(id: string, view: Record<string, unknown>): Promise<boolean> {
   if (!isTauri()) return false;
   return tauriInvoke("browser_preview_agent_view_done", { id, view });

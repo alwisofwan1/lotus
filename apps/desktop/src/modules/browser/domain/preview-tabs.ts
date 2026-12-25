@@ -1,12 +1,14 @@
-// The pages of one chat's Preview (mockups/browser-tabs.html, A). Each tab is a browser slot of the
-// human's, or the agent's own one: Rust lets an agent open pages only there.
+// The tabs of one Lotus Browser, a chat's or a Code pane's (mockups/browser-tabs-agent.html, A). Each
+// tab is a browser slot of the human's, or an agent's own one. `browser` is the slot of the first tab.
 
-import { agentSlot, chatSlot, isAgentSlot } from "./page-id";
+import { agentTabSlot, isAgentSlot, tabSlot } from "./page-id";
 
 export interface PreviewTab {
   slot: string;
   /** The address it was asked to open; null for an empty tab. */
   url: string | null;
+  /** The name its page had when Lotus last closed, until the page says it again. */
+  title?: string | null;
 }
 export interface PreviewTabs {
   tabs: PreviewTab[];
@@ -16,7 +18,7 @@ export interface PreviewTabs {
   next: number;
 }
 
-export const firstTabs = (chat: string): PreviewTabs => ({ tabs: [{ slot: chatSlot(chat), url: null }], on: chat, next: 2 });
+export const firstTabs = (browser: string): PreviewTabs => ({ tabs: [{ slot: tabSlot(browser), url: null }], on: browser, next: 2 });
 
 const has = (all: PreviewTabs, slot: string) => all.tabs.some((tab) => tab.slot === slot);
 export const untouched = (all: PreviewTabs) => all.tabs.length === 1 && all.tabs[0].url === null;
@@ -24,51 +26,74 @@ export const untouched = (all: PreviewTabs) => all.tabs.length === 1 && all.tabs
 /** `slot` goes to `url`; a tab that was closed comes back. */
 export function goTo(all: PreviewTabs, slot: string, url: string): PreviewTabs {
   if (!has(all, slot)) return { ...all, tabs: [...all.tabs, { slot, url }] };
-  return { ...all, tabs: all.tabs.map((tab) => (tab.slot === slot ? { ...tab, url } : tab)) };
+  return { ...all, tabs: all.tabs.map((tab) => (tab.slot === slot ? { slot, url } : tab)) };
 }
 
 export function select(all: PreviewTabs, slot: string): PreviewTabs {
   return has(all, slot) ? { ...all, on: slot } : all;
 }
 
-export function addTab(all: PreviewTabs, chat: string): PreviewTabs {
+/** A new, empty tab. `show` false: the human stays where they are. */
+export function addTab(all: PreviewTabs, browser: string, show = true): PreviewTabs {
   let n = all.next;
   // After a reload of the UI the count starts again, beside tabs it finds there.
-  while (has(all, chatSlot(chat, n))) n++;
-  const slot = chatSlot(chat, n);
-  return { tabs: [...all.tabs, { slot, url: null }], on: slot, next: n + 1 };
+  while (has(all, tabSlot(browser, n))) n++;
+  const slot = tabSlot(browser, n);
+  return { tabs: [...all.tabs, { slot, url: null }], on: show ? slot : all.on, next: n + 1 };
 }
 
 /** An address the human opened from the chat: in their own tab, never the agent's. */
-export function openIn(all: PreviewTabs, chat: string, url: string): PreviewTabs {
+export function openIn(all: PreviewTabs, browser: string, url: string): PreviewTabs {
   const mine = isAgentSlot(all.on) ? all.tabs.findLast((tab) => !isAgentSlot(tab.slot))?.slot : all.on;
-  const ready = mine ? all : addTab(all, chat);
+  const ready = mine ? all : addTab(all, browser);
   const slot = mine ?? ready.on;
   return { ...goTo(ready, slot, url), on: slot };
 }
 
-/** The agent's tab opens (`url` null: it still asks for it). The human stays where they are, unless they had nothing open. */
-export function agentIn(all: PreviewTabs, chat: string, url: string | null): PreviewTabs {
-  const slot = agentSlot(chat);
+/** An agent's own tab opens (`url` null: it still asks for it). The human stays where they are, unless they had nothing open. */
+export function agentIn(all: PreviewTabs, browser: string, url: string | null, by?: string | null): PreviewTabs {
+  const slot = agentTabSlot(browser, by);
   if (has(all, slot)) return url === null ? all : goTo(all, slot, url);
   if (untouched(all)) return { ...all, tabs: [{ slot, url }], on: slot };
   return { ...all, tabs: [...all.tabs, { slot, url }] };
 }
 
 /** Closing the last tab leaves an empty one; else the next one along is shown. */
-export function closeTab(all: PreviewTabs, chat: string, slot: string): PreviewTabs {
+export function closeTab(all: PreviewTabs, browser: string, slot: string): PreviewTabs {
   const at = all.tabs.findIndex((tab) => tab.slot === slot);
   if (at < 0) return all;
   const tabs = all.tabs.filter((tab) => tab.slot !== slot);
-  if (tabs.length === 0) return addTab({ ...all, tabs }, chat);
+  if (tabs.length === 0) return addTab({ ...all, tabs }, browser);
   return { ...all, tabs, on: all.on === slot ? tabs[Math.min(at, tabs.length - 1)].slot : all.on };
 }
 
-/** The tabs a chat had before the UI loaded again, `shown` the later the higher. The human's own one seen last is on. */
-export function tabsAgain(found: readonly (PreviewTab & { shown: number })[]): PreviewTabs {
+export interface ClosedTab {
+  tab: PreviewTab;
+  /** Where it was in the row. */
+  at: number;
+}
+/** The tabs an agent closed come back where they were; `on` is what the human looked at. */
+export function reopen(all: PreviewTabs, closed: readonly ClosedTab[], on: string): PreviewTabs {
+  // The empty tab that stood in for the last one goes again.
+  const tabs = untouched(all) ? [] : [...all.tabs];
+  for (const { tab, at } of [...closed].sort((a, b) => a.at - b.at)) if (!tabs.some(({ slot }) => slot === tab.slot)) tabs.splice(at, 0, tab);
+  if (tabs.length === 0) return all;
+  return { ...all, tabs, on: [on, all.on].find((slot) => tabs.some((tab) => tab.slot === slot)) ?? tabs[0].slot };
+}
+
+/**
+ * The tabs a browser has when the UI starts, with the pages Rust still keeps in it (`shown`: the
+ * later the higher). Nothing kept: the human's own page seen last is on.
+ */
+export function tabsAgain(found: readonly (PreviewTab & { shown: number })[], kept?: PreviewTabs): PreviewTabs {
+  const pages = found.map(({ slot, url }) => ({ slot, url }));
+  if (kept && !untouched(kept)) {
+    const open = new Map(pages.map((page) => [page.slot, page]));
+    return { ...kept, tabs: [...kept.tabs.map((tab) => ({ ...tab, ...open.get(tab.slot) })), ...pages.filter((page) => !has(kept, page.slot))] };
+  }
   const last = (some: typeof found) => some.reduce((a, b) => (b.shown > a.shown ? b : a)).slot;
   const mine = found.filter((tab) => !isAgentSlot(tab.slot));
-  return { tabs: found.map(({ slot, url }) => ({ slot, url })), on: last(mine.length ? mine : found), next: 2 };
+  return { tabs: pages, on: last(mine.length ? mine : found), next: 2 };
 }
 
 const COLOURS = ["#6d4fd8", "#0f8a6a", "#c2410c", "#2563eb", "#be185d", "#7c6f12"]; // color-literal-ok: as agent_color() in browser_agent.rs

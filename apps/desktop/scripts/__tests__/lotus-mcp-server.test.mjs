@@ -1014,7 +1014,7 @@ describe("lotus-mcp-server handlers", () => {
     expect(browser.sort()).toEqual(
       [
         "annotation", "back", "click", "fill_form", "forward", "hover", "inspect", "logs", "navigate", "open", "press_key", "reload",
-        "run", "screenshot", "scroll", "search", "select_option", "snapshot", "targets", "type", "viewport", "wait_for",
+        "run", "screenshot", "scroll", "search", "select_option", "snapshot", "tabs", "targets", "type", "viewport", "wait_for",
       ].map((name) => `lotus_browser_${name}`),
     );
     // The old names still answer, but are no longer listed.
@@ -1803,7 +1803,7 @@ describe("tools/list is shaped by the caller's env", () => {
       "lotus_browser_targets", "lotus_browser_snapshot", "lotus_browser_search", "lotus_browser_logs",
       "lotus_browser_click", "lotus_browser_type", "lotus_browser_fill_form", "lotus_browser_select_option", "lotus_browser_press_key",
       "lotus_browser_navigate", "lotus_browser_back", "lotus_browser_forward", "lotus_browser_reload",
-      "lotus_browser_wait_for", "lotus_browser_scroll", "lotus_browser_hover", "lotus_browser_viewport", "lotus_browser_screenshot", "lotus_browser_run", "lotus_browser_inspect",
+      "lotus_browser_wait_for", "lotus_browser_scroll", "lotus_browser_hover", "lotus_browser_viewport", "lotus_browser_screenshot", "lotus_browser_run", "lotus_browser_inspect", "lotus_browser_tabs",
     ];
     for (const env of [{ LOTUS_CHAT_THREAD_ID: "c1" }, { LOTUS_PANE_ID: "p1" }]) {
       const list = (await names(env)).filter((n) => n.startsWith("lotus_browser_") || n.startsWith("lotus_canvas_browser_"));

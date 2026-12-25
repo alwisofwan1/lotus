@@ -13,6 +13,7 @@ import {
   listenBrowserAgentOpen,
   listenBrowserAgentPage,
   listenBrowserAgentStatus,
+  listenBrowserAgentTabs,
   listenBrowserAgentView,
   listenBrowserDesign,
   listenBrowserDialog,
@@ -28,6 +29,7 @@ import {
   type BrowserAgentAsk,
   type BrowserAgentOpenRequest,
   type BrowserAgentStatus,
+  type BrowserAgentTabsRequest,
   type BrowserAgentViewRequest,
   type BrowserDesignMessage,
   type BrowserDialogNote,
@@ -58,6 +60,8 @@ interface PageEvents {
   made: { page: BrowserPageId };
   agentStatus: BrowserAgentStatus;
   agentView: BrowserAgentViewRequest;
+  /** About all tabs of a browser, so of no slot. */
+  agentTabs: BrowserAgentTabsRequest;
   readGrant: object;
   reading: { active: boolean };
 }
@@ -81,6 +85,7 @@ const sources: { [K in Name]: (say: (label: string, event: PageEvents[K]) => voi
   made: (say) => labelled(listenBrowserPageMade)(say),
   agentStatus: (say) => labelled(listenBrowserAgentStatus)(say),
   agentView: (say) => labelled(listenBrowserAgentView)(say),
+  agentTabs: (say) => listenBrowserAgentTabs((request) => say("--", request)),
   readGrant: (say) => labelled(listenBrowserReadGrant)(say),
   reading: (say) => labelled(listenBrowserReading)(say),
 };

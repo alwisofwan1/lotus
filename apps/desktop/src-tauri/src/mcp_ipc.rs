@@ -1351,6 +1351,7 @@ fn router(state: SharedState) -> Router {
         .route("/v1/browser/read", post(crate::mcp_browser_read::read))
         .route("/v1/browser/act", post(crate::mcp_browser_read::act))
         .route("/v1/browser/navigate", post(crate::mcp_browser_read::navigate))
+        .route("/v1/browser/tabs", post(crate::mcp_browser_read::tabs))
         .route("/v1/browser/wait", post(crate::mcp_browser_read::wait))
         .route("/v1/browser/view", post(crate::mcp_browser_read::view))
         .route("/v1/browser/screenshot", post(crate::mcp_browser_read::screenshot))

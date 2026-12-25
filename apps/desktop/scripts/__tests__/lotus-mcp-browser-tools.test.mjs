@@ -41,6 +41,26 @@ describe("lotus_browser_inspect", () => {
   });
 });
 
+describe("lotus_browser_tabs", () => {
+  it("sends only what the action uses, and its answer is page data", async () => {
+    const { callLotus, handlers } = setup();
+    expect(await handlers.lotus_browser_tabs({ action: "new", url: " https://example.com ", target: "b1" })).toEqual({ untrusted: { ok: true } });
+    await handlers.lotus_browser_tabs({ action: "close", target: "b1", targets: ["b1", "b2"], url: "x" });
+    await handlers.lotus_browser_tabs({ action: "select", target: "b2" });
+    expect(callLotus.mock.calls).toEqual([
+      ["/v1/browser/tabs", { callerChatId: "c1", action: "new", url: "https://example.com" }],
+      ["/v1/browser/tabs", { callerChatId: "c1", action: "close", tabs: ["b1", "b2"] }],
+      ["/v1/browser/tabs", { callerChatId: "c1", action: "select", tabs: ["b2"] }],
+    ]);
+  });
+
+  it.each([[{ action: "steal" }, /action must be/], [{}, /action must be/], [{ action: "select" }, /needs one target/], [{ action: "close" }, /target or targets/]])("refuses %j", async (args, why) => {
+    const { callLotus, handlers } = setup();
+    await expect(handlers.lotus_browser_tabs(args)).rejects.toThrow(why);
+    expect(callLotus).not.toHaveBeenCalled();
+  });
+});
+
 it("every tool here refuses unknown arguments", () => {
   for (const tool of BROWSER_HANDS_TOOLS) expect(tool.inputSchema.additionalProperties, tool.name).toBe(false);
 });

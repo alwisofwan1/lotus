@@ -6,7 +6,7 @@
 // Rust keeps the same pages through a reload of the UI, and the one budget of open ones
 // (browser_pages.rs): it closes the one seen longest ago and says so.
 
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 import { closeEmbeddedBrowserPreview, holdBrowserPage, listBrowserPages, openBrowserDialogs, type BrowserDialog, type BrowserDownload, type BrowserPageRecord } from "@/lib/tauri/browser-preview";
 import { knowSlot, slotKey } from "../domain/page-id";
@@ -140,13 +140,6 @@ export function onPageMoved(tell: Moved): () => void {
   listen();
   movers.add(tell);
   return () => void movers.delete(tell);
-}
-export function usePageMoved(tell: Moved): void {
-  const latest = useRef(tell);
-  useEffect(() => {
-    latest.current = tell;
-  });
-  useEffect(() => onPageMoved((...what) => latest.current(...what)), []);
 }
 
 // ── What the pages say ─────────────────────────────────────────────────────

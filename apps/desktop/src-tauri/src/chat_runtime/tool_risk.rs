@@ -136,6 +136,7 @@ pub const TOOLS: &[ToolClass] = &[
     t("lotus_browser_search", Safe, true),
     t("lotus_browser_logs", Safe, true),
     t("lotus_browser_targets", Safe, true),
+    t("lotus_browser_tabs", Safe, true),
     t("lotus_browser_wait_for", Safe, true),
     t("lotus_browser_click", Safe, true),
     t("lotus_browser_hover", Safe, true),

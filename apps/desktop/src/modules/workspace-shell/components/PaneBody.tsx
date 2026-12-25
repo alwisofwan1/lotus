@@ -12,13 +12,11 @@ import { resolveCodeSpaceTerminalRenderTheme } from "@/modules/codespace/service
 import { useTheme } from "@/contexts/ThemeContext";
 import { WorkbenchCell } from "@/modules/codespace/components/WorkbenchCell";
 import { ChatCell } from "@/modules/codespace/components/ChatCell";
-import { codeSlot } from "@/modules/browser/domain/page-id";
 import type { DesignReport } from "@/modules/browser/domain/design-notes";
-import { BrowserSurface } from "@/modules/browser/ui/BrowserSurface";
 import type { ShownPage } from "@/modules/browser/domain/page-context";
-import { addressOf } from "@/modules/browser/domain/preview";
+import { CodeBrowserStage } from "@/modules/workspace-shell/components/CodeBrowserStage";
 import { CodeChatStage } from "@/modules/workspace-shell/components/CodeChatStage";
-import { BrowserLinkChip } from "@/modules/workspace-shell/components/BrowserLinkChip";
+import type { BrowserLinkChip } from "@/modules/workspace-shell/components/BrowserLinkChip";
 import type { TerminalRuntimeStatus } from "@/modules/codespace/services/terminal-session-registry";
 import type { ChatCellData, GridCell, WorkbenchCellData, Workspace } from "@/modules/codespace/components/types";
 import { paneFileDropAttributes } from "@/modules/workspace-shell/services/pane-file-drop";
@@ -50,9 +48,11 @@ interface PaneBodyProps {
   onBrowserOpenBeside?: (paneId: string, url: string) => void;
   /** Design Mode on a Browser pane: its notes, and whether their agent still works on those sent. */
   onBrowserNotes?: (paneId: string, report: DesignReport, slot?: string) => void;
-  /** The human gives a chat's agent its page back (a Browser pane with `chatId`). */
-  onBrowserHandedBack?: (paneId: string) => void;
+  /** The human gives an agent its page back: the agent in pane `by`, or the chat's (a pane with `chatId`). */
+  onBrowserHandedBack?: (paneId: string, by?: string) => void;
   browserWorking?: boolean;
+  /** Whether the agent in a pane works now, for its tab in a Browser pane. */
+  agentWorking?: (paneId: string) => boolean;
   /** "Ask agent" on a page problem (#375): the problem's note, for the agent this browser works for. */
   onBrowserAsk?: (paneId: string, text: string) => void;
   /** The page a Browser pane really shows, or null (#377: the composer's page chip). */
@@ -95,6 +95,7 @@ export function PaneBody({
   onBrowserNotes,
   onBrowserHandedBack,
   browserWorking,
+  agentWorking,
   onBrowserAsk,
   onBrowserShown,
   browserLink,
@@ -181,21 +182,19 @@ export function PaneBody({
 
   if (cell.type === "browser") {
     return (
-      // Chat's Preview browser (plans/code-browser-redesign): its bar in the pane header, ⌘⇧C only
-      // on the focused one. It shares the live-page budget with Chat (browser/store/pages.ts).
-      <BrowserSurface
-        slot={codeSlot(cell.id)}
-        url={addressOf(cell.url)}
-        root={cell.cwd}
-        detected={null}
-        onNavigate={(url) => onBrowserUrlChange(cell.id, url)}
-        onNotes={(report) => onBrowserNotes?.(cell.id, report)}
-        working={browserWorking}
+      <CodeBrowserStage
+        key={cell.id}
+        cell={cell}
+        workspaceId={workspace.id}
+        link={browserLink}
+        head={headerSlot}
         active={active}
-        barSlot={headerSlot}
-        barExtra={browserLink ? <BrowserLinkChip {...browserLink} /> : null}
         shortcut={focused}
-        reader={{ kind: "workspace", id: workspace.id }}
+        working={browserWorking ?? false}
+        agentWorking={agentWorking}
+        onUrlChange={(url) => onBrowserUrlChange(cell.id, url)}
+        onNotes={(slot, report) => onBrowserNotes?.(cell.id, report, slot)}
+        onHandedBack={(by) => onBrowserHandedBack?.(cell.id, by)}
         onOpenBeside={onBrowserOpenBeside ? (url) => onBrowserOpenBeside(cell.id, url) : undefined}
         onAsk={onBrowserAsk ? (text) => onBrowserAsk(cell.id, text) : undefined}
         onShown={onBrowserShown ? (page) => onBrowserShown(cell.id, page) : undefined}

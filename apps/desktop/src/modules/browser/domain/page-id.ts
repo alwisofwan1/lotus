@@ -8,6 +8,8 @@ export interface PageId {
   id: string;
   /** The agent's own page, not one of the human's. */
   agent: boolean;
+  /** Which agent, by its pane: a Code workspace has more than one. A chat has only its own. */
+  by?: string;
 }
 
 const known = new Map<string, PageId>();
@@ -24,8 +26,10 @@ export const pageIdOf = (slot: string): PageId | null => known.get(slotKey(slot)
 export const chatSlot = (chat: string, n = 1): string => knowSlot(n === 1 ? chat : `${chat}-t${n}`, { place: "chat", id: chat, agent: false });
 /** The agent's own page in a chat. */
 export const agentSlot = (chat: string): string => knowSlot(`${chat}-agent`, { place: "chat", id: chat, agent: true });
-/** The page of a Code Browser pane: one per pane, pane ids are unique. */
-export const codeSlot = (pane: string): string => knowSlot(`code-${pane}`, { place: "code", id: pane, agent: false });
+/** The human's own pages in a Code Browser pane: the first one has the pane's name. */
+export const codeSlot = (pane: string, n = 1): string => knowSlot(n === 1 ? `code-${pane}` : `code-${pane}-t${n}`, { place: "code", id: pane, agent: false });
+/** The page of the agent in pane `by`, in the Browser pane `pane`. */
+export const codeAgentSlot = (pane: string, by: string): string => knowSlot(`code-${pane}-agent-${by}`, { place: "code", id: pane, agent: true, by });
 
 export const isAgentSlot = (slot: string): boolean => pageIdOf(slot)?.agent ?? false;
 export const isCodeSlot = (slot: string): boolean => pageIdOf(slot)?.place === "code";
@@ -33,4 +37,27 @@ export const isCodeSlot = (slot: string): boolean => pageIdOf(slot)?.place === "
 export function chatOfSlot(slot: string): string {
   const page = pageIdOf(slot);
   return page?.place === "chat" ? page.id : slot;
+}
+
+// ── One browser's tabs ─────────────────────────────────────────────────────
+// A browser (a chat's, or a Code pane's) goes by the slot of its first tab.
+
+export function browserOfSlot(slot: string): string {
+  const page = pageIdOf(slot);
+  if (!page) return slot;
+  return page.place === "chat" ? page.id : codeSlot(page.id);
+}
+const codePane = (browser: string): string | null => {
+  const page = pageIdOf(browser);
+  return page?.place === "code" ? page.id : null;
+};
+/** The human's tab number `n` in `browser`. */
+export function tabSlot(browser: string, n = 1): string {
+  const pane = codePane(browser);
+  return pane === null ? chatSlot(browser, n) : codeSlot(pane, n);
+}
+/** The own tab of an agent in `browser`; `by` is its pane in Code. */
+export function agentTabSlot(browser: string, by?: string | null): string {
+  const pane = codePane(browser);
+  return pane === null ? agentSlot(browser) : codeAgentSlot(pane, by ?? "agent");
 }

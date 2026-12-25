@@ -1,6 +1,6 @@
 //! Sidecar routes for an agent in a Chat or a Code pane to use the browser next to it
 //! (`/v1/browser/targets`, `/v1/browser/read`, `/v1/browser/act`, `/v1/browser/navigate`,
-//! `/v1/browser/wait`, `/v1/browser/view`, `/v1/browser/screenshot`). The rules live in `browser_agent`, `browser_agent_nav` and
+//! `/v1/browser/tabs`, `/v1/browser/wait`, `/v1/browser/view`, `/v1/browser/screenshot`). The rules live in `browser_agent`, `browser_agent_nav` and
 //! `browser_agent_policy`.
 
 use axum::extract::State;
@@ -10,6 +10,7 @@ use axum::Json;
 use serde::Deserialize;
 
 use crate::browser_agent::{shared_targets, steps, ActRequest};
+use crate::browser_agent_nav::tabs::{TabsAction, TabsRequest};
 use crate::browser_agent_nav::{Home, NavRequest, WaitRequest};
 use crate::browser_agent_shot::ShotRequest;
 use crate::browser_agent_view::ViewRequest;
@@ -29,10 +30,8 @@ pub struct Caller {
 
 fn reader_of(state: &SharedState, caller: &Caller) -> Reader {
     let clean = |v: &Option<String>| v.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
-    Reader {
-        chat: clean(&caller.caller_chat_id),
-        workspace: clean(&caller.caller_pane_id).and_then(|pane| state.workspace_of_pane(&pane)),
-    }
+    let pane = clean(&caller.caller_pane_id);
+    Reader { chat: clean(&caller.caller_chat_id), workspace: pane.as_deref().and_then(|pane| state.workspace_of_pane(pane)), pane }
 }
 
 /// The caller's folder and name, for a page Lotus opens with no bar (`browser_agent_nav::Home`).
@@ -128,6 +127,33 @@ pub async fn navigate(State(state): State<SharedState>, Json(body): Json<NavBody
     let began = steps::Began::now();
     let done = crate::browser_agent_nav::navigate(&app, &reader, pane, name.clone(), home, body.request).await;
     began.end(&app, &reader, name, target.as_deref(), steps::opening(url.as_deref(), history, &done), &done).await;
+    match done {
+        Ok(value) => Json(value).into_response(),
+        Err(refused) => refused.into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct TabsBody {
+    #[serde(flatten)]
+    caller: Caller,
+    #[serde(flatten)]
+    request: TabsRequest,
+}
+
+pub async fn tabs(State(state): State<SharedState>, Json(body): Json<TabsBody>) -> Response {
+    let Some(app) = state.app_handle() else {
+        return (StatusCode::SERVICE_UNAVAILABLE, "Tauri app handle not registered yet").into_response();
+    };
+    let reader = reader_of(&state, &body.caller);
+    let name = pane_name(&state, &body.caller);
+    let home = home_of(&app, &state, &body.caller, &reader);
+    let (action, url) = (body.request.action, body.request.url.clone());
+    let began = steps::Began::now();
+    let done = crate::browser_agent_nav::tabs::manage(&app, &reader, name.clone(), home, body.request).await;
+    if action == TabsAction::New && url.is_some() {
+        began.end(&app, &reader, name, None, steps::opening(url.as_deref(), None, &done), &done).await;
+    }
     match done {
         Ok(value) => Json(value).into_response(),
         Err(refused) => refused.into_response(),

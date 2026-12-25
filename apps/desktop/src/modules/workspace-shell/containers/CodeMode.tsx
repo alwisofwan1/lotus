@@ -23,14 +23,15 @@ import {
 import { PaneBody } from "@/modules/workspace-shell/components/PaneBody";
 import { useAgentOpen } from "@/modules/browser/native/page-events";
 import { NoteList } from "@/modules/browser/ui/DesignNotes";
-import { adoptNotes, notesSent, notesToSend, onSendNotes, openNote, takeDesign, useNotesFor } from "@/modules/browser/store/design-notes-store";
+import { notesSent, notesToSend, onSendNotes, openNote, takeDesign, useNotesFor } from "@/modules/browser/store/design-notes-store";
 import type { DesignReport } from "@/modules/browser/domain/design-notes";
 import { addressOf, type Pick } from "@/modules/browser/domain/preview";
 import { browserSlotOf } from "@/modules/codespace/services/webview-registry";
 import { codeSlot } from "@/modules/browser/domain/page-id";
-import { usePageMoved } from "@/modules/browser/store/pages";
+import { useCodeBrowsers } from "@/modules/browser/store/agent-tabs";
 import { openAddress } from "@/modules/browser/store/preview-tabs-store";
 import { usePageChips } from "@/modules/browser/store/use-page-chips";
+import { adoptPaneNotes, browserInPane, browsersForAgent } from "@/modules/workspace-shell/services/code-browsers";
 import { browserOwner, browserPaneForLink, chatPaneWithoutBrowser, shortAddress, withBrowserPicks, type LinkAgent } from "@/modules/workspace-shell/services/browser-link";
 import { HANDED_BACK, withPage } from "@/modules/browser/domain/page-context";
 import { PageChips } from "@/modules/browser/ui/PageChips";
@@ -1338,9 +1339,7 @@ export function CodeMode({
     );
     if (!workspace) return false;
     const browserId = browserPaneForLink(workspace.cells, paneId) ?? addCellPane(workspace.id, "browser", paneId ?? undefined);
-    const chatId = workspace.cells.find((cell): cell is BrowserCellData => cell.id === browserId && cell.type === "browser")?.chatId;
-    if (chatId) openAddress(chatId, url);
-    else updateBrowserCellUrl(workspace.id, browserId, url);
+    openAddress(browserInPane(workspace.cells, browserId), url);
     if (isWorkspaceZoomed(workspace)) moveFocusToPane(browserId);
     return true;
   });
@@ -1351,10 +1350,17 @@ export function CodeMode({
   */
   const openBrowserForAgent = (workspaceId: string | null, paneId: string | null) => {
     const workspace = workspacesRef.current.find((candidate) => candidate.id === workspaceId);
-    if (!workspace) return;
-    const browserId = browserPaneForLink(workspace.cells, paneId) ?? addCellPane(workspace.id, "browser", paneId ?? undefined);
+    if (!workspace) return null;
+    const known = browserPaneForLink(workspace.cells, paneId);
+    const browserId = known ?? addCellPane(workspace.id, "browser", paneId ?? undefined);
+    if (!known && paneId) updateBrowserCellLink(workspace.id, browserId, paneId);
     if (isWorkspaceZoomed(workspace)) moveFocusToPane(browserId);
+    return codeSlot(browserId);
   };
+  useCodeBrowsers((workspaceId, paneId, make) => {
+    const there = browsersForAgent(workspacesRef.current.find((candidate) => candidate.id === workspaceId)?.cells ?? [], paneId);
+    return there.length > 0 || !make ? there : [openBrowserForAgent(workspaceId, paneId) ?? []].flat();
+  });
   // A chat's agent works in its chat's own browser; a pane shows it beside the chat's pane here.
   const openBrowserForChat = (chat: string) => {
     const workspace = keyboardLive ? workspacesRef.current.find((candidate) => candidate.id === activeWorkspaceIdRef.current) : undefined;
@@ -1365,13 +1371,6 @@ export function CodeMode({
     if (isWorkspaceZoomed(workspace)) moveFocusToPane(browserId);
   };
   useAgentOpen(({ chat, workspace, paneId }) => (chat ? openBrowserForChat(chat) : openBrowserForAgent(workspace, paneId)));
-  // An agent opened a page in a pane that is not on screen, or one closed to save memory.
-  usePageMoved((slot, url) => {
-    const isPane = (cell: { id: string }) => codeSlot(cell.id) === slot;
-    const workspace = workspacesRef.current.find((candidate) => candidate.cells.some(isPane));
-    const pane = workspace?.cells.find(isPane);
-    if (workspace && pane) updateBrowserCellUrl(workspace.id, pane.id, url);
-  });
   const workspaceStackRef = useCallback((node: HTMLDivElement | null) => {
     gridRef(node);
     linkSurfaceRef(node);
@@ -1642,7 +1641,7 @@ export function CodeMode({
   function chooseLink(workspace: Workspace, browser: BrowserCellData, agentId: string) {
     updateBrowserCellLink(workspace.id, browser.id, agentId);
     const linked = { ...browser, linkedPaneId: agentId };
-    adoptNotes(codeSlot(browser.id), agentId);
+    adoptPaneNotes(browser.id, agentId);
     const ask = pendingAsk.current;
     pendingAsk.current = null;
     if (ask?.browserId === browser.id) askInBrowser(workspace, linked, ask.text);
@@ -1910,14 +1909,15 @@ export function CodeMode({
             // ⋯ › Open beside (mockups/lotus-browser-chrome.html, Lotus Task #373): always a new
             // pane, split from this one, so the two pages sit side by side.
             const besideId = addCellPane(paneWorkspace.id, "browser", paneId, "horizontal");
-            updateBrowserCellUrl(paneWorkspace.id, besideId, url);
+            openAddress(codeSlot(besideId), url);
             if (isWorkspaceZoomed(paneWorkspace)) moveFocusToPane(besideId);
           }}
           onBrowserNotes={(_, report, slot) => {
             if (cell.type === "browser") takeBrowserNotes(paneWorkspace, cell, report, slot);
           }}
-          onBrowserHandedBack={() => {
-            const chat = cell.type === "browser" ? routeForPane(cell.linkedPaneId ?? null) : null;
+          agentWorking={(id) => paneActivities.get(id)?.activity === "working"}
+          onBrowserHandedBack={(_, by) => {
+            const chat = cell.type === "browser" ? routeForPane(by ?? cell.linkedPaneId ?? null) : null;
             if (chat && chat.kind !== "blocked") void deliverToRoute(HANDED_BACK, chat).then((sent) => sent.ok || setComposerError(sent.reason));
           }}
           browserWorking={cell.type === "browser" && paneActivities.get(ownerOf(paneWorkspace, cell)?.id ?? "")?.activity === "working"}

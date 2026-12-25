@@ -1,23 +1,27 @@
-/* The pages of a chat's Preview, as a row of tabs (mockups/browser-tabs.html, A). */
+/* The tabs of a Lotus Browser, in Chat and in Code (mockups/browser-tabs-agent.html, A). */
 
-.pt-row { display: flex; flex: 1; align-items: center; gap: 2px; min-width: 0; }
+.pt-row { display: flex; flex: 1; align-items: center; gap: 2px; min-width: 0; container-type: inline-size; }
 .pt-row,
-.pt-line { --pt-tint: color-mix(in srgb, var(--ds-text) 6%, transparent); --pt-tint-2: color-mix(in srgb, var(--ds-text) 10%, transparent); --pt-ink: var(--agent);
+.pt-line { --pt-tint: color-mix(in srgb, var(--ds-text) 6%, transparent); --pt-tint-2: color-mix(in srgb, var(--ds-text) 10%, transparent);
   --pt-paper: #fff; /* color-literal-ok: on a mark of a fixed colour, same in both themes */
 }
-[data-theme-type="dark"] :is(.pt-row, .pt-line) { --pt-ink: color-mix(in oklab, var(--agent) 55%, var(--ds-text)); }
+/* On the element that has the agent's colour: higher up it would resolve to nothing. */
+:is(.pt-tab, .pt-line) { --pt-ink: var(--agent); }
+[data-theme-type="dark"] :is(.pt-tab, .pt-line) { --pt-ink: color-mix(in oklab, var(--agent) 55%, var(--ds-text)); }
 .pt-list { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .pt-list::-webkit-scrollbar { display: none; }
 .pt-tab { display: flex; flex: 0 1 auto; align-items: center; min-width: 88px; max-width: 210px; height: 30px; border-radius: 9px; color: var(--ds-text-muted); font-size: 12.5px; }
 .pt-tab:hover { background: var(--pt-tint); color: var(--ds-text); }
 .pt-tab:has(.pt-who) { min-width: 112px; }
-.pt-tab[data-on] { min-width: 120px; background: var(--pt-tint-2); color: var(--ds-text); }
+.pt-tab[data-new] { animation: pt-come 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes pt-come { from { opacity: 0; transform: translateX(-8px); } }
+.pt-tab[data-on] { min-width: 110px; background: var(--pt-tint-2); color: var(--ds-text); }
 .pt-tab:has(.pt-who[data-need]) { min-width: 140px; }
-.pt-go { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: 100%; padding: 0 10px 0 11px; border: 0; border-radius: 9px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pt-go { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: 100%; padding: 0 10px; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .pt-go:focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: -2px; }
 .pt-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-who { flex: none; margin-left: auto; color: var(--pt-ink); font-size: 11.5px; font-weight: 500; white-space: nowrap; }
-.pt-x { display: grid; flex: none; place-items: center; width: 20px; height: 20px; margin: 0 6px 0 -4px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ds-text-quiet); cursor: pointer; }
+.pt-x { display: grid; flex: none; place-items: center; width: 20px; height: 20px; margin: 0 5px 0 -5px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ds-text-quiet); cursor: pointer; }
 .pt-x:hover { background: var(--pt-tint-2); color: var(--ds-text); }
 .pt-tab[data-asleep]:not(:hover) :is(.pt-title, .pt-fav) { opacity: 0.6; }
 .pt-fav { display: grid; flex: none; place-items: center; width: 16px; height: 16px; border-radius: 4.5px; background: #7b7670; color: var(--pt-paper); font-size: 10px; font-weight: 600; line-height: 1; } /* color-literal-ok: a site's mark, same in both themes */
@@ -30,17 +34,37 @@
 .pt-dot[data-state="work"] i { width: 12px; height: 12px; border: 1.75px solid var(--pt-ink); border-right-color: transparent; background: none; animation: chat-stage-spin 0.8s linear infinite; }
 .pt-dot[data-state="need"] i { width: 16px; height: 16px; color: var(--pt-paper); font-size: 11px; font-weight: 700; line-height: 1; }
 .pt-dot[data-state="need"] i::after { content: "!"; }
-.pt-add { display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ds-text-muted); cursor: pointer; }
+.pt-add { display: grid; flex: none; place-items: center; width: 28px; height: 28px; margin: 0; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--ds-text-muted); cursor: pointer; }
 .pt-add:hover { background: color-mix(in srgb, var(--ds-text) 6%, transparent); color: var(--ds-text); }
-.pt-act { flex: none; height: 28px; margin: 0 3px; padding: 0 11px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--ds-text) 6%, transparent); color: var(--ds-text); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.pt-row > .pt-add { margin-right: auto; }
+/* What an agent closed, with the way back. */
+.pt-undo { display: flex; flex: none; align-items: center; gap: 6px; height: 24px; margin: 0 4px; padding: 0 4px 0 9px; border-radius: 7px; background: var(--pt-tint); color: var(--ds-text-secondary); font-size: 11.5px; white-space: nowrap; animation: pt-come 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.pt-undo span { max-width: 26ch; overflow: hidden; text-overflow: ellipsis; }
+.pt-undo button { padding: 2px 7px; border: 0; border-radius: 5px; background: none; color: var(--ds-text); font: inherit; font-weight: 600; cursor: pointer; }
+.pt-undo button:hover { background: var(--pt-tint-2); }
+/* A Code pane's header is 34px high. */
+.ws-pane .pt-tab { min-width: 74px; max-width: 180px; height: 26px; border-radius: 7px; font-size: 12px; }
+.ws-pane .pt-tab:has(.pt-who) { min-width: 112px; }
+.ws-pane .pt-tab[data-on] { min-width: 110px; }
+.ws-pane .pt-tab:has(.pt-who[data-need]) { min-width: 140px; }
+.ws-pane .pt-add { width: 26px; height: 26px; border-radius: 7px; }
+/* Narrow: the colour and the hint say whose tab it is; the title gets the room. */
+@container (max-width: 460px) {
+  .pt-undo span, .pt-who { display: none; }
+  .pt-undo { padding: 0 4px; }
+  .pt-go { gap: 6px; padding: 0 7px; }
+  :is(.pt-row, .ws-pane .pt-row) .pt-tab:has(.pt-who, .pt-who[data-need]) { min-width: 74px; }
+  :is(.pt-row, .ws-pane .pt-row) .pt-tab[data-on][data-on] { min-width: 96px; }
+}
+.pt-act { flex: none; height: 26px; margin: 0 3px; padding: 0 10px; border: 0; border-radius: 7px; background: color-mix(in srgb, var(--ds-text) 6%, transparent); color: var(--ds-text); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .pt-act:hover { background: color-mix(in srgb, var(--ds-text) 10%, transparent); }
 .pt-act[data-main] { background: var(--ds-accent); color: var(--ds-accent-text); }
 .pt-line { display: flex; align-items: center; gap: 8px; width: calc(100% - 40px); max-width: 720px; margin: 8px auto -4px; padding: 7px 10px; border: 0; border-radius: 10px; background: var(--pt-tint); color: var(--ds-text-secondary); font: inherit; font-size: var(--ds-t-meta); text-align: left; cursor: pointer; }
 .pt-line:hover { background: var(--pt-tint-2); color: var(--ds-text); }
 .pt-line > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-line b { color: var(--ds-text); font-weight: 600; }
-:is(.pt-x, .pt-add, .pt-act, .pt-line):focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: 1px; }
+:is(.pt-x, .pt-add, .pt-act, .pt-line, .pt-undo button):focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: 1px; }
 .chat-page[data-wide] .pt-line { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  .pt-dot[data-state="work"] i { animation: none; }
+  .pt-dot[data-state="work"] i, .pt-tab[data-new], .pt-undo { animation: none; }
 }

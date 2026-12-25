@@ -1,5 +1,4 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // What every place with a Lotus Browser promises, run for Chat and for Code
@@ -30,8 +29,9 @@ vi.mock("@/modules/browser/store/useNoteDictation", () => ({ useNoteDictation: (
 
 import { SurfaceVisible } from "@/lib/surface-visible";
 import { ChatStage } from "../ChatStage";
-import { BrowserSurface } from "@/modules/browser/ui/BrowserSurface";
-import { resetPagesForTest, usePageMoved } from "@/modules/browser/store/pages";
+import { CodeBrowserStage } from "@/modules/workspace-shell/components/CodeBrowserStage";
+import type { BrowserCellData } from "@/modules/codespace/components/types";
+import { resetPagesForTest } from "@/modules/browser/store/pages";
 import { agentPage, openAddress, resetPreviewTabsForTest, tabsOf } from "@/modules/browser/store/preview-tabs-store";
 
 const flush = () => act(async () => {
@@ -46,12 +46,11 @@ const DEEP = "http://localhost:3000/deep/page";
 const nothing = () => {};
 
 function Chat({ chat = "c1", active }: { chat?: string; active: boolean }) {
-  return <ChatStage threadId={chat} agentName="Mio" agentState={null} detected={null} working={false} active={active} onNotes={nothing} onShown={nothing} onHandedBack={nothing} />;
+  return <ChatStage threadId={chat} agentName="Mio" detected={null} working={false} active={active} onNotes={nothing} onShown={nothing} onHandedBack={nothing} />;
 }
 function Code({ active }: { active: boolean }) {
-  const [url, setUrl] = useState(ASKED);
-  usePageMoved((slot, at) => slot === "code-p1" && setUrl(at));
-  return <BrowserSurface slot="code-p1" url={url} detected={null} active={active} onNavigate={setUrl} onNotes={nothing} />;
+  const cell: BrowserCellData = { id: "p1", type: "browser", cwd: "/repo", url: ASKED, zoom: 1, loading: false };
+  return <CodeBrowserStage cell={cell} workspaceId="w1" head={null} active={active} shortcut={false} working={false} onUrlChange={nothing} onNotes={nothing} onHandedBack={nothing} />;
 }
 
 beforeEach(() => {

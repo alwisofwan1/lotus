@@ -40,6 +40,9 @@ pub struct PageId {
     pub id: String,
     /// The agent's own page, not one of the human's.
     pub agent: bool,
+    /// Which agent, by its pane: a Code workspace has more than one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
 }
 
 /// One page, as the UI needs it to go on after a reload.
@@ -244,6 +247,12 @@ pub(crate) fn chat_of<R: Runtime>(app: &AppHandle<R>, label: &str) -> String {
     }
 }
 
+/// The label of the own tab of the agent in Code pane `by`: the one made last, open or not.
+pub(crate) fn code_agent_label<R: Runtime>(app: &AppHandle<R>, window: &str, by: &str) -> Option<String> {
+    let last = pages(app)?.snapshot(window).into_iter().rfind(|view| view.page.as_ref().is_some_and(|page| page.agent && page.by.as_deref() == Some(by)))?;
+    Some(embedded_browser_preview_slot_label(window, Some(&last.slot)))
+}
+
 /// The slot of the agent's own tab in `chat`. The UI makes the same name (`domain/page-id.ts`).
 fn agent_slot(chat: &str) -> String {
     format!("{chat}-agent")
@@ -256,7 +265,7 @@ pub(crate) fn agent_label(window: &str, chat: &str) -> String {
 
 /// The agent of `chat` begins to use a tab of its own: from here on its label says whose it is.
 pub(crate) fn agent_begins<R: Runtime>(app: &AppHandle<R>, window: &str, chat: &str) {
-    let page = PageId { place: Place::Chat, id: chat.into(), agent: true };
+    let page = PageId { place: Place::Chat, id: chat.into(), agent: true, by: None };
     let slot = agent_slot(chat);
     if pages(app).is_some_and(|pages| pages.know(window, &slot, Some(page.clone()))) {
         let _ = app.emit(MADE_EVENT, json!({ "label": embedded_browser_preview_slot_label(window, Some(&slot)), "page": page }));

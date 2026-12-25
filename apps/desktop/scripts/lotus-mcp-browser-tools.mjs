@@ -1,6 +1,6 @@
 /**
  * Browser tools for an agent in a Chat or a Code pane that have no Canvas twin and look or do more:
- * `lotus_browser_screenshot`, `lotus_browser_run` (several steps in one call) and
+ * `lotus_browser_tabs`, `lotus_browser_screenshot`, `lotus_browser_run` (several steps in one call) and
  * `lotus_browser_inspect` (how one element looks). `lotus-mcp-server.mjs` lists them and gives them its own helpers.
  */
 
@@ -9,7 +9,30 @@ const MAX_STEPS = 20;
 
 const LABEL = "The control's visible name, when you have no ref for it yet (a menu item that shows after a click). It must match one control only.";
 
+const TABS_ACTIONS = ["list", "new", "select", "close"];
+
 export const BROWSER_HANDS_TOOLS = [
+  {
+    name: "lotus_browser_tabs",
+    description:
+      "Manage the tabs of the Lotus browser next to your Chat or Code pane, the human's too. `list`: every tab with its id, title, URL, " +
+      "`owner` (`human`, `you`, `another agent`), whether it is on screen, and whether it is asleep. `new`: open a new tab for the human, with " +
+      "`url`, and show it (\"open YouTube in a new tab\"); with `background: true` they stay on the tab they look at. `select`: show the tab " +
+      "`target` (\"go to tab 2\"). `close`: close `target`, or all of `targets`; the human gets an Undo. Close or change a tab of the human's only when " +
+      "they ask. For your own work use lotus_browser_navigate: it opens in your own tab. Then name a tab as `target` in any other lotus_browser_* tool to work in it.",
+    inputSchema: {
+      type: "object",
+      required: ["action"],
+      properties: {
+        action: { type: "string", enum: TABS_ACTIONS },
+        url: { type: "string", description: "new: the address to open there. Without it the tab is empty." },
+        background: { type: "boolean", description: "new: leave the human on the tab they look at." },
+        target: { type: "string", description: "select, close: the tab's id, from `list`." },
+        targets: { type: "array", items: { type: "string" }, description: "close: several ids at once." },
+      },
+      additionalProperties: false,
+    },
+  },
   {
     name: "lotus_browser_run",
     description:
@@ -116,6 +139,19 @@ function cleanStep(step, i) {
 /** The handlers, on the sidecar's own `act` and `read` calls. */
 export function browserHandsHandlers({ callLotus, body, read, untrusted }) {
   return {
+    async lotus_browser_tabs(args) {
+      const action = said(args?.action);
+      if (!TABS_ACTIONS.includes(action)) throw new Error(`action must be one of ${TABS_ACTIONS.join(", ")}`);
+      const tabs = [args.target, ...(Array.isArray(args.targets) ? args.targets : [])].map(said).filter(Boolean);
+      if (action === "select" && tabs.length !== 1) throw new Error("select needs one target, an id from action \"list\".");
+      if (action === "close" && !tabs.length) throw new Error("close needs target or targets, ids from action \"list\".");
+      const step = { action };
+      if (action === "select" || action === "close") step.tabs = [...new Set(tabs)];
+      if (action === "new" && said(args.url)) step.url = said(args.url);
+      if (action === "new" && args.background === true) step.background = true;
+      // Titles are a page's own words.
+      return untrusted(await callLotus("/v1/browser/tabs", body({}, step)));
+    },
     async lotus_browser_run(args) {
       if (!Array.isArray(args?.steps) || !args.steps.length || args.steps.length > MAX_STEPS) throw new Error(`steps must hold 1 to ${MAX_STEPS} steps`);
       return untrusted(await callLotus("/v1/browser/act", body(args, { steps: args.steps.map(cleanStep) })));

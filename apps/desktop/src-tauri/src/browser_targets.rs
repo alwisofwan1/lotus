@@ -81,6 +81,8 @@ pub struct ReadGrant {
 pub struct Reader {
     pub chat: Option<String>,
     pub workspace: Option<String>,
+    /// The agent's own pane: a Code workspace has more than one agent.
+    pub pane: Option<String>,
 }
 
 /// `scheme://host[:port]`, the unit a read grant covers. `None` for pages with no real origin.

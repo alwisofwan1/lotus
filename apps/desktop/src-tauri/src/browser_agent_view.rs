@@ -49,13 +49,13 @@ pub struct ViewRequest {
 pub struct ViewReplies(Mutex<HashMap<String, oneshot::Sender<Value>>>);
 
 impl ViewReplies {
-    fn open(&self, id: &str) -> oneshot::Receiver<Value> {
+    pub(crate) fn open(&self, id: &str) -> oneshot::Receiver<Value> {
         let (tx, rx) = oneshot::channel();
         self.0.lock().unwrap_or_else(|e| e.into_inner()).insert(id.to_string(), tx);
         rx
     }
 
-    fn close(&self, id: &str) {
+    pub(crate) fn close(&self, id: &str) {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
     }
 

@@ -1904,8 +1904,8 @@ html[data-pane-dragging="true"], html[data-pane-dragging="true"] * { cursor: gra
 .ws-pane-account .chat-model { height: 22px; padding: 0 6px 0 8px; gap: 5px; max-width: 16ch; }
 .ws-pane-account .chat-model-pop { left: auto; right: -6px; transform-origin: top right; }
 
-/* A Browser pane (mockups/code-browser-header.html): the address is its title, so the header holds
-   back · forward · address · pick · agent, then a hairline, then the pane's own controls. */
+/* A Browser pane (mockups/browser-tabs-agent.html, A): with one page its header is the browser's bar.
+   With more it holds the tabs, and the bar is the row below. A hairline, then the pane's own controls. */
 .ws-pane[data-kind="browser"] > .ws-pane-header { padding-left: 4px; gap: 4px; }
 .ws-pane[data-kind="browser"] > .ws-pane-header > :is(.ws-pane-glyph, .ws-pane-heading) { display: none; }
 .ws-pane-header .chat-stage-bar {
@@ -1913,24 +1913,14 @@ html[data-pane-dragging="true"], html[data-pane-dragging="true"] * { cursor: gra
   min-width: 0;
   min-height: 0;
   height: 100%;
-  gap: 2px;
-  /* The chip drops its name when the bar is narrow; the address keeps the room. */
-  container-type: inline-size;
+  padding: 0;
 }
-.ws-pane-header .chat-stage-bar::after { content: ""; flex: none; width: 1px; height: 14px; margin: 0 4px 0 6px; background: var(--ds-border); }
-.ws-pane-header .chat-stage-nav { width: 22px; height: 22px; border-radius: 6px; }
-.ws-pane-header .chat-stage-addr {
-  flex: 1 1 auto;
-  height: 24px;
-  margin: 0 4px;
-  padding: 0 1px 0 9px;
-  border-radius: 7px;
-  background: var(--ds-bg-soft);
-  box-shadow: none;
-}
-.ws-pane-header .chat-stage-addr:hover { box-shadow: inset 0 0 0 1px var(--ds-border); }
-.ws-pane-header .chat-stage-addr .chat-stage-nav { width: 20px; height: 20px; }
-.ws-pane-header .chat-stage-url { padding: 0 4px; text-align: left; font-size: 11.5px; }
+.ws-pane .chat-stage > .chat-stage-bar { flex: none; min-height: 0; height: 34px; margin: 0 -6px; padding: 0 6px 0 4px; }
+.ws-pane-header > .ws-pane-extra > .pt-row { height: 100%; }
+.ws-pane-header :is(.chat-stage-bar, .pt-row)::after { content: ""; flex: none; width: 1px; height: 14px; margin: 0 4px 0 6px; background: var(--ds-border); }
+.ws-pane .chat-stage-nav { width: 26px; height: 26px; border-radius: 7px; }
+.ws-pane .chat-stage-addr { height: 26px; border-radius: 7px; }
+.ws-pane .chat-stage-addr .chat-stage-nav { width: 22px; height: 22px; border-radius: 6px; }
 .ws-pane-header .chat-stage-progress { inset: auto 8px 0; height: 1.5px; }
 .ws-pane .chat-stage { flex: 1 1 auto; height: 100%; padding: 0 6px 6px; }
 .ws-pane .chat-stage .chat-stage-page { border-radius: 8px; }
@@ -1972,7 +1962,7 @@ html[data-pane-dragging="true"], html[data-pane-dragging="true"] * { cursor: gra
 .ws-browser-link[data-none] { gap: 3px; padding: 0 8px 0 6px; color: var(--ds-text-muted); box-shadow: inset 0 0 0 1px var(--ds-border); }
 .ws-browser-link-caret, .ws-browser-link-plus { flex: none; color: var(--ds-text-quiet); }
 .ws-browser-link-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-@container (max-width: 400px) {
+@container (max-width: 460px) {
   .ws-browser-link :is(.ws-browser-link-name, .ws-browser-link-caret) { display: none; }
   .ws-browser-link, .ws-browser-link[data-none] { padding: 0 4px; }
 }

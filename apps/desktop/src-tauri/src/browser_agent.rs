@@ -123,12 +123,12 @@ impl BrowserAgents {
         }
     }
 
-    /// The bar is gone. A chat keeps its page, so its agent goes on in it, with the same pause;
-    /// `has_page` false, or a Code pane, ends the binding.
+    /// The bar is gone. Its page stays, so the agent goes on in it, with the same pause; `has_page`
+    /// false ends the binding.
     pub fn unmount(&self, label: &str, has_page: bool) {
         let mut inner = self.lock();
         match inner.bound.get_mut(label) {
-            Some(bound) if has_page && matches!(bound.grantee, Grantee::Chat(_)) => bound.mounted = false,
+            Some(bound) if has_page => bound.mounted = false,
             _ => {
                 inner.bound.remove(label);
             }
@@ -331,9 +331,8 @@ pub struct SharedTarget {
     pub url: Option<String>,
     /// "yes" (trusted or allowed), "asks" (a question first), "paused", "off", "read-only".
     pub access: &'static str,
-    /// In a chat: "you" (your own tab) or "human".
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub owner: Option<&'static str>,
+    /// "you" (your own tab), "another agent" or "human".
+    pub owner: &'static str,
     /// The human looks at it now.
     pub on_screen: bool,
 }
@@ -363,7 +362,7 @@ pub fn shared_targets<R: Runtime>(app: &AppHandle<R>, reader: &Reader) -> Vec<Sh
                 },
                 url: page.map(|u| u.to_string()),
                 access,
-                owner: matches!(bound.grantee, Grantee::Chat(_)).then(|| if crate::browser_pages::is_agents(app, &label) { "you" } else { "human" }),
+                owner: tabs::owner(app, reader, &label),
                 on_screen: bound.on_screen(),
                 id: label,
             })

@@ -9,11 +9,11 @@ fn a_browser_is_shared_with_the_agent_it_was_bound_to() {
     let agents = BrowserAgents::default();
     agents.bind("a", chat("c1"));
     agents.bind("b", Some((Grantee::Workspace("w1".into()), "Code".into())));
-    let in_chat = Reader { chat: Some("c1".into()), workspace: None };
-    let in_ws = Reader { chat: None, workspace: Some("w1".into()) };
+    let in_chat = Reader { chat: Some("c1".into()), workspace: None, pane: None };
+    let in_ws = Reader { chat: None, workspace: Some("w1".into()), pane: None };
     assert_eq!(agents.shared_with(&in_chat), vec!["a"]);
     assert_eq!(agents.shared_with(&in_ws), vec!["b"]);
-    assert!(agents.shared_with(&Reader { chat: Some("w1".into()), workspace: None }).is_empty());
+    assert!(agents.shared_with(&Reader { chat: Some("w1".into()), workspace: None, pane: None }).is_empty());
     agents.bind("a", None);
     assert!(agents.shared_with(&in_chat).is_empty());
 }
@@ -48,7 +48,9 @@ fn a_chats_agent_keeps_its_page_without_a_bar() {
     assert!(agents.bound("a").is_none(), "no page: nothing to keep");
     agents.bind("b", Some((Grantee::Workspace("w1".into()), "Code".into())));
     agents.unmount("b", true);
-    assert!(agents.bound("b").is_none(), "a Code pane that is gone");
+    assert!(agents.bound("b").is_some_and(|b| !b.mounted), "a Code tab that is not on screen");
+    agents.closed("b", false);
+    assert!(agents.bound("b").is_none());
 }
 
 #[test]

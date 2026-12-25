@@ -17,6 +17,8 @@ localhost:3000", "buka youtube"), use that browser:
    In Chat and Code it opens the Preview or a Browser pane when none is on screen.
 2. `lotus_browser_snapshot`, then `lotus_browser_click`, `lotus_browser_type` and the other
    `lotus_browser_*` tools with a `ref` from the latest snapshot.
+3. In Chat and Code, `lotus_browser_tabs` lists, opens, shows and closes tabs ("open it in a new
+   tab", "go to tab 2"). Close the human's tabs only when they ask.
 
 Rules:
 

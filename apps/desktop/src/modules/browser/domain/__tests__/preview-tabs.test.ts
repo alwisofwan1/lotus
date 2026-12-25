@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { splitPage, withPage } from "../page-context";
-import { agentSlot, chatOfSlot, chatSlot, codeSlot, isAgentSlot, isCodeSlot } from "../page-id";
-import { addressName, addTab, agentColour, agentIn, closeTab, firstTabs, goTo, openIn, select, tabsAgain } from "../preview-tabs";
+import { agentSlot, agentTabSlot, browserOfSlot, chatOfSlot, chatSlot, codeAgentSlot, codeSlot, isAgentSlot, isCodeSlot, pageIdOf } from "../page-id";
+import { addressName, addTab, agentColour, agentIn, closeTab, firstTabs, goTo, openIn, reopen, select, tabsAgain } from "../preview-tabs";
 
 const CHAT = "0a1b-22";
 const PRICING = "http://localhost:5173/pricing";
@@ -18,6 +18,31 @@ describe("preview tabs", () => {
     const pane = codeSlot("my-agent");
     expect(chatOfSlot(pane)).toBe(pane);
     expect([isAgentSlot(pane), isCodeSlot(pane), isAgentSlot("nobody-agent")]).toEqual([false, true, false]);
+  });
+
+  it("gives each agent in a Code pane its own tab, and the pane more than one", () => {
+    const pane = codeSlot("p1");
+    const [gio, nia] = [agentTabSlot(pane, "gio"), agentTabSlot(pane, "nia")];
+    expect([gio, nia]).toEqual([codeAgentSlot("p1", "gio"), codeAgentSlot("p1", "nia")]);
+    expect(pageIdOf(gio)).toEqual({ place: "code", id: "p1", agent: true, by: "gio" });
+    const all = addTab(agentIn(agentIn(openIn(firstTabs(pane), pane, PRICING), pane, CHECKOUT, "gio"), pane, null, "nia"), pane);
+    expect(slots(all)).toEqual([pane, gio, nia, `${pane}-t2`]);
+    for (const slot of slots(all)) expect(browserOfSlot(slot)).toBe(pane);
+  });
+
+  it("puts closed tabs back where they were, also when all were closed", () => {
+    const two = goTo(addTab(openIn(firstTabs(CHAT), CHAT, PRICING), CHAT), `${CHAT}-t2`, CHECKOUT);
+    const closed = two.tabs.map((tab, at) => ({ tab, at }));
+    const none = closeTab(closeTab(two, CHAT, CHAT), CHAT, `${CHAT}-t2`);
+    expect(reopen(none, closed, two.on)).toMatchObject({ tabs: two.tabs, on: two.on });
+    expect(slots(reopen(closeTab(two, CHAT, CHAT), [closed[0]], CHAT))).toEqual([CHAT, `${CHAT}-t2`]);
+  });
+
+  it("keeps the tabs of last time, with where Rust says their pages are", () => {
+    const kept = { tabs: [{ slot: chatSlot(CHAT), url: PRICING, title: "Pricing" }, { slot: chatSlot(CHAT, 2), url: PRICING }], on: chatSlot(CHAT, 2), next: 3 };
+    const again = tabsAgain([{ slot: chatSlot(CHAT), url: CHECKOUT, shown: 3 }, { slot: agentSlot(CHAT), url: PRICING, shown: 9 }], kept);
+    expect(slots(again)).toEqual([CHAT, `${CHAT}-t2`, `${CHAT}-agent`]);
+    expect([again.on, again.tabs[0].url]).toEqual([`${CHAT}-t2`, CHECKOUT]);
   });
 
   it("gives a chat its tabs again after a reload, the human's own one on top", () => {

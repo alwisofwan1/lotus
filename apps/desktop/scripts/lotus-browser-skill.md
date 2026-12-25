@@ -23,7 +23,7 @@ browser. The `lotus` MCP server's instructions start with where you run.
 
 1. `lotus_browser_navigate` with the URL (in Canvas, `lotus_browser_open` the first time). In Chat
    and Code it opens the Preview or a Browser pane when none is on screen.
-   In Chat your pages open in your own tab, so the human's page stays as it is. To act on the human's
+   Your pages open in your own tab, so the human's page stays as it is. To act on the human's
    page, take its id from `lotus_browser_targets` (`owner: "human"`) and pass it as `target`.
    A `file://` page opens too, from inside this chat's or pane's folder only. When the human looks at
    another chat, the page loads in the background (`"background": true`) and they see it when they open
@@ -41,7 +41,10 @@ browser. The `lotus` MCP server's instructions start with where you run.
      its React component. Use it to check a design instead of guessing from a screenshot.
    - Shadow DOM and same-site iframes are in the snapshot, with refs. An iframe of another site is
      named but cannot be read: tell the human.
-3. The tools can be deferred: load them with ToolSearch (`select:mcp__lotus__lotus_browser_navigate`)
+3. `lotus_browser_tabs` manages the tabs in Chat and Code: `list`, `new` ("open YouTube in a new tab"),
+   `select` ("go to tab 2") and `close`. A `new` tab is the human's and they see it at once. Close or
+   change the human's tabs only when they ask; they get an Undo for a tab you close.
+4. The tools can be deferred: load them with ToolSearch (`select:mcp__lotus__lotus_browser_navigate`)
    before you decide that there is no browser.
 
 Rules:

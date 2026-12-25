@@ -134,11 +134,22 @@ pub(crate) fn budgets() -> Vec<(&'static str, Duration)> {
                 + crate::browser_agent::GLIDE
                 + crate::browser_agent::steps::PICTURE_BUDGET * 2,
         ),
-        // The site question, then opening the page and checking it.
+        // The browser gives a tab, then the site question, then opening the page and checking it.
         (
             "/v1/browser/navigate",
-            crate::browser_agent::ASK_TIMEOUT
-                + crate::browser_agent_nav::OPEN_WAIT
+            crate::browser_agent_nav::OPEN_WAIT
+                + crate::browser_agent_nav::BAR_WAIT
+                + crate::browser_agent::ASK_TIMEOUT
+                + crate::browser_agent_nav::START_WAIT
+                + crate::browser_agent_nav::CHECK_BUDGET
+                + crate::browser_agent::steps::PICTURE_BUDGET,
+        ),
+        // As above, and a tab that came to nothing is taken away again.
+        (
+            "/v1/browser/tabs",
+            crate::browser_agent_nav::OPEN_WAIT * 2
+                + crate::browser_agent_nav::BAR_WAIT * 2
+                + crate::browser_agent::ASK_TIMEOUT
                 + crate::browser_agent_nav::START_WAIT
                 + crate::browser_agent_nav::CHECK_BUDGET
                 + crate::browser_agent::steps::PICTURE_BUDGET,

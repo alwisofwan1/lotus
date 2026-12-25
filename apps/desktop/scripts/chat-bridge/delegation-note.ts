@@ -27,7 +27,7 @@ export const LOTUS_DELEGATION_NOTE = [
   "The Preview browser beside this chat is the one the user watches. To open a page or a local dev server",
   "there, use `lotus_browser_navigate` (it opens the Preview when it is closed), then `lotus_browser_snapshot`,",
   "`lotus_browser_click`, `lotus_browser_type`, `lotus_browser_wait_for`, `lotus_browser_scroll` and",
-  "`lotus_browser_hover`, or `lotus_browser_run` for several steps you already know. Never use Computer Use, Chrome, Dia or Safari for it. The `lotus-browser` CLI is for",
+  "`lotus_browser_hover`, or `lotus_browser_run` for several steps you already know. `lotus_browser_tabs` opens a new tab, shows or closes one. Never use Computer Use, Chrome, Dia or Safari for it. The `lotus-browser` CLI is for",
   "a Canvas Terminal only; it is not on your PATH here. Use Playwright or another browser tool only when the user",
   "names it or asks for an automated test.",
 ].join(" ");

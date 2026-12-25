@@ -1,6 +1,6 @@
-//! Whose tab is whose in a chat's Preview (mockups/browser-tabs.html).
+//! Whose tab is whose in a Lotus Browser (mockups/browser-tabs-agent.html).
 //!
-//! An agent opens pages only in its own tab, so it never takes away the page the human reads. Whose a
+//! An agent that names no tab opens pages in its own, so it never takes away the page the human reads. Whose a
 //! tab is stands in `browser_pages`; the frontend's half is `domain/preview-tabs.ts`.
 
 use axum::http::StatusCode;
@@ -48,13 +48,24 @@ fn meant(open: Vec<(String, bool)>, own: Option<&str>, lost: bool) -> Result<Vec
 pub(crate) fn pick<R: Runtime>(app: &AppHandle<R>, reader: &Reader, asked: Option<&str>) -> Result<String, Refused> {
     let agents = agents(app);
     let open: Vec<String> = agents.shared_with(reader).into_iter().filter(|label| app.get_webview(label).is_some()).collect();
-    if reader.chat.is_none() || asked.is_some_and(|t| !t.trim().is_empty()) {
+    if asked.is_some_and(|t| !t.trim().is_empty()) {
         return choose_target(&open, asked);
     }
-    let own = crate::browser_agent_nav::agent_label(reader);
+    let own = crate::browser_agent_nav::own_label(app, reader);
     let lost = own.as_ref().is_some_and(|own| agents.lock().lost.contains(own));
     let open = open.into_iter().map(|label| (agents.bound(&label).is_some_and(|b| b.on_screen()), label)).map(|(shown, label)| (label, shown));
     choose_target(&meant(open.collect(), own.as_deref(), lost)?, None)
+}
+
+/// Whose tab `label` is, as `reader`'s agent sees it.
+pub(crate) fn owner<R: Runtime>(app: &AppHandle<R>, reader: &Reader, label: &str) -> &'static str {
+    if crate::browser_agent_nav::own_label(app, reader).as_deref() == Some(label) {
+        "you"
+    } else if crate::browser_pages::is_agents(app, label) {
+        "another agent"
+    } else {
+        "human"
+    }
 }
 
 /// What a "no" means: they may have said it by taking the page over.
