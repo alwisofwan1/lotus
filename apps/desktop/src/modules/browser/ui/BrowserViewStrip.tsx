@@ -3,21 +3,13 @@
 import { ArrowUpRight, Code, Columns2, Maximize2, Minus, Monitor, MonitorSmartphone, Pin, Plus, RotateCw, Smartphone, Tablet, type LucideIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 
+import type { BrowserView } from "../domain/view";
 import { VIEWPORT_MODES, VIEWPORT_PRESETS, ZOOM_STEPS, stepZoom, zoomLabel, type ViewportMode } from "@/lib/browser-viewport";
 
 // What ⋯ opens (mockups/lotus-browser-chrome.html, Lotus Task #373): the bar itself turns into
 // these controls, or a row right under it when the bar is narrow. Never a popup: the page is a
 // native view drawn above the DOM, so a popup over it shows a still photo of the page, and a
 // change made from the popup would stay unseen until it closed.
-
-export interface BrowserView {
-  mode: ViewportMode;
-  rotated: boolean;
-  /** The bar's zoom; a device frame sets its own fit instead. */
-  zoom: number;
-}
-
-export const DEFAULT_VIEW: BrowserView = { mode: "auto", rotated: false, zoom: 1 };
 
 export const MODE_ICON: Record<ViewportMode, LucideIcon> = { auto: Maximize2, desktop: Monitor, tablet: Tablet, mobile: Smartphone };
 

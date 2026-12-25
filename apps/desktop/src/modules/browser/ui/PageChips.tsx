@@ -1,6 +1,6 @@
-import { Globe, Quote, X } from "lucide-react";
+import { Globe, MousePointerClick, Quote, X } from "lucide-react";
 
-import { addressHint } from "../domain/preview";
+import { addressHint, pickPlace, type SentPick } from "../domain/preview";
 
 /** "localhost:3000/orders": the address without its scheme; a file as its path. */
 const shownAddress = (url: string) =>
@@ -64,5 +64,25 @@ export function PageChips({
         </Item>
       )}
     </ul>
+  );
+}
+
+/** An element picked before notes were numbered, in a sent message. */
+export function PickChip({ pick }: { pick: SentPick }) {
+  return (
+    <span className="chat-pick" title={`${pick.url}\n${pick.selector}`}>
+      <span className="chat-pick-thumb" aria-hidden>
+        <MousePointerClick size={13} />
+      </span>
+      <span className="chat-pick-text">
+        <span className="chat-pick-label">
+          <code>{pick.tag}</code>
+          {pick.text && <span>{pick.text}</span>}
+        </span>
+        <span className="chat-pick-where">
+          {pickPlace(pick)} · {pick.selector}
+        </span>
+      </span>
+    </span>
   );
 }

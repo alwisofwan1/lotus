@@ -58,7 +58,7 @@ function Stage({ threadId, agentName, agentState, headSlot, onNotes, onShown, on
     return () => void bindBrowserAgent(slot, null).catch(() => {});
   }, [theirs, threadId, agentName]);
 
-  /** The Workbench header's slot, where the tab row draws; the address then moves above the page. */
+  /** The Workbench header's slot, where the address draws, or the tab row; the address then moves above the page. */
   const [here, setHere] = useState<HTMLElement | null>(null);
   const head = headSlot ?? here?.closest(".chat-changes")?.querySelector(".chat-drawer-slot") ?? null;
 
@@ -86,7 +86,7 @@ function Stage({ threadId, agentName, agentState, headSlot, onNotes, onShown, on
         url={tab.url}
         reader={{ kind: "chat", id: threadId }}
         agentName={agentName}
-        barSlot={many ? null : (headSlot ?? undefined)}
+        barSlot={many ? null : head}
         barExtra={
           <>
             {theirs && <TakeOverButton agent={agentName} state={agentState} onTake={() => quietly(takeOver(threadId))} onGive={() => quietly(handBack(threadId).then(onHandedBack))} />}

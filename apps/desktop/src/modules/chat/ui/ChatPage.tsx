@@ -5,7 +5,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from "react-dom";
 
 import { useLotusSettings } from "@/modules/lotus-settings/lotus-settings-context";
-import { readBrowserPageSelection } from "@/lib/tauri/browser-preview";
 
 import { changesRefreshKey, fileEdits } from "../domain/changes";
 import { absPath, changedInFolder, resolveFile } from "../domain/files";
@@ -19,7 +18,7 @@ import { currentNamePool } from "@/lib/agent-naming";
 import { AgentNameControl } from "@/modules/workspace-shell/components/AgentNameControl";
 import { withPicks } from "@/modules/browser/domain/preview";
 import { detectedServer } from "../domain/detected-server";
-import { pageChip, selectionToAdd, withPage, type PageChipState, type ShownPage } from "@/modules/browser/domain/page-context";
+import { withPage } from "@/modules/browser/domain/page-context";
 import { pruneQuotes, QUOTES_CHANGED, readQuotes, reviewNoteText, withQuotes, writeQuotes, type Quote } from "../domain/quotes";
 import { folderName, isLotusBot, railGroups, sinceLabel, startOfDay, startedByLotusBot, statsLine, statusLabel } from "../domain/rail";
 import { permissionLabel } from "../domain/permissions";
@@ -71,12 +70,13 @@ import { FileLinksContext, FilesPane, type FileTarget } from "./ChatFiles";
 import { LotusBotFolderContext, LotusBotMark, useLotusBotAvatar } from "./LotusBotMark";
 import { AGENT_NAMES, currentOption, modelName, modelOptions, RunnerMark, useChatModels, type HandoffPick } from "./ChatModel";
 import { ChatData } from "./ChatData";
-import { pruneChatBrowsers, useAgentOpen, useAgentPages } from "@/modules/browser/native/agent-pages";
+import { useAgentOpen } from "@/modules/browser/native/page-events";
 import { ChatStage } from "./ChatStage";
 import { AgentTabLine } from "@/modules/browser/ui/PreviewTabs";
 import { agentSlot, HANDED_BACK } from "@/modules/browser/domain/preview-tabs";
-import { agentPage, openAddress, revealTab, tabsOf, useAgentTab, usePreviewTabs } from "@/modules/browser/store/preview-tabs-store";
+import { openAddress, pruneChatPages, revealTab, tabsOf, useAgentTab, usePreviewTabs } from "@/modules/browser/store/preview-tabs-store";
 import { notesLabel } from "@/modules/browser/domain/design-notes";
+import { usePageChips } from "@/modules/browser/store/use-page-chips";
 import { notesSent, notesToSend, openNote, takeDesign } from "@/modules/browser/store/design-notes-store";
 import { fixPrompt, RunBadge, RunLinksContext, RunsPane } from "./ChatRuns";
 import { TurnActionsContext, type TurnActions } from "./ChatTurnActions";
@@ -171,7 +171,7 @@ export function useChatRail(enabled = true): ChatRail {
       pruneQueues(list.map((t) => t.id));
       pruneQuotes(list.map((t) => t.id));
       // Deleted or archived (rail, voice or an agent's lotus_chat_manage): its hidden browser closes.
-      pruneChatBrowsers(list.filter((t) => !t.archived).map((t) => t.id));
+      pruneChatPages(list.filter((t) => !t.archived).map((t) => t.id));
     };
     listChatThreads().then(
       (list) => {
@@ -297,12 +297,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
   const [handoff, setHandoff] = useState<(HandoffPick & { fromId: string }) | null>(null);
   const [fill, setFill] = useState<{ threadId: string; text: string; n: number; append?: boolean; attachments?: Attachment[] } | null>(null);
   // "Ask about this page" (#377): the page each chat's Preview shows, and its chip's state.
-  const [shownPages, setShownPages] = useState<Record<string, ShownPage | null>>({});
-  const [pageStates, setPageStates] = useState<Record<string, PageChipState & { selection: string | null; sentSelection?: string | null }>>({});
-  const lastShownUrl = useRef<Record<string, string>>({});
-  const pageStateOf = (threadId: string) => pageStates[threadId] ?? { dismissed: null, sent: null, selection: null };
-  const patchPageState = (threadId: string, patch: Partial<PageChipState & { selection: string | null; sentSelection?: string | null }>) =>
-    setPageStates((all) => ({ ...all, [threadId]: { ...(all[threadId] ?? { dismissed: null, sent: null, selection: null }), ...patch } }));
+  const pageChips = usePageChips({ keepsSelection: true });
   // Passages quoted from the chat, per chat; they go with the next message as `> ` lines.
   const [quotes, setQuotes] = useState<Record<string, Quote[]>>({});
   // Stored per thread, so a reload keeps a review in progress. Read before anything here writes,
@@ -476,8 +471,6 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
     workbench.show("preview");
   };
   useAgentOpen(openForAgent);
-  // Loaded while this chat was not on screen: its Preview opens at that page.
-  useAgentPages(agentPage);
   useEffect(() => {
     toggleRef.current = toggleStage;
     workbenchRef.current = { toggle: toggleWorkbench, wb: workbench, open: wbOpen, wide };
@@ -646,14 +639,13 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
     const threadId = active.id;
     const picked = await notesToSend(threadId);
     const quoted = quotes[threadId] ?? [];
-    const { selection } = pageStateOf(threadId);
-    const onPage = pageChip(shownPages[threadId] ?? null, pageStateOf(threadId));
+    const [onPage, selection] = [pageChips.page(threadId), pageChips.selection(threadId)];
     const text = withPage(withPicks(withQuotes(typed, quoted), picked), onPage, selection);
     const attachments = [...typedAttachments, ...picked.flatMap((p) => p.attachments)];
     const shown = typed || selection || quoted.map((q) => q.text).join(" · ") || (picked.length > 0 && notesLabel(picked.length)) || attachments.map((a) => a.name).join(", ");
     const taken = () => {
       // The agent knows the page now: its chip stays away until the page changes.
-      if (onPage || selection) patchPageState(threadId, { sent: onPage?.url ?? pageStateOf(threadId).sent, selection: null, sentSelection: selection ?? pageStateOf(threadId).sentSelection });
+      pageChips.sent(threadId, onPage, selection);
       notesSent(picked, { message: clientRequestId, only: typed.trim() === "" });
       if (quoted.length > 0) setQuotes((all) => ({ ...all, [threadId]: [] }));
     };
@@ -1102,25 +1094,11 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
                 if (note.note) revealTab(note.note.slot, note.url);
                 openNote(note);
               }}
-              page={pageChip(shownPages[active.id] ?? null, pageStateOf(active.id))}
-              onRemovePage={() => patchPageState(active.id, { dismissed: shownPages[active.id]?.url ?? null })}
-              selection={pageStateOf(active.id).selection}
-              onRemoveSelection={() => patchPageState(active.id, { selection: null })}
-              onEditorFocus={() => {
-                // Text selected on the page joins the message; a new selection replaces the last.
-                const threadId = active.id;
-                if (!shownPages[threadId]) return;
-                readBrowserPageSelection(tabsOf(threadId).on)
-                  .then((text) =>
-                    // Checked against the newest state: the focus right after a send must see `sentSelection`.
-                    setPageStates((all) => {
-                      const now = all[threadId] ?? { dismissed: null, sent: null, selection: null };
-                      const fresh = selectionToAdd(text, now.sentSelection ?? null);
-                      return fresh && fresh !== now.selection ? { ...all, [threadId]: { ...now, selection: fresh } } : all;
-                    }),
-                  )
-                  .catch(() => {});
-              }}
+              page={pageChips.page(active.id)}
+              onRemovePage={() => pageChips.removePage(active.id)}
+              selection={pageChips.selection(active.id)}
+              onRemoveSelection={() => pageChips.removeSelection(active.id)}
+              onEditorFocus={() => pageChips.readSelection(active.id, tabsOf(active.id).on)}
               quotes={quotes[active.id]}
               onRemoveQuote={(id) => setQuotes((all) => ({ ...all, [active.id]: (all[active.id] ?? []).filter((q) => q.id !== id) }))}
               onEditQuote={!cwd || api || inPane ? undefined : (id) => {
@@ -1316,14 +1294,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
                 }}
                 onNotes={(slot, report) => takeDesign({ slot, owner: active.id, saveTo: active.id }, report)}
                 working={working || queue.items.length > 0}
-                onShown={(page) => {
-                  setShownPages((all) => ({ ...all, [active.id]: page }));
-                  // Another page (not the same one reloaded) brings the chip back.
-                  if (page && page.url !== lastShownUrl.current[active.id]) {
-                    if (lastShownUrl.current[active.id] !== undefined) patchPageState(active.id, { dismissed: null, sent: null, sentSelection: null });
-                    lastShownUrl.current[active.id] = page.url;
-                  }
-                }}
+                onShown={(page) => pageChips.onShown(active.id, page)}
               />
             )
           }

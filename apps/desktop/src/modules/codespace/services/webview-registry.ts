@@ -1,6 +1,6 @@
 "use client";
 
-import { closeLiveBrowser } from "@/modules/browser/native/live-browsers";
+import { closePage } from "@/modules/browser/store/pages";
 import { tabsOf } from "@/modules/browser/store/preview-tabs-store";
 import type { BrowserCellData, GridCell } from "@/modules/codespace/components/types";
 
@@ -19,6 +19,6 @@ export function destroyCodeSpaceWorkspaceWebviews(cells: readonly GridCell[]): v
   for (const cell of cells) {
     // A chat's own browser stays: its chat still has it.
     if (cell.type !== "browser" || cell.chatId) continue;
-    void closeLiveBrowser(codeBrowserSlot(cell.id)).catch(() => {});
+    void closePage(codeBrowserSlot(cell.id)).catch(() => {});
   }
 }

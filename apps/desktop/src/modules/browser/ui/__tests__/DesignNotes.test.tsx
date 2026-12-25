@@ -20,6 +20,7 @@ vi.mock("../../store/useNoteDictation", () => ({ useNoteDictation: () => vi.fn()
 import type { DesignReport } from "../../domain/design-notes";
 import { adoptNotes, notesSent, notesToSend, onSendNotes, openNote, resetDesignNotesForTest, takeDesign, useNotesFor } from "../../store/design-notes-store";
 import { useDesignMode } from "../../store/useDesignMode";
+import { resetPageEventsForTest } from "../../native/page-events";
 import { NoteList, SentNotes } from "../DesignNotes";
 
 const el = (selector: string) => ({ selector, tag: "h1", name: "Heading", text: "Hi", component: "", styles: {}, html: "", box: null });
@@ -30,6 +31,7 @@ const did = (what: string) => page.commands.filter(([, c]) => c.do === what).map
 const List = () => <NoteList notes={useNotesFor("chat")} onOpen={openNote} />;
 
 beforeEach(() => {
+  resetPageEventsForTest();
   resetDesignNotesForTest();
   page.commands.length = page.design.length = page.load.length = 0;
 });

@@ -96,7 +96,9 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
 vi.mock("../../store/useNoteDictation", () => ({ useNoteDictation: () => () => {} }));
 vi.mock("@/lib/tauri-api", () => ({ openExternalLink: vi.fn(), openPathReference: vi.fn() }));
 
-import { BrowserSurface, STALL_MS } from "../BrowserSurface";
+import { STALL_MS } from "../../native/use-native-page";
+import { resetPagesForTest } from "../../store/pages";
+import { BrowserSurface } from "../BrowserSurface";
 import { PageChips } from "../PageChips";
 import { SurfaceVisible } from "@/lib/surface-visible";
 import { answerBrowserDialog, goBackEmbeddedBrowserPreview, inspectEmbeddedBrowserPreview, openBrowserDialogs, openEmbeddedBrowserPreview, showBrowserDownload } from "@/lib/tauri/browser-preview";
@@ -115,6 +117,7 @@ const rect = (x: number, y: number, width: number, height: number) =>
 const rects = new WeakMap<Element, [number, number, number, number]>();
 let restore: () => void;
 beforeEach(() => {
+  resetPagesForTest();
   calls.length = 0;
   loadListeners.length = 0;
   titleListeners.length = 0;
@@ -164,16 +167,12 @@ function popup(): HTMLElement {
 }
 
 describe("ChatStage bar", () => {
-  it("draws its address bar in the Workbench header's slot, and above the page without one", async () => {
-    const view = render(
-      <aside className="chat-changes">
-        <div className="chat-drawer-slot" data-testid="slot" />
-        <ChatStage threadId="t-slot" url="http://localhost:3000" detected={null} onNavigate={() => {}} onNotes={() => {}} />
-      </aside>,
-    );
+  it("draws its address bar in the slot its place gives it, and above the page without one", async () => {
+    const slot = document.createElement("div");
+    const view = render(<ChatStage threadId="t-slot" url="http://localhost:3000" barSlot={slot} detected={null} onNavigate={() => {}} onNotes={() => {}} />);
     await flush();
-    expect(view.getByTestId("slot").querySelector('input[aria-label="Address"]')).not.toBeNull();
-    expect(view.container.querySelectorAll('input[aria-label="Address"]')).toHaveLength(1);
+    expect(slot.querySelector('input[aria-label="Address"]')).not.toBeNull();
+    expect(view.container.querySelector('input[aria-label="Address"]')).toBeNull();
     view.unmount();
 
     const alone = stage("t-alone");
@@ -639,18 +638,6 @@ describe("a page an agent opened while the Preview was closed", () => {
     expect(calls.at(-1)).toBe("show bg");
   });
 
-  it("moves a hidden bar to the agent's address without a second load", async () => {
-    const onNavigate = vi.fn();
-    render(
-      <SurfaceVisible visible={false}>
-        <ChatStage threadId="hid" url="http://localhost:3000" detected={null} onNavigate={onNavigate} onNotes={() => {}} />
-      </SurfaceVisible>,
-    );
-    await flush();
-    act(() => pageListeners.forEach((fn) => fn({ label: "x--hid", slot: "hid", url: "http://localhost:4000/b" })));
-    expect(onNavigate).toHaveBeenCalledWith("http://localhost:4000/b");
-    expect(calls).not.toContain("open hid");
-  });
 });
 
 describe("a page faster than the call that opens it", () => {

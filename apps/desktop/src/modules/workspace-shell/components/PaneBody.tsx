@@ -182,7 +182,7 @@ export function PaneBody({
   if (cell.type === "browser") {
     return (
       // Chat's Preview browser (plans/code-browser-redesign): its bar in the pane header, ⌘⇧C only
-      // on the focused one. It shares the live-page budget with Chat (live-browsers.ts).
+      // on the focused one. It shares the live-page budget with Chat (browser/store/pages.ts).
       <BrowserSurface
         slot={codeBrowserSlot(cell.id)}
         url={addressOf(cell.url)}

@@ -46,6 +46,7 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
 }));
 vi.mock("@/lib/browser-agent-settings", () => ({ trustBrowserSite: (site: string) => trust(site) }));
 
+import { resetPageEventsForTest } from "../../native/page-events";
 import { BrowserAgentAskBar, BrowserAgentChip, BrowserAgentEye, useBrowserAgent } from "../BrowserAgentControl";
 
 const reader = { kind: "chat" as const, id: "chat-1" };
@@ -88,6 +89,7 @@ const ask = (over: Partial<BrowserAgentAsk>): BrowserAgentAsk => ({
 });
 
 beforeEach(() => {
+  resetPageEventsForTest();
   askListeners.length = 0;
   doneListeners.length = 0;
   navigateListeners.length = 0;

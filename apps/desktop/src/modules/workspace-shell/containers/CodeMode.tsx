@@ -21,17 +21,18 @@ import {
   type ShellModeStatus,
 } from "@/modules/workspace-shell";
 import { PaneBody } from "@/modules/workspace-shell/components/PaneBody";
-import { useAgentOpen, useAgentPages } from "@/modules/browser/native/agent-pages";
+import { useAgentOpen } from "@/modules/browser/native/page-events";
 import { NoteList } from "@/modules/browser/ui/DesignNotes";
 import { adoptNotes, notesSent, notesToSend, onSendNotes, openNote, takeDesign, useNotesFor } from "@/modules/browser/store/design-notes-store";
 import type { DesignReport } from "@/modules/browser/domain/design-notes";
 import { addressOf, type Pick } from "@/modules/browser/domain/preview";
 import { browserSlotOf, codeBrowserSlot } from "@/modules/codespace/services/webview-registry";
-import { openAddress, useClosedCodePages } from "@/modules/browser/store/preview-tabs-store";
+import { usePageMoved } from "@/modules/browser/store/pages";
+import { openAddress } from "@/modules/browser/store/preview-tabs-store";
+import { usePageChips } from "@/modules/browser/store/use-page-chips";
 import { HANDED_BACK } from "@/modules/browser/domain/preview-tabs";
 import { browserOwner, browserPaneForLink, chatPaneWithoutBrowser, shortAddress, withBrowserPicks, type LinkAgent } from "@/modules/workspace-shell/services/browser-link";
-import { readBrowserPageSelection } from "@/lib/tauri/browser-preview";
-import { selectionToAdd, withPage, type PageChipState, type ShownPage } from "@/modules/browser/domain/page-context";
+import { withPage } from "@/modules/browser/domain/page-context";
 import { PageChips } from "@/modules/browser/ui/PageChips";
 import { RailEmptyState } from "@/modules/workspace-shell/components/RailEmptyState";
 import { beginPaneDrag } from "@/modules/workspace-shell/services/pane-drag";
@@ -226,8 +227,6 @@ const OFFSCREEN_START_GRACE_MS = 1500;
 /** `chat_attachment_save_pasted` keeps pictures under a UUID-named folder only. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type CodePageState = PageChipState & { selection: string | null; sentSelection: string | null };
-const NO_PAGE_STATE: CodePageState = { dismissed: null, sent: null, selection: null, sentSelection: null };
 
 export function CodeMode({
   railVisible,
@@ -1366,13 +1365,13 @@ export function CodeMode({
     if (isWorkspaceZoomed(workspace)) moveFocusToPane(browserId);
   };
   useAgentOpen(({ chat, workspace, paneId }) => (chat ? openBrowserForChat(chat) : openBrowserForAgent(workspace, paneId)));
-  useClosedCodePages((slot, at) => {
-    const paneId = slot.slice(codeBrowserSlot("").length);
-    const workspace = workspacesRef.current.find((candidate) => candidate.cells.some((cell) => cell.id === paneId));
-    if (workspace) updateBrowserCellUrl(workspace.id, paneId, at);
+  // An agent opened a page in a pane that is not on screen, or one closed to save memory.
+  usePageMoved((slot, url) => {
+    const isPane = (cell: { id: string }) => codeBrowserSlot(cell.id) === slot;
+    const workspace = workspacesRef.current.find((candidate) => candidate.cells.some(isPane));
+    const pane = workspace?.cells.find(isPane);
+    if (workspace && pane) updateBrowserCellUrl(workspace.id, pane.id, url);
   });
-  // Kept here too: Chat may not have been opened yet, and its agent's page must still be known.
-  useAgentPages(() => {});
   const workspaceStackRef = useCallback((node: HTMLDivElement | null) => {
     gridRef(node);
     linkSurfaceRef(node);
@@ -1445,7 +1444,7 @@ export function CodeMode({
     // page's address so it knows where. No page chip on its own here (see `pageChipNow`).
     const pageFrom = pageBrowser?.id ?? null;
     const selected = pageFrom ? pageSelection : null;
-    const onPage = selected && pageFrom ? (shownPages[pageFrom] ?? null) : null;
+    const onPage = selected && pageFrom ? pageChips.shown(pageFrom) : null;
     setKeptFor(null);
     if (target.kind === "blocked") return;
     const picks = targetId ? await notesToSend(targetId) : [];
@@ -1461,7 +1460,7 @@ export function CodeMode({
     else {
       notesSent(picks, { message: null, only: typed.trim() === "" });
       // Sent: this selection does not come back, though it is still selected on the page.
-      if (pageFrom && selected) patchPageState(pageFrom, () => ({ selection: null, sentSelection: selected }));
+      if (pageFrom) pageChips.sent(pageFrom, null, selected);
     }
   }
 
@@ -1592,16 +1591,8 @@ export function CodeMode({
     openNote(note);
   }
   const [linkMenuFor, setLinkMenuFor] = useState<string | null>(null);
-  // "Ask about this page" (#377): the page each Browser pane really shows, and per pane its chip
-  // state. The chips are about the focused Browser pane and go with a message to its agent.
-  const [shownPages, setShownPages] = useState<Record<string, ShownPage | null>>({});
-  const [pageStates, setPageStates] = useState<Record<string, CodePageState>>({});
-  const lastShownUrl = useRef<Record<string, string>>({});
-  const patchPageState = (browserId: string, patch: (now: CodePageState) => Partial<CodePageState>) =>
-    setPageStates((all) => {
-      const now = all[browserId] ?? NO_PAGE_STATE;
-      return { ...all, [browserId]: { ...now, ...patch(now) } };
-    });
+  // "Ask about this page" (#377), per Browser pane; it goes with a message to that pane's agent.
+  const pageChips = usePageChips({ keepsSelection: false });
   // The page is the one beside the agent the message goes to: a focused Browser pane, else a
   // Browser pane that agent owns and that shows a page. A click inside a page never moves pane
   // focus (it lands in the native webview), so the agent's pane is usually the focused one.
@@ -1611,32 +1602,12 @@ export function CodeMode({
       : (() => {
           const agent = keptCell ?? focusedPane;
           if (!agent || !activeWorkspace) return null;
-          return browsersOwnedBy(activeWorkspace, agent).find((browser) => shownPages[browser.id]) ?? null;
+          return browsersOwnedBy(activeWorkspace, agent).find((browser) => pageChips.shown(browser.id)) ?? null;
         })();
-  const pageState = (pageBrowser && pageStates[pageBrowser.id]) || NO_PAGE_STATE;
-  const pageSelection = pageBrowser ? pageState.selection : null;
-  function readPageSelection() {
-    // Text selected on the page joins the message; a new selection replaces the last.
-    const browserId = pageBrowser?.id;
-    if (!browserId || !shownPages[browserId]) return;
-    readBrowserPageSelection(browserSlotOf(pageBrowser))
-      .then((text) =>
-        setPageStates((all) => {
-          const now = all[browserId] ?? NO_PAGE_STATE;
-          const fresh = selectionToAdd(text, now.sentSelection);
-          return fresh && fresh !== now.selection ? { ...all, [browserId]: { ...now, selection: fresh } } : all;
-        }),
-      )
-      .catch(() => {});
-  }
-  function onBrowserShown(browserId: string, page: ShownPage | null) {
-    setShownPages((all) => ({ ...all, [browserId]: page }));
-    // Another page (not the same one reloaded) brings the chip back.
-    if (page && page.url !== lastShownUrl.current[browserId]) {
-      if (lastShownUrl.current[browserId] !== undefined) patchPageState(browserId, () => NO_PAGE_STATE);
-      lastShownUrl.current[browserId] = page.url;
-    }
-  }
+  const pageSelection = pageBrowser ? pageChips.selection(pageBrowser.id) : null;
+  const readPageSelection = () => {
+    if (pageBrowser) pageChips.readSelection(pageBrowser.id, browserSlotOf(pageBrowser));
+  };
   /** Panes outlined together while a link chip, menu row or backlink is hovered. */
   const [linkHover, setLinkHover] = useState<readonly string[]>([]);
   /** An "Ask agent" on a page problem, on a browser with no agent: kept while the link menu asks. */
@@ -1953,7 +1924,7 @@ export function CodeMode({
           onBrowserAsk={(_, text) => {
             if (cell.type === "browser") askInBrowser(paneWorkspace, cell, text);
           }}
-          onBrowserShown={onBrowserShown}
+          onBrowserShown={pageChips.onShown}
           browserLink={
             cell.type === "browser"
               ? {
@@ -2385,7 +2356,7 @@ export function CodeMode({
                           className="ws-composer-picks"
                           page={null}
                           selected={pageSelection}
-                          onRemoveSelection={() => patchPageState(pageBrowser.id, () => ({ selection: null }))}
+                          onRemoveSelection={() => pageChips.removeSelection(pageBrowser.id)}
                         />
                       )}
                       <NoteList notes={notes} onOpen={showNote} />

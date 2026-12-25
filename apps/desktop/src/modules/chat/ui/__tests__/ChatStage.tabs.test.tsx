@@ -72,6 +72,8 @@ describe("tabs in the Preview", () => {
     await flush();
     expect(tabs()).toEqual([]);
     expect(screen.getByRole("button", { name: "New tab" })).toBeTruthy();
+    // The address then sits in the Workbench's header, on the tabs' row.
+    expect(screen.getByTestId("head").contains(screen.getByLabelText("Address"))).toBe(true);
   });
 
   it("keeps the human's page on screen while the agent opens its own", async () => {

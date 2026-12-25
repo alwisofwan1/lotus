@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { shownAddress } from "../BrowserSurface";
+import { shownAddress } from "../preview";
 
 describe("shownAddress", () => {
   it("shows a page in the chat's folder by its path there, anything else as it is", () => {

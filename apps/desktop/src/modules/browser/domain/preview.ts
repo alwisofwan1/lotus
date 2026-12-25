@@ -19,6 +19,28 @@ export function addressOf(typed: string): string | null {
   return `${/^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?(\/.*)?$/i.test(value) ? "http" : "https"}://${value}`;
 }
 
+/** What the bar shows while not being edited: a page in the chat's folder by its path there. */
+export function shownAddress(url: string, root?: string): string {
+  if (!/^file:\/\//i.test(url)) return url;
+  let path = url.slice(7);
+  try {
+    path = decodeURI(path);
+  } catch {
+    // shown as written
+  }
+  const base = root?.replace(/\/+$/, "");
+  return base && path.startsWith(`${base}/`) ? path.slice(base.length + 1) : path;
+}
+
+/** "localhost:3000"; the address itself when it is none. */
+export function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
 /**
  * Where "Open in browser" sends the page: a web address as is, a `file://` page as its path, which
  * macOS opens in the default browser (the link opener takes web addresses only).

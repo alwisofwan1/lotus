@@ -3,7 +3,7 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // What every place with a Lotus Browser promises, run for Chat and for Code
-// (plans/browser-unify/ONE-COMPONENT-PLAN.md, phase 0).
+// (plans/browser-unify/ONE-COMPONENT-PLAN.md).
 
 const h = vi.hoisted(() => ({ on: new Map<string, ((event: never) => void)[]>(), opened: [] as string[], closed: [] as string[], shown: [] as string[] }));
 vi.mock("@/lib/tauri/browser-preview", async (original) => {
@@ -27,10 +27,10 @@ vi.mock("@/lib/tauri/browser-agent-steps", () => ({ listenAgentSteps: async () =
 vi.mock("@/modules/browser/store/useNoteDictation", () => ({ useNoteDictation: () => () => {} }));
 
 import { SurfaceVisible } from "@/lib/surface-visible";
-import { keepBrowser } from "@/modules/browser/native/agent-pages";
 import { ChatStage } from "../ChatStage";
 import { BrowserSurface } from "@/modules/browser/ui/BrowserSurface";
-import { agentPage, openAddress, tabsOf, useClosedCodePages } from "@/modules/browser/store/preview-tabs-store";
+import { keepPage, resetPagesForTest, usePageMoved } from "@/modules/browser/store/pages";
+import { agentPage, openAddress, resetPreviewTabsForTest, tabsOf } from "@/modules/browser/store/preview-tabs-store";
 
 const flush = () => act(async () => {
   for (let i = 0; i < 8; i++) await new Promise((done) => setTimeout(done, 0));
@@ -48,12 +48,15 @@ function Chat({ chat = "c1", active }: { chat?: string; active: boolean }) {
 }
 function Code({ active }: { active: boolean }) {
   const [url, setUrl] = useState(ASKED);
-  useClosedCodePages((slot, at) => slot === "code-p1" && setUrl(at));
+  usePageMoved((slot, at) => slot === "code-p1" && setUrl(at));
   return <BrowserSurface slot="code-p1" url={url} detected={null} active={active} onNavigate={setUrl} onNotes={nothing} />;
 }
 
 beforeEach(() => {
   cleanup();
+  h.on.clear();
+  resetPagesForTest();
+  resetPreviewTabsForTest();
   h.opened.length = h.closed.length = h.shown.length = 0;
 });
 
@@ -68,7 +71,7 @@ describe.each([
     await loaded(slot, DEEP);
     view.rerender(<Host active={false} />);
     await flush();
-    act(() => ["x1", "x2", "x3", "x4", "x5"].forEach(keepBrowser));
+    act(() => ["x1", "x2", "x3", "x4", "x5"].forEach(keepPage));
     await flush();
     expect(h.closed).toContain(slot);
     view.rerender(<Host active />);
@@ -76,13 +79,32 @@ describe.each([
     expect(h.opened.filter((it) => it.startsWith(`${slot} `))).toEqual([`${slot} ${ASKED}`, `${slot} ${DEEP}`]);
   });
 
+  it("goes to the page an agent opened there while it was hidden, without loading it again", async () => {
+    start();
+    const view = render(<Host active={false} />);
+    await flush();
+    await act(async () => h.on.get("listenBrowserAgentPage")?.forEach((fn) => fn({ label: "", slot, url: DEEP } as never)));
+    view.rerender(<Host active />);
+    await flush();
+    expect(h.opened).toEqual([]);
+    expect(h.shown.at(-1)).toBe(`${slot} true`);
+    expect(screen.getByLabelText<HTMLInputElement>("Address").value).toContain("/deep/page");
+  });
+
   it("never loses its page while it is on screen", async () => {
     start();
     render(<Host active />);
     await flush();
-    act(() => ["y1", "y2", "y3", "y4", "y5", "y6"].forEach(keepBrowser));
+    act(() => ["y1", "y2", "y3", "y4", "y5", "y6"].forEach(keepPage));
     expect(h.closed).not.toContain(slot);
   });
+});
+
+it("hears each event of the native browsers once, however many browsers are open", async () => {
+  render(<><Chat chat="n1" active /><Chat chat="n2" active /><Code active /></>);
+  await flush();
+  expect(h.on.size).toBeGreaterThan(12);
+  expect([...h.on].filter(([, heard]) => heard.length !== 1).map(([name]) => name)).toEqual([]);
 });
 
 describe("one chat open in Chat mode and in a Code pane", () => {

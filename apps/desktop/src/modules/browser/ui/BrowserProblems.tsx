@@ -3,10 +3,10 @@
 import { CircleAlert, Dot, Sparkles, SquareTerminal, Trash2, TriangleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { inspectEmbeddedBrowserPreview, listenBrowserPreviewLoad, readBrowserPageLogs, browserPreviewSlotSuffix } from "@/lib/tauri/browser-preview";
+import { inspectEmbeddedBrowserPreview, readBrowserPageLogs } from "@/lib/tauri/browser-preview";
 import { useFormatShortcut } from "@/lib/hooks/useShortcutLabel";
-import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 import { barChip, problemNote, problemsOf, requestPath, type PageEntry, type Problem } from "../domain/page-problems";
+import { usePageEvent } from "../native/page-events";
 
 // The human's view of what the page logged (#375): a chip in the bar once something broke, and a
 // small panel under the page. The full picture stays in the Web Inspector (⌥⌘I).
@@ -28,11 +28,6 @@ export function usePageLogs(slot: string, ready: boolean) {
   const [entries, setEntries] = useState<PageEntry[]>([]);
   const [page, setPage] = useState<string | null>(null);
   const since = useRef(-1);
-  // A page load reads too, but only while the page is one worth reading (a dev address).
-  const readyRef = useRef(ready);
-  useEffect(() => {
-    readyRef.current = ready;
-  });
   const read = useCallback(async () => {
     const got = await readBrowserPageLogs(slot, since.current).catch(() => null);
     if (!got) return;
@@ -46,22 +41,12 @@ export function usePageLogs(slot: string, ready: boolean) {
     else if (added.length > 0) setEntries((was) => [...was, ...added].slice(-KEEP));
   }, [slot]);
 
-  useEffect(() => {
-    const suffix = browserPreviewSlotSuffix(slot);
-    let live = true;
-    let off: (() => void) | undefined;
-    void listenBrowserPreviewLoad(({ label, phase }) => {
-      if (!label.endsWith(suffix)) return;
-      if (phase === "started") {
-        since.current = -1;
-        setEntries([]);
-      } else if (readyRef.current) void read();
-    }).then((un) => (live ? (off = un) : safeTauriUnlisten(un)));
-    return () => {
-      live = false;
-      safeTauriUnlisten(off);
-    };
-  }, [slot, read]);
+  usePageEvent("load", slot, ({ phase }) => {
+    if (phase === "started") {
+      since.current = -1;
+      setEntries([]);
+    } else if (ready) void read();
+  });
 
   useEffect(() => {
     if (!ready) return;

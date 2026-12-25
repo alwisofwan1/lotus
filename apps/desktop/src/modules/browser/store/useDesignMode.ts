@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { browserPreviewSlotSuffix, designCommand, listenBrowserDesign, listenBrowserPreviewLoad } from "@/lib/tauri/browser-preview";
-import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
+import { designCommand } from "@/lib/tauri/browser-preview";
 import { pageNoteOf, readDesign, type DesignReport } from "../domain/design-notes";
+import { usePageEvent } from "../native/page-events";
 import { dropBareNotes, newPage, numbersOf, onOpenNote, sendNotesOf, settleNotes, slotNotes, takeOpenNote } from "./design-notes-store";
 import { hideProof, proofAfter, proofOver } from "./page-proof-store";
 import { useNoteDictation } from "./useNoteDictation";
@@ -95,36 +95,25 @@ export function useDesignMode({ slot, here, working = false, onReport, onNavigat
     return onOpenNote(showNote);
   }, [slot, start]);
 
-  useEffect(() => {
-    const suffix = browserPreviewSlotSuffix(slot);
-    const offs: (() => void)[] = [];
-    let live = true;
-    const keep = (off: () => void) => (live ? void offs.push(off) : safeTauriUnlisten(off));
-    void listenBrowserDesign(({ label, local, payload }) => {
-      if (!label.endsWith(suffix)) return;
-      const asked = payload as { action?: unknown; id?: unknown; on?: unknown } | null;
-      if (asked?.action === "dictate") return latest.current.dictate({ id: typeof asked.id === "string" ? asked.id : null, on: asked.on === true });
-      const report = readDesign(payload);
-      if (!report) return;
-      latest.current.onReport(report);
-      if (!report.picking) setPicking(false);
-      if (report.send) sendNotesOf(slot, local);
-    }).then(keep);
-    void listenBrowserPreviewLoad(({ label, phase }) => {
-      if (!label.endsWith(suffix) || phase !== "finished") return;
-      newPage(slot);
-      // The work may show only now: a page without hot reload.
-      if (!latest.current.working) void proofAfter(slot);
-      const open = waiting.current;
-      waiting.current = null;
-      if (!open && !latest.current.picking && slotNotes(slot).length === 0) return;
-      quietly(start(open !== null || latest.current.picking).then(() => (open ? designCommand(slot, { do: "open", id: open }, { focus: true }) : undefined)));
-    }).then(keep);
-    return () => {
-      live = false;
-      offs.forEach(safeTauriUnlisten);
-    };
-  }, [slot, start]);
+  usePageEvent("design", slot, ({ local, payload }) => {
+    const asked = payload as { action?: unknown; id?: unknown; on?: unknown } | null;
+    if (asked?.action === "dictate") return latest.current.dictate({ id: typeof asked.id === "string" ? asked.id : null, on: asked.on === true });
+    const report = readDesign(payload);
+    if (!report) return;
+    latest.current.onReport(report);
+    if (!report.picking) setPicking(false);
+    if (report.send) sendNotesOf(slot, local);
+  });
+  usePageEvent("load", slot, ({ phase }) => {
+    if (phase !== "finished") return;
+    newPage(slot);
+    // The work may show only now: a page without hot reload.
+    if (!latest.current.working) void proofAfter(slot);
+    const open = waiting.current;
+    waiting.current = null;
+    if (!open && !latest.current.picking && slotNotes(slot).length === 0) return;
+    quietly(start(open !== null || latest.current.picking).then(() => (open ? designCommand(slot, { do: "open", id: open }, { focus: true }) : undefined)));
+  });
 
   // True at first: notes sent before this browser was shown again may be done by now.
   const worked = useRef(true);

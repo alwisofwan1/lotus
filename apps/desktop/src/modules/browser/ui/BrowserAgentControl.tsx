@@ -8,22 +8,15 @@ import { trustBrowserSite } from "@/lib/browser-agent-settings";
 import {
   answerBrowserAgent,
   bindBrowserAgent,
-  browserPreviewSlotSuffix,
   getBrowserAgentState,
-  listenBrowserAgentAsk,
-  listenBrowserAgentAskDone,
-  listenBrowserAgentNavigate,
-  listenBrowserAgentStatus,
-  listenBrowserReadGrant,
-  listenBrowserReading,
   pauseBrowserAgent,
   setBrowserReadGrant,
   type BrowserAgentAsk,
   type BrowserAgentState,
   type BrowserReader,
 } from "@/lib/tauri/browser-preview";
-import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 import { LOTUS_SETTINGS_CHANGED_EVENT } from "@/modules/settings/services/settings-events";
+import { usePageEvent } from "../native/page-events";
 
 // Mockup: mockups/browser-agent-act.html (audit step 7b). Settings › Browser decides what agents
 // may do; trusted sites need no click, other sites and sensitive steps ask in a strip above the page.
@@ -56,10 +49,6 @@ export function useBrowserAgent(
   const listening = Boolean(reader);
   const enabled = listening && open;
   const [doing, setDoing] = useState<BrowserAgentDoing | null>(null);
-  const navigateRef = useRef(onAgentNavigate);
-  useEffect(() => {
-    navigateRef.current = onAgentNavigate;
-  }, [onAgentNavigate]);
   const [state, setState] = useState<BrowserAgentState | null>(null);
   const [asks, setAsks] = useState<BrowserAgentAsk[]>([]);
   const [working, setWorking] = useState(false);
@@ -105,36 +94,20 @@ export function useBrowserAgent(
     };
   }, [slot, listening, here, tick]);
 
+  usePageEvent("agentAsk", slot, (ask) => setAsks((open) => merge(open, [ask])), listening);
+  usePageEvent("agentAskDone", slot, ({ id: done }) => {
+    setAsks((open) => open.filter((a) => a.id !== done));
+    refresh();
+  }, listening);
+  usePageEvent("readGrant", slot, refresh, listening);
+  usePageEvent("reading", slot, ({ active }) => setWorking(active), listening);
+  usePageEvent("agentNavigate", slot, ({ url }) => onAgentNavigate?.(url), listening);
+  usePageEvent("agentStatus", slot, ({ active, verb, agent, color }) => setDoing(active && verb ? { agent: agent ?? "Agent", color: color ?? "#6d4fd8", verb } : null), listening);
   useEffect(() => {
     if (!listening) return;
-    let live = true;
-    const suffix = browserPreviewSlotSuffix(slot);
-    const offs: Array<() => void> = [];
-    const keep = (un: () => void) => (live ? offs.push(un) : safeTauriUnlisten(un));
-    void listenBrowserAgentAsk((ask) => {
-      if (ask.label.endsWith(suffix)) setAsks((open) => merge(open, [ask]));
-    }).then(keep);
-    void listenBrowserAgentAskDone(({ id: done, label }) => {
-      if (!label.endsWith(suffix)) return;
-      setAsks((open) => open.filter((a) => a.id !== done));
-      refresh();
-    }).then(keep);
-    void listenBrowserReadGrant(({ label }) => label.endsWith(suffix) && refresh()).then(keep);
-    void listenBrowserReading(({ label, active }) => label.endsWith(suffix) && setWorking(active)).then(keep);
-    void listenBrowserAgentNavigate(({ label, url }) => {
-      if (label.endsWith(suffix)) navigateRef.current?.(url);
-    }).then(keep);
-    void listenBrowserAgentStatus((status) => {
-      if (!status.label.endsWith(suffix)) return;
-      setDoing(status.active && status.verb ? { agent: status.agent ?? "Agent", color: status.color ?? "#6d4fd8", verb: status.verb } : null);
-    }).then(keep);
     window.addEventListener(LOTUS_SETTINGS_CHANGED_EVENT, refresh);
-    return () => {
-      live = false;
-      offs.forEach((off) => safeTauriUnlisten(off));
-      window.removeEventListener(LOTUS_SETTINGS_CHANGED_EVENT, refresh);
-    };
-  }, [slot, listening, refresh]);
+    return () => window.removeEventListener(LOTUS_SETTINGS_CHANGED_EVENT, refresh);
+  }, [listening, refresh]);
 
   const allowHere = async () => {
     if (!reader) return;

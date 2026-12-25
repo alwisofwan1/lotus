@@ -2,7 +2,8 @@ import React from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { BrowserViewStrip, DEFAULT_VIEW } from "../BrowserViewStrip";
+import { DEFAULT_VIEW } from "../../domain/view";
+import { BrowserViewStrip } from "../BrowserViewStrip";
 
 function strip(props: Partial<React.ComponentProps<typeof BrowserViewStrip>> = {}) {
   const onView = vi.fn();
