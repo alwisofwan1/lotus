@@ -130,6 +130,7 @@ function toStoredWorkspace(workspace: Workspace): CodeSpaceStoredWorkspace {
           zoom: browserCell.zoom,
           title: browserCell.title,
           linkedPaneId: browserCell.linkedPaneId,
+          thread: browserCell.chatId ? { id: browserCell.chatId } : undefined,
         };
       }
 
@@ -245,6 +246,7 @@ function fromStoredWorkspace(workspace: CodeSpaceStoredWorkspace): Workspace {
         zoom: cell.zoom ?? 1,
         title: cell.title ?? undefined,
         linkedPaneId: cell.linkedPaneId ?? undefined,
+        chatId: cell.thread?.id ?? undefined,
       };
     }
 

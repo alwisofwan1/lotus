@@ -3,7 +3,7 @@
 // Which pages each chat's Preview has, what each page says of itself, and what the agent does in its
 // own tab. Kept while Lotus runs, also for the tabs and the chats that are not on screen.
 
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 
 import {
   answerBrowserAgent,
@@ -126,9 +126,26 @@ function listen(): void {
   // Closed to save memory: its tab stays, and opens again where the page was.
   onBrowserClosed((slot) => {
     const at = placeOf(slot);
+    // A Code pane keeps its own address: its workspace is told, not a chat's tabs.
+    if (slot.startsWith("code-")) return void (at && codeClosed.forEach((closed) => closed(slot, at)));
     if (at) change(chatOfSlot(slot), (all) => (all.tabs.some((tab) => tab.slot === slot) ? goTo(all, slot, at) : all));
     else tell();
   });
+}
+
+const codeClosed = new Set<(slot: string, at: string) => void>();
+/** Runs `closed` for each Code pane's page closed to save memory, with the address it was at. */
+export function useClosedCodePages(closed: (slot: string, at: string) => void): void {
+  const latest = useRef(closed);
+  useEffect(() => {
+    latest.current = closed;
+  });
+  useEffect(() => {
+    listen();
+    const tellLatest = (slot: string, at: string) => latest.current(slot, at);
+    codeClosed.add(tellLatest);
+    return () => void codeClosed.delete(tellLatest);
+  }, []);
 }
 
 /** A page's own address: a file's `file://` one, not where Lotus serves it. */

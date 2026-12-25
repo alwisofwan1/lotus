@@ -1042,16 +1042,16 @@ export function useCodeSpaceWorkspaceManager() {
     );
   }, []);
 
-  /** The agent pane a Browser pane's picks go to; null unlinks it. */
-  const updateBrowserCellLink = useCallback((workspaceId: string, cellId: string, linkedPaneId: string | null) => {
+  /** The agent pane a Browser pane's picks go to; null unlinks it. With `chatId` it shows that chat's own browser. */
+  const updateBrowserCellLink = useCallback((workspaceId: string, cellId: string, linkedPaneId: string | null, chatId?: string) => {
     setWorkspaces((previous) =>
       previous.map((workspace) => {
         if (workspace.id !== workspaceId) return workspace;
         let changed = false;
         const cells = workspace.cells.map((cell) => {
-          if (cell.id !== cellId || cell.type !== "browser" || (cell.linkedPaneId ?? null) === linkedPaneId) return cell;
+          if (cell.id !== cellId || cell.type !== "browser" || ((cell.linkedPaneId ?? null) === linkedPaneId && cell.chatId === chatId)) return cell;
           changed = true;
-          return { ...cell, linkedPaneId: linkedPaneId ?? undefined };
+          return { ...cell, linkedPaneId: linkedPaneId ?? undefined, chatId };
         });
         return changed ? { ...workspace, cells } : workspace;
       }),

@@ -77,6 +77,8 @@ export type BrowserCellData = BaseCell & {
   loading?: boolean;
   /** The agent pane this browser's element picks go to (plans/code-browser-redesign/PANE-LINK.md). */
   linkedPaneId?: string;
+  /** Shows this chat's own browser, the same tabs as its Preview in Chat mode; `url` is then unused. */
+  chatId?: string;
 };
 
 /** Pinned tabs sit together at the front of the strip and survive Close others / to the right. */

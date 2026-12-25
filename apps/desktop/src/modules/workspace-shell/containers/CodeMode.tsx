@@ -26,8 +26,10 @@ import { NoteList } from "@/modules/chat/ui/DesignNotes";
 import { adoptNotes, notesSent, notesToSend, onSendNotes, openNote, takeDesign, useNotesFor } from "@/modules/chat/view-model/design-notes-store";
 import type { DesignReport } from "@/modules/chat/domain/design-notes";
 import { addressOf, type Pick } from "@/modules/chat/domain/preview";
-import { codeBrowserSlot } from "@/modules/codespace/services/webview-registry";
-import { browserOwner, browserPaneForLink, shortAddress, withBrowserPicks, type LinkAgent } from "@/modules/workspace-shell/services/browser-link";
+import { browserSlotOf, codeBrowserSlot } from "@/modules/codespace/services/webview-registry";
+import { openAddress, useClosedCodePages } from "@/modules/chat/view-model/preview-tabs-store";
+import { HANDED_BACK } from "@/modules/chat/domain/preview-tabs";
+import { browserOwner, browserPaneForLink, chatPaneWithoutBrowser, shortAddress, withBrowserPicks, type LinkAgent } from "@/modules/workspace-shell/services/browser-link";
 import { readBrowserPageSelection } from "@/lib/tauri/browser-preview";
 import { selectionToAdd, withPage, type PageChipState, type ShownPage } from "@/modules/chat/domain/page-context";
 import { PageChips } from "@/modules/chat/ui/PageChips";
@@ -1337,7 +1339,9 @@ export function CodeMode({
     );
     if (!workspace) return false;
     const browserId = browserPaneForLink(workspace.cells, paneId) ?? addCellPane(workspace.id, "browser", paneId ?? undefined);
-    updateBrowserCellUrl(workspace.id, browserId, url);
+    const chatId = workspace.cells.find((cell): cell is BrowserCellData => cell.id === browserId && cell.type === "browser")?.chatId;
+    if (chatId) openAddress(chatId, url);
+    else updateBrowserCellUrl(workspace.id, browserId, url);
     if (isWorkspaceZoomed(workspace)) moveFocusToPane(browserId);
     return true;
   });
@@ -1352,7 +1356,21 @@ export function CodeMode({
     const browserId = browserPaneForLink(workspace.cells, paneId) ?? addCellPane(workspace.id, "browser", paneId ?? undefined);
     if (isWorkspaceZoomed(workspace)) moveFocusToPane(browserId);
   };
-  useAgentOpen(({ workspace, paneId }) => openBrowserForAgent(workspace, paneId));
+  // A chat's agent works in its chat's own browser; a pane shows it beside the chat's pane here.
+  const openBrowserForChat = (chat: string) => {
+    const workspace = keyboardLive ? workspacesRef.current.find((candidate) => candidate.id === activeWorkspaceIdRef.current) : undefined;
+    const pane = workspace && chatPaneWithoutBrowser(workspace.cells, chat);
+    if (!workspace || !pane) return;
+    const browserId = addCellPane(workspace.id, "browser", pane);
+    updateBrowserCellLink(workspace.id, browserId, pane, chat);
+    if (isWorkspaceZoomed(workspace)) moveFocusToPane(browserId);
+  };
+  useAgentOpen(({ chat, workspace, paneId }) => (chat ? openBrowserForChat(chat) : openBrowserForAgent(workspace, paneId)));
+  useClosedCodePages((slot, at) => {
+    const paneId = slot.slice(codeBrowserSlot("").length);
+    const workspace = workspacesRef.current.find((candidate) => candidate.cells.some((cell) => cell.id === paneId));
+    if (workspace) updateBrowserCellUrl(workspace.id, paneId, at);
+  });
   // Kept here too: Chat may not have been opened yet, and its agent's page must still be known.
   useAgentPages(() => {});
   const workspaceStackRef = useCallback((node: HTMLDivElement | null) => {
@@ -1569,7 +1587,7 @@ export function CodeMode({
   });
   useEffect(() => (notesOwner ? onSendNotes(notesOwner, (trusted) => noteSendRef.current(trusted)) : undefined), [notesOwner]);
   function showNote(note: Pick) {
-    const browser = cells.find((cell) => cell.type === "browser" && codeBrowserSlot(cell.id) === note.note?.slot);
+    const browser = cells.find((cell) => cell.type === "browser" && browserSlotOf(cell) === note.note?.slot);
     if (browser) moveFocusToPane(browser.id);
     openNote(note);
   }
@@ -1601,7 +1619,7 @@ export function CodeMode({
     // Text selected on the page joins the message; a new selection replaces the last.
     const browserId = pageBrowser?.id;
     if (!browserId || !shownPages[browserId]) return;
-    readBrowserPageSelection(codeBrowserSlot(browserId))
+    readBrowserPageSelection(browserSlotOf(pageBrowser))
       .then((text) =>
         setPageStates((all) => {
           const now = all[browserId] ?? NO_PAGE_STATE;
@@ -1623,13 +1641,13 @@ export function CodeMode({
   const [linkHover, setLinkHover] = useState<readonly string[]>([]);
   /** An "Ask agent" on a page problem, on a browser with no agent: kept while the link menu asks. */
   const pendingAsk = useRef<{ browserId: string; text: string } | null>(null);
-  function takeBrowserNotes(workspace: Workspace, browser: BrowserCellData, report: DesignReport) {
+  function takeBrowserNotes(workspace: Workspace, browser: BrowserCellData, report: DesignReport, slot = codeBrowserSlot(browser.id)) {
     const owner = ownerOf(workspace, browser);
     // No agent yet: the notes wait with the browser, and a new one asks whose they are.
     if (!owner && report.shoot) setLinkMenuFor(browser.id);
     // Pictures are saved like a chat paste, under a UUID folder: the owner's id, else the browser's.
     const saveTo = owner && UUID.test(owner.id) ? owner.id : browser.id;
-    takeDesign({ slot: codeBrowserSlot(browser.id), owner: owner?.id ?? browser.id, saveTo }, report);
+    takeDesign({ slot, owner: owner?.id ?? browser.id, saveTo }, report);
     if (!owner || report.notes.length === 0) return;
     // A guessed owner (it printed the address) becomes the kept link, so notes never wander.
     if (!browser.linkedPaneId) updateBrowserCellLink(workspace.id, browser.id, owner.id);
@@ -1924,8 +1942,12 @@ export function CodeMode({
             updateBrowserCellUrl(paneWorkspace.id, besideId, url);
             if (isWorkspaceZoomed(paneWorkspace)) moveFocusToPane(besideId);
           }}
-          onBrowserNotes={(_, report) => {
-            if (cell.type === "browser") takeBrowserNotes(paneWorkspace, cell, report);
+          onBrowserNotes={(_, report, slot) => {
+            if (cell.type === "browser") takeBrowserNotes(paneWorkspace, cell, report, slot);
+          }}
+          onBrowserHandedBack={() => {
+            const chat = cell.type === "browser" ? routeForPane(cell.linkedPaneId ?? null) : null;
+            if (chat && chat.kind !== "blocked") void deliverToRoute(HANDED_BACK, chat).then((sent) => sent.ok || setComposerError(sent.reason));
           }}
           browserWorking={cell.type === "browser" && paneActivities.get(ownerOf(paneWorkspace, cell)?.id ?? "")?.activity === "working"}
           onBrowserAsk={(_, text) => {

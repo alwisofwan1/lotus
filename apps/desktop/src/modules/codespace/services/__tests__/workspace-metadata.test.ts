@@ -3,6 +3,7 @@ import type { GridCell, TerminalCellData, Workspace } from "@/modules/codespace/
 import {
   fromStoredCodeSpaceSnapshot,
   toStoredCodeSpaceSnapshot,
+  type CodeSpaceWorkspaceSnapshot,
 } from "@/modules/codespace/services/workspace-metadata";
 
 vi.mock("@/lib/tauri-api", () => ({
@@ -630,5 +631,14 @@ describe("a snapshot written before the right panel was retired", () => {
     expect(restored.workspaces[0]?.id).toBe(workspace.id);
     expect(restored.workspaces[0]?.cells).toHaveLength(workspace.cells.length);
     expect(restored.workspaces[0]).not.toHaveProperty("rightPanel");
+  });
+});
+
+describe("a Browser pane that shows a chat's own browser", () => {
+  it("still belongs to that chat after a restart", () => {
+    const pane = { id: "web", cwd: "/repo", type: "browser" as const, url: "", linkedPaneId: "chat-pane", chatId: "c1" };
+    const workspace = { id: "w", label: "W", color: "#fff", cwd: "/repo", rows: 1, cols: 1, cells: [pane] } as unknown as Workspace;
+    const saved = JSON.parse(JSON.stringify(toStoredCodeSpaceSnapshot({ workspaces: [workspace], activeWorkspaceId: "w", focusedCellId: null } as unknown as CodeSpaceWorkspaceSnapshot)));
+    expect(fromStoredCodeSpaceSnapshot(saved).workspaces[0].cells[0]).toMatchObject({ type: "browser", chatId: "c1", linkedPaneId: "chat-pane" });
   });
 });

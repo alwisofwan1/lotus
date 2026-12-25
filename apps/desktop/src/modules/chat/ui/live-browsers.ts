@@ -10,21 +10,22 @@ import { touchBrowser } from "../domain/preview";
 
 /** Live slots, the one seen longest ago first. */
 let live: string[] = [];
-/** Slots on screen now: never closed to make room. */
-const shown = new Set<string>();
+/** Slots on screen or in use now, and by how many: never closed to make room. */
+const shown = new Map<string, number>();
 
 export const isLiveBrowser = (slot: string): boolean => live.includes(slot);
 
 /** `slot` is seen now: it moves last, and the slots that no longer fit are returned, already forgotten, to close. */
 export function touchLiveBrowser(slot: string): string[] {
-  const { loaded, evicted } = touchBrowser(live, slot, shown);
+  const { loaded, evicted } = touchBrowser(live, slot, new Set(shown.keys()));
   live = loaded;
   return evicted;
 }
 
-/** Whether `slot` is on screen; a shown slot is never evicted. */
+/** `slot` is on screen, or an agent works in it; each `true` is ended by one `false`. A shown slot is never evicted. */
 export function markBrowserShown(slot: string, on: boolean): void {
-  if (on) shown.add(slot);
+  const now = (shown.get(slot) ?? 0) + (on ? 1 : -1);
+  if (now > 0) shown.set(slot, now);
   else shown.delete(slot);
 }
 

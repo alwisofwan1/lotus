@@ -15,6 +15,9 @@ export interface PreviewTabs {
   next: number;
 }
 
+/** What the agent hears when the human gives its page back. */
+export const HANDED_BACK = "I'm done with your page in the Preview. Look at it again, then go on from there.";
+
 const AGENT = "-agent";
 export const agentSlot = (chat: string): string => chat + AGENT;
 export const isAgentSlot = (slot: string): boolean => !slot.startsWith("code-") && slot.endsWith(AGENT);

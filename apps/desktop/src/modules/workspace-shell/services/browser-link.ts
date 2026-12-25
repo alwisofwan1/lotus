@@ -78,12 +78,22 @@ export function shortAddress(url: string): string {
 
 /**
  * The Browser pane a link clicked in pane `fromPaneId` opens in (lib/link-router.ts): the one
- * linked to that pane, else the workspace's first. `null`: the workspace has none, add one.
+ * linked to that pane, else the workspace's first. `null`: the workspace has none, add one. A pane
+ * that shows a chat's own browser is only for that chat.
  */
 export function browserPaneForLink(
-  cells: readonly { id: string; type: string; linkedPaneId?: string }[],
+  cells: readonly { id: string; type: string; linkedPaneId?: string; chatId?: string }[],
   fromPaneId: string | null,
 ): string | null {
-  const browsers = cells.filter((cell) => cell.type === "browser");
+  const browsers = cells.filter((cell) => cell.type === "browser" && (!cell.chatId || cell.linkedPaneId === fromPaneId));
   return (browsers.find((cell) => fromPaneId !== null && cell.linkedPaneId === fromPaneId) ?? browsers[0])?.id ?? null;
+}
+
+/** The pane chat `chatId` runs in, when no Browser pane here shows that chat's browser yet. */
+export function chatPaneWithoutBrowser(
+  cells: readonly { id: string; type: string; chatId?: string; thread?: { id: string | null } }[],
+  chatId: string,
+): string | null {
+  if (cells.some((cell) => cell.type === "browser" && cell.chatId === chatId)) return null;
+  return cells.find((cell) => cell.type === "chat" && cell.thread?.id === chatId)?.id ?? null;
 }

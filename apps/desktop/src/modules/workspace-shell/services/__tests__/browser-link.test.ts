@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { browserOwner, browserPaneForLink, hostsOf, monogram, shortAddress, typedPart, withBrowserPicks } from "@/modules/workspace-shell/services/browser-link";
+import { browserOwner, browserPaneForLink, chatPaneWithoutBrowser, hostsOf, monogram, shortAddress, typedPart, withBrowserPicks } from "@/modules/workspace-shell/services/browser-link";
 
 const nia = { id: "nia", name: "Nia" };
 const lyra = { id: "lyra", name: "Lyra" };
@@ -103,5 +103,24 @@ describe("browserPaneForLink", () => {
 
   it("says none when the workspace has no browser, so one is added", () => {
     expect(browserPaneForLink([{ id: "term-a", type: "terminal" }], "term-a")).toBeNull();
+  });
+});
+
+describe("a chat's own browser in Code", () => {
+  const cells = [
+    { id: "chat-pane", type: "chat", thread: { id: "c1" } },
+    { id: "term-a", type: "terminal" },
+    { id: "web-chat", type: "browser", linkedPaneId: "chat-pane", chatId: "c1" },
+  ];
+
+  it("takes links from its chat only, so no other agent gets the chat's pages", () => {
+    expect(browserPaneForLink(cells, "chat-pane")).toBe("web-chat");
+    expect(browserPaneForLink(cells, "term-a")).toBeNull();
+  });
+
+  it("opens once, beside the pane its chat runs in", () => {
+    expect(chatPaneWithoutBrowser(cells.slice(0, 2), "c1")).toBe("chat-pane");
+    expect(chatPaneWithoutBrowser(cells, "c1")).toBeNull();
+    expect(chatPaneWithoutBrowser(cells, "c2")).toBeNull();
   });
 });

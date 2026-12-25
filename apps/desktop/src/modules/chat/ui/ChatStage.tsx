@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+import { useSurfaceVisible } from "@/lib/surface-visible";
 import { bindBrowserAgent } from "@/lib/tauri/browser-preview";
 import type { DesignReport } from "../domain/design-notes";
 import type { ShownPage } from "../domain/page-context";
 import { agentSlot, isAgentSlot } from "../domain/preview-tabs";
 import { readQuotes, writeQuotes } from "../domain/quotes";
 import { handBack, navigateTab, newTab, takeOver, usePreviewTabs, type AgentTabState } from "../view-model/preview-tabs-store";
+import { useStageTurn } from "../view-model/stage-turn";
 import { BrowserSurface } from "./ChatPreview";
 import { NewTabButton, PreviewTabRow, TakeOverButton } from "./PreviewTabs";
 
@@ -24,10 +26,25 @@ interface ChatStageProps {
   onShown: (page: ShownPage | null) => void;
   /** The human is done in the agent's page: it goes on. */
   onHandedBack: () => void;
+  /** A Code pane: on screen now, and has focus. */
+  active?: boolean;
+  shortcut?: boolean;
+  /** A Code pane's header, where the bar (or the tab row) draws. */
+  headSlot?: Element | null;
+  onOpenBeside?: (url: string) => void;
+}
+
+/**
+ * One chat's browser. The same chat can be open in Chat mode and in a Code pane; a page is one
+ * native view, so only the place on screen last draws it.
+ */
+export function ChatStage(props: ChatStageProps): ReactNode {
+  const visible = useSurfaceVisible() && props.active !== false;
+  return useStageTurn(props.threadId, visible) ? <Stage {...props} /> : null;
 }
 
 /** Chat's Preview: the human's pages and the agent's own, one on screen (mockups/browser-tabs.html, A). */
-export function ChatStage({ threadId, agentName, agentState, onNotes, onShown, onHandedBack, ...rest }: ChatStageProps) {
+function Stage({ threadId, agentName, agentState, headSlot, onNotes, onShown, onHandedBack, ...rest }: ChatStageProps) {
   const { tabs, on } = usePreviewTabs(threadId);
   const tab = tabs.find((it) => it.slot === on) ?? tabs[0];
   const theirs = isAgentSlot(tab.slot);
@@ -43,7 +60,7 @@ export function ChatStage({ threadId, agentName, agentState, onNotes, onShown, o
 
   /** The Workbench header's slot, where the tab row draws; the address then moves above the page. */
   const [here, setHere] = useState<HTMLElement | null>(null);
-  const head = here?.closest(".chat-changes")?.querySelector(".chat-drawer-slot") ?? null;
+  const head = headSlot ?? here?.closest(".chat-changes")?.querySelector(".chat-drawer-slot") ?? null;
 
   // A new tab is there to type an address in.
   const [fresh, setFresh] = useState(0);
@@ -69,7 +86,7 @@ export function ChatStage({ threadId, agentName, agentState, onNotes, onShown, o
         url={tab.url}
         reader={{ kind: "chat", id: threadId }}
         agentName={agentName}
-        barSlot={many ? null : undefined}
+        barSlot={many ? null : (headSlot ?? undefined)}
         barExtra={
           <>
             {theirs && <TakeOverButton agent={agentName} state={agentState} onTake={() => quietly(takeOver(threadId))} onGive={() => quietly(handBack(threadId).then(onHandedBack))} />}

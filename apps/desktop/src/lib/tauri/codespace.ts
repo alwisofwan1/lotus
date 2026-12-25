@@ -45,7 +45,8 @@ export type CodeSpaceStoredPane = {
    * can never delete someone's chat.
    */
   sessionId?: string | null;
-  /** Chat cell on New Chat (beta, 07d): the chat runtime thread, by reference like `sessionId`. */
+  /** Chat cell on New Chat (beta, 07d): the chat runtime thread, by reference like `sessionId`.
+   * Browser cell: the chat whose own browser it shows (`chatId`). */
   thread?: { id: string | null; title?: string } | null;
   /** Browser cell only: the agent pane its element picks go to. */
   linkedPaneId?: string | null;

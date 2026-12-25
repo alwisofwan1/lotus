@@ -74,7 +74,7 @@ import { ChatData } from "./ChatData";
 import { pruneChatBrowsers, useAgentOpen, useAgentPages } from "./agent-pages";
 import { ChatStage } from "./ChatStage";
 import { AgentTabLine } from "./PreviewTabs";
-import { agentSlot } from "../domain/preview-tabs";
+import { agentSlot, HANDED_BACK } from "../domain/preview-tabs";
 import { agentPage, openAddress, revealTab, tabsOf, useAgentTab, usePreviewTabs } from "../view-model/preview-tabs-store";
 import { notesLabel } from "../domain/design-notes";
 import { notesSent, notesToSend, openNote, takeDesign } from "../view-model/design-notes-store";
@@ -209,7 +209,7 @@ const REMOTE_TABS: readonly WorkbenchTab[] = ["changes", "files"];
 const NO_DATA_TABS: readonly WorkbenchTab[] = WORKBENCH_TABS.filter((t) => t !== "data");
 
 function handedBack() {
-  const text = "I'm done with your page in the Preview. Look at it again, then go on from there.";
+  const text = HANDED_BACK;
   return { clientRequestId: crypto.randomUUID(), text, shown: text, attachments: [] };
 }
 

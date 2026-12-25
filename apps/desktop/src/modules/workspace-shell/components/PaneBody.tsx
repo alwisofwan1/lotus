@@ -17,6 +17,7 @@ import type { DesignReport } from "@/modules/chat/domain/design-notes";
 import { BrowserSurface } from "@/modules/chat/ui/ChatPreview";
 import type { ShownPage } from "@/modules/chat/domain/page-context";
 import { addressOf } from "@/modules/chat/domain/preview";
+import { CodeChatStage } from "@/modules/workspace-shell/components/CodeChatStage";
 import { BrowserLinkChip } from "@/modules/workspace-shell/components/BrowserLinkChip";
 import type { TerminalRuntimeStatus } from "@/modules/codespace/services/terminal-session-registry";
 import type { ChatCellData, GridCell, WorkbenchCellData, Workspace } from "@/modules/codespace/components/types";
@@ -48,7 +49,9 @@ interface PaneBodyProps {
   /** A Browser pane's ⋯ › Open beside: this page in a new Browser pane next to it. */
   onBrowserOpenBeside?: (paneId: string, url: string) => void;
   /** Design Mode on a Browser pane: its notes, and whether their agent still works on those sent. */
-  onBrowserNotes?: (paneId: string, report: DesignReport) => void;
+  onBrowserNotes?: (paneId: string, report: DesignReport, slot?: string) => void;
+  /** The human gives a chat's agent its page back (a Browser pane with `chatId`). */
+  onBrowserHandedBack?: (paneId: string) => void;
   browserWorking?: boolean;
   /** "Ask agent" on a page problem (#375): the problem's note, for the agent this browser works for. */
   onBrowserAsk?: (paneId: string, text: string) => void;
@@ -90,6 +93,7 @@ export function PaneBody({
   onBrowserUrlChange,
   onBrowserOpenBeside,
   onBrowserNotes,
+  onBrowserHandedBack,
   browserWorking,
   onBrowserAsk,
   onBrowserShown,
@@ -154,6 +158,23 @@ export function PaneBody({
         onClose={onClosePane && (() => onClosePane(cell.id))}
         headerSlot={headerSlot}
         focused={focused}
+      />
+    );
+  }
+
+  if (cell.type === "browser" && cell.chatId) {
+    return (
+      <CodeChatStage
+        chatId={cell.chatId}
+        root={cell.cwd}
+        active={active}
+        shortcut={focused}
+        headSlot={headerSlot}
+        working={browserWorking ?? false}
+        onNotes={(slot, report) => onBrowserNotes?.(cell.id, report, slot)}
+        onShown={(page) => onBrowserShown?.(cell.id, page)}
+        onHandedBack={() => onBrowserHandedBack?.(cell.id)}
+        onOpenBeside={onBrowserOpenBeside ? (url) => onBrowserOpenBeside(cell.id, url) : undefined}
       />
     );
   }
