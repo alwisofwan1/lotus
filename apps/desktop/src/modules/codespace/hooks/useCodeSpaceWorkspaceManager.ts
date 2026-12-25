@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { optimalGrid } from "@/modules/codespace/components/constants";
 import type {
   CellType,
@@ -135,7 +135,7 @@ function resolveFocusedCellIdAfterTerminalV2Remove(workspace: Workspace, cellId:
  * pane's unmount — that is what lets a workspace switch keep it — so removing a pane from state
  * never ends it. Without this every closed pane kept its shell or agent running until the app quit,
  * still streaming output into every per-chunk consumer (measured 2026-10-27: 4 panes on screen,
- * 13 live sessions). Idempotent, so a StrictMode double-run of the updater is harmless.
+ * 13 live sessions).
  */
 function closeCellSessions(cells: GridCell[]): void {
   for (const cell of cells) {
@@ -143,8 +143,19 @@ function closeCellSessions(cells: GridCell[]): void {
   }
 }
 
+/** Panes close: what they hold ends. Never in a state updater: that runs while React renders, and this tells other components. */
+function endCells(cells: GridCell[]): void {
+  clearWorkbenchFileBuffers(cells);
+  destroyCodeSpaceWorkspaceWebviews(cells);
+  closeCellSessions(cells);
+}
+
 export function useCodeSpaceWorkspaceManager() {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const workspacesRef = useRef(workspaces);
+  useLayoutEffect(() => {
+    workspacesRef.current = workspaces;
+  }, [workspaces]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const [focusedCellId, setFocusedCellIdState] = useState<string | null>(null);
   const [confirmCloseWorkspaceId, setConfirmCloseWorkspaceId] = useState<string | null>(null);
@@ -323,13 +334,11 @@ export function useCodeSpaceWorkspaceManager() {
   }, [idForPlace, rememberKnownWorkspaces, updateSshWorkspaceCwd, workspaces.length]);
 
   const closeWorkspace = useCallback((workspaceId: string) => {
+    endCells(workspacesRef.current.find((workspace) => workspace.id === workspaceId)?.cells ?? []);
     setWorkspaces((previous) => {
       const currentIndex = previous.findIndex((workspace) => workspace.id === workspaceId);
       if (currentIndex < 0) return previous;
       const closedWorkspace = previous[currentIndex];
-      clearWorkbenchFileBuffers(closedWorkspace?.cells ?? []);
-      destroyCodeSpaceWorkspaceWebviews(closedWorkspace?.cells ?? []);
-      closeCellSessions(closedWorkspace?.cells ?? []);
       const next = previous.filter((workspace) => workspace.id !== workspaceId);
       setActiveWorkspaceId((currentActiveWorkspaceId) => {
         if (currentActiveWorkspaceId !== workspaceId) {
@@ -357,14 +366,8 @@ export function useCodeSpaceWorkspaceManager() {
   }, []);
 
   const closeAllWorkspaces = useCallback(() => {
-    setWorkspaces((previous) => {
-      for (const workspace of previous) {
-        clearWorkbenchFileBuffers(workspace.cells);
-        destroyCodeSpaceWorkspaceWebviews(workspace.cells);
-        closeCellSessions(workspace.cells);
-      }
-      return [];
-    });
+    endCells(workspacesRef.current.flatMap((workspace) => workspace.cells));
+    setWorkspaces([]);
     setActiveWorkspaceId(null);
     setFocusedCellIdState(null);
     setConfirmCloseWorkspaceId(null);
@@ -562,18 +565,8 @@ export function useCodeSpaceWorkspaceManager() {
       return;
     }
 
-    setWorkspaces((previous) =>
-      previous.map((item) => {
-        if (item.id !== workspaceId) return item;
-        const removedCell = item.cells.find((cell) => cell.id === cellId);
-        if (removedCell) {
-          clearWorkbenchFileBuffers([removedCell]);
-          destroyCodeSpaceWorkspaceWebviews([removedCell]);
-          closeCellSessions([removedCell]);
-        }
-        return applyTerminalV2WorkspaceRemove(item, cellId);
-      }),
-    );
+    endCells(workspace.cells.filter((cell) => cell.id === cellId));
+    setWorkspaces((previous) => previous.map((item) => (item.id === workspaceId ? applyTerminalV2WorkspaceRemove(item, cellId) : item)));
 
     const nextFocusedCellId = resolveFocusedCellIdAfterTerminalV2Remove(workspace, cellId);
     setFocusedCellIdState((currentFocusedCellId) => (

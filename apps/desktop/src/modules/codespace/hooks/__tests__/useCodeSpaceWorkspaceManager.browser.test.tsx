@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LayoutTemplate } from "@/modules/codespace/components/types";
 import { useCodeSpaceWorkspaceManager } from "@/modules/codespace/hooks/useCodeSpaceWorkspaceManager";
+import { subscribePages } from "@/modules/browser/store/pages";
 import { closeEmbeddedBrowserPreview } from "@/lib/tauri/browser-preview";
 
 vi.mock("@/lib/tauri/browser-preview", async (importOriginal) => ({
@@ -77,5 +78,30 @@ describe("useCodeSpaceWorkspaceManager browser webviews", () => {
     });
 
     expect(closeEmbeddedBrowserPreview).toHaveBeenCalledWith(`code-${browserCell!.id}`);
+  });
+
+  // Chat, mounted beside Code, reads the pages too: told while Code renders, React refuses its update.
+  it.each(["pane", "workspace", "all"] as const)("never tells the pages' readers while React renders (close: %s)", (what) => {
+    let rendering = false;
+    const told: boolean[] = [];
+    const { result } = renderHook(() => {
+      rendering = true;
+      const manager = useCodeSpaceWorkspaceManager();
+      rendering = false;
+      return manager;
+    });
+    act(() => void result.current.createWorkspace(twoPaneTemplate, "/tmp/project-browser", ["", ""], "Browser", ["browser", "terminal"]));
+    const { id, cells } = result.current.workspaces.at(-1)!;
+    const stop = subscribePages(() => told.push(rendering));
+    act(() => {
+      // Behind another update, React runs an updater while it renders.
+      result.current.renameWorkspace(id, "Renamed");
+      if (what === "pane") result.current.removePane(id, cells.find((cell) => cell.type === "browser")!.id);
+      else if (what === "workspace") result.current.closeWorkspace(id);
+      else result.current.closeAllWorkspaces();
+    });
+    stop();
+    expect(told.length).toBeGreaterThan(0);
+    expect(told).not.toContain(true);
   });
 });
