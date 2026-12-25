@@ -43,10 +43,10 @@ describe("CanvasControlCluster — the Top Bar's three zones", () => {
     const onOpenSettings = vi.fn();
     render(<CanvasControlCluster nav={{ ...nav, onOpenSettings }} />);
     fireEvent.click(screen.getByRole("button", { name: "Switch project" }));
-    expect(screen.getByRole("menuitem", { name: "Lotus Home" })).toHaveAttribute("href", "/");
-    fireEvent.click(screen.getByRole("menuitem", { name: "Canvas settings" }));
+    expect(screen.getByRole("link", { name: "Lotus Home" })).toHaveAttribute("href", "/");
+    fireEvent.click(screen.getByRole("button", { name: "Canvas settings" }));
     expect(onOpenSettings).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Projects" })).toBeNull();
   });
 
   it("wires the Dock and reflects its pressed state", () => {

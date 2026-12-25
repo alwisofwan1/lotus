@@ -17,7 +17,7 @@ describe("CanvasTopBar settings control", () => {
 
     expect(screen.queryByRole("button", { name: "Canvas settings" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Switch project" }));
-    const row = screen.getByRole("menuitem", { name: "Canvas settings" });
+    const row = screen.getByRole("button", { name: "Canvas settings" });
     expect(row.closest("a")).toBeNull();
     fireEvent.click(row);
     expect(onOpenSettings).toHaveBeenCalledOnce();
@@ -29,7 +29,7 @@ describe("CanvasTopBar settings control", () => {
 
     expect(screen.queryByRole("button", { name: "Browse canvases" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Switch project" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /all projects/i }));
+    fireEvent.click(screen.getByRole("button", { name: "All projects" }));
     expect(onOpenCanvases).toHaveBeenCalledOnce();
   });
 
@@ -104,15 +104,15 @@ describe("CanvasTopBar project switcher", () => {
     expect(screen.queryByText("No project")).not.toBeInTheDocument();
   });
 
-  it("opens a dropdown listing every project and switches on click", () => {
+  it("lists the other projects and switches on click", () => {
     const { onSelectProject } = renderMenu();
     fireEvent.click(screen.getByRole("button", { name: "Switch project" }));
 
-    expect(screen.getByRole("menuitemradio", { name: "alpha" })).toBeInTheDocument();
-    const active = screen.getByRole("menuitemradio", { name: "Beta" });
-    expect(active).toHaveAttribute("aria-checked", "true");
+    // The active project heads the panel; the list holds only the ones to switch to.
+    expect(screen.getAllByRole("option").map((row) => row.textContent)).toEqual(["alpha"]);
+    expect(screen.getByRole("dialog", { name: "Projects" })).toHaveTextContent("/Users/me/beta");
 
-    fireEvent.click(screen.getByRole("menuitemradio", { name: "alpha" }));
+    fireEvent.click(screen.getByRole("option", { name: "alpha" }));
     expect(onSelectProject).toHaveBeenCalledWith("p1");
   });
 
@@ -120,16 +120,18 @@ describe("CanvasTopBar project switcher", () => {
     const { onNewProject, onCloseProject, onOpenCanvases } = renderMenu();
     fireEvent.click(screen.getByRole("button", { name: "Switch project" }));
 
-    fireEvent.click(screen.getByRole("menuitem", { name: /All projects/ }));
+    fireEvent.click(screen.getByRole("button", { name: "All projects" }));
     expect(onOpenCanvases).toHaveBeenCalledOnce();
 
     fireEvent.click(screen.getByRole("button", { name: "Switch project" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /New project/ }));
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
     expect(onNewProject).toHaveBeenCalledOnce();
 
     fireEvent.click(screen.getByRole("button", { name: "Switch project" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /Close project/ }));
-    expect(onCloseProject).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Close Beta" }));
+    expect(onCloseProject).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Close project" }));
+    expect(onCloseProject).toHaveBeenCalledWith("p2");
   });
 });
 

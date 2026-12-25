@@ -11,11 +11,11 @@ export interface RecentProject {
 
 /** alias wins; otherwise the trailing path segment; otherwise the raw root. */
 export function projectDisplayName(project: CodeCanvasProjectMeta): string {
-  return project.alias || project.rootDir.split(/[\\/]/).filter(Boolean).at(-1) || project.rootDir;
+  return project.alias?.trim() || project.rootDir.split(/[\\/]/).filter(Boolean).at(-1) || project.rootDir;
 }
 
 /** Collapse a leading $HOME to "~" (handles both / and \ separators); pass-through otherwise. */
-function tildify(path: string, home: string | null): string {
+export function tildify(path: string, home: string | null): string {
   if (!home) return path;
   const h = home.replace(/[\\/]+$/, "");
   if (path === h) return "~";

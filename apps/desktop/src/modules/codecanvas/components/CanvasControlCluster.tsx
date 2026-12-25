@@ -60,7 +60,7 @@ export interface CanvasAppNav {
 }
 
 interface Props {
-  nav: CanvasAppNav & { fallbackName?: string | null };
+  nav: CanvasAppNav & { fallbackName?: string | null; home?: string | null };
   frameSwitcher?: Omit<ComponentProps<typeof CanvasFrameSwitcher>, "overview">;
   /** Beside the project name: the DEV dot and the remote machine chip. */
   projectAdornment?: ReactNode;
@@ -91,6 +91,7 @@ export function CanvasControlCluster({ nav, frameSwitcher, projectAdornment, pro
           projects={nav.projects}
           activeProjectId={nav.activeProjectId}
           fallbackName={nav.fallbackName}
+          home={nav.home}
           restoring={projectRestoring}
           onSelectProject={nav.onSelectProject}
           onOpenCanvases={nav.onOpenCanvases}

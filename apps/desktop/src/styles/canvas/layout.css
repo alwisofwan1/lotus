@@ -177,9 +177,9 @@
   to   { opacity: 1; transform: translateY(0); }
 }
 @media (prefers-reduced-motion: reduce) { .canvas-project-dropdown { animation: none; } }
-.canvas-project-group { display: flex; flex-direction: column; gap: 1px; }
-.canvas-project-item,
+/* A row in the Machine popover. flex none: a capped column popover squeezed its rows from 30px to 20px. */
 .canvas-project-action {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 0.625rem;
@@ -197,25 +197,11 @@
   cursor: pointer;
   transition: background 110ms var(--canvas-ease-out), color 110ms var(--canvas-ease-out);
 }
-.canvas-project-item:hover,
 .canvas-project-action:hover { background: var(--cc-chrome-fill); color: var(--cc-chrome-ink); }
-.canvas-project-item:focus-visible,
 .canvas-project-action:focus-visible { outline: 2px solid var(--canvas-focus-ring); outline-offset: -1px; }
-.canvas-project-item-icon {
-  display: inline-flex;
-  flex-shrink: 0;
-  width: 14px;
-  color: var(--cc-chrome-ink-quiet);
-}
-.canvas-project-item-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.canvas-project-item[data-active] { color: var(--cc-chrome-ink); }
-.canvas-project-item[data-active] .canvas-project-item-icon { color: var(--canvas-accent); }
 .canvas-project-action > svg { flex-shrink: 0; color: var(--cc-chrome-ink-quiet); }
 .canvas-project-action:hover > svg { color: inherit; }
 .canvas-project-sep { flex: none; height: 1px; margin: 5px 6px; background: color-mix(in oklab, var(--canvas-text) 9%, transparent); }
-.canvas-project-action--primary { color: color-mix(in oklab, var(--canvas-accent) 88%, var(--cc-chrome-ink)); }
-.canvas-project-action--primary > svg { color: var(--canvas-accent); }
-.canvas-project-action--primary:hover { background: var(--cc-chrome-accent-soft); color: var(--canvas-accent); }
 /* The Top Bar's zones (CanvasControlCluster). The centre pill is centred on the WINDOW, not between
    its neighbours, so the Spaces never shift when the project name changes length. */
 .canvas-cc {
@@ -243,18 +229,6 @@
 /* Memory / Sessions popovers open under the project pill (portalled in by CanvasCornerControls). */
 .canvas-topbar-pop-anchor { position: absolute; left: 0; top: 100%; width: 0; height: 0; }
 .canvas-topbar-pop { position: absolute; left: 0; top: 0.625rem; z-index: 40; }
-.canvas-project-slot { display: contents; }
-.canvas-project-action-meta { margin-left: auto; font-size: var(--ds-t-micro); color: var(--cc-chrome-ink-quiet, var(--text-muted)); font-variant-numeric: tabular-nums; }
-.canvas-project-action-needs {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  margin-left: auto;
-  border-radius: 50%;
-  background: var(--canvas-status-blocked);
-}
-.canvas-project-action-needs + .canvas-project-action-meta { margin-left: 0.4rem; }
-a.canvas-project-action { text-decoration: none; }
 /* Narrow windows: drop the quiet extras first, then the Spaces (the Overview still reaches every Space). */
 @media (max-width: 760px) {
   .canvas-topnav .canvas-machine,

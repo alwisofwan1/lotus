@@ -551,7 +551,7 @@
 .codecanvas-shell :is(.canvas-project-dropdown, .canvas-frame-tab-menu, .canvas-frame-menu) { padding: 7px; }
 .codecanvas-shell .canvas-frame-tab-menu-item:is(:hover, :focus-visible) { background: var(--cc-pop-hover); }
 /* macOS menu rows are full ink; only icons, counts and disabled rows stay quiet. */
-.codecanvas-shell :is(.canvas-project-item, .canvas-project-action:not(:disabled)) { color: var(--cc-chrome-ink); }
+.codecanvas-shell .canvas-project-action:not(:disabled) { color: var(--cc-chrome-ink); }
 .codecanvas-shell :is(.canvas-project-sep, .canvas-frame-tab-menu-sep) { margin-inline: 9px; background: var(--cc-pop-sep); }
 .codecanvas-shell :is(.canvas-space-add-field, .canvas-space-pop-input) { background: var(--cc-pop-well); }
 @media (prefers-reduced-transparency: reduce) {

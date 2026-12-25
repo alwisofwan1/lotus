@@ -17,7 +17,10 @@ interface Props {
   projectRestoring?: boolean;
   onSelectProject?: (projectId: string) => void;
   onNewProject?: () => void;
-  onCloseProject?: () => void;
+  /** Closes the given project, or the active one without an id. */
+  onCloseProject?: (projectId?: string) => void;
+  /** $HOME, to shorten the active project's path. */
+  home?: string | null;
   /** The Space Switcher, in the centre of the bar. */
   frameSwitcher?: ComponentProps<typeof CanvasControlCluster>["frameSwitcher"];
   /** The Dock button, on the right. */
@@ -46,6 +49,7 @@ export function CanvasTopBar({
   onSelectProject,
   onNewProject,
   onCloseProject,
+  home,
   frameSwitcher,
   dock,
   onToggleFrameOverview,
@@ -63,6 +67,7 @@ export function CanvasTopBar({
             projects,
             activeProjectId,
             fallbackName: projectName,
+            home,
             onSelectProject: onSelectProject ?? (() => {}),
             onOpenCanvases: onOpenCanvases ?? (() => {}),
             onOpenSettings,

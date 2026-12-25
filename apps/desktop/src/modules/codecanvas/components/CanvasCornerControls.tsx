@@ -9,6 +9,7 @@ import { useCanvasZoomActions } from "./CanvasZoomControl";
 import { CanvasCornerControlBar } from "./CanvasCornerControlBar";
 import { CanvasProjectMemoryPanel } from "./memory/CanvasProjectMemoryPanel";
 import { CanvasSessionsPanel } from "./sessions/CanvasSessionsPanel";
+import { PROJECT_PANEL_DISMISS_ATTR } from "./CanvasProjectPanel";
 import { SESSION_LIST_TOGGLE_ATTR } from "./sessions/CanvasSessionList";
 import { useCanvasSessions } from "../hooks/useCanvasSessions";
 import { useNeedsYouQueue } from "../hooks/useNeedsYouQueue";
@@ -182,16 +183,16 @@ export function CanvasCornerControls({ bounds, nodeCount, projectId, agentNames,
       {slots.menu && hasProject
         ? createPortal(
             <>
-              <button type="button" role="menuitemcheckbox" aria-checked={open} className="canvas-project-action" onClick={toggleMemory}>
-                <Brain size={13} strokeWidth={1.9} aria-hidden />
-                <span>Memory</span>
-                {memory.items.length > 0 ? <span className="canvas-project-action-meta">{memory.items.length}</span> : null}
-              </button>
-              <button type="button" role="menuitemcheckbox" aria-checked={sessionsPopoverOpen} className="canvas-project-action" {...{ [SESSION_LIST_TOGGLE_ATTR]: "" }} onClick={toggleSessions}>
-                <MessagesSquare size={13} strokeWidth={1.9} aria-hidden />
+              <button type="button" aria-expanded={sessionsPopoverOpen} className="canvas-project-tool" {...{ [PROJECT_PANEL_DISMISS_ATTR]: "", [SESSION_LIST_TOGGLE_ATTR]: "" }} onClick={toggleSessions}>
+                <MessagesSquare size={14} strokeWidth={1.9} aria-hidden />
                 <span>Sessions</span>
-                {needsYouByNode.size > 0 ? <span className="canvas-project-action-needs" role="img" aria-label="An agent needs you" /> : null}
-                {sessions.sessions.length > 0 ? <span className="canvas-project-action-meta">{sessions.sessions.length}</span> : null}
+                {needsYouByNode.size > 0 ? <i className="canvas-project-dot" data-tone="needs-you" role="img" aria-label="An agent needs you" /> : null}
+                {sessions.sessions.length > 0 ? <span className="canvas-project-tool-count">{sessions.sessions.length}</span> : null}
+              </button>
+              <button type="button" aria-expanded={open} className="canvas-project-tool" {...{ [PROJECT_PANEL_DISMISS_ATTR]: "" }} onClick={toggleMemory}>
+                <Brain size={14} strokeWidth={1.9} aria-hidden />
+                <span>Memory</span>
+                {memory.items.length > 0 ? <span className="canvas-project-tool-count">{memory.items.length}</span> : null}
               </button>
             </>,
             slots.menu,

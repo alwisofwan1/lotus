@@ -19,7 +19,7 @@ const baseProps = {
 
 function openMenu() {
   fireEvent.click(screen.getByRole("button", { name: "Switch project" }));
-  return screen.getByRole("menu", { name: "Projects" });
+  return screen.getByRole("dialog", { name: "Projects" });
 }
 
 describe("CanvasProjectMenu placement", () => {

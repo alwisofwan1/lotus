@@ -24,7 +24,7 @@ vi.mock("@xyflow/react", () => ({ Panel: ({ children }: { children: React.ReactN
 
 import { CanvasCornerControls } from "../CanvasCornerControls";
 
-const rows = () => Array.from(document.querySelectorAll('[role^="menuitem"]'), (i) => i.textContent);
+const rows = () => Array.from(screen.getByTestId("menu").querySelectorAll("button"), (i) => i.textContent);
 
 type Confirm = React.ComponentProps<typeof CanvasCornerControls>["sessionConfirm"];
 
@@ -34,7 +34,7 @@ function Harness({ projectId = "p1", sessionConfirm }: { projectId?: string | nu
   return (
     <>
       <span data-testid="pop" ref={setPop} />
-      <div role="menu" ref={setMenu} />
+      <div data-testid="menu" ref={setMenu} />
       <CanvasCornerControls bounds={{ minZoom: 0.04, maxZoom: 1.25 }} nodeCount={3} projectId={projectId} onDispatchSession={vi.fn()} sessionConfirm={sessionConfirm} slots={{ pop, menu }} />
     </>
   );
@@ -47,11 +47,11 @@ describe("CanvasCornerControls: Memory and Sessions in the project menu", () => 
     expect(corner).toHaveTextContent("50%");
     expect(screen.getByRole("button", { name: /fit all canvas nodes/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /project memory/i })).toBeNull();
-    expect(rows()).toEqual(["Memory2", "Sessions1"]);
+    expect(rows()).toEqual(["Sessions1", "Memory2"]);
 
-    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Memory/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Memory/ }));
     expect(screen.getByTestId("pop")).toHaveTextContent("memory panel");
-    expect(screen.getByRole("menuitemcheckbox", { name: /Memory/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("button", { name: /^Memory/ })).toHaveAttribute("aria-expanded", "true");
   });
 
   it("adds no menu rows without a project", () => {

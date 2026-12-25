@@ -2097,7 +2097,7 @@ export function CanvasPage() {
           activeProjectId={activeProjectId}
           onSelectProject={(projectId) => void selectProject(projectId)}
           onNewProject={() => setAddProjectOpen(true)}
-          onCloseProject={() => { if (activeProjectId) void closeProject(activeProjectId); }}
+          onCloseProject={canvasAppNav.onCloseProject} home={homeDir}
           projectRestoring={showRestoringState}
           frameSwitcher={frameSwitcherProps}
           dock={{ onToggleDock: toggleDock, dockOpen: dock.open, dockWaiting: dock.waiting, dockChord: dockChords.toggle }}
