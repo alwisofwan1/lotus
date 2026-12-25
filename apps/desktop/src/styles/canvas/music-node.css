@@ -24,6 +24,9 @@
   --music-panel-strong: color-mix(in oklab, var(--node-floor-solid) 78%, transparent);
   --music-hover: color-mix(in oklab, var(--music-text) 8%, transparent);
   --music-danger: oklch(0.72 0.16 24);
+  /* Behind a playing video: the player's own black and its light rail, the same on every theme. */
+  --music-video-black: #000;
+  --music-video-rail: rgb(255 255 255 / 0.24);
 
   container-name: music-node;
   container-type: size;
@@ -218,9 +221,9 @@
 }
 /* While the video plays here (the host marks the slot), the poster would show as a bright strip
    under it. The strip takes the player's own black instead, on every theme, and its rail is light. */
-.canvas-music-media:has(> .canvas-music-media-slot[data-video-live]) { background: #000; }
+.canvas-music-media:has(> .canvas-music-media-slot[data-video-live]) { background: var(--music-video-black); }
 .canvas-music-media:has(> .canvas-music-media-slot[data-video-live]) img { visibility: hidden; }
-.canvas-music-media:has(> .canvas-music-media-slot[data-video-live]) .canvas-music-seek-rail { background: rgb(255 255 255 / 0.24); }
+.canvas-music-media:has(> .canvas-music-media-slot[data-video-live]) .canvas-music-seek-rail { background: var(--music-video-rail); }
 .canvas-music-playback-fallback {
   position: absolute;
   inset: 0;
