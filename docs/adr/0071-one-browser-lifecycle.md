@@ -42,5 +42,11 @@ sleeps again two minutes after the last agent use. The binding of a chat's agent
 while the page lives. With no bar there is nobody to ask: a step that needs a yes is refused at once,
 never allowed.
 
+**Amended 2026-12-25: Rust keeps the record of Chat and Code pages** (`browser_pages.rs`): whose a
+page is (chat or Code pane, the human's or the agent's), its last address, and the budget of five
+open ones. Whoever makes a page says whose it is; no code reads that out of the slot's name. The UI
+only says which pages are on screen (`browser_preview_hold`). When the UI of a window loads again,
+its pages park, and it takes them back with `browser_preview_pages` instead of opening new ones.
+
 **Not decided here:** a sweep when a whole window is destroyed, and one policy/approval/screenshot
 store for all browser kinds. Both need a probe first.

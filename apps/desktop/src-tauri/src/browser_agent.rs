@@ -206,10 +206,11 @@ impl BrowserAgents {
         }
     }
 
-    pub fn closed(&self, label: &str) {
+    /// `own`: it was the agent's own page, so the agent must hear that it is gone.
+    pub fn closed(&self, label: &str, own: bool) {
         let mut inner = self.lock();
         inner.page_starts.remove(label);
-        if tabs::is_agents(label) {
+        if own {
             inner.lost.insert(label.to_string());
         }
         // Its binding goes too, unless its bar is still there: that bar binds only when it mounts,
@@ -289,7 +290,7 @@ pub(crate) fn page_started<R: Runtime>(webview: &Webview<R>) {
 /// A Preview closed.
 pub(crate) fn closed<R: Runtime>(app: &AppHandle<R>, label: &str) {
     if let Some(agents) = app.try_state::<BrowserAgents>() {
-        agents.closed(label);
+        agents.closed(label, crate::browser_pages::is_agents(app, label));
     }
 }
 
@@ -362,7 +363,7 @@ pub fn shared_targets<R: Runtime>(app: &AppHandle<R>, reader: &Reader) -> Vec<Sh
                 },
                 url: page.map(|u| u.to_string()),
                 access,
-                owner: matches!(bound.grantee, Grantee::Chat(_)).then(|| if tabs::is_agents(&label) { "you" } else { "human" }),
+                owner: matches!(bound.grantee, Grantee::Chat(_)).then(|| if crate::browser_pages::is_agents(app, &label) { "you" } else { "human" }),
                 on_screen: bound.on_screen(),
                 id: label,
             })

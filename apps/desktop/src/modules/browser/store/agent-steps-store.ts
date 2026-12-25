@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { listenAgentSteps, readAgentStepPicture, readAgentSteps, type AgentStep } from "@/lib/tauri/browser-agent-steps";
 import { browserPreviewSlotSuffix } from "@/lib/tauri/browser-preview";
 import { lastRun, type StepRun } from "../domain/agent-steps";
-import { chatOfSlot } from "../domain/preview-tabs";
+import { chatOfSlot } from "../domain/page-id";
 import { hideProofOf } from "./page-proof-store";
 
 /** The run a browser shows in place of its page. `at`: the step; null follows the newest. */

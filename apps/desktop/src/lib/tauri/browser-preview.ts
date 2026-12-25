@@ -41,6 +41,7 @@ export async function openEmbeddedBrowserPreview(
   slot?: string,
   /** The folder a `file://` url may read from; required for one. */
   root?: string,
+  page: BrowserPageId | null = null,
 ): Promise<BrowserPreview> {
   if (!isTauri()) {
     window.open(url, "_blank", "noopener,noreferrer");
@@ -57,6 +58,7 @@ export async function openEmbeddedBrowserPreview(
     bounds: toWindowRect(bounds),
     slot,
     root,
+    page,
   });
 }
 
@@ -217,14 +219,56 @@ export async function browserPreviewReachable(url: string): Promise<BrowserPrevi
   return tauriInvoke<BrowserPreviewReach>("browser_preview_reachable", { url });
 }
 
-/** Hides a browser without unloading it, so a Lotus popup can draw where it was. */
-export async function setEmbeddedBrowserPreviewVisible(slot: string, visible: boolean): Promise<void> {
-  if (!isTauri()) return;
+/** Hides a browser without unloading it, so a Lotus popup can draw where it was. False: it has no page. */
+export async function setEmbeddedBrowserPreviewVisible(slot: string, visible: boolean): Promise<boolean> {
+  if (!isTauri()) return true;
 
   return tauriInvoke("browser_preview_set_visible", { slot, visible });
 }
 
 /** The part of the page to keep, in CSS pixels of the viewport it was measured against. */
+/** Whose a browser is (`PageId` in browser_pages.rs). */
+export interface BrowserPageId {
+  place: "chat" | "code";
+  id: string;
+  agent: boolean;
+}
+/** One browser as Lotus keeps it (`PageView` in browser_pages.rs). */
+export interface BrowserPageRecord {
+  slot: string;
+  page: BrowserPageId | null;
+  asked: string | null;
+  here: string | null;
+  file: string | null;
+  title: string | null;
+  /** False: closed to save memory. */
+  open: boolean;
+  /** Grows each time the human saw a page; 0: never. */
+  shown: number;
+}
+/** Every browser of this window. They live on when the UI loads again. */
+export async function listBrowserPages(): Promise<BrowserPageRecord[]> {
+  if (!isTauri()) return [];
+  return tauriInvoke<BrowserPageRecord[]>("browser_preview_pages");
+}
+/** On screen, or an agent works there: Lotus does not close it to save memory. */
+export async function holdBrowserPage(slot: string, on: boolean): Promise<void> {
+  if (!isTauri()) return;
+  return tauriInvoke("browser_preview_hold", { slot, on });
+}
+/** Lotus closed a page to save memory; `url` is where it was. */
+export async function listenBrowserPageClosed(onClosed: (page: { label: string; url: string | null }) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<{ label: string; url: string | null }>("browser-preview-page-closed", (event) => onClosed(event.payload));
+}
+/** Lotus made a browser itself, for an agent: whose it is. */
+export async function listenBrowserPageMade(onMade: (made: { label: string; page: BrowserPageId }) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<{ label: string; page: BrowserPageId }>("browser-preview-page-made", (event) => onMade(event.payload));
+}
+
 export interface BrowserPreviewCrop {
   x: number;
   y: number;
@@ -380,14 +424,14 @@ export async function listenBrowserReading(onChange: (reading: { label: string; 
 // ─── The agent uses this browser (audit step 7b) ─────────────────────────────
 
 /** Tells Lotus which agent(s) this browser sits beside; `null` unbinds it. `aside`: the human looks at another tab. */
-export async function bindBrowserAgent(slot: string, reader: BrowserReader | null, name?: string, aside = false): Promise<void> {
+export async function bindBrowserAgent(slot: string, reader: BrowserReader | null, name?: string, aside = false, page: BrowserPageId | null = null): Promise<void> {
   if (!isTauri()) return;
   await tauriInvoke("browser_preview_agent_bind", {
     slot,
     granteeKind: reader?.kind ?? null,
     granteeId: reader?.id ?? null,
     name: name ?? null,
-    aside,
+    aside, page,
   });
 }
 

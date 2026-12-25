@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { splitPage, withPage } from "../page-context";
-import { addressName, addTab, agentColour, agentIn, agentSlot, chatOfSlot, closeTab, firstTabs, goTo, isAgentSlot, openIn, select } from "../preview-tabs";
+import { agentSlot, chatOfSlot, chatSlot, codeSlot, isAgentSlot, isCodeSlot } from "../page-id";
+import { addressName, addTab, agentColour, agentIn, closeTab, firstTabs, goTo, openIn, select, tabsAgain } from "../preview-tabs";
 
 const CHAT = "0a1b-22";
 const PRICING = "http://localhost:5173/pricing";
@@ -9,10 +10,23 @@ const CHECKOUT = "http://localhost:5173/checkout";
 const slots = (all: { tabs: { slot: string }[] }) => all.tabs.map((tab) => tab.slot);
 
 describe("preview tabs", () => {
-  it("leads every tab back to its chat, and leaves a Code pane alone", () => {
-    for (const tab of [CHAT, `${CHAT}-agent`, `${CHAT}-t2`, `${CHAT}-t13`]) expect(chatOfSlot(tab)).toBe(CHAT);
-    expect(chatOfSlot("code-my-agent")).toBe("code-my-agent");
-    expect(isAgentSlot("code-my-agent")).toBe(false);
+  it("knows whose a page is from who made it, not from its name", () => {
+    const made = [chatSlot(CHAT), agentSlot(CHAT), chatSlot(CHAT, 2), chatSlot(CHAT, 13)];
+    expect(made).toEqual([CHAT, `${CHAT}-agent`, `${CHAT}-t2`, `${CHAT}-t13`]);
+    for (const slot of made) expect(chatOfSlot(slot)).toBe(CHAT);
+    // A Code pane whose name ends as an agent's tab does.
+    const pane = codeSlot("my-agent");
+    expect(chatOfSlot(pane)).toBe(pane);
+    expect([isAgentSlot(pane), isCodeSlot(pane), isAgentSlot("nobody-agent")]).toEqual([false, true, false]);
+  });
+
+  it("gives a chat its tabs again after a reload, the human's own one on top", () => {
+    const found = [{ slot: chatSlot(CHAT), url: PRICING, shown: 3 }, { slot: agentSlot(CHAT), url: CHECKOUT, shown: 9 }, { slot: chatSlot(CHAT, 2), url: CHECKOUT, shown: 5 }];
+    const again = tabsAgain(found);
+    expect(slots(again)).toEqual([CHAT, `${CHAT}-agent`, `${CHAT}-t2`]);
+    expect(again.on).toBe(`${CHAT}-t2`);
+    expect(addTab(again, CHAT).on).toBe(`${CHAT}-t3`);
+    expect(tabsAgain([found[1]]).on).toBe(agentSlot(CHAT));
   });
 
   it("never puts the agent's page over the human's", () => {

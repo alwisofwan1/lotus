@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // What every place with a Lotus Browser promises, run for Chat and for Code
 // (plans/browser-unify/ONE-COMPONENT-PLAN.md).
 
-const h = vi.hoisted(() => ({ on: new Map<string, ((event: never) => void)[]>(), opened: [] as string[], closed: [] as string[], shown: [] as string[] }));
+const h = vi.hoisted(() => ({ on: new Map<string, ((event: never) => void)[]>(), opened: [] as string[], closed: [] as string[], shown: [] as string[], held: [] as string[], pages: [] as unknown[], gone: false }));
 vi.mock("@/lib/tauri/browser-preview", async (original) => {
   const real = await original<Record<string, unknown>>();
   const listen = (name: string) => async (fn: (event: never) => void) => {
@@ -18,9 +18,11 @@ vi.mock("@/lib/tauri/browser-preview", async (original) => {
     browserPreviewSlotSuffix: (slot: string) => `--${slot}`,
     browserPreviewReachable: async () => "ok",
     openBrowserDialogs: async () => [],
-    openEmbeddedBrowserPreview: async (url: string, _box: unknown, slot: string) => void h.opened.push(`${slot} ${url}`),
+    listBrowserPages: async () => h.pages,
+    holdBrowserPage: async (slot: string, on: boolean) => void h.held.push(`${slot} ${on}`),
+    openEmbeddedBrowserPreview: async (url: string, _box: unknown, slot: string) => ((h.gone = false), void h.opened.push(`${slot} ${url}`)),
     closeEmbeddedBrowserPreview: async (slot: string) => void h.closed.push(slot),
-    setEmbeddedBrowserPreviewVisible: async (slot: string, on: boolean) => void h.shown.push(`${slot} ${on}`),
+    setEmbeddedBrowserPreviewVisible: async (slot: string, on: boolean) => (h.shown.push(`${slot} ${on}`), !h.gone),
   };
 });
 vi.mock("@/lib/tauri/browser-agent-steps", () => ({ listenAgentSteps: async () => () => {}, readAgentSteps: async () => [], readAgentStepPicture: async () => null }));
@@ -29,7 +31,7 @@ vi.mock("@/modules/browser/store/useNoteDictation", () => ({ useNoteDictation: (
 import { SurfaceVisible } from "@/lib/surface-visible";
 import { ChatStage } from "../ChatStage";
 import { BrowserSurface } from "@/modules/browser/ui/BrowserSurface";
-import { keepPage, resetPagesForTest, usePageMoved } from "@/modules/browser/store/pages";
+import { resetPagesForTest, usePageMoved } from "@/modules/browser/store/pages";
 import { agentPage, openAddress, resetPreviewTabsForTest, tabsOf } from "@/modules/browser/store/preview-tabs-store";
 
 const flush = () => act(async () => {
@@ -57,7 +59,7 @@ beforeEach(() => {
   h.on.clear();
   resetPagesForTest();
   resetPreviewTabsForTest();
-  h.opened.length = h.closed.length = h.shown.length = 0;
+  h.opened.length = h.closed.length = h.shown.length = h.held.length = h.pages.length = 0;
 });
 
 describe.each([
@@ -71,9 +73,8 @@ describe.each([
     await loaded(slot, DEEP);
     view.rerender(<Host active={false} />);
     await flush();
-    act(() => ["x1", "x2", "x3", "x4", "x5"].forEach(keepPage));
-    await flush();
-    expect(h.closed).toContain(slot);
+    // Rust closes it (browser_pages.rs) and says where it was.
+    await act(async () => h.on.get("listenBrowserPageClosed")?.forEach((fn) => fn({ label: `main--${slot}`, url: DEEP } as never)));
     view.rerender(<Host active />);
     await flush();
     expect(h.opened.filter((it) => it.startsWith(`${slot} `))).toEqual([`${slot} ${ASKED}`, `${slot} ${DEEP}`]);
@@ -95,8 +96,30 @@ describe.each([
     start();
     render(<Host active />);
     await flush();
-    act(() => ["y1", "y2", "y3", "y4", "y5", "y6"].forEach(keepPage));
-    expect(h.closed).not.toContain(slot);
+    expect(h.held).toEqual([`${slot} true`]);
+    cleanup();
+    expect(h.held.at(-1)).toBe(`${slot} false`);
+  });
+
+  it("goes on with the page it had when the UI loaded again", async () => {
+    // Code keeps the address in its workspace; a chat hears it from Rust. The page itself had moved on.
+    const page = slot === "c1" ? { place: "chat", id: "c1", agent: false } : { place: "code", id: "p1", agent: false };
+    h.pages.push({ slot, page, asked: ASKED, here: DEEP, file: null, title: "Deep", open: true, shown: 4 });
+    render(<Host active />);
+    await flush();
+    expect(h.opened).toEqual([]);
+    expect(h.shown.at(-1)).toBe(`${slot} true`);
+    expect(screen.getByLabelText<HTMLInputElement>("Address").value).toContain("/deep/page");
+  });
+
+  it("opens its page again when it was closed a moment before it is shown", async () => {
+    h.pages.push({ slot, page: null, asked: ASKED, here: ASKED, file: null, title: null, open: true, shown: 4 });
+    start();
+    h.gone = true;
+    render(<Host active />);
+    await flush();
+    h.gone = false;
+    expect(h.opened).toEqual([`${slot} ${ASKED}`]);
   });
 });
 

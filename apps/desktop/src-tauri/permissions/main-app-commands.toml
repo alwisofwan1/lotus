@@ -259,6 +259,8 @@ commands.allow = [
   "capture_pane_snapshot",
   "browser_preview_open_window",
   "browser_preview_open",
+  "browser_preview_hold",
+  "browser_preview_pages",
   "browser_preview_reachable",
   "browser_preview_sync_bounds",
   "browser_preview_set_zoom",

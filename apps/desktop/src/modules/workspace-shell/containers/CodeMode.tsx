@@ -26,13 +26,13 @@ import { NoteList } from "@/modules/browser/ui/DesignNotes";
 import { adoptNotes, notesSent, notesToSend, onSendNotes, openNote, takeDesign, useNotesFor } from "@/modules/browser/store/design-notes-store";
 import type { DesignReport } from "@/modules/browser/domain/design-notes";
 import { addressOf, type Pick } from "@/modules/browser/domain/preview";
-import { browserSlotOf, codeBrowserSlot } from "@/modules/codespace/services/webview-registry";
+import { browserSlotOf } from "@/modules/codespace/services/webview-registry";
+import { codeSlot } from "@/modules/browser/domain/page-id";
 import { usePageMoved } from "@/modules/browser/store/pages";
 import { openAddress } from "@/modules/browser/store/preview-tabs-store";
 import { usePageChips } from "@/modules/browser/store/use-page-chips";
-import { HANDED_BACK } from "@/modules/browser/domain/preview-tabs";
 import { browserOwner, browserPaneForLink, chatPaneWithoutBrowser, shortAddress, withBrowserPicks, type LinkAgent } from "@/modules/workspace-shell/services/browser-link";
-import { withPage } from "@/modules/browser/domain/page-context";
+import { HANDED_BACK, withPage } from "@/modules/browser/domain/page-context";
 import { PageChips } from "@/modules/browser/ui/PageChips";
 import { RailEmptyState } from "@/modules/workspace-shell/components/RailEmptyState";
 import { beginPaneDrag } from "@/modules/workspace-shell/services/pane-drag";
@@ -1367,7 +1367,7 @@ export function CodeMode({
   useAgentOpen(({ chat, workspace, paneId }) => (chat ? openBrowserForChat(chat) : openBrowserForAgent(workspace, paneId)));
   // An agent opened a page in a pane that is not on screen, or one closed to save memory.
   usePageMoved((slot, url) => {
-    const isPane = (cell: { id: string }) => codeBrowserSlot(cell.id) === slot;
+    const isPane = (cell: { id: string }) => codeSlot(cell.id) === slot;
     const workspace = workspacesRef.current.find((candidate) => candidate.cells.some(isPane));
     const pane = workspace?.cells.find(isPane);
     if (workspace && pane) updateBrowserCellUrl(workspace.id, pane.id, url);
@@ -1612,7 +1612,7 @@ export function CodeMode({
   const [linkHover, setLinkHover] = useState<readonly string[]>([]);
   /** An "Ask agent" on a page problem, on a browser with no agent: kept while the link menu asks. */
   const pendingAsk = useRef<{ browserId: string; text: string } | null>(null);
-  function takeBrowserNotes(workspace: Workspace, browser: BrowserCellData, report: DesignReport, slot = codeBrowserSlot(browser.id)) {
+  function takeBrowserNotes(workspace: Workspace, browser: BrowserCellData, report: DesignReport, slot = codeSlot(browser.id)) {
     const owner = ownerOf(workspace, browser);
     // No agent yet: the notes wait with the browser, and a new one asks whose they are.
     if (!owner && report.shoot) setLinkMenuFor(browser.id);
@@ -1642,7 +1642,7 @@ export function CodeMode({
   function chooseLink(workspace: Workspace, browser: BrowserCellData, agentId: string) {
     updateBrowserCellLink(workspace.id, browser.id, agentId);
     const linked = { ...browser, linkedPaneId: agentId };
-    adoptNotes(codeBrowserSlot(browser.id), agentId);
+    adoptNotes(codeSlot(browser.id), agentId);
     const ask = pendingAsk.current;
     pendingAsk.current = null;
     if (ask?.browserId === browser.id) askInBrowser(workspace, linked, ask.text);

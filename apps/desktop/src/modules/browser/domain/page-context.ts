@@ -50,3 +50,6 @@ export function splitPage(text: string): { page: { url: string | null; title: st
 export function selectionToAdd(text: string | null, lastSent: string | null): string | null {
   return text && text !== lastSent ? text : null;
 }
+
+/** What the agent hears when the human gives its page back. */
+export const HANDED_BACK = "I'm done with your page in the Preview. Look at it again, then go on from there.";

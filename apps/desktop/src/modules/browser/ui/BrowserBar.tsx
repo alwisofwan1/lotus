@@ -6,7 +6,7 @@ import { useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { ReloadIcon } from "@/components/icons/ReloadIcon";
 import { useAriaKeyShortcuts, useFormatShortcut } from "@/lib/hooks/useShortcutLabel";
 import type { BrowserReader } from "@/lib/tauri/browser-preview";
-import { isAgentSlot } from "../domain/preview-tabs";
+import { isAgentSlot } from "../domain/page-id";
 import type { NativePage } from "../native/use-native-page";
 import { StepsButton } from "./AgentSteps";
 import { CompareButton } from "./BeforeAfter";

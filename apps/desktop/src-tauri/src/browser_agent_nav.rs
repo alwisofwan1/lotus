@@ -149,7 +149,7 @@ async fn surface<R: Runtime>(
     pane: Option<&str>,
     asked: Option<&str>,
 ) -> Result<String, Refused> {
-    if let Some(own) = agent_label(reader) {
+    if let Some(own) = background::agent_begins(app, reader) {
         if agents(app).bound(&own).is_none() {
             show(app, reader, pane);
             let deadline = Instant::now() + background::CHAT_BAR_WAIT;

@@ -15,7 +15,8 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, Runtime, Url, Webview};
 use tokio::time::{Duration, Instant};
 
-use super::tabs::{chat_of, pick};
+use super::tabs::pick;
+use crate::browser_pages::chat_of;
 use super::{agent_name, agents, page_call, page_script, Refused};
 use crate::browser_page_rpc::PageRpc;
 use crate::browser_targets::Reader;
@@ -80,7 +81,8 @@ struct Inner {
     turns: HashMap<String, u64>,
 }
 
-/// Managed as Tauri state. Kept per chat, whichever of its tabs a step was in.
+/// Managed as Tauri state. Kept per chat, whichever of its tabs a step was in: each label here is
+/// `chat_of` that tab.
 #[derive(Default)]
 pub struct AgentSteps(Mutex<Inner>);
 
@@ -91,7 +93,6 @@ impl AgentSteps {
 
     /// A step begins: the look at the last one's result was only a stop on the way.
     fn begin(&self, label: &str) -> u64 {
-        let label = chat_of(label);
         let mut inner = self.lock();
         if let Some(here) = inner.steps.get_mut(label) {
             if here.back().is_some_and(|kept| kept.step.result) {
@@ -104,12 +105,10 @@ impl AgentSteps {
     }
 
     fn turn(&self, label: &str) -> u64 {
-        let label = chat_of(label);
         self.lock().turns.get(label).copied().unwrap_or_default()
     }
 
     fn add(&self, label: &str, step: Step, picture: Option<Vec<u8>>) {
-        let label = chat_of(label);
         let mut inner = self.lock();
         let here = inner.steps.entry(label.to_string()).or_default();
         // Scrolling on is one step, however many calls it took.
@@ -130,12 +129,10 @@ impl AgentSteps {
     }
 
     pub fn list(&self, label: &str) -> Vec<Step> {
-        let label = chat_of(label);
         self.lock().steps.get(label).map(|all| all.iter().map(|kept| kept.step.clone()).collect()).unwrap_or_default()
     }
 
     pub fn picture(&self, label: &str, id: &str) -> Option<Arc<Vec<u8>>> {
-        let label = chat_of(label);
         self.lock().steps.get(label)?.iter().find(|kept| kept.step.id == id)?.picture.clone()
     }
 }
@@ -143,6 +140,7 @@ impl AgentSteps {
 /// For the frontend: the steps as JSON, or one step's picture (empty when it is gone).
 pub fn answer<R: Runtime>(app: &AppHandle<R>, label: &str, picture: Option<&str>) -> Vec<u8> {
     let Some(steps) = app.try_state::<AgentSteps>() else { return Vec::new() };
+    let label = &chat_of(app, label);
     match picture {
         Some(id) => steps.picture(label, id).map(|bytes| bytes.to_vec()).unwrap_or_default(),
         None => serde_json::to_vec(&steps.list(label)).unwrap_or_default(),
@@ -334,7 +332,7 @@ fn pictured_after(kind: &str, action: &Value) -> bool {
 impl Recording {
     pub(super) async fn begin<R: Runtime>(app: &AppHandle<R>, webview: &Webview<R>, agent: &str, kind: &str, action: &Value) -> Self {
         let label = webview.label().to_string();
-        let turn = app.try_state::<AgentSteps>().map(|steps| steps.begin(&label)).unwrap_or_default();
+        let turn = app.try_state::<AgentSteps>().map(|steps| steps.begin(&chat_of(app, &label))).unwrap_or_default();
         let after = pictured_after(kind, action);
         let (at, begun) = (now_ms(), Instant::now());
         let (frame, picture) = if after { Default::default() } else { look(app, webview, Some(action)).await };
@@ -372,8 +370,9 @@ impl Recording {
 
 fn keep<R: Runtime>(app: &AppHandle<R>, label: &str, step: Step, picture: Option<Vec<u8>>) {
     let Some(steps) = app.try_state::<AgentSteps>() else { return };
-    steps.add(label, step, picture);
-    let _ = app.emit(STEPS_EVENT, json!({ "label": chat_of(label) }));
+    let label = chat_of(app, label);
+    steps.add(&label, step, picture);
+    let _ = app.emit(STEPS_EVENT, json!({ "label": label }));
 }
 
 /// The page a while after a click, if that click was the last step.
@@ -381,7 +380,7 @@ fn result_later<R: Runtime>(app: &AppHandle<R>, label: &str, agent: &str, turn: 
     let (app, label, agent) = (app.clone(), label.to_string(), agent.to_string());
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(RESULT_AFTER).await;
-        let last = || app.try_state::<AgentSteps>().is_some_and(|steps| steps.turn(&label) == turn);
+        let last = || app.try_state::<AgentSteps>().is_some_and(|steps| steps.turn(&chat_of(&app, &label)) == turn);
         let Some(webview) = app.get_webview(&label).filter(|_| last()) else { return };
         let (at, (frame, picture)) = (now_ms(), look(&app, &webview, None).await);
         if picture.is_none() || !last() {
@@ -432,7 +431,7 @@ impl Began {
         let Some(bound) = agents(app).bound(&label) else { return };
         let ms = self.begun.elapsed().as_millis() as u64;
         if let Some(steps) = app.try_state::<AgentSteps>() {
-            steps.begin(&label);
+            steps.begin(&chat_of(app, &label));
         }
         let picture = match (app.get_webview(&label), done) {
             (Some(webview), Ok(_)) => look(app, &webview, None).await.1,

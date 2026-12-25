@@ -47,7 +47,7 @@
   "apps/desktop/src-tauri/src/editor_lsp.rs": 740,
   "apps/desktop/src-tauri/src/github_tools.rs": 770,
   "apps/desktop/src-tauri/src/host_runtime/supervisor.rs": 1060,
-  "apps/desktop/src-tauri/src/lib.rs": 8082,
+  "apps/desktop/src-tauri/src/lib.rs": 8051,
   "apps/desktop/src-tauri/src/mcp_config.rs": 2517,
   "apps/desktop/src-tauri/src/mcp_ipc.rs": 7408,
   "apps/desktop/src-tauri/src/model_registry.rs": 788,

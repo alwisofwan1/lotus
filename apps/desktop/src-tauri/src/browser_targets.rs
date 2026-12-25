@@ -237,6 +237,11 @@ impl BrowserTargetRegistry {
         Some(due)
     }
 
+    /// An agent used it a short while ago, with nobody looking at it.
+    pub fn is_awake(&self, label: &str) -> bool {
+        self.lock().get(label).is_some_and(|target| target.awake.is_some())
+    }
+
     pub fn is_parked(&self, label: &str) -> bool {
         self.lock().get(label).is_some_and(|target| target.parked)
     }

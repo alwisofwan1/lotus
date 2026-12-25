@@ -11,11 +11,10 @@ use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, Runtime, Url};
 use tokio::time::{Duration, Instant};
 
-use crate::browser_agent::tabs::agent_tab;
 use crate::browser_agent::{agents, Refused};
 use crate::browser_preview::any_file::{serve_local_file, Files};
 use crate::browser_preview::{
-    browser_preview_reachable, embedded_browser_preview_label, embedded_browser_preview_slot_label, lifecycle,
+    browser_preview_reachable, embedded_browser_preview_label, lifecycle, note_sent,
     open_embedded_browser_preview, targets, BrowserPreviewBounds,
 };
 use crate::browser_targets::{Grantee, Reader};
@@ -47,7 +46,13 @@ pub struct Home {
 
 /// The agent's own tab in its chat's Preview, whether or not it exists yet.
 pub fn agent_label(reader: &Reader) -> Option<String> {
-    reader.chat.as_deref().map(|chat| agent_tab(&embedded_browser_preview_slot_label(WINDOW, Some(chat))))
+    reader.chat.as_deref().map(|chat| crate::browser_pages::agent_label(WINDOW, chat))
+}
+
+/// [`agent_label`], now that the agent uses that tab.
+pub(super) fn agent_begins<R: Runtime>(app: &AppHandle<R>, reader: &Reader) -> Option<String> {
+    crate::browser_pages::agent_begins(app, WINDOW, reader.chat.as_deref()?);
+    agent_label(reader)
 }
 
 /// The slot in a label of the main window.
@@ -126,6 +131,7 @@ fn load_here<R: Runtime>(app: &AppHandle<R>, reader: &Reader, label: &str, dest:
             dest.clone()
         };
         lifecycle::wake(&webview);
+        note_sent(app, label, dest.as_str());
         targets(app).navigated(label, url.clone());
         webview.navigate(url).map_err(|err| failed(err.to_string()))?;
     } else {

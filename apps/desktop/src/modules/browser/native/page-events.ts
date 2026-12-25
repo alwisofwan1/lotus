@@ -7,7 +7,6 @@
 import { useEffect, useRef } from "react";
 
 import {
-  browserPreviewSlotSuffix,
   listenBrowserAgentAsk,
   listenBrowserAgentAskDone,
   listenBrowserAgentNavigate,
@@ -18,6 +17,8 @@ import {
   listenBrowserDesign,
   listenBrowserDialog,
   listenBrowserDownload,
+  listenBrowserPageClosed,
+  listenBrowserPageMade,
   listenBrowserPreviewFindKey,
   listenBrowserPreviewLoad,
   listenBrowserPreviewTitle,
@@ -31,7 +32,9 @@ import {
   type BrowserDesignMessage,
   type BrowserDialogNote,
   type BrowserDownload,
+  type BrowserPageId,
 } from "@/lib/tauri/browser-preview";
+import { slotKey } from "../domain/page-id";
 
 interface PageEvents {
   /** A page started or finished loading; a failure never arrives. */
@@ -49,6 +52,10 @@ interface PageEvents {
   agentNavigate: { url: string };
   /** Lotus loaded a page for an agent itself: no bar is on screen for it. */
   agentPage: { url: string };
+  /** Closed to save memory; `url` is where it was. */
+  closed: { url: string | null };
+  /** Lotus made this browser itself: whose it is. */
+  made: { page: BrowserPageId };
   agentStatus: BrowserAgentStatus;
   agentView: BrowserAgentViewRequest;
   readGrant: object;
@@ -70,14 +77,14 @@ const sources: { [K in Name]: (say: (label: string, event: PageEvents[K]) => voi
   agentAskDone: (say) => labelled(listenBrowserAgentAskDone)(say),
   agentNavigate: (say) => labelled(listenBrowserAgentNavigate)(say),
   agentPage: (say) => listenBrowserAgentPage((page) => say(`--${page.slot}`, page)),
+  closed: (say) => labelled(listenBrowserPageClosed)(say),
+  made: (say) => labelled(listenBrowserPageMade)(say),
   agentStatus: (say) => labelled(listenBrowserAgentStatus)(say),
   agentView: (say) => labelled(listenBrowserAgentView)(say),
   readGrant: (say) => labelled(listenBrowserReadGrant)(say),
   reading: (say) => labelled(listenBrowserReading)(say),
 };
 
-/** A slot as its browser's label spells it, `…--<slot>`. */
-export const slotKey = (slot: string): string => browserPreviewSlotSuffix(slot).slice(2);
 export const slotOfLabel = (label: string): string => label.slice(label.indexOf("--") + 2);
 
 const readers = new Map<Name, Set<{ slot: string | null; hear: Hear<Name> }>>();

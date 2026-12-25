@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { addressOf, externalTarget, pickFrom, pickPlace, splitPicks, touchBrowser, withPicks, type Pick } from "../preview";
+import { addressOf, externalTarget, pickFrom, pickPlace, splitPicks, withPicks, type Pick } from "../preview";
 
 describe("addressOf", () => {
   it("makes a local address http and the rest https", () => {
@@ -15,22 +15,6 @@ describe("addressOf", () => {
   it("makes a path a file address", () => {
     expect(addressOf(" /Users/dev/my site/a#1.html ")).toBe("file:///Users/dev/my%20site/a%231.html");
     expect(addressOf("~/a.html")).toBe("file:///~/a.html");
-  });
-});
-
-describe("touchBrowser", () => {
-  it("keeps the five seen last and closes the oldest", () => {
-    expect(touchBrowser(["a", "b"], "a")).toEqual({ loaded: ["b", "a"], evicted: [] });
-    expect(touchBrowser(["a", "b", "c", "d"], "e")).toEqual({ loaded: ["a", "b", "c", "d", "e"], evicted: [] });
-    expect(touchBrowser(["a", "b", "c", "d", "e"], "f")).toEqual({ loaded: ["b", "c", "d", "e", "f"], evicted: ["a"] });
-  });
-
-  it("never closes a page on screen; the oldest hidden one goes instead", () => {
-    expect(touchBrowser(["a", "b", "c", "d", "e"], "f", new Set(["a", "b"]))).toEqual({ loaded: ["a", "b", "d", "e", "f"], evicted: ["c"] });
-  });
-
-  it("stays over the cap when every other page is on screen", () => {
-    expect(touchBrowser(["a", "b"], "c", new Set(["a", "b"]), 2)).toEqual({ loaded: ["a", "b", "c"], evicted: [] });
   });
 });
 

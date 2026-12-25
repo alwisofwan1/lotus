@@ -59,6 +59,7 @@ mod browser_find;
 mod browser_download;
 mod browser_dialog;
 mod browser_popup;
+mod browser_pages;
 mod browser_preview;
 mod browser_action_ledger;
 mod browser_page_rpc;
@@ -2970,26 +2971,6 @@ pub mod commands {
     }
 
     #[tauri::command]
-    pub fn browser_preview_open(
-        app: tauri::AppHandle,
-        window: tauri::Window,
-        slot: Option<String>,
-        url: String,
-        bounds: browser_preview::BrowserPreviewBounds,
-        root: Option<String>,
-    ) -> Result<browser_preview::BrowserPreview, AppError> {
-        browser_preview::open_embedded_browser_preview(
-            &app,
-            &window,
-            slot.as_deref(),
-            &url,
-            bounds,
-            // The human's own address: any file. An agent's was checked against its folder before.
-            browser_preview::any_file::Files::Anywhere(root.as_deref()),
-        )
-    }
-
-    #[tauri::command]
     pub async fn browser_preview_reachable(url: String) -> &'static str {
         browser_preview::browser_preview_reachable(url).await
     }
@@ -3090,25 +3071,6 @@ pub mod commands {
     }
 
     #[tauri::command]
-    pub fn browser_preview_close(
-        app: tauri::AppHandle,
-        window: tauri::Window,
-        slot: Option<String>,
-    ) -> Result<(), AppError> {
-        browser_preview::close_embedded_browser_preview(&app, &window, slot.as_deref())
-    }
-
-    #[tauri::command]
-    pub fn browser_preview_set_visible(
-        app: tauri::AppHandle,
-        window: tauri::Window,
-        slot: Option<String>,
-        visible: bool,
-    ) -> Result<(), AppError> {
-        browser_preview::set_embedded_browser_preview_visible(&app, &window, slot.as_deref(), visible)
-    }
-
-    #[tauri::command]
     pub async fn browser_preview_capture(
         app: tauri::AppHandle,
         window: tauri::Window,
@@ -3146,7 +3108,9 @@ pub mod commands {
         grantee_id: Option<String>,
         name: Option<String>,
         aside: Option<bool>,
+        page: Option<browser_pages::PageId>,
     ) -> Result<(), AppError> {
+        browser_preview::commands::know(&app, &window, slot.as_deref(), page);
         let bound = match grantee_kind.as_deref() {
             None => None,
             Some(kind) => Some((
@@ -6584,6 +6548,7 @@ pub fn run() {
                     Err(err) => eprintln!("[pty] page load: reap failed: {err}"),
                 }
             }
+            browser_pages::ui_restarted(webview);
             session_diagnostics::main_page_load(payload.url().as_str(), reaped as u64);
         })
         .on_window_event(|window, event| {
@@ -6599,6 +6564,9 @@ pub fn run() {
                 use tauri::Manager;
                 crate::editor_unsaved::forget(window.label());
                 crate::nav_guard::forget(window.label());
+                if let Some(pages) = browser_pages::pages(window) {
+                    pages.window_closed(window.label());
+                }
                 if let Some(state) = window.try_state::<McpIpcSharedState>() {
                     state.evict_window_fleet(window.label());
                 }
@@ -7178,6 +7146,7 @@ pub fn run() {
             app.manage(page_rpc.clone());
             app.manage(crate::canvas_browser::CanvasBrowserPickGate::default());
             app.manage(crate::browser_targets::BrowserTargetRegistry::default());
+            app.manage(crate::browser_pages::BrowserPages::default());
             app.manage(crate::browser_agent::BrowserAgents::default());
             app.manage(crate::browser_agent::steps::AgentSteps::default());
             app.manage(crate::browser_agent_view::ViewReplies::default());
@@ -7716,7 +7685,9 @@ pub fn run() {
             commands::agent_cli_models,
             commands::list_agent_models,
             commands::browser_preview_open_window,
-            commands::browser_preview_open,
+            browser_preview::commands::browser_preview_open,
+            browser_preview::commands::browser_preview_hold,
+            browser_preview::commands::browser_preview_pages,
             commands::browser_preview_reachable,
             commands::browser_preview_sync_bounds,
             commands::browser_preview_set_zoom,
@@ -7728,8 +7699,8 @@ pub fn run() {
             commands::browser_preview_show_download,
             commands::browser_preview_answer_dialog,
             commands::browser_preview_open_dialogs,
-            commands::browser_preview_close,
-            commands::browser_preview_set_visible,
+            browser_preview::commands::browser_preview_close,
+            browser_preview::commands::browser_preview_set_visible,
             commands::browser_preview_capture,
             commands::browser_preview_set_read_grant,
             commands::browser_preview_read_grant,

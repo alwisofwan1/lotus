@@ -6,10 +6,12 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 import { answerBrowserAgent, getBrowserAgentState, pauseBrowserAgent } from "@/lib/tauri/browser-preview";
-import { addTab, addressName, agentIn, agentSlot, chatOfSlot, closeTab, firstTabs, goTo, isAgentSlot, openIn, select, type PreviewTabs } from "../domain/preview-tabs";
+import { agentSlot, chatOfSlot, isAgentSlot, isCodeSlot } from "../domain/page-id";
+import { addTab, addressName, agentIn, closeTab, firstTabs, goTo, openIn, select, tabsAgain, untouched, type PreviewTabs } from "../domain/preview-tabs";
 import { onPageEvent } from "../native/page-events";
+import type { BrowserPageRecord } from "@/lib/tauri/browser-preview";
 import { hideSteps } from "./agent-steps-store";
-import { askPage, closePage, markPageShown, onPageMoved, pageOf, pagesTurn, placeOf, prunePages, resetPagesForTest, subscribePages, tellPages } from "./pages";
+import { askPage, closePage, markPageShown, onPageMoved, pageOf, pagesFound, pagesTurn, placeOf, prunePages, resetPagesForTest, subscribePages, tellPages } from "./pages";
 
 interface AgentUse {
   asks: readonly string[];
@@ -73,11 +75,20 @@ function listen(): void {
   });
   onPageMoved((slot, url, why) => {
     // A Code pane keeps its own address; its workspace hears it too.
-    if (slot.startsWith("code-")) return;
+    if (isCodeSlot(slot)) return;
     if (why === "agent") agentPage(slot, url);
     // Closed to save memory: its tab stays, and opens again where the page was.
     else change(chatOfSlot(slot), (all) => (all.tabs.some((tab) => tab.slot === slot) ? goTo(all, slot, url) : all));
   });
+  void pagesFound().then(tabsBack);
+}
+/** The UI loaded again: each chat has the tabs it had. */
+function tabsBack(found: readonly BrowserPageRecord[]): void {
+  const of = new Map<string, Parameters<typeof tabsAgain>[0][number][]>();
+  for (const { slot, page, asked, shown } of found) {
+    if (page?.place === "chat" && asked !== null) of.set(page.id, [...(of.get(page.id) ?? []), { slot, url: asked, shown }]);
+  }
+  for (const [chat, tabs] of of) change(chat, (all) => (untouched(all) ? tabsAgain(tabs) : all));
 }
 
 // ── What the human and the agent do ────────────────────────────────────────
@@ -128,7 +139,8 @@ export function closePreviewTab(slot: string): void {
  */
 export function pruneChatPages(chatIds: readonly string[]): void {
   const known = new Set(chatIds);
-  prunePages((slot) => slot.startsWith("code-") || known.has(chatOfSlot(slot)));
+  // After the pages of the last UI are known: one of them may be of a chat that is gone.
+  void pagesFound().then(() => prunePages((slot) => isCodeSlot(slot) || known.has(chatOfSlot(slot))));
 }
 
 const deny = (chat: string) => Promise.all((uses.get(chat)?.asks ?? []).map((id) => answerBrowserAgent(id, "deny").catch(() => false)));

@@ -9,8 +9,8 @@ vi.mock("@/lib/tauri/browser-preview", () => {
     on.set(name, [...(on.get(name) ?? []), fn]);
     return () => on.set(name, (on.get(name) ?? []).filter((it) => it !== fn));
   };
-  const names = ["PreviewFindKey", "Download", "Dialog", "PreviewZoomKey", "PreviewTitle", "PreviewLoad", "ReadGrant", "Reading", "AgentNavigate", "AgentPage", "AgentOpen", "AgentView", "AgentStatus", "AgentAsk", "AgentAskDone", "Design"];
-  const quiet = ["syncEmbeddedBrowserPreviewBounds", "setEmbeddedBrowserPreviewZoom", "setEmbeddedBrowserPreviewVisible", "reloadEmbeddedBrowserPreview", "designCommand"];
+  const names = ["PreviewFindKey", "Download", "Dialog", "PreviewZoomKey", "PreviewTitle", "PreviewLoad", "ReadGrant", "Reading", "AgentNavigate", "AgentPage", "AgentOpen", "AgentView", "AgentStatus", "AgentAsk", "AgentAskDone", "Design", "PageClosed", "PageMade"];
+  const quiet = ["syncEmbeddedBrowserPreviewBounds", "setEmbeddedBrowserPreviewZoom", "setEmbeddedBrowserPreviewVisible", "reloadEmbeddedBrowserPreview", "designCommand", "holdBrowserPage"];
   return {
     ...Object.fromEntries(names.map((name) => [`listenBrowser${name}`, listen(name)])),
     ...Object.fromEntries(quiet.map((name) => [name, async () => {}])),
@@ -18,6 +18,7 @@ vi.mock("@/lib/tauri/browser-preview", () => {
     browserPreviewReachable: async () => "ok",
     captureEmbeddedBrowserPreview: async () => null,
     openBrowserDialogs: async () => [],
+    listBrowserPages: async () => [],
     readPageProof: async () => null,
     readBrowserPageLogs: async () => null,
     getBrowserAgentState: async () => null,

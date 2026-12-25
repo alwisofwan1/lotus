@@ -3,10 +3,12 @@
 //! `lotus-browser-embed-`; the capability glob, the injected scripts and the reply scheme
 //! `lotus-browser-annotation://` must change together with them.
 pub(crate) mod any_file;
+pub(crate) mod commands;
 pub(crate) mod design;
 pub(crate) mod lifecycle;
 pub(crate) mod proof;
 
+use crate::browser_pages::{make_room, pages};
 use crate::browser_targets::{BrowserTargetRegistry, Jar, Owner};
 use crate::AppError;
 use tauri::{
@@ -163,7 +165,11 @@ pub fn open_embedded_browser_preview<R: Runtime>(
         (url, display)
     };
 
+    if let (Some(pages), Some(slot)) = (pages(app), slot) {
+        pages.know(window.label(), slot, None);
+    }
     if let Some(webview) = app.get_webview(&label) {
+        note_sent(app, &label, value);
         navigate_existing_embedded_browser_preview(&webview, url, bounds)?;
         unpark_embedded_browser_preview(&webview)?;
         return Ok(BrowserPreview {
@@ -197,10 +203,14 @@ pub fn open_embedded_browser_preview<R: Runtime>(
                 crate::browser_agent::page_started(&webview);
             }
             crate::browser_read::page_committed(&webview, payload.url());
+            let file = any_file::file_address(webview.app_handle(), payload.url());
+            if let Some(pages) = pages(&webview) {
+                pages.loaded(webview.label(), payload.url(), file.clone());
+            }
             let _ = webview.emit_to(
                 webview.window().label(),
                 BROWSER_PREVIEW_LOAD_EVENT,
-                serde_json::json!({ "label": webview.label(), "phase": if started { "started" } else { "finished" }, "url": payload.url().as_str(), "file": any_file::file_address(webview.app_handle(), payload.url()) }),
+                serde_json::json!({ "label": webview.label(), "phase": if started { "started" } else { "finished" }, "url": payload.url().as_str(), "file": file }),
             );
         })
         .on_navigation(move |url| {
@@ -238,6 +248,9 @@ pub fn open_embedded_browser_preview<R: Runtime>(
             }
             if let Some(payload) = parse_annotation_navigation_payload(url) {
                 if let Some(title) = crate::canvas_browser::parse_canvas_browser_title_payload(&payload) {
+                    if let Some(pages) = pages(&annotation_app) {
+                        pages.titled(&annotation_webview_label, &title);
+                    }
                     let _ = annotation_app.emit_to(
                         &annotation_window_label,
                         BROWSER_PREVIEW_TITLE_EVENT,
@@ -260,15 +273,25 @@ pub fn open_embedded_browser_preview<R: Runtime>(
     if let Some(user_agent) = crate::browser_page_guard::safari_user_agent() {
         builder = builder.user_agent(user_agent);
     }
+    // Written down first: a local page can load before `add_child` answers.
+    if let Some(pages) = pages(app) {
+        pages.sent(&label, value);
+    }
     let webview = window
         .add_child(
             builder,
             LogicalPosition::new(bounds.x, bounds.y),
             LogicalSize::new(bounds.width, bounds.height),
         )
-        .map_err(|err| AppError::Other(err.to_string()))?;
+        .map_err(|err| {
+            if let Some(pages) = pages(app) {
+                pages.closed(&label);
+            }
+            AppError::Other(err.to_string())
+        })?;
     lifecycle::guard(&webview, lifecycle::Kind::Preview);
     targets(app).opened(&label, Owner::Preview, bounds, url);
+    make_room(app, &label);
 
     Ok(BrowserPreview {
         label,
@@ -276,6 +299,14 @@ pub fn open_embedded_browser_preview<R: Runtime>(
         reused: false,
         reachable: true,
     })
+}
+
+/// `label` has a page on its way to `asked`: written down, and room made for it.
+pub(crate) fn note_sent<R: Runtime>(app: &AppHandle<R>, label: &str, asked: &str) {
+    if let Some(pages) = pages(app) {
+        pages.sent(label, asked);
+    }
+    make_room(app, label);
 }
 
 pub fn sync_embedded_browser_preview_bounds<R: Runtime>(
@@ -404,6 +435,9 @@ pub fn close_embedded_browser_preview<R: Runtime>(
 ) -> Result<(), AppError> {
     set_pointer_lock(window, false);
     let label = embedded_browser_preview_slot_label(window.label(), slot);
+    if let Some(pages) = pages(app) {
+        pages.closed(&label);
+    }
     lifecycle::close(app, &lifecycle::Closing::Preview { label: &label }, get_embedded_browser_preview(app, window, slot))
 }
 

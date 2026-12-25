@@ -7,7 +7,7 @@ import { useSyncExternalStore } from "react";
 
 import { readPageProof } from "@/lib/tauri/browser-preview";
 import { changeKey, compareProof, readProof, restless, samePage, sameWindow, seenChanges, type AskedNote, type PageChange, type PageRead } from "../domain/page-proof";
-import { chatOfSlot } from "../domain/preview-tabs";
+import { chatOfSlot } from "../domain/page-id";
 import type { Pick } from "../domain/preview";
 
 export interface Shot {

@@ -1,6 +1,7 @@
-// The pages of one chat's Preview (mockups/browser-tabs.html, A). Each tab is a browser slot: the
-// human's first one is the chat id, their later ones `<chat>-t2`, `-t3`…, the agent's `<chat>-agent`.
-// Rust makes the same names (browser_agent/tabs.rs) and lets an agent open pages only in its own.
+// The pages of one chat's Preview (mockups/browser-tabs.html, A). Each tab is a browser slot of the
+// human's, or the agent's own one: Rust lets an agent open pages only there.
+
+import { agentSlot, chatSlot, isAgentSlot } from "./page-id";
 
 export interface PreviewTab {
   slot: string;
@@ -15,19 +16,10 @@ export interface PreviewTabs {
   next: number;
 }
 
-/** What the agent hears when the human gives its page back. */
-export const HANDED_BACK = "I'm done with your page in the Preview. Look at it again, then go on from there.";
-
-const AGENT = "-agent";
-export const agentSlot = (chat: string): string => chat + AGENT;
-export const isAgentSlot = (slot: string): boolean => !slot.startsWith("code-") && slot.endsWith(AGENT);
-/** The chat a tab is of; a Code pane's slot stays as it is. */
-export const chatOfSlot = (slot: string): string => (slot.startsWith("code-") ? slot : slot.replace(/-(agent|t\d+)$/, ""));
-
-export const firstTabs = (chat: string): PreviewTabs => ({ tabs: [{ slot: chat, url: null }], on: chat, next: 2 });
+export const firstTabs = (chat: string): PreviewTabs => ({ tabs: [{ slot: chatSlot(chat), url: null }], on: chat, next: 2 });
 
 const has = (all: PreviewTabs, slot: string) => all.tabs.some((tab) => tab.slot === slot);
-const untouched = (all: PreviewTabs) => all.tabs.length === 1 && all.tabs[0].url === null;
+export const untouched = (all: PreviewTabs) => all.tabs.length === 1 && all.tabs[0].url === null;
 
 /** `slot` goes to `url`; a tab that was closed comes back. */
 export function goTo(all: PreviewTabs, slot: string, url: string): PreviewTabs {
@@ -40,8 +32,11 @@ export function select(all: PreviewTabs, slot: string): PreviewTabs {
 }
 
 export function addTab(all: PreviewTabs, chat: string): PreviewTabs {
-  const slot = `${chat}-t${all.next}`;
-  return { tabs: [...all.tabs, { slot, url: null }], on: slot, next: all.next + 1 };
+  let n = all.next;
+  // After a reload of the UI the count starts again, beside tabs it finds there.
+  while (has(all, chatSlot(chat, n))) n++;
+  const slot = chatSlot(chat, n);
+  return { tabs: [...all.tabs, { slot, url: null }], on: slot, next: n + 1 };
 }
 
 /** An address the human opened from the chat: in their own tab, never the agent's. */
@@ -67,6 +62,13 @@ export function closeTab(all: PreviewTabs, chat: string, slot: string): PreviewT
   const tabs = all.tabs.filter((tab) => tab.slot !== slot);
   if (tabs.length === 0) return addTab({ ...all, tabs }, chat);
   return { ...all, tabs, on: all.on === slot ? tabs[Math.min(at, tabs.length - 1)].slot : all.on };
+}
+
+/** The tabs a chat had before the UI loaded again, `shown` the later the higher. The human's own one seen last is on. */
+export function tabsAgain(found: readonly (PreviewTab & { shown: number })[]): PreviewTabs {
+  const last = (some: typeof found) => some.reduce((a, b) => (b.shown > a.shown ? b : a)).slot;
+  const mine = found.filter((tab) => !isAgentSlot(tab.slot));
+  return { tabs: found.map(({ slot, url }) => ({ slot, url })), on: last(mine.length ? mine : found), next: 2 };
 }
 
 const COLOURS = ["#6d4fd8", "#0f8a6a", "#c2410c", "#2563eb", "#be185d", "#7c6f12"]; // color-literal-ok: as agent_color() in browser_agent.rs

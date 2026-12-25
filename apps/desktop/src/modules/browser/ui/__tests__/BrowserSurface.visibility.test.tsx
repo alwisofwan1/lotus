@@ -45,6 +45,10 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
   }),
   answerBrowserDialog: vi.fn(async () => {}),
   openBrowserDialogs: vi.fn(async () => []),
+  listBrowserPages: vi.fn(async () => []),
+  holdBrowserPage: vi.fn(async () => {}),
+  listenBrowserPageClosed: vi.fn(async () => () => {}),
+  listenBrowserPageMade: vi.fn(async () => () => {}),
   listenBrowserPreviewZoomKey: vi.fn(async (fn: (label: string, step: 1 | -1 | 0) => void) => {
     zoomKeyListeners.push(fn);
     return () => {};
@@ -97,7 +101,7 @@ vi.mock("../../store/useNoteDictation", () => ({ useNoteDictation: () => () => {
 vi.mock("@/lib/tauri-api", () => ({ openExternalLink: vi.fn(), openPathReference: vi.fn() }));
 
 import { STALL_MS } from "../../native/use-native-page";
-import { resetPagesForTest } from "../../store/pages";
+import { pagesFound, resetPagesForTest } from "../../store/pages";
 import { BrowserSurface } from "../BrowserSurface";
 import { PageChips } from "../PageChips";
 import { SurfaceVisible } from "@/lib/surface-visible";
@@ -116,7 +120,7 @@ const rect = (x: number, y: number, width: number, height: number) =>
 // Kept off the DOM, so moving a popup is a layout change only, as an exit animation is.
 const rects = new WeakMap<Element, [number, number, number, number]>();
 let restore: () => void;
-beforeEach(() => {
+beforeEach(async () => {
   resetPagesForTest();
   calls.length = 0;
   loadListeners.length = 0;
@@ -137,6 +141,8 @@ beforeEach(() => {
     return rect(0, 0, 0, 0);
   };
   restore = () => (Element.prototype.getBoundingClientRect = original);
+  // The app has started: no pages of an earlier UI.
+  await pagesFound();
 });
 afterEach(() => {
   restore();
@@ -415,6 +421,8 @@ describe("ChatStage loading", () => {
   });
 
   it("shows a question the page asked before the Preview mounted, since the page still waits", async () => {
+    // The app starts here.
+    resetPagesForTest();
     vi.mocked(openBrowserDialogs).mockResolvedValueOnce([
       { label: "lotus-browser-embed-main--t-other", id: "x0", kind: "alert", message: "Not here", value: null, origin: "", agent: null },
       { label: "lotus-browser-embed-main--t-late", id: "x1", kind: "confirm", message: "Leave this page?", value: null, origin: "localhost:3000", agent: null },

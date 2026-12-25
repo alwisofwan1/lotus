@@ -103,7 +103,7 @@ describe("the agent in the browser bar", () => {
   it("binds the browser to the chat's agent with no click", async () => {
     render(<Bar />);
     await flush();
-    expect(bind).toHaveBeenCalledWith("chat-1", reader, "Claude");
+    expect(bind).toHaveBeenCalledWith("chat-1", reader, "Claude", false, null);
   });
 
   it("on a trusted site the eye is on, and a click pauses the agent", async () => {
@@ -185,7 +185,7 @@ describe("the agent in the browser bar", () => {
   it("binds a browser with nothing open yet, so the agent can open a page in it", async () => {
     render(<Empty />);
     await flush();
-    expect(bind).toHaveBeenCalledWith("chat-1", reader, "Claude");
+    expect(bind).toHaveBeenCalledWith("chat-1", reader, "Claude", false, null);
     expect(screen.queryByRole("button", { name: /agent/i })).toBeNull();
     act(() => navigateListeners.forEach((l) => l({ label: "main--chat-2", url: "http://localhost:3000/" })));
     expect(go).not.toHaveBeenCalled();

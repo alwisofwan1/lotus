@@ -3,16 +3,15 @@
 // Every Lotus Browser page, in Chat and in Code: one record per slot, kept while Lotus runs. The
 // bar, the tabs and the workspaces all read it here, so they cannot disagree about a page.
 //
-// Also the one budget of pages kept alive (#366, #370). A hidden page still holds its memory, so
-// past the budget the one seen longest ago closes; a page on screen never does. Canvas browsers
-// are not counted.
+// Rust keeps the same pages through a reload of the UI, and the one budget of open ones
+// (browser_pages.rs): it closes the one seen longest ago and says so.
 
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 
-import { closeEmbeddedBrowserPreview, openBrowserDialogs, type BrowserDialog, type BrowserDownload } from "@/lib/tauri/browser-preview";
-import { touchBrowser } from "../domain/preview";
+import { closeEmbeddedBrowserPreview, holdBrowserPage, listBrowserPages, openBrowserDialogs, type BrowserDialog, type BrowserDownload, type BrowserPageRecord } from "@/lib/tauri/browser-preview";
+import { knowSlot, slotKey } from "../domain/page-id";
 import { DEFAULT_VIEW, type BrowserView } from "../domain/view";
-import { onPageEvent, resetPageEventsForTest, slotKey, slotOfLabel } from "../native/page-events";
+import { onPageEvent, resetPageEventsForTest, slotOfLabel } from "../native/page-events";
 
 export interface Page {
   /** The address its place last asked for. `here`, `title` and `file` are about this one. */
@@ -43,8 +42,6 @@ const LEFT = { here: null, title: null, file: null, loading: false, stalled: fal
 const NO_PAGE: Page = { asked: null, opened: null, ...LEFT, dialog: null, home: null, view: DEFAULT_VIEW };
 
 const pages = new Map<string, Page>();
-/** Slots with a native page, the one seen longest ago first. */
-let live: string[] = [];
 /** Slots on screen or in use now, and by how many: never closed to make room. */
 const shown = new Map<string, number>();
 
@@ -90,18 +87,11 @@ export function pageOpened(slot: string, url: string): void {
   patchPage(slot, { opened: url, home: pageOf(slot).home ?? url });
 }
 export function pageFailed(slot: string): void {
-  forget(slot);
   patchPage(slot, { opened: null, loading: false });
 }
 
-export const isLivePage = (slot: string): boolean => live.includes(slotKey(slot));
-
-/** `slot` shows a page now: it counts as live, and the pages that no longer fit close. */
-export function keepPage(slot: string): void {
-  const { loaded, evicted } = touchBrowser(live, slotKey(slot), new Set(shown.keys()));
-  live = loaded;
-  evicted.forEach(sleep);
-}
+/** It has a native page, at this address or at the last one. */
+export const isLivePage = (slot: string): boolean => pageOf(slot).opened !== null;
 
 /** `slot` is on screen, or an agent works in it; each `true` is ended by one `false`. */
 export function markPageShown(slot: string, on: boolean): void {
@@ -109,37 +99,31 @@ export function markPageShown(slot: string, on: boolean): void {
   const now = (shown.get(key) ?? 0) + (on ? 1 : -1);
   if (now > 0) shown.set(key, now);
   else shown.delete(key);
+  if (on ? now === 1 : now === 0) quietly(holdBrowserPage(slot, on));
 }
 
-function forget(slot: string): void {
-  const key = slotKey(slot);
-  live = live.filter((it) => it !== key);
-  shown.delete(key);
-}
-
-/** Closed to save memory: its place opens it again where it was. */
-function sleep(slot: string): void {
-  const at = placeOf(pageOf(slot));
+/** Its page is closed, but its place stays and opens it again where it was: `at`. */
+function sleep(slot: string, at: string | null): void {
   // `asked` goes, so the next time it is shown starts clean; until then a tab still has its name.
   // Its question went with it.
   patchPage(slot, { opened: null, asked: null, dialog: null });
   if (at) moved(slot, at, "closed");
-  quietly(closeEmbeddedBrowserPreview(slot));
 }
 
 /** Closed for good: its tab, its pane or its workspace closed. */
 export function closePage(slot: string): Promise<unknown> {
-  forget(slot);
+  shown.delete(slotKey(slot));
   if (pages.delete(slotKey(slot))) tellPages();
   return closeEmbeddedBrowserPreview(slot);
 }
 
-/** Closes the native page of every live slot that `keep` rejects. */
+/** Closes the page of every slot that `keep` rejects; one that comes back opens where it was. */
 export function prunePages(keep: (slot: string) => boolean): void {
-  for (const slot of live.filter((it) => !keep(it))) {
-    forget(slot);
-    sleep(slot);
+  for (const [slot, page] of [...pages]) {
+    if (page.home === null || keep(slot)) continue;
+    sleep(slot, placeOf(page));
     patchPage(slot, { home: null, view: DEFAULT_VIEW });
+    quietly(closeEmbeddedBrowserPreview(slot));
   }
 }
 
@@ -198,12 +182,46 @@ function listen(): void {
     () => {},
   );
   onPageEvent("agentPage", null, ({ url }, slot) => {
-    keepPage(slot);
     const { here, home } = pageOf(slot);
     // Its first load events may be here already.
     patchPage(slot, { ...(here === url ? {} : LEFT), asked: url, opened: url, home: home ?? url });
     moved(slot, url, "agent");
   });
+  onPageEvent("closed", null, ({ url }, slot) => sleep(slot, url));
+  onPageEvent("made", null, ({ page }, slot) => void knowSlot(slot, page));
+}
+
+// ── After a reload of the UI ───────────────────────────────────────────────
+
+let found: Promise<BrowserPageRecord[]> | null = null;
+let ready = false;
+/** The pages Rust kept while the UI loaded again; none when Lotus just started. */
+export function pagesFound(): Promise<BrowserPageRecord[]> {
+  listen();
+  found ??= Promise.resolve()
+    .then(listBrowserPages)
+    .catch((reason: unknown) => {
+      console.warn("[Preview]", "pages of the last UI", reason);
+      return [];
+    })
+    .then((all) => {
+      all.forEach(takeBack);
+      ready = true;
+      tellPages();
+      return all;
+    });
+  return found;
+}
+function takeBack({ slot, page, asked, here, file, title, open }: BrowserPageRecord): void {
+  if (page) knowSlot(slot, page);
+  if (asked === null || pageOf(slot).opened !== null) return;
+  // A page closed for memory has only its address and its name.
+  patchPage(slot, { opened: open ? asked : null, asked: open ? asked : null, home: asked, title, here, file: here && file ? { served: here, address: file } : null });
+}
+/** True once it is known which pages are open: before that a bar would load its own again. */
+export function usePagesReady(): boolean {
+  useEffect(() => void pagesFound(), []);
+  return useSyncExternalStore(subscribePages, () => ready, () => false);
 }
 
 function quietly(action: Promise<unknown>): void {
@@ -214,7 +232,8 @@ export function resetPagesForTest(): void {
   resetPageEventsForTest();
   pages.clear();
   shown.clear();
-  live = [];
   listening = false;
+  found = null;
+  ready = false;
   tellPages();
 }

@@ -24,10 +24,10 @@ fn a_browser_is_shared_with_the_agent_it_was_bound_to() {
 fn closing_a_page_ends_the_binding_only_without_a_bar() {
     let agents = BrowserAgents::default();
     agents.bind("a", chat("c1"));
-    agents.closed("a");
+    agents.closed("a", false);
     assert!(agents.bound("a").is_some_and(|b| b.mounted));
     agents.unmount("a", true);
-    agents.closed("a");
+    agents.closed("a", false);
     assert!(agents.bound("a").is_none());
 }
 
@@ -106,7 +106,7 @@ async fn an_answer_reaches_the_question_and_a_closed_browser_ends_it() {
     assert!(!agents.answer("1", Answer::Deny), "answered already");
 
     let second = agents.open_ask(view("2"));
-    agents.closed("a");
+    agents.closed("a", false);
     assert!(second.await.is_err(), "the browser closed: no answer");
     assert!(agents.open_asks("a").is_empty());
 }

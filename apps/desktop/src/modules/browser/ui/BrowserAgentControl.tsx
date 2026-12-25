@@ -16,6 +16,7 @@ import {
   type BrowserReader,
 } from "@/lib/tauri/browser-preview";
 import { LOTUS_SETTINGS_CHANGED_EVENT } from "@/modules/settings/services/settings-events";
+import { pageIdOf } from "../domain/page-id";
 import { usePageEvent } from "../native/page-events";
 
 // Mockup: mockups/browser-agent-act.html (audit step 7b). Settings › Browser decides what agents
@@ -74,7 +75,7 @@ export function useBrowserAgent(
   // Bound while the browser is on screen here, so the agent never needs a click to start.
   useEffect(() => {
     if (!listening || !kind || !id) return;
-    void bindBrowserAgent(slot, { kind, id }, name).then(refresh, () => {});
+    void bindBrowserAgent(slot, { kind, id }, name, false, pageIdOf(slot)).then(refresh, () => {});
     return () => void bindBrowserAgent(slot, null).catch(() => {});
   }, [slot, listening, kind, id, name, refresh]);
 

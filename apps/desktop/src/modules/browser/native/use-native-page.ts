@@ -11,9 +11,10 @@ import {
   setEmbeddedBrowserPreviewZoom,
   syncEmbeddedBrowserPreviewBounds,
 } from "@/lib/tauri/browser-preview";
+import { pageIdOf } from "../domain/page-id";
 import { hostOf } from "../domain/preview";
 import { sizesBusy } from "../store/page-sizes-store";
-import { askPage, isLivePage, keepPage, markPageShown, pageFailed, pageOf, pageOpened, patchPage, usePage, type Page } from "../store/pages";
+import { askPage, isLivePage, markPageShown, pageFailed, pageOf, pageOpened, patchPage, usePage, usePagesReady, type Page } from "../store/pages";
 import { useCovered } from "./use-covered";
 
 // The page is a native browser drawn over the window: it is placed, never animated, and hidden
@@ -79,6 +80,7 @@ export function useNativePage({ slot, url, root, active, aside, sizing }: Native
   }
   useLayoutEffect(() => askPage(slot, url), [slot, url]);
   const covered = useCovered(box) || aside;
+  const ready = usePagesReady();
 
   /** The box, or the device frame inside it: where the native page goes, and its zoom. */
   const placement = useCallback(() => {
@@ -104,19 +106,28 @@ export function useNativePage({ slot, url, root, active, aside, sizing }: Native
   // Load (or navigate) the page. A new address navigates it in place: hiding it first left the box
   // blank between the two calls.
   useEffect(() => {
+    if (!ready) return;
     if (!url || !active) return quietly(setEmbeddedBrowserPreviewVisible(slot, false));
     if (!box.current) return;
     let live = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
-    const kept = isLivePage(slot) && pageOf(slot).opened === url;
+    const kept = pageOf(slot).opened === url;
     // Closed to save memory meanwhile, it asks again.
     askPage(slot, url);
     // On screen now, so never the one closed to make room; a closed page reloads when seen again.
     markPageShown(slot, true);
-    keepPage(slot);
     if (kept) {
       // Back to a loaded page: show it as it was, logins and form input included.
-      quietly(place().then(() => setEmbeddedBrowserPreviewVisible(slot, true)));
+      quietly(
+        place()
+          .then(() => setEmbeddedBrowserPreviewVisible(slot, true))
+          .then((shown) => {
+            if (shown !== false) return;
+            // Closed to save memory a moment ago.
+            pageFailed(slot);
+            if (live) setAttempt((n) => n + 1);
+          }),
+      );
     } else {
       const open = async () => {
         // Asked off the main thread; `live` is checked again after it, since leaving meanwhile
@@ -139,7 +150,7 @@ export function useNativePage({ slot, url, root, active, aside, sizing }: Native
         // Before the call: a fast local page finishes before the call answers.
         patchPage(slot, { loading: true, stalled: false });
         try {
-          await openEmbeddedBrowserPreview(url, placement().bounds, slot, root);
+          await openEmbeddedBrowserPreview(url, placement().bounds, slot, root, pageIdOf(slot));
           // Recorded even after leaving: the native page exists at this address now.
           pageOpened(slot, url);
           quietly(place());
@@ -155,7 +166,7 @@ export function useNativePage({ slot, url, root, active, aside, sizing }: Native
       clearTimeout(retry);
       markPageShown(slot, false);
     };
-  }, [slot, url, root, placement, place, attempt, active]);
+  }, [slot, url, root, placement, place, attempt, active, ready]);
 
   // A new viewport or zoom: the page moves into its frame (or back to the box) without a reload.
   useEffect(() => {
@@ -196,10 +207,12 @@ export function useNativePage({ slot, url, root, active, aside, sizing }: Native
   }, [slot, page.loading, page.stalled]);
 
   // A Lotus popup over the page: hide the page so the popup is seen and clickable, and show a
-  // still of it in its place. The still is taken first, since a hidden page draws nothing.
+  // still of it in its place. The still is taken first, since a hidden page draws nothing. Also when
+  // the page opens under a popup that is there already.
+  const there = page.opened !== null;
   useEffect(() => {
     // Waiting or failed, the page is parked and must stay so: the DOM says why.
-    if (!url || !active || waiting || error || !isLivePage(slot)) return;
+    if (!url || !active || waiting || error || !there) return;
     if (!covered) return quietly(setEmbeddedBrowserPreviewVisible(slot, true));
     // A page that asks cannot draw a still while it waits (takeSnapshot timed out every time), so
     // it steps aside at once; its still came with the question.
@@ -217,7 +230,7 @@ export function useNativePage({ slot, url, root, active, aside, sizing }: Native
     return () => {
       live = false;
     };
-  }, [slot, url, covered, aside, waiting, error, active]);
+  }, [slot, url, covered, aside, waiting, error, active, there]);
 
   const again = useCallback(() => {
     setError(null);

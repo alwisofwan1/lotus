@@ -7,7 +7,7 @@ import { useSurfaceVisible } from "@/lib/surface-visible";
 import { bindBrowserAgent } from "@/lib/tauri/browser-preview";
 import type { DesignReport } from "@/modules/browser/domain/design-notes";
 import type { ShownPage } from "@/modules/browser/domain/page-context";
-import { agentSlot, isAgentSlot } from "@/modules/browser/domain/preview-tabs";
+import { agentSlot, isAgentSlot, pageIdOf } from "@/modules/browser/domain/page-id";
 import { readQuotes, writeQuotes } from "../domain/quotes";
 import { handBack, navigateTab, newTab, takeOver, usePreviewTabs, type AgentTabState } from "@/modules/browser/store/preview-tabs-store";
 import { useStageTurn } from "@/modules/browser/store/stage-turn";
@@ -54,7 +54,7 @@ function Stage({ threadId, agentName, agentState, headSlot, onNotes, onShown, on
   useEffect(() => {
     if (theirs) return;
     const slot = agentSlot(threadId);
-    void bindBrowserAgent(slot, { kind: "chat", id: threadId }, agentName, true).catch(() => {});
+    void bindBrowserAgent(slot, { kind: "chat", id: threadId }, agentName, true, pageIdOf(slot)).catch(() => {});
     return () => void bindBrowserAgent(slot, null).catch(() => {});
   }, [theirs, threadId, agentName]);
 

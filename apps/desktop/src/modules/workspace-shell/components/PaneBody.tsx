@@ -12,7 +12,7 @@ import { resolveCodeSpaceTerminalRenderTheme } from "@/modules/codespace/service
 import { useTheme } from "@/contexts/ThemeContext";
 import { WorkbenchCell } from "@/modules/codespace/components/WorkbenchCell";
 import { ChatCell } from "@/modules/codespace/components/ChatCell";
-import { codeBrowserSlot } from "@/modules/codespace/services/webview-registry";
+import { codeSlot } from "@/modules/browser/domain/page-id";
 import type { DesignReport } from "@/modules/browser/domain/design-notes";
 import { BrowserSurface } from "@/modules/browser/ui/BrowserSurface";
 import type { ShownPage } from "@/modules/browser/domain/page-context";
@@ -184,7 +184,7 @@ export function PaneBody({
       // Chat's Preview browser (plans/code-browser-redesign): its bar in the pane header, ⌘⇧C only
       // on the focused one. It shares the live-page budget with Chat (browser/store/pages.ts).
       <BrowserSurface
-        slot={codeBrowserSlot(cell.id)}
+        slot={codeSlot(cell.id)}
         url={addressOf(cell.url)}
         root={cell.cwd}
         detected={null}

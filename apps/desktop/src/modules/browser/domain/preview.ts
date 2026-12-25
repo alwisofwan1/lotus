@@ -55,23 +55,6 @@ export function externalTarget(url: string): { kind: "web"; url: string } | { ki
   }
 }
 
-/** Lotus Browser pages kept alive at once, Chat and Code together (#366); one more closes the one seen longest ago. */
-export const LIVE_PAGES = 5;
-
-/**
- * `id` seen now: it moves to the end, and the oldest past the cap are returned to close. A `shown`
- * page is on screen and is skipped, so with every page on screen the list may stay over the cap.
- */
-export function touchBrowser(loaded: readonly string[], id: string, shown: ReadonlySet<string> = new Set(), cap = LIVE_PAGES): { loaded: string[]; evicted: string[] } {
-  const next = [...loaded.filter((x) => x !== id), id];
-  const evicted: string[] = [];
-  for (const x of next) {
-    if (next.length - evicted.length <= cap) break;
-    if (x !== id && !shown.has(x)) evicted.push(x);
-  }
-  return { loaded: next.filter((x) => !evicted.includes(x)), evicted };
-}
-
 /** What the page's pick overlay reports for one element. */
 export interface PickPayload {
   id?: string;

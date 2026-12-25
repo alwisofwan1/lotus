@@ -9,7 +9,7 @@ import type { AgentStep } from "@/lib/tauri/browser-agent-steps";
 import { inRun, stepSays, stoppedAt, took, type StepRun } from "@/modules/browser/domain/agent-steps";
 import { pagePath, seenChanges } from "@/modules/browser/domain/page-proof";
 import { rowOfTime } from "@/modules/browser/domain/page-sizes";
-import { agentSlot, chatOfSlot } from "@/modules/browser/domain/preview-tabs";
+import { agentSlot, chatOfSlot } from "@/modules/browser/domain/page-id";
 import { hideSteps, noteNewestRun, showSteps, useAgentSteps, useShownRun } from "@/modules/browser/store/agent-steps-store";
 import { showProof, useProofs, useShownProof, type PageProof } from "@/modules/browser/store/page-proof-store";
 import { showSizes, useShownSizes, useSizeChecks, type SizeCheck } from "@/modules/browser/store/page-sizes-store";
