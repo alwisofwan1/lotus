@@ -106,9 +106,7 @@ async fn ask_ui<R: Runtime>(app: &AppHandle<R>, reader: &Reader, agent: &str, ac
         return Err((StatusCode::CONFLICT, error));
     }
     for tab in &told.tabs {
-        if let Some(pages) = crate::browser_pages::pages(app) {
-            pages.know(background::WINDOW, &tab.slot, tab.page.clone());
-        }
+        crate::browser_pages::know(app, background::WINDOW, &tab.slot, tab.page.clone());
         agents(app).bind_unseen(&label_of(&tab.slot), grantee.clone(), agent);
     }
     Ok(told)

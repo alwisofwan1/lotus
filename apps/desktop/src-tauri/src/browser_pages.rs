@@ -64,6 +64,15 @@ pub struct PageView {
     pub shown: u64,
 }
 
+/// What [`BrowserPages::know`] learned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum News {
+    None,
+    Made,
+    /// The human moved it, between Chat and Code: it was another chat's or pane's.
+    Moved,
+}
+
 struct Page {
     window: String,
     view: PageView,
@@ -96,21 +105,21 @@ impl BrowserPages {
         self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// `slot` in `window` is `page`'s. True when that is news.
-    pub fn know(&self, window: &str, slot: &str, page: Option<PageId>) -> bool {
+    /// `slot` in `window` is `page`'s. A page that may have moved goes through [`know`].
+    pub fn know(&self, window: &str, slot: &str, page: Option<PageId>) -> News {
         let mut inner = self.lock();
         let label = embedded_browser_preview_slot_label(window, Some(slot));
         if let Some(known) = inner.pages.get_mut(&label) {
-            let news = page.is_some() && known.view.page != page;
-            if news {
-                known.view.page = page;
+            if page.is_none() || known.view.page == page {
+                return News::None;
             }
-            return news;
+            let before = std::mem::replace(&mut known.view.page, page);
+            return if before.is_some() { News::Moved } else { News::Made };
         }
         let made = inner.next();
         let view = PageView { slot: slot.into(), page, asked: None, here: None, file: None, title: None, open: false, shown: 0 };
         inner.pages.insert(label, Page { window: window.into(), view, made, used: 0 });
-        true
+        News::Made
     }
 
     fn page_of(&self, label: &str) -> Option<(String, PageId)> {
@@ -233,17 +242,29 @@ pub(crate) fn pages<R: Runtime, M: Manager<R>>(manager: &M) -> Option<tauri::Sta
     manager.try_state::<BrowserPages>()
 }
 
+/// Remembers whose browser `slot` is. When the human moved it to another place, the agent it was
+/// shared with loses it, and "Allow here" ends: the next one asks for itself.
+pub(crate) fn know<R: Runtime>(app: &AppHandle<R>, window: &str, slot: &str, page: Option<PageId>) {
+    if pages(app).is_some_and(|pages| pages.know(window, slot, page) == News::Moved) {
+        let label = embedded_browser_preview_slot_label(window, Some(slot));
+        agents(app).moved(&label);
+        targets(app).revoke_read(&label);
+    }
+}
+
 /// The agent's own page, not one of the human's.
 pub(crate) fn is_agents<R: Runtime>(app: &AppHandle<R>, label: &str) -> bool {
     pages(app).and_then(|pages| pages.page_of(label)).is_some_and(|(_, page)| page.agent)
 }
 
-/// The label of the chat's first tab, for any tab of it: what belongs to the whole chat is kept
-/// there. A Code pane's label stays as it is.
+/// The key of what belongs to a whole chat, for any tab of it: its name as a label. A page in Code
+/// has a key of its own, also one that came from a chat and still has that chat's name. The UI makes
+/// the same key (`chatOfSlot` in `domain/page-id.ts`).
 pub(crate) fn chat_of<R: Runtime>(app: &AppHandle<R>, label: &str) -> String {
     match pages(app).and_then(|pages| pages.page_of(label)) {
         Some((window, PageId { place: Place::Chat, id, .. })) => embedded_browser_preview_slot_label(&window, Some(&id)),
-        _ => label.to_string(),
+        Some(_) => format!("{label}-in-code"),
+        None => label.to_string(),
     }
 }
 
@@ -267,7 +288,7 @@ pub(crate) fn agent_label(window: &str, chat: &str) -> String {
 pub(crate) fn agent_begins<R: Runtime>(app: &AppHandle<R>, window: &str, chat: &str) {
     let page = PageId { place: Place::Chat, id: chat.into(), agent: true, by: None };
     let slot = agent_slot(chat);
-    if pages(app).is_some_and(|pages| pages.know(window, &slot, Some(page.clone()))) {
+    if pages(app).is_some_and(|pages| pages.know(window, &slot, Some(page.clone())) != News::None) {
         let _ = app.emit(MADE_EVENT, json!({ "label": embedded_browser_preview_slot_label(window, Some(&slot)), "page": page }));
     }
 }

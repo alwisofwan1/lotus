@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowUpRight, Code, Columns2, Maximize2, Minus, Monitor, MonitorSmartphone, Pin, Plus, RotateCw, Smartphone, Tablet, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Code, Columns2, LogOut, Maximize2, Minus, Monitor, MonitorSmartphone, Pin, Plus, RotateCw, Smartphone, Tablet, type LucideIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import type { BrowserView } from "../domain/view";
+import type { MoveOffer } from "../store/move-hosts";
 import { VIEWPORT_MODES, VIEWPORT_PRESETS, ZOOM_STEPS, stepZoom, zoomLabel, type ViewportMode } from "@/lib/browser-viewport";
 
 // What ⋯ opens (mockups/lotus-browser-chrome.html, Lotus Task #373): the bar itself turns into
@@ -16,7 +17,7 @@ export const MODE_ICON: Record<ViewportMode, LucideIcon> = { auto: Maximize2, de
 const MODE_NAME: Record<ViewportMode, string> = { auto: "Auto", desktop: "Desktop", tablet: "Tablet", mobile: "Mobile" };
 
 /** Below this bar width the strip takes its own row under the bar. */
-export const STRIP_INLINE_MIN_WIDTH = 490;
+export const STRIP_INLINE_MIN_WIDTH = 580;
 
 function modeTitle(mode: ViewportMode): string {
   if (mode === "auto") return "Auto · fills the panel";
@@ -39,11 +40,13 @@ interface BrowserViewStripProps {
   inspectKeys?: string;
   /** Code panes only: undefined hides the button, null shows it off (no page yet). */
   onOpenBeside?: (() => void) | null;
+  /** To Code, or to Chat, without loading the page again. Absent: this page stays here. */
+  move?: MoveOffer | null;
   /** Done, or Escape: the bar comes back. */
   onDone: () => void;
 }
 
-export function BrowserViewStrip({ view, onView, onAllSizes, onMakeHome, onOpenOutside, onInspect, inspectKeys = "⌥⌘I", onOpenBeside, onDone }: BrowserViewStripProps) {
+export function BrowserViewStrip({ view, onView, onAllSizes, onMakeHome, onOpenOutside, onInspect, inspectKeys = "⌥⌘I", onOpenBeside, move, onDone }: BrowserViewStripProps) {
   const strip = useRef<HTMLDivElement>(null);
   const doneRef = useRef(onDone);
   useEffect(() => {
@@ -117,6 +120,12 @@ export function BrowserViewStrip({ view, onView, onAllSizes, onMakeHome, onOpenO
         <ArrowUpRight size={14} aria-hidden />
       </button>
       <span className="chat-stage-strip-grow" />
+      {move && (
+        <button type="button" className="chat-stage-strip-move" aria-label={move.label} title={move.hint} disabled={!move.go} onClick={move.go ?? undefined}>
+          <LogOut size={14} aria-hidden />
+          <span>{move.label}</span>
+        </button>
+      )}
       <button type="button" className="chat-stage-strip-done" onClick={onDone}>
         Done
       </button>

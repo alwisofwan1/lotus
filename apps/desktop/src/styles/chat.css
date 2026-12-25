@@ -4775,6 +4775,7 @@ button.chat-run-more:hover { color: var(--ds-text); }
   height: 32px;
   padding: 0 2px 0 3px;
   border-radius: 9px;
+  container: stage-strip / inline-size;
   background: color-mix(in oklab, var(--ds-text) 3%, transparent);
   animation: chat-stage-strip-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -4807,6 +4808,13 @@ button.chat-run-more:hover { color: var(--ds-text); }
 .chat-stage-strip-zoomval:hover:not(:disabled) { background: color-mix(in oklab, var(--ds-text) 6%, transparent); }
 .chat-stage-strip-zoomval:disabled { cursor: default; color: var(--ds-text-quiet); }
 .chat-stage-strip-grow { flex: 1 1 auto; min-width: 4px; }
+.chat-stage-strip-move { display: flex; flex: none; align-items: center; gap: 6px; height: 26px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; color: var(--ds-text); font: inherit; font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.chat-stage-strip-move:hover:not(:disabled) { background: color-mix(in oklab, var(--ds-text) 6%, transparent); }
+.chat-stage-strip-move:disabled { opacity: 0.4; cursor: default; }
+@container stage-strip (max-width: 620px) { .chat-stage-strip-move span { display: none; } }
+/* Narrow: Move and Done stay in reach. Zoom still has its keys. */
+@container stage-strip (max-width: 530px) { :is(.chat-stage-strip-zoom, .chat-stage-strip-hair:has(+ .chat-stage-strip-zoom)) { display: none; } }
+@container stage-strip (max-width: 430px) { :is(.chat-stage-strip > .chat-stage-nav:disabled, .chat-stage-strip-seg > button:not([role="radio"])) { display: none; } }
 .chat-stage-strip-done { flex: none; height: 24px; padding: 0 10px; border: 0; border-radius: 7px; background: var(--ds-text); color: var(--ds-bg); font: inherit; font-size: 12px; cursor: pointer; }
 .chat-stage-strip-done:hover { opacity: 0.88; }
 .chat-stage-strip :focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: 1px; }

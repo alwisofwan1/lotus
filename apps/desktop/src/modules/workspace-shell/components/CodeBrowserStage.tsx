@@ -43,9 +43,11 @@ export function CodeBrowserStage({ cell, workspaceId, link, onUrlChange, onHande
   useEffect(() => {
     tell.current = onUrlChange;
   });
+  // Its last page went away (closed, or moved to Chat): it must not come back at the next start.
+  const empty = url === null && tabs.length === 1;
   useEffect(() => {
-    if (url) tell.current(url);
-  }, [url]);
+    if (url || empty) tell.current(url ?? "");
+  }, [url, empty]);
 
   const agentOf = (slot: string, who: string | null) => {
     const by = pageIdOf(slot)?.by;

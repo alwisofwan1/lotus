@@ -27,6 +27,7 @@ interface ChatStageProps {
   /** A Code pane's header, where the bar (or the tab row) draws. */
   headSlot?: Element | null;
   onOpenBeside?: (url: string) => void;
+  movable?: boolean;
 }
 
 /**

@@ -3,7 +3,7 @@
 // The tabs of every Lotus Browser, kept for the next time Lotus starts. Only addresses and names: the
 // pages load again when their tab is opened.
 
-import { knowSlot, pageIdOf, type PageId } from "../domain/page-id";
+import { browserAt, browserPage, ownSlot, pageIdOf, type PageId } from "../domain/page-id";
 import type { PreviewTabs } from "../domain/preview-tabs";
 
 const KEY = "lotus-browser-tabs-v1";
@@ -40,8 +40,8 @@ export function readKeptTabs(): Map<string, PreviewTabs> {
     for (const [browser, it] of Object.entries(kept)) {
       const tabs = Array.isArray(it?.tabs) ? it.tabs.filter(isTab) : [];
       if (tabs.length === 0 || !isPage(it.page)) continue;
-      knowSlot(browser, it.page);
-      tabs.forEach((tab) => knowSlot(tab.slot, tab.page));
+      browserAt(it.page);
+      tabs.forEach((tab) => ownSlot(tab.slot, tab.page));
       const on = tabs.some((tab) => tab.slot === it.on) ? it.on : tabs[0].slot;
       all.set(browser, { tabs: tabs.map(({ slot, url, title }) => ({ slot, url, title: typeof title === "string" ? title : null })), on, next: Number.isInteger(it.next) ? it.next : 2 });
     }
@@ -56,7 +56,7 @@ let last: string | null = null;
 export function keepTabs(browsers: ReadonlyMap<string, PreviewTabs>, pageAt: (slot: string) => { url: string | null; title: string | null }): void {
   const kept: Record<string, KeptBrowser> = {};
   for (const [browser, { tabs, on, next }] of browsers) {
-    const page = pageIdOf(browser);
+    const page = browserPage(browser);
     if (!page) continue;
     const full = tabs.flatMap((tab) => {
       const now = pageAt(tab.slot);

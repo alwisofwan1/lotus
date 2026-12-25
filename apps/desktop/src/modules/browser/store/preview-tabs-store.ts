@@ -6,8 +6,8 @@
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
-import { answerBrowserAgent, getBrowserAgentState, pauseBrowserAgent } from "@/lib/tauri/browser-preview";
-import { agentSlot, agentTabSlot, browserOfSlot, chatOfSlot, isAgentSlot, isCodeSlot } from "../domain/page-id";
+import { answerBrowserAgent, bindBrowserAgent, getBrowserAgentState, pauseBrowserAgent } from "@/lib/tauri/browser-preview";
+import { agentSlot, agentTabSlot, browserOfSlot, browserPage, chatOfSlot, isAgentSlot, isCodeSlot, ownSlot } from "../domain/page-id";
 import { addTab, addressName, agentIn, closeTab, firstTabs, goTo, openIn, reopen, select, tabsAgain, untouched, type ClosedTab, type PreviewTabs } from "../domain/preview-tabs";
 import { onPageEvent } from "../native/page-events";
 import type { BrowserPageRecord } from "@/lib/tauri/browser-preview";
@@ -37,9 +37,20 @@ export interface AgentClosed {
   on: string;
 }
 
+/** The human moved a page here: they can move it back, until they go on with another one. */
+export interface MovedIn {
+  slot: string;
+  /** The browser it came from, and where it was in the row. */
+  from: string;
+  at: number;
+}
+
 const browsers = new Map<string, PreviewTabs>();
 const uses = new Map<string, AgentUse>();
 const closedBy = new Map<string, AgentClosed>();
+const movedIn = new Map<string, MovedIn>();
+/** The human goes on in `browser`: what they could undo there is no longer missed. */
+const goesOn = (browser: string) => void [closedBy, movedIn].forEach((it) => it.delete(browser));
 const subscribe = (read: () => void) => {
   listen();
   return subscribePages(read);
@@ -128,7 +139,7 @@ function tabsBack(found: readonly BrowserPageRecord[]): void {
 
 // ── What the human does ────────────────────────────────────────────────────
 export function openAddress(browser: string, url: string): void {
-  closedBy.delete(browser);
+  goesOn(browser);
   change(browser, (all) => {
     const next = openIn(all, browser, url);
     askPage(next.on, url);
@@ -147,16 +158,17 @@ export const navigateTab = (slot: string, url: string) =>
   });
 export function selectTab(slot: string): void {
   // They went on: the tabs an agent closed are no longer missed.
-  if (tabsOf(browserOfSlot(slot)).on !== slot) closedBy.delete(browserOfSlot(slot));
+  if (tabsOf(browserOfSlot(slot)).on !== slot) goesOn(browserOfSlot(slot));
   change(browserOfSlot(slot), (all) => select(all, slot));
 }
 export function newTab(browser: string): void {
-  closedBy.delete(browser);
+  goesOn(browser);
   change(browser, (all) => addTab(all, browser));
 }
 
-/** Shows the tab something in the chat is about; with `url`, also when it was closed since. */
-export function revealTab(slot: string, url?: string): void {
+/** Shows the tab something in the chat is about; with `url`, also when it was closed since, or moved out of `home`. */
+export function revealTab(slot: string, url?: string, home?: string): void {
+  if (home && browserOfSlot(slot) !== home) return url ? openAddress(home, url) : undefined;
   change(browserOfSlot(slot), (all) => select(url && !hasTab(all, slot) ? goTo(all, slot, url) : all, slot));
 }
 
@@ -170,16 +182,55 @@ export function closePreviewTab(slot: string): void {
     clearTimeout(rests.get(slot));
     uses.delete(slot);
   }
+  movedIn.delete(browser);
   change(browser, (all) => closeTab(all, browser, slot));
   // Nothing was open there, so the agent has lost nothing either.
   if (!empty) closePage(slot).catch((reason: unknown) => console.warn("[Preview]", "close a tab", reason));
 }
 
+const HAND_OVER_MS = 5000;
+/** Takes the tab from `from` to `to`, `at` a place in the row. Its page stays as it is, form input included. */
+function carry(slot: string, from: string, to: string, at: number): boolean {
+  const tab = tabsOf(from).tabs.find((it) => it.slot === slot);
+  const page = browserPage(to);
+  if (!tab || !page || from === to || isAgentSlot(slot)) return false;
+  ownSlot(slot, page);
+  // Rust hears it first: from here on the old place's agent has it no more.
+  bindBrowserAgent(slot, null, undefined, false, page).catch((reason: unknown) => console.warn("[Preview]", "move a page", reason));
+  clearTimeout(rests.get(slot));
+  uses.delete(slot);
+  // Between its two places nobody shows it: it is not the one to close to save memory.
+  markPageShown(slot, true);
+  setTimeout(() => markPageShown(slot, false), HAND_OVER_MS);
+  change(from, (all) => closeTab(all, from, slot));
+  change(to, (all) => reopen(all, [{ tab, at }], slot));
+  return true;
+}
+/** The human's page goes to browser `to`, and is on screen there. */
+export function moveTab(slot: string, to: string): boolean {
+  const from = browserOfSlot(slot);
+  const at = tabsOf(from).tabs.findIndex((tab) => tab.slot === slot);
+  if (!carry(slot, from, to, tabsOf(to).tabs.length)) return false;
+  [from, to].forEach(goesOn);
+  movedIn.set(to, { slot, from, at });
+  tellPages();
+  return true;
+}
+/** The page that came to `browser` last goes back where it was. */
+export function moveBack(browser: string): MovedIn | null {
+  const last = movedIn.get(browser);
+  movedIn.delete(browser);
+  return last && carry(last.slot, browser, last.from, last.at) ? last : null;
+}
+/** Browsers that are gone: no page can go back there. */
+const forgetFrom = (gone: (browser: string) => boolean) => movedIn.forEach(({ from }, browser) => gone(from) && movedIn.delete(browser));
+
 /** A Code Browser pane closed: all its pages end. */
 export function closeBrowser(browser: string): void {
   const all = tabsOf(browser);
   browsers.delete(browser);
-  closedBy.delete(browser);
+  goesOn(browser);
+  forgetFrom((from) => from === browser);
   for (const { slot } of all.tabs) {
     uses.delete(slot);
     closePage(slot).catch(() => {});
@@ -193,6 +244,7 @@ export function closeBrowser(browser: string): void {
  */
 export function pruneChatPages(chatIds: readonly string[]): void {
   const known = new Set(chatIds);
+  forgetFrom((from) => browserPage(from)?.place === "chat" && !known.has(from));
   // After the pages of the last UI are known: one of them may be of a chat that is gone.
   void pagesFound().then(() => prunePages((slot) => isCodeSlot(slot) || known.has(chatOfSlot(slot))));
 }
@@ -266,6 +318,7 @@ export async function handBack(slot: string): Promise<void> {
 // ── Reading it ─────────────────────────────────────────────────────────────
 export const usePreviewTabs = (browser: string): PreviewTabs => useSyncExternalStore(subscribe, () => tabsOf(browser), () => tabsOf(browser));
 export const useAgentClosed = (browser: string): AgentClosed | null => useSyncExternalStore(subscribe, () => closedBy.get(browser) ?? null, () => null);
+export const useMovedIn = (browser: string): MovedIn | null => useSyncExternalStore(subscribe, () => movedIn.get(browser) ?? null, () => null);
 
 /** `idle`: it is done there. `taken`: the human has the page now. */
 export type AgentTabState = "work" | "need" | "idle" | "taken";
@@ -360,6 +413,7 @@ export function resetPreviewTabsForTest(): void {
   browsers.clear();
   uses.clear();
   closedBy.clear();
+  movedIn.clear();
   rests.forEach(clearTimeout);
   rests.clear();
   clearTimeout(keeping);

@@ -137,10 +137,9 @@ impl AgentSteps {
     }
 }
 
-/// For the frontend: the steps as JSON, or one step's picture (empty when it is gone).
+/// For the frontend, which asks by the key [`chat_of`] makes: the steps as JSON, or one step's picture (empty when it is gone).
 pub fn answer<R: Runtime>(app: &AppHandle<R>, label: &str, picture: Option<&str>) -> Vec<u8> {
     let Some(steps) = app.try_state::<AgentSteps>() else { return Vec::new() };
-    let label = &chat_of(app, label);
     match picture {
         Some(id) => steps.picture(label, id).map(|bytes| bytes.to_vec()).unwrap_or_default(),
         None => serde_json::to_vec(&steps.list(label)).unwrap_or_default(),

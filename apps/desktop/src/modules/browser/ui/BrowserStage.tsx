@@ -7,7 +7,8 @@ import { bindBrowserAgent, type BrowserReader } from "@/lib/tauri/browser-previe
 import type { DesignReport } from "../domain/design-notes";
 import type { ShownPage } from "../domain/page-context";
 import { isAgentSlot, pageIdOf } from "../domain/page-id";
-import { handBack, navigateTab, newTab, takeOver, useAgentClosed, useAgentTab, useAgentTabState, usePreviewTabs, type AgentOf } from "../store/preview-tabs-store";
+import { moveOffer } from "../store/move-hosts";
+import { handBack, navigateTab, newTab, takeOver, useAgentClosed, useAgentTab, useAgentTabState, useMovedIn, usePreviewTabs, type AgentOf } from "../store/preview-tabs-store";
 import { BrowserSurface } from "./BrowserSurface";
 import { NewTabButton, PreviewTabRow, TakeOverButton } from "./PreviewTabs";
 
@@ -36,6 +37,8 @@ export interface BrowserStageProps {
   /** Where the bar draws, or the tab row when there are tabs; the bar then moves above the page. */
   head: Element | null;
   barExtra?: ReactNode;
+  /** False: its pages stay here (a chat's own browser, seen in Code). */
+  movable?: boolean;
   onOpenBeside?: (url: string) => void;
 }
 
@@ -55,12 +58,13 @@ function OwnTab({ slot, working, seen }: { slot: string; working: boolean; seen:
 }
 
 /** One Lotus Browser with its tabs, in Chat and in Code: one page on screen (mockups/browser-tabs-agent.html, A). */
-export function BrowserStage({ browser, reader, agentName, agentOf, waitsFor, detected = null, onNotes, onShown, onHandedBack, head, barExtra, ...rest }: BrowserStageProps) {
+export function BrowserStage({ browser, reader, agentName, agentOf, waitsFor, detected = null, onNotes, onShown, onHandedBack, head, barExtra, movable = true, ...rest }: BrowserStageProps) {
   const { tabs, on } = usePreviewTabs(browser);
   const tab = tabs.find((it) => it.slot === on) ?? tabs[0];
   const own = isAgentSlot(tab.slot);
-  const undo = useAgentClosed(browser) !== null;
-  const rowed = tabs.length > 1 || undo;
+  const closed = useAgentClosed(browser) !== null;
+  const moved = useMovedIn(browser) !== null;
+  const rowed = tabs.length > 1 || closed || moved;
   const agent = agentOf(tab.slot, null);
   const state = useAgentTabState(own ? tab.slot : null, agent.working);
   const aside = new Set([...tabs.map((it) => it.slot), ...(waitsFor ? [waitsFor] : [])].filter((slot) => slot !== tab.slot));
@@ -107,6 +111,7 @@ export function BrowserStage({ browser, reader, agentName, agentOf, waitsFor, de
         onNavigate={(url) => navigateTab(tab.slot, url)}
         onNotes={(report) => onNotes(tab.slot, report)}
         onShown={onShown}
+        moveTo={movable && !own ? () => moveOffer(tab.slot, tab.url) : undefined}
         {...rest}
       />
     </>

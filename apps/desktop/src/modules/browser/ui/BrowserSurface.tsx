@@ -17,6 +17,7 @@ import { seen } from "../native/use-covered";
 import { useNativePage } from "../native/use-native-page";
 import { useShownRun } from "../store/agent-steps-store";
 import { useShownProof } from "../store/page-proof-store";
+import type { MoveOffer } from "../store/move-hosts";
 import { openSizes } from "../store/page-sizes-store";
 import { pageOf, patchPage, placeOf, usePage } from "../store/pages";
 import { useDesignMode } from "../store/useDesignMode";
@@ -60,6 +61,8 @@ interface BrowserSurfaceProps {
   agentName?: string;
   /** Code panes: open this page in a second Browser pane beside this one. Absent: no button. */
   onOpenBeside?: (url: string) => void;
+  /** Where this page can move to, asked when ⋯ opens. Absent: it stays here. */
+  moveTo?: () => MoveOffer | null;
   /** "Ask agent" on a page problem (#375): hands its text to the agent's input. Absent: no button. */
   onAsk?: (text: string) => void;
   /** The page shown, once it has loaded; null while there is none (#377: the composer's page chip). */
@@ -67,7 +70,7 @@ interface BrowserSurfaceProps {
 }
 
 /** One Lotus Browser: its bar and its page. Chat's Preview and Code's Browser pane both draw it. */
-export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes, working = false, active: asked = true, barSlot, barExtra, shortcut = true, reader, agentName = "Agent", onOpenBeside, onAsk, onShown }: BrowserSurfaceProps) {
+export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes, working = false, active: asked = true, barSlot, barExtra, shortcut = true, reader, agentName = "Agent", onOpenBeside, moveTo, onAsk, onShown }: BrowserSurfaceProps) {
   // A hidden mode or parked shell keeps this mounted at opacity 0; the native browser must park too.
   const active = useSurfaceVisible() && asked;
   const { dialog } = usePage(slot, url);
@@ -214,6 +217,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
       onInspect={there ? actions.inspect : undefined}
       // ⌥⌘I on a Mac; Ctrl+Shift+I elsewhere, as in other browsers (Ctrl+Alt is AltGr there).
       inspectKeys={keyLabel("⌘") === "⌘" ? "⌥⌘I" : keyLabel("⇧⌘I")}
+      move={moveTo?.()}
       onOpenBeside={
         onOpenBeside
           ? url

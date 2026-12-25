@@ -23,6 +23,14 @@ impl BrowserAgents {
         }
     }
 
+    /// The human moved this page to another place: it is no longer shared with the agent there, whose
+    /// open questions about it end.
+    pub(crate) fn moved(&self, label: &str) {
+        let mut inner = self.lock();
+        inner.bound.remove(label);
+        inner.asks.retain(|_, ask| ask.view.label != label);
+    }
+
     /// The agent opens a page in its tab again.
     pub(crate) fn found(&self, label: &str) {
         self.lock().lost.remove(label);

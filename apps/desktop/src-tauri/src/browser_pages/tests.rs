@@ -39,7 +39,7 @@ fn whose_a_page_is_comes_from_its_record_not_its_name() {
     agent_begins(app, WINDOW, "c1");
 
     assert!(!is_agents(app, &label("code-my-agent")));
-    assert_eq!(chat_of(app, &label("code-my-agent")), label("code-my-agent"));
+    assert_eq!(chat_of(app, &label("code-my-agent")), format!("{}-in-code", label("code-my-agent")));
     for tab in ["c1", "c1-t2", "c1-agent"] {
         assert_eq!(chat_of(app, &label(tab)), label("c1"));
     }
@@ -129,4 +129,32 @@ fn a_page_closed_for_good_is_gone_but_not_whose_it_was() {
     assert!(is_agents(app, &own));
     pages.window_closed(WINDOW);
     assert!(pages.snapshot(WINDOW).is_empty());
+}
+
+#[test]
+fn a_moved_page_is_no_longer_its_old_agents() {
+    use crate::browser_agent::BrowserAgents;
+    use crate::browser_targets::{BrowserTargetRegistry, Grantee, Owner};
+    let app = app();
+    let app = app.handle();
+    app.manage(BrowserAgents::default());
+    app.manage(BrowserTargetRegistry::default());
+    let (tab, chat) = (label("c1"), Grantee::Chat("c1".into()));
+    let site = Url::parse("http://localhost:3000/").unwrap();
+    know(app, WINDOW, "c1", page(Place::Chat, "c1", false));
+    let bounds = crate::browser_preview::BrowserPreviewBounds { x: 0.0, y: 0.0, width: 800.0, height: 600.0 };
+    targets(app).opened(&tab, Owner::Preview, bounds, site.clone());
+    targets(app).grant_read(&tab, chat.clone(), &site).unwrap();
+    agents(app).bind(&tab, Some((chat, "Mio".into())));
+
+    // Said again, or not said: nothing changes.
+    know(app, WINDOW, "c1", page(Place::Chat, "c1", false));
+    know(app, WINDOW, "c1", None);
+    assert!(agents(app).bound(&tab).is_some() && targets(app).read_grant(&tab).is_some());
+
+    know(app, WINDOW, "c1", page(Place::Code, "p1", false));
+    assert!(agents(app).bound(&tab).is_none());
+    assert!(targets(app).read_grant(&tab).is_none());
+    // What agents do there is not the chat's, though the page has the chat's name.
+    assert_ne!(chat_of(app, &tab), chat_of(app, &label("c1-agent")));
 }

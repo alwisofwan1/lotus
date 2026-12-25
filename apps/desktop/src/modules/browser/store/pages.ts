@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 import { closeEmbeddedBrowserPreview, holdBrowserPage, listBrowserPages, openBrowserDialogs, type BrowserDialog, type BrowserDownload, type BrowserPageRecord } from "@/lib/tauri/browser-preview";
-import { knowSlot, slotKey } from "../domain/page-id";
+import { knowSlot, ownSlot, slotKey } from "../domain/page-id";
 import { DEFAULT_VIEW, type BrowserView } from "../domain/view";
 import { onPageEvent, resetPageEventsForTest, slotOfLabel } from "../native/page-events";
 
@@ -206,7 +206,7 @@ export function pagesFound(): Promise<BrowserPageRecord[]> {
   return found;
 }
 function takeBack({ slot, page, asked, here, file, title, open }: BrowserPageRecord): void {
-  if (page) knowSlot(slot, page);
+  if (page) ownSlot(slot, page);
   if (asked === null || pageOf(slot).opened !== null) return;
   // A page closed for memory has only its address and its name.
   patchPage(slot, { opened: open ? asked : null, asked: open ? asked : null, home: asked, title, here, file: here && file ? { served: here, address: file } : null });

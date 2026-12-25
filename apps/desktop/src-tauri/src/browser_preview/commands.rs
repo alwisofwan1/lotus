@@ -7,8 +7,8 @@ use crate::browser_pages::{make_room, pages, BrowserPages, PageId, PageView};
 
 /// Remembers whose browser `slot` is, and returns its label.
 pub(crate) fn know(app: &AppHandle, window: &Window, slot: Option<&str>, page: Option<PageId>) -> String {
-    if let (Some(pages), Some(slot)) = (pages(app), slot) {
-        pages.know(window.label(), slot, page);
+    if let Some(slot) = slot {
+        crate::browser_pages::know(app, window.label(), slot, page);
     }
     embedded_browser_preview_slot_label(window.label(), slot)
 }

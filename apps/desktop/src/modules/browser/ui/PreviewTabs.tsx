@@ -4,9 +4,10 @@ import { Plus, X } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 
 import "@/styles/preview-tabs.css";
-import { agentSlot } from "../domain/page-id";
+import { agentSlot, browserPage } from "../domain/page-id";
 import { agentColour, siteHue } from "../domain/preview-tabs";
-import { closePreviewTab, selectTab, undoClose, useAgentClosed, useAgentTabTitle, usePreviewTabs, useTabViews, type AgentOf, type AgentTabState, type TabView } from "../store/preview-tabs-store";
+import { goBack, PLACE_NAME } from "../store/move-hosts";
+import { closePreviewTab, selectTab, undoClose, useAgentClosed, useAgentTabTitle, useMovedIn, usePreviewTabs, useTabViews, type AgentOf, type AgentTabState, type TabView } from "../store/preview-tabs-store";
 
 // Mockup: mockups/browser-tabs-agent.html, layout A, the same in Chat and in Code. The row is there
 // only when there is something to choose, or to undo.
@@ -62,11 +63,27 @@ function ClosedByAgent({ browser }: { browser: string }) {
   );
 }
 
+/** The human moved a page here: said once, with the way back (mockups/browser-move-page.html). */
+function MovedHere({ browser }: { browser: string }) {
+  const place = browserPage(useMovedIn(browser)?.from ?? "")?.place;
+  if (!place) return null;
+  const from = `Moved from ${PLACE_NAME[place]}`;
+  return (
+    <div className="pt-undo" role="status">
+      <span>{from}</span>
+      <button type="button" title={`${from}. Put the page back there`} onClick={() => goBack(browser)}>
+        Move back
+      </button>
+    </div>
+  );
+}
+
 export function PreviewTabRow({ browser, agentOf, onNew }: { browser: string; agentOf: AgentOf; onNew: () => void }) {
   const { views, on } = useTabViews(browser, agentOf);
   const list = useRef<HTMLDivElement>(null);
-  // Only a tab that comes while the row is there slides in.
-  const [first] = useState(() => new Set(views.map((tab) => tab.slot)));
+  // Only a tab that comes while the row is there slides in, or one that was just moved here.
+  const moved = useMovedIn(browser)?.slot;
+  const [first] = useState(() => new Set(views.map((tab) => tab.slot).filter((slot) => slot !== moved)));
   useEffect(() => {
     list.current?.querySelector("[data-on]")?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
   }, [on, views.length]);
@@ -105,6 +122,7 @@ export function PreviewTabRow({ browser, agentOf, onNew }: { browser: string; ag
       </div>
       <NewTabButton onNew={onNew} />
       <ClosedByAgent browser={browser} />
+      <MovedHere browser={browser} />
     </div>
   );
 }

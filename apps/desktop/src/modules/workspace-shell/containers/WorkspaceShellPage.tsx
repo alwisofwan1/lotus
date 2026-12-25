@@ -26,17 +26,14 @@ import {
 import { useElementSize } from "@/modules/workspace-shell/hooks/useElementSize";
 import { useLotusSettingsHost } from "@/modules/lotus-settings/lotus-settings-context";
 import { onSignInPaneRequest, pickSignInWorkspace } from "@/modules/workspace-shell/services/sign-in-pane";
+import { useShellDoors } from "@/modules/workspace-shell/hooks/useShellDoors";
 import { useShellLayout } from "@/modules/workspace-shell/hooks/useShellLayout";
 import { CodeMode } from "@/modules/workspace-shell/containers/CodeMode";
 import { TasksSurface } from "@/modules/tasks/containers/TasksSurface";
 import { BriefNavRow } from "@/modules/chat/ui/brief/BriefNavRow";
 import {
-  OPEN_PANE_EVENT,
   OPEN_TASK_EVENT,
-  OPEN_THREAD_EVENT,
-  type OpenPaneDetail,
   type OpenTaskDetail,
-  type OpenThreadDetail,
 } from "@/modules/chat/ui/timeline/MorningBrief";
 import { OPEN_AUTOMATION_EVENT } from "@/modules/lotus-settings/services/morning-summary";
 import { TasksNavRow } from "@/modules/tasks/components/TasksNavRow";
@@ -681,27 +678,7 @@ function WorkspaceShell({ shown = true }: WorkspaceShellPageProps) {
       (reason: unknown) => console.warn("[lotusbot] could not open LotusBot:", reason),
     );
   }, [jumpTo, setChatThreads]);
-  // The morning brief's sheet opens a thread or LotusBot from any route (#388).
-  useEffect(() => {
-    const onOpenThread = (event: Event) => {
-      const threadId = (event as CustomEvent<OpenThreadDetail>).detail?.threadId;
-      if (threadId) jumpTo({ kind: "thread", threadId });
-      else openLotusBotThread();
-    };
-    window.addEventListener(OPEN_THREAD_EVENT, onOpenThread);
-    return () => window.removeEventListener(OPEN_THREAD_EVENT, onOpenThread);
-  }, [jumpTo, openLotusBotThread]);
-  // A waiting terminal pane from the brief (#400): Code focuses it; a canvas pane opens its canvas.
-  useEffect(() => {
-    const onOpenPane = (event: Event) => {
-      const detail = (event as CustomEvent<OpenPaneDetail>).detail;
-      if (!detail?.paneId) return;
-      if (detail.surface === "canvas") jumpTo({ kind: "mode", mode: "canvas" });
-      else jumpTo({ kind: "pane", paneId: detail.paneId });
-    };
-    window.addEventListener(OPEN_PANE_EVENT, onOpenPane);
-    return () => window.removeEventListener(OPEN_PANE_EVENT, onOpenPane);
-  }, [jumpTo]);
+  useShellDoors({ jumpTo, openLotusBot: openLotusBotThread, threads: chatThreads, activeId: chatRail.activeId });
   const markCodePaneSeen = statusByMode.code?.onMarkSeen;
   const markSeen = useCallback(
     (target: JumpTarget) => {

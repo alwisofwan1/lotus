@@ -70,6 +70,7 @@ import { FileLinksContext, FilesPane, type FileTarget } from "./ChatFiles";
 import { LotusBotFolderContext, LotusBotMark, useLotusBotAvatar } from "./LotusBotMark";
 import { AGENT_NAMES, currentOption, modelName, modelOptions, RunnerMark, useChatModels, type HandoffPick } from "./ChatModel";
 import { ChatData } from "./ChatData";
+import { useStageWanted } from "@/modules/browser/store/move-hosts";
 import { useAgentOpen } from "@/modules/browser/native/page-events";
 import { ChatStage } from "./ChatStage";
 import { AgentTabLine } from "@/modules/browser/ui/PreviewTabs";
@@ -440,7 +441,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
         open: setActiveId,
         slot: active.id,
         preview: (slot, url) => {
-          if (slot) revealTab(slot, url);
+          if (slot) revealTab(slot, url, active.id);
           if (!staged) workbench.show("preview");
         },
         toWorktree: async () => {
@@ -467,11 +468,9 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
   const doneRef = useRef(() => {});
   // The chat's agent wants its browser and none is on screen (mockups/browser-agent-navigate.html):
   // Preview opens, empty; Lotus then tells its bar where to go.
-  const openForAgent = ({ chat }: { chat: string | null }) => {
-    if (!chat || !active || active.id !== chat || inPane || api || cwd === null) return;
-    workbench.show("preview");
-  };
-  useAgentOpen(openForAgent);
+  const stageOf = !active || inPane || api || cwd === null ? null : active.id;
+  useAgentOpen(({ chat }) => void (chat && chat === stageOf && workbench.show("preview")));
+  useStageWanted(stageOf, () => workbench.show("preview"));
   useEffect(() => {
     toggleRef.current = toggleStage;
     workbenchRef.current = { toggle: toggleWorkbench, wb: workbench, open: wbOpen, wide };

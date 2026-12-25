@@ -87,7 +87,7 @@ export function useStepPicture(slot: string, step: AgentStep): string | null {
   useEffect(() => {
     if (!picture) return;
     let live = true;
-    if (!pictures.has(id)) pictures.set(id, readAgentStepPicture(slot, id).then((blob) => blob && URL.createObjectURL(blob), () => null));
+    if (!pictures.has(id)) pictures.set(id, readAgentStepPicture(chatOfSlot(slot), id).then((blob) => blob && URL.createObjectURL(blob), () => null));
     void pictures.get(id)?.then((url) => live && setGot({ id, url }));
     return () => {
       live = false;

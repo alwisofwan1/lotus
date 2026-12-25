@@ -1,6 +1,5 @@
 "use client";
 
-import { useLinkSurface } from "@/hooks/useLinkSurface";
 import { ManagedHostBanner } from "@/modules/managed-host/ManagedHostBanner";
 import { sshKey } from "@/modules/workspace-shell/services/sign-in-pane";
 import { RemoteFolderPicker, remoteWorkspaceLabel } from "@/modules/workspace-shell/components/RemoteFolderPicker";
@@ -21,18 +20,17 @@ import {
   type ShellModeStatus,
 } from "@/modules/workspace-shell";
 import { PaneBody } from "@/modules/workspace-shell/components/PaneBody";
-import { useAgentOpen } from "@/modules/browser/native/page-events";
 import { NoteList } from "@/modules/browser/ui/DesignNotes";
 import { notesSent, notesToSend, onSendNotes, openNote, takeDesign, useNotesFor } from "@/modules/browser/store/design-notes-store";
 import type { DesignReport } from "@/modules/browser/domain/design-notes";
 import { addressOf, type Pick } from "@/modules/browser/domain/preview";
 import { browserSlotOf } from "@/modules/codespace/services/webview-registry";
 import { codeSlot } from "@/modules/browser/domain/page-id";
-import { useCodeBrowsers } from "@/modules/browser/store/agent-tabs";
+import { useCodeBrowserHost } from "@/modules/workspace-shell/hooks/useCodeBrowserHost";
 import { openAddress } from "@/modules/browser/store/preview-tabs-store";
 import { usePageChips } from "@/modules/browser/store/use-page-chips";
-import { adoptPaneNotes, browserInPane, browsersForAgent } from "@/modules/workspace-shell/services/code-browsers";
-import { browserOwner, browserPaneForLink, chatPaneWithoutBrowser, shortAddress, withBrowserPicks, type LinkAgent } from "@/modules/workspace-shell/services/browser-link";
+import { adoptPaneNotes } from "@/modules/workspace-shell/services/code-browsers";
+import { browserOwner, shortAddress, withBrowserPicks, type LinkAgent } from "@/modules/workspace-shell/services/browser-link";
 import { HANDED_BACK, withPage } from "@/modules/browser/domain/page-context";
 import { PageChips } from "@/modules/browser/ui/PageChips";
 import { RailEmptyState } from "@/modules/workspace-shell/components/RailEmptyState";
@@ -1327,50 +1325,9 @@ export function CodeMode({
   const workspacesRef = useRef(workspaces);
   workspacesRef.current = workspaces;
 
-  /*
-    A web link clicked in a pane opens in this workspace's Browser pane (lib/link-router.ts): the
-    one linked to that pane, else the first, else a new one beside it. In focus mode the browser
-    takes focus, or it would open unseen.
-  */
-  const linkSurfaceRef = useLinkSurface<HTMLDivElement>((url, origin) => {
-    const paneId = origin.closest<HTMLElement>("[data-pane-id]")?.dataset.paneId ?? null;
-    const workspace = workspacesRef.current.find((candidate) =>
-      paneId ? candidate.cells.some((cell) => cell.id === paneId) : candidate.id === activeWorkspaceIdRef.current,
-    );
-    if (!workspace) return false;
-    const browserId = browserPaneForLink(workspace.cells, paneId) ?? addCellPane(workspace.id, "browser", paneId ?? undefined);
-    openAddress(browserInPane(workspace.cells, browserId), url);
-    if (isWorkspaceZoomed(workspace)) moveFocusToPane(browserId);
-    return true;
+  const linkSurfaceRef = useCodeBrowserHost({
+    workspacesRef, activeWorkspaceIdRef, focusedCellId, keyboardLive, addCellPane, removePane, linkBrowser: updateBrowserCellLink, isWorkspaceZoomed, moveFocusToPane,
   });
-  /*
-    An agent in this workspace wants its browser and none is on screen
-    (mockups/browser-agent-navigate.html): its linked Browser pane, else the first, else a new one
-    beside the agent, as a clicked link does. Lotus then tells that browser where to go.
-  */
-  const openBrowserForAgent = (workspaceId: string | null, paneId: string | null) => {
-    const workspace = workspacesRef.current.find((candidate) => candidate.id === workspaceId);
-    if (!workspace) return null;
-    const known = browserPaneForLink(workspace.cells, paneId);
-    const browserId = known ?? addCellPane(workspace.id, "browser", paneId ?? undefined);
-    if (!known && paneId) updateBrowserCellLink(workspace.id, browserId, paneId);
-    if (isWorkspaceZoomed(workspace)) moveFocusToPane(browserId);
-    return codeSlot(browserId);
-  };
-  useCodeBrowsers((workspaceId, paneId, make) => {
-    const there = browsersForAgent(workspacesRef.current.find((candidate) => candidate.id === workspaceId)?.cells ?? [], paneId);
-    return there.length > 0 || !make ? there : [openBrowserForAgent(workspaceId, paneId) ?? []].flat();
-  });
-  // A chat's agent works in its chat's own browser; a pane shows it beside the chat's pane here.
-  const openBrowserForChat = (chat: string) => {
-    const workspace = keyboardLive ? workspacesRef.current.find((candidate) => candidate.id === activeWorkspaceIdRef.current) : undefined;
-    const pane = workspace && chatPaneWithoutBrowser(workspace.cells, chat);
-    if (!workspace || !pane) return;
-    const browserId = addCellPane(workspace.id, "browser", pane);
-    updateBrowserCellLink(workspace.id, browserId, pane, chat);
-    if (isWorkspaceZoomed(workspace)) moveFocusToPane(browserId);
-  };
-  useAgentOpen(({ chat, workspace, paneId }) => (chat ? openBrowserForChat(chat) : openBrowserForAgent(workspace, paneId)));
   const workspaceStackRef = useCallback((node: HTMLDivElement | null) => {
     gridRef(node);
     linkSurfaceRef(node);

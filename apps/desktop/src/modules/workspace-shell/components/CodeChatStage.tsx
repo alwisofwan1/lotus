@@ -24,5 +24,5 @@ export function CodeChatStage({ chatId, ...rest }: Omit<StageProps, "threadId" |
       live = false;
     };
   }, [chatId]);
-  return <ChatStage key={chatId} threadId={chatId} agentName={name} detected={null} {...rest} />;
+  return <ChatStage key={chatId} threadId={chatId} agentName={name} detected={null} movable={false} {...rest} />;
 }

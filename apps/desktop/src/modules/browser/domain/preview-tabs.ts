@@ -1,7 +1,7 @@
 // The tabs of one Lotus Browser, a chat's or a Code pane's (mockups/browser-tabs-agent.html, A). Each
-// tab is a browser slot of the human's, or an agent's own one. `browser` is the slot of the first tab.
+// tab is a browser slot of the human's, or an agent's own one. `browser` is its name (domain/page-id.ts).
 
-import { agentTabSlot, isAgentSlot, tabSlot } from "./page-id";
+import { agentTabSlot, browserOfSlot, isAgentSlot, tabSlot } from "./page-id";
 
 export interface PreviewTab {
   slot: string;
@@ -18,7 +18,7 @@ export interface PreviewTabs {
   next: number;
 }
 
-export const firstTabs = (browser: string): PreviewTabs => ({ tabs: [{ slot: tabSlot(browser), url: null }], on: browser, next: 2 });
+export const firstTabs = (browser: string): PreviewTabs => addTab({ tabs: [], on: browser, next: 1 }, browser);
 
 const has = (all: PreviewTabs, slot: string) => all.tabs.some((tab) => tab.slot === slot);
 export const untouched = (all: PreviewTabs) => all.tabs.length === 1 && all.tabs[0].url === null;
@@ -36,8 +36,9 @@ export function select(all: PreviewTabs, slot: string): PreviewTabs {
 /** A new, empty tab. `show` false: the human stays where they are. */
 export function addTab(all: PreviewTabs, browser: string, show = true): PreviewTabs {
   let n = all.next;
-  // After a reload of the UI the count starts again, beside tabs it finds there.
-  while (has(all, tabSlot(browser, n))) n++;
+  // After a reload of the UI the count starts again, beside tabs it finds there. A page that moved
+  // away kept its name.
+  while (has(all, tabSlot(browser, n)) || browserOfSlot(tabSlot(browser, n)) !== browser) n++;
   const slot = tabSlot(browser, n);
   return { tabs: [...all.tabs, { slot, url: null }], on: show ? slot : all.on, next: n + 1 };
 }
@@ -72,7 +73,7 @@ export interface ClosedTab {
   /** Where it was in the row. */
   at: number;
 }
-/** The tabs an agent closed come back where they were; `on` is what the human looked at. */
+/** Tabs come (back) in, each `at` its place: closed by an agent, or moved. `on` is what the human looks at then. */
 export function reopen(all: PreviewTabs, closed: readonly ClosedTab[], on: string): PreviewTabs {
   // The empty tab that stood in for the last one goes again.
   const tabs = untouched(all) ? [] : [...all.tabs];

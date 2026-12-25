@@ -16,7 +16,7 @@ describe("preview tabs", () => {
     for (const slot of made) expect(chatOfSlot(slot)).toBe(CHAT);
     // A Code pane whose name ends as an agent's tab does.
     const pane = codeSlot("my-agent");
-    expect(chatOfSlot(pane)).toBe(pane);
+    expect(chatOfSlot(pane)).toBe(`${pane}-in-code`);
     expect([isAgentSlot(pane), isCodeSlot(pane), isAgentSlot("nobody-agent")]).toEqual([false, true, false]);
   });
 
