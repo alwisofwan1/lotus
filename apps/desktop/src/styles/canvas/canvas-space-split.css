@@ -320,8 +320,10 @@ body[data-space-pane-drag] .canvas-frame-chip[data-frame-id]:not([data-space-foc
 }
 .codecanvas-shell .react-flow .react-flow__nodes .canvas-node .cbk-urlinput:is(:hover, :focus) { background: var(--ph-hover); color: var(--canvas-text); }
 /* Fit and Pick wait for the pointer, like the other row tools. */
-.codecanvas-shell .react-flow .react-flow__nodes .canvas-node:not(:hover) :is(.cbk-vp, .cbk-pick) { opacity: 0; pointer-events: none; }
-.codecanvas-shell .react-flow .react-flow__nodes .canvas-node :is(.cbk-vp, .cbk-pick) { transition: opacity 0.14s ease-out; color: var(--ph-ink-quiet); }
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node:not(:hover) :is(.cbk-vp, .cbk-pick):not([data-on]) { opacity: 0; pointer-events: none; }
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node :is(.cbk-vp, .cbk-pick) { transition: opacity 0.14s ease-out; }
+/* One that is on keeps its own ink: quiet ink on Pick's bright fill could not be read. */
+.codecanvas-shell .react-flow .react-flow__nodes .canvas-node :is(.cbk-vp, .cbk-pick):not([data-on]) { color: var(--ph-ink-quiet); }
 
 /* ── The prompt island floats over the panes and waits to be called: "/" or ⌘K focus it, a pointer at
    the window's bottom edge reveals it (CanvasSpaceIslandReveal), and it stays while it holds words,
