@@ -39,6 +39,7 @@ impl ReadGrantView {
         let (grantee_kind, grantee_id) = match &grant.grantee {
             Grantee::Chat(id) => ("chat", id.clone()),
             Grantee::Workspace(id) => ("workspace", id.clone()),
+            Grantee::Terminal(id) => ("terminal", id.clone()),
         };
         Self { label: label.to_string(), grantee_kind, grantee_id, origin: grant.origin.clone() }
     }
@@ -47,11 +48,12 @@ impl ReadGrantView {
 pub fn grantee_from(kind: &str, id: &str) -> Result<Grantee, AppError> {
     let id = id.trim();
     if id.is_empty() {
-        return Err(AppError::Other("A read grant needs a chat or workspace id.".into()));
+        return Err(AppError::Other("A read grant needs a chat, workspace or terminal id.".into()));
     }
     match kind {
         "chat" => Ok(Grantee::Chat(id.to_string())),
         "workspace" => Ok(Grantee::Workspace(id.to_string())),
+        "terminal" => Ok(Grantee::Terminal(id.to_string())),
         other => Err(AppError::Other(format!("Unknown read grantee kind: {other}"))),
     }
 }
@@ -132,6 +134,12 @@ pub struct ReadRequest {
     pub timeout_ms: Option<u64>,
 }
 
+impl ReadRequest {
+    pub fn new(command: ReadCommand) -> Self {
+        Self { target: None, command, query: None, max_results: None, kinds: None, since: None, element: None, timeout_ms: None }
+    }
+}
+
 pub async fn read<R: Runtime>(
     app: &AppHandle<R>,
     reader: &Reader,
@@ -156,7 +164,7 @@ pub async fn read<R: Runtime>(
             }
             let max = req.max_results.unwrap_or(12).clamp(1, 50);
             let found = ask_page(&webview, &rpc, budget, |id| {
-                crate::canvas_browser_snapshot::search_script(id, query, max, &label)
+                crate::canvas_browser_snapshot::search_script(id, query, max)
             }, crate::canvas_browser_snapshot::search_from_payload)
             .await?;
             Ok(with(base, "search", found))
@@ -164,7 +172,7 @@ pub async fn read<R: Runtime>(
         ReadCommand::Logs => {
             let kinds = req.kinds.clone().unwrap_or_default();
             let logs = ask_page(&webview, &rpc, budget, |id| {
-                crate::canvas_browser_snapshot::logs_script(id, &kinds, req.since, &label)
+                crate::canvas_browser_snapshot::logs_script(id, &kinds, req.since)
             }, crate::canvas_browser_snapshot::logs_from_payload)
             .await?;
             Ok(with(base, "logs", logs))
@@ -207,7 +215,7 @@ pub async fn human_page_logs<R: Runtime>(app: &AppHandle<R>, window: &Window<R>,
         .map(|rpc| rpc.inner().clone())
         .ok_or_else(|| AppError::Other("Page replies are not set up.".into()))?;
     ask_page(&webview, &rpc, Duration::from_millis(1500), |id| {
-        crate::canvas_browser_snapshot::logs_script(id, &[], since, &label)
+        crate::canvas_browser_snapshot::logs_script(id, &[], since)
     }, crate::canvas_browser_snapshot::logs_from_payload)
     .await
     .map_err(|(_, message)| AppError::Other(message))
@@ -222,7 +230,7 @@ pub async fn human_page_selection<R: Runtime>(app: &AppHandle<R>, window: &Windo
         .map(|rpc| rpc.inner().clone())
         .ok_or_else(|| AppError::Other("Page replies are not set up.".into()))?;
     ask_page(&webview, &rpc, Duration::from_millis(800), |id| {
-        crate::canvas_browser_snapshot::selection_script(id, &label)
+        crate::canvas_browser_snapshot::selection_script(id)
     }, crate::canvas_browser_snapshot::selection_from_payload)
     .await
     .map_err(|(_, message)| AppError::Other(message))
@@ -270,7 +278,7 @@ async fn snapshot<R: Runtime>(
         webview,
         rpc,
         budget,
-        |id| crate::canvas_browser_snapshot::snapshot_script(id, &label),
+        |id| crate::canvas_browser_snapshot::snapshot_script(id),
         crate::canvas_browser_snapshot::snapshot_from_payload,
     )
     .await
@@ -301,6 +309,7 @@ mod tests {
     fn grantee_kinds() {
         assert_eq!(grantee_from("chat", "t1").unwrap(), Grantee::Chat("t1".into()));
         assert_eq!(grantee_from("workspace", "w").unwrap(), Grantee::Workspace("w".into()));
+        assert_eq!(grantee_from("terminal", "t").unwrap(), Grantee::Terminal("t".into()));
         assert!(grantee_from("canvas", "w").is_err());
         assert!(grantee_from("chat", " ").is_err());
     }

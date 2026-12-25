@@ -1,4 +1,4 @@
-/* The tabs of a Lotus Browser, in Chat and in Code (mockups/browser-tabs-agent.html, A). */
+/* The tabs of a Lotus Browser, in Chat, in Code and on a Canvas (mockups/browser-tabs-agent.html, A). */
 
 .pt-row { display: flex; flex: 1; align-items: center; gap: 2px; min-width: 0; container-type: inline-size; }
 .pt-row,

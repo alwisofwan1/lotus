@@ -1,308 +1,132 @@
 "use client";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
-import type { NodeProps } from "@xyflow/react";
-import type { BrowserNodePatch, CanvasBrowserNodeData } from "../../types/canvas";
-import { useCanvasBrowserNode } from "../../hooks/useCanvasBrowserNode";
-import { useCanvasBrowserAnnotation } from "../../hooks/useCanvasBrowserAnnotation";
-import { useCanvasBrowserTitleChanged } from "../../hooks/useCanvasBrowserTitleChanged";
-import { useCanvasBrowserNavigationBlocked } from "../../hooks/useCanvasBrowserNavigationBlocked";
-import { useCanvasLodTier } from "../../hooks/useCanvasLodTier";
-import { CanvasNodeFrame } from "./CanvasNodeFrame";
-import { CanvasNodeGlyph } from "./CanvasNodeGlyph";
-import { BrowserNodeCard } from "./BrowserNodeCard";
-import { resolveCanvasBrowserPairIdentity } from "../../services/canvas-browser-pair";
-import { useCanvasBrowserActivity } from "../../hooks/useCanvasBrowserActivity";
-import { browserDisplayName } from "../../services/browser-node-identity";
-import { resolveBrowserViewportProfile } from "../../services/browser-node-responsive";
-import { shouldSuspendCanvasNativeOverlay, shouldReturnFocusToMainWebview } from "../../services/viewport/canvas-viewport-policy";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { X } from "lucide-react";
+import { useStore, type NodeProps } from "@xyflow/react";
+import { focusCanvasMainWebview } from "@/lib/tauri/canvas-browser";
+import { canvasSlot } from "@/modules/browser/domain/page-id";
+import { untouched } from "@/modules/browser/domain/preview-tabs";
+import { PageRoomContext } from "@/modules/browser/native/page-room";
+import { takeDesign } from "@/modules/browser/store/design-notes-store";
+import { placeOf, restoreLook, usePage } from "@/modules/browser/store/pages";
+import { startAt, tabsOf, usePreviewTabs } from "@/modules/browser/store/preview-tabs-store";
+import { BrowserStage } from "@/modules/browser/ui/BrowserStage";
+import { useAgentAtWork } from "../../hooks/useAgentAtWork";
+import { useCanvasPageRoom } from "../../hooks/useCanvasPageRoom";
+import { getActiveProjectRootDir } from "../../services/canvas-active-project";
+import { webAddress } from "../../services/canvas-browser";
 import { useCanvasOcclusionBlocked } from "../../services/canvas-occlusion-store";
 import { useSpaceMinimizedHidden } from "../../services/canvas-space-minimize-store";
-import { focusCanvasMainWebview } from "@/lib/tauri/canvas-browser";
-import {
-  routeCanvasBrowserAnnotationToTerminal,
-  type CanvasBrowserAnnotationDeliveryState,
-} from "../../services/canvas-browser-annotation-routing";
-import { routeCanvasBrowserAnnotationToAgent } from "../../services/canvas-browser-annotation-agent-routing";
-import { augmentAnnotationPayloadWithScreenshot } from "../../services/canvas-browser-annotation-screenshot-merge";
-import { extractAnnotationTraceId } from "../../services/canvas-browser-annotation-trace";
-import { agentReplyRegistry } from "../../services/agent-reply-registry";
-import type { CanvasBrowserAnnotationEntry } from "../../services/canvas-browser-annotation";
+import { nodeDisplayName } from "../../services/nl-command/node-index";
+import { sendToNode, type MessageTarget } from "../../services/terminal-message";
+import type { BrowserNodePatch, CanvasBrowserNodeData } from "../../types/canvas";
+import { BrowserNodeNotes } from "./BrowserNodeNotes";
+import { CanvasNodeFocusAction } from "./CanvasNodeFocusAction";
+import { CanvasNodeFrame } from "./CanvasNodeFrame";
+import { PaneGrip } from "./PaneGrip";
 
-export const BrowserNode = memo(function BrowserNode({ id, data, selected, dragging, width, height }: NodeProps) {
-  const {
-    browserNumber,
-    url,
-    state,
-    label,
-    pageTitle,
-    parentTerminalId,
-    parentRuntimePaneId,
-    viewportMode,
-    viewportOrientation,
-    viewportWidth,
-    viewportHeight,
-    viewportScaleMode,
-    viewportZoom,
-    dispatchCommand,
-    onClose,
-    onNavigate,
-    onConnect,
-  } = data as CanvasBrowserNodeData;
+// Mockup: mockups/browser-canvas.html. A Canvas browser is the Lotus Browser of Chat and Code
+// (modules/browser) in a node; here is only what the board adds: where its page draws, the terminal it
+// is wired to, and the node's own row.
 
-  const lodTier = useCanvasLodTier();
+export const BrowserNode = memo(function BrowserNode({ id, data, selected, dragging }: NodeProps) {
+  const node = data as CanvasBrowserNodeData;
+  const { parentTerminalId, dispatchCommand, onClose } = node;
   const [resizing, setResizing] = useState(false);
-  const [annotationDeliveryState, setAnnotationDeliveryState] = useState<CanvasBrowserAnnotationDeliveryState | null>(null);
-  const [annotationDeliveryReason, setAnnotationDeliveryReason] = useState<string | null>(null);
-  // The overlay can fire two events for one submission (a base send, then a second with
-  // harvested images) sharing the SAME annotation id — this guards against re-augmenting
-  // and re-routing what the user experienced as a single action into two agent turns.
-  const processedAnnotationIdsRef = useRef<Set<string>>(new Set());
-  // A pane minimized in Space Focus is hidden with opacity, which a native WebView ignores: park it too.
-  const occluded = useCanvasOcclusionBlocked();
-  const overlayBlocked = useSpaceMinimizedHidden(id) || occluded;
-  const suspendNativeView = shouldSuspendCanvasNativeOverlay({ dragging, resizing, lodTier, overlayBlocked });
-  const { nativeBrowserId } = resolveCanvasBrowserPairIdentity(id, parentTerminalId);
-  const agentDriving = useCanvasBrowserActivity(parentTerminalId);
-  const handlePageTitleChanged = useCallback(
-    (title: string) => {
-      dispatchCommand?.({
-        kind: "patch-browser",
-        nodeId: id,
-        patch: { pageTitle: title },
-      });
-    },
-    [dispatchCommand, id],
-  );
-  useCanvasBrowserTitleChanged({
-    nativeBrowserId,
-    onTitleChanged: handlePageTitleChanged,
-  });
-
-  const handleAnnotationCaptured = useCallback(
-    async (entry: CanvasBrowserAnnotationEntry) => {
-      // The overlay can fire two events for one submission (a base send, then a second with
-      // harvested images) sharing the SAME annotation id. Each routing call is a full agent
-      // turn (sendReply/PTY write), so a second event for an id already routed must be
-      // ignored — otherwise one user action reads as two unrelated agent responses. The
-      // native screenshot below supersedes the old harvested-`<img>` attachment anyway, so
-      // skipping the second event loses nothing.
-      const annotationId = extractAnnotationTraceId(entry.payload);
-      if (annotationId !== "-") {
-        if (processedAnnotationIdsRef.current.has(annotationId)) return;
-        processedAnnotationIdsRef.current.add(annotationId);
-      }
-
-      // Capture the native region screenshot and merge it into the SAME payload BEFORE
-      // routing, so the agent gets one combined submission (text + screenshot) instead of a
-      // slower text-then-image pair of turns. Best-effort: on failure this returns the
-      // original payload unchanged — text delivery is never blocked by a bad capture.
-      const augmentedPayload = await augmentAnnotationPayloadWithScreenshot(entry.payload, nativeBrowserId);
-
-      // A Browser Node spawned from a live-agent (LiveAgentNode/HeadlessAgentNode) has no PTY
-      // session in terminal-session-registry — its PTY lives in pty-session-pool instead, which
-      // routeCanvasBrowserAnnotationToTerminal has no way to reach, so it would queue forever and
-      // time out. Detect a registered agent reply handle first and, if present, deliver via the
-      // SAME resume mechanism the team composer/NL bar already use for that agent.
-      const agentHandle = parentTerminalId ? agentReplyRegistry.get(parentTerminalId) : undefined;
-
-      const result = agentHandle
-        ? routeCanvasBrowserAnnotationToAgent({
-            agentNodeId: parentTerminalId,
-            payload: augmentedPayload,
-          })
-        : routeCanvasBrowserAnnotationToTerminal({
-            terminalId: parentRuntimePaneId ?? parentTerminalId,
-            canvasTerminalId: parentTerminalId,
-            payload: augmentedPayload,
-            onDelivery: (event) => {
-              setAnnotationDeliveryState(event.state);
-              setAnnotationDeliveryReason(event.reason ?? null);
-            },
-          });
-
-      // Agent routing is synchronous (sendReply resolves the outcome immediately, with no later
-      // onDelivery-style transition to await), so reflect its result directly.
-      if (result.ok && agentHandle) {
-        setAnnotationDeliveryState(result.delivery);
-        setAnnotationDeliveryReason(null);
-        return;
-      }
-
-      // A metadata-only follow-up belongs to a pick already sent; nothing to show for it.
-      if (!result.ok && result.reason !== "attachment-metadata-only") {
-        setAnnotationDeliveryState("failed");
-        setAnnotationDeliveryReason(result.reason);
-      }
-    },
-    [parentRuntimePaneId, parentTerminalId, nativeBrowserId],
-  );
-
-  const { annotationActive, toggleAnnotation } = useCanvasBrowserAnnotation({
-    nativeBrowserId,
-    onAnnotationCaptured: handleAnnotationCaptured,
-  });
-
-  // Surface origin-policy blocks. A silent block is indistinguishable from a
-  // broken browser — show which URL was rejected, then let the chip fade.
-  const [blockedNavigationUrl, setBlockedNavigationUrl] = useState<string | null>(null);
-  useCanvasBrowserNavigationBlocked({
-    nativeBrowserId,
-    onBlocked: setBlockedNavigationUrl,
-  });
+  const blocked = useCanvasOcclusionBlocked();
+  // Minimized in a Space it is only made invisible, which a native page does not see.
+  const room = useCanvasPageRoom(useSpaceMinimizedHidden(id));
+  const parked = Boolean(dragging) || resizing || blocked;
+  const pages = useMemo(() => ({ room, parked }), [room, parked]);
+  // The keyboard may be in the page that steps aside; the panel over it needs Esc.
   useEffect(() => {
-    if (!blockedNavigationUrl) return;
-    const timeout = window.setTimeout(() => setBlockedNavigationUrl(null), 5000);
-    return () => window.clearTimeout(timeout);
-  }, [blockedNavigationUrl]);
+    if (blocked) void focusCanvasMainWebview().catch(() => {});
+  }, [blocked]);
 
-  const viewportProfile = resolveBrowserViewportProfile({
-    mode: viewportMode,
-    orientation: viewportOrientation,
-    scaleMode: viewportScaleMode,
-    viewportWidth,
-    viewportHeight,
-    viewportZoom,
-    nodeWidth: width,
-    nodeHeight: height,
-  });
-
-  const {
-    containerRef,
-    browserState,
-    currentUrl,
-    openBrowser,
-    closeBrowser,
-    navigateBrowser,
-    reloadBrowser,
-    backBrowser,
-    forwardBrowser,
-    syncBounds,
-    nativeViewSuspended,
-    nativeErrorReason,
-  } = useCanvasBrowserNode({
-    nodeId: id,
-    nativeBrowserId,
-    initialUrl: url,
-    initialState: state,
-    suspendNativeView,
-    zoomFactor: viewportProfile.zoomFactor,
-    // Persist self-initiated navigations (link clicks, redirects) so the address
-    // bar and node record stay correct across reloads.
-    onUrlCommitted: useCallback(
-      (next: string) => {
-        if (dispatchCommand) dispatchCommand({ kind: "patch-browser", nodeId: id, patch: { url: next } });
-        else onNavigate?.(id, next);
-      },
-      [dispatchCommand, id, onNavigate],
-    ),
-  });
-
-  // Keep native WebView aligned with the DOM shell after ReactFlow renders. The
-  // hook dedupes bounds, so this is cheap and covers controlled node drags.
-  useEffect(() => { syncBounds(); });
-
-  const browserActive = browserState === "active";
-  const displayName = browserDisplayName({ browserNumber, label, pageTitle, url: currentUrl });
-
-  // When an overlay parks this browser, focus may be stuck in the parked child WebView; return it
-  // to the main WebView so the overlay's Escape/shortcuts work without a click. Gesture parks skip.
-  useEffect(() => {
-    if (shouldReturnFocusToMainWebview({ overlayBlocked, browserActive })) {
-      void focusCanvasMainWebview().catch(() => {});
-    }
-  }, [overlayBlocked, browserActive]);
-
-  useEffect(() => {
-    if (!annotationDeliveryState || annotationDeliveryState === "queued") return;
-    const timeout = window.setTimeout(() => {
-      setAnnotationDeliveryState(null);
-      setAnnotationDeliveryReason(null);
-    }, 2600);
-    return () => window.clearTimeout(timeout);
-  }, [annotationDeliveryState]);
-
-  // Notify parent of state changes so the node record stays in sync.
-  useEffect(() => {
-    if (!browserActive) return;
-    if (state === "active") return;
-    if (dispatchCommand) dispatchCommand({ kind: "patch-browser", nodeId: id, patch: { state: "active" } });
-    else onConnect?.(id);
-  }, [browserActive, dispatchCommand, id, onConnect, state]);
-
-  // And back the other way: a node record stuck on "active" while the runtime
-  // is disconnected is exactly the stale claim that rendered black panes —
-  // keep the record honest so a later remount starts from the truth.
-  useEffect(() => {
-    if (browserState !== "disconnected") return;
-    if (state === "disconnected") return;
-    dispatchCommand?.({ kind: "patch-browser", nodeId: id, patch: { state: "disconnected" } });
-  }, [browserState, dispatchCommand, id, state]);
-
-  function handleClose() {
-    void closeBrowser();
-    if (dispatchCommand) dispatchCommand({ kind: "close-node", nodeId: id });
-    else onClose?.(id);
-  }
-
-  function handleNavigate(next: string) {
-    if (browserState === "disconnected") {
-      void openBrowser(next);
-    } else {
-      void navigateBrowser(next);
-    }
-    if (dispatchCommand) dispatchCommand({ kind: "patch-browser", nodeId: id, patch: { url: next } });
-    else onNavigate?.(id, next);
-  }
-
-  function handleRename(next: string) {
-    dispatchCommand?.({ kind: "patch-browser", nodeId: id, patch: { label: next } });
-  }
-
-  const handleViewportChange = useCallback(
-    (patch: BrowserNodePatch) => {
-      dispatchCommand?.({ kind: "patch-browser", nodeId: id, patch });
-    },
-    [dispatchCommand, id],
-  );
-
+  const [head, setHead] = useState<HTMLElement | null>(null);
+  const browser = canvasSlot(parentTerminalId || id);
+  const close = () => (dispatchCommand ? dispatchCommand({ kind: "close-node", nodeId: id }) : onClose?.(id));
   return (
     <CanvasNodeFrame
       kind="browser"
       selected={selected}
       minWidth={420}
       minHeight={320}
-      lodTier={lodTier}
-      glyph={<CanvasNodeGlyph label={displayName} tone="idle" />}
-      header={<></>}
       onResizeChange={setResizing}
+      header={
+        <div className="canvas-node-header canvas-browser-head">
+          <PaneGrip />
+          <div ref={setHead} className="canvas-browser-bar nodrag nopan nowheel" />
+          <div className="canvas-browser-acts nodrag">
+            {dispatchCommand && <CanvasNodeFocusAction className="cnh-act" onFocus={() => dispatchCommand({ kind: "focus-node", nodeId: id })} />}
+            <button type="button" className="cnh-act cnh-act--close pane-ctl" title="Close browser" aria-label="Close browser" onClick={close}>
+              <X size={13} aria-hidden />
+            </button>
+          </div>
+        </div>
+      }
     >
-      <BrowserNodeCard
-        browserNumber={browserNumber}
-        label={label}
-        pageTitle={pageTitle}
-        url={currentUrl}
-        browserState={browserState}
-        containerRef={containerRef}
-        onOpen={() => void openBrowser()}
-        onClose={handleClose}
-        onFocus={dispatchCommand ? () => dispatchCommand({ kind: "focus-node", nodeId: id }) : undefined}
-        onReload={() => void reloadBrowser()}
-        onBack={() => void backBrowser()}
-        onForward={() => void forwardBrowser()}
-        onNavigate={handleNavigate}
-        onRename={handleRename}
-        onAnnotate={toggleAnnotation}
-        annotationActive={annotationActive}
-        annotationDeliveryState={annotationDeliveryState}
-        annotationDeliveryReason={annotationDeliveryReason}
-        blockedNavigationUrl={blockedNavigationUrl}
-        nativeViewSuspended={nativeViewSuspended}
-        suspendReason={overlayBlocked ? "overlay" : "gesture"}
-        nativeErrorReason={nativeErrorReason}
-        viewportProfile={viewportProfile}
-        onViewportChange={handleViewportChange}
-        agentDriving={agentDriving}
-      />
+      <div className="canvas-browser-body nodrag nopan nowheel">
+        <PageRoomContext.Provider value={pages}>
+          {/* Wired to another terminal it is another browser. */}
+          {head && <CanvasBrowserStage key={browser} id={id} browser={browser} node={node} head={head} selected={Boolean(selected)} />}
+        </PageRoomContext.Provider>
+      </div>
     </CanvasNodeFrame>
   );
 });
+
+const OLD_SIZES = ["desktop", "tablet", "mobile"] as const;
+/** The size a board saved before the browser kept its own. */
+function oldView({ viewportMode, viewportOrientation }: CanvasBrowserNodeData) {
+  const mode = OLD_SIZES.find((size) => size === viewportMode);
+  return mode ? { mode, rotated: viewportOrientation === (mode === "desktop" ? "portrait" : "landscape"), zoom: 1 } : null;
+}
+
+function CanvasBrowserStage({ id, browser, node, head, selected }: { id: string; browser: string; node: CanvasBrowserNodeData; head: HTMLElement; selected: boolean }) {
+  const { parentTerminalId, parentRuntimePaneId, dispatchCommand } = node;
+  // Its tabs are kept by themselves; the board's address is for one that has none.
+  useState(() => {
+    if (!untouched(tabsOf(browser))) return;
+    startAt(browser, webAddress(node.url));
+    const view = oldView(node);
+    if (view) restoreLook(browser, { view, home: null });
+  });
+
+  // One way only: the board keeps where the browser is, for its name and for agents that ask.
+  const { tabs, on } = usePreviewTabs(browser);
+  const asked = tabs.find((tab) => tab.slot === on)?.url ?? null;
+  const page = usePage(on, asked);
+  const url = asked && (placeOf(page) ?? asked);
+  const { title } = page;
+  useEffect(() => {
+    const now: BrowserNodePatch = { url: url ?? "", state: url ? "active" : "disconnected", ...(title ? { pageTitle: title } : {}) };
+    // Only what is new: each patch draws the board again, and that makes a new `dispatchCommand`.
+    if (now.url === node.url && now.state === node.state && (!title || title === node.pageTitle)) return;
+    dispatchCommand?.({ kind: "patch-browser", nodeId: id, patch: now });
+  }, [dispatchCommand, id, url, title, node.url, node.state, node.pageTitle]);
+
+  const parentName = useStore(useCallback((flow) => {
+    const parent = parentTerminalId ? flow.nodeLookup.get(parentTerminalId) : undefined;
+    return parent?.type ? nodeDisplayName(parent.type, parent.data) : "";
+  }, [parentTerminalId]));
+  const agent = parentName || "Agent";
+  const working = useAgentAtWork(parentTerminalId, parentRuntimePaneId ?? parentTerminalId);
+  const target = useMemo<MessageTarget | null>(() => (parentTerminalId ? { nodeId: parentTerminalId, paneId: parentRuntimePaneId ?? parentTerminalId } : null), [parentTerminalId, parentRuntimePaneId]);
+  return (
+    <BrowserStage
+      browser={browser}
+      reader={{ kind: "terminal", id: parentTerminalId || id }}
+      agentName={agent}
+      agentOf={(_slot, who) => ({ name: who ?? agent, working })}
+      root={getActiveProjectRootDir() || undefined}
+      working={working}
+      shortcut={selected}
+      head={head}
+      tray={<BrowserNodeNotes owner={browser} agent={agent} target={target} />}
+      movable={false}
+      onNotes={(slot, report) => takeDesign({ slot, owner: browser, saveTo: id }, report)}
+      // It waits in the agent's prompt, so the human can add to it.
+      onAsk={target ? (text) => void sendToNode(target, text.replace(/\s*\n\s*/g, " "), false) : undefined}
+    />
+  );
+}

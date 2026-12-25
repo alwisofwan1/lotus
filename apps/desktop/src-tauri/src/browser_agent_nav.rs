@@ -18,10 +18,11 @@ use tokio::time::{Duration, Instant};
 
 use crate::browser_agent::tabs::{pick, said_no};
 use crate::browser_agent::{
-    admit, agent_color, agent_name, agents, allowed_here, ask, choose_target, current_page, no_answer, page_call,
+    admit, agent_color, agent_name, agents, ask, choose_target, current_page, no_answer, page_call,
     page_script, Admitted, Answer, AskKind, AskView, Refused,
 };
-use crate::browser_agent_policy::{self as policy, gate, Gate, Need, PAUSED};
+use crate::browser_agent::rules::Rules;
+use crate::browser_agent_policy::{self as policy, Need, PAUSED};
 use crate::browser_page_rpc::PageRpc;
 use crate::browser_preview::{normalize_browser_preview_url, targets};
 use crate::browser_targets::{origin_of, Reader};
@@ -197,11 +198,8 @@ pub async fn navigate<R: Runtime>(
     }
     // Checked before any browser opens.
     let dest = address(app, reader, &home, raw, req.target.as_deref())?;
-    let policy = policy::load();
     // The mode first, before any browser is opened for nothing.
-    if let Gate::Refuse(why) = gate(policy.mode, Need::Act, true, true, false) {
-        return Err((StatusCode::FORBIDDEN, why.into()));
-    }
+    Rules::of(reader).begin(Need::Act)?;
 
     let caller = pane_name.clone().or_else(|| home.name.clone()).unwrap_or_else(|| "Agent".into());
     let label = surface(app, reader, pane, &caller, req.target.as_deref()).await?;
@@ -216,7 +214,7 @@ pub async fn navigate<R: Runtime>(
     };
     let site = policy::site_of(&dest).unwrap_or_else(|| dest.to_string());
     // A file is inside the agent's own folder (`local_file`), which it can read anyway.
-    let approved = dest.scheme() == "file" || policy::is_trusted(&policy, &dest) || allowed_here(app, &label, &dest);
+    let approved = dest.scheme() == "file" || Rules::at(app, &label).open_to(app, &label, &dest);
     let mut grant = false;
     if !approved {
         let view = AskView {
@@ -443,7 +441,7 @@ pub async fn wait_for<R: Runtime>(
 }
 
 fn may_read<R: Runtime>(app: &AppHandle<R>, label: &str, page: &Url) -> bool {
-    policy::is_trusted(&policy::load(), page) || allowed_here(app, label, page)
+    Rules::at(app, label).open_to(app, label, page)
 }
 
 /// One look at the page: its `readyState`, and whether a text is there. `None`: no answer (a page

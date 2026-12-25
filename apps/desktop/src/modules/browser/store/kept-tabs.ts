@@ -31,7 +31,7 @@ interface KeptBrowser {
 
 const isPage = (page: unknown): page is PageId => {
   const it = page as PageId | null;
-  return typeof it === "object" && it !== null && (it.place === "chat" || it.place === "code") && typeof it.id === "string" && typeof it.agent === "boolean";
+  return typeof it === "object" && it !== null && ["chat", "code", "canvas"].includes(it.place) && typeof it.id === "string" && typeof it.agent === "boolean";
 };
 const isTab = (tab: unknown): tab is KeptTab => {
   const it = tab as KeptTab | null;

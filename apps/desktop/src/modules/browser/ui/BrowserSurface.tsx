@@ -55,6 +55,8 @@ interface BrowserSurfaceProps {
   barSlot?: Element | null;
   /** Drawn in the bar before Pick (a Code pane's link chip). */
   barExtra?: ReactNode;
+  /** A row under the bar. */
+  tray?: ReactNode;
   /** ⌘⇧C toggles picking here; false when another browser on screen owns the shortcut. */
   shortcut?: boolean;
   /** The agent(s) next to this browser, who may use it as Settings › Browser allows (steps 7, 7b); absent = no eye. */
@@ -71,8 +73,8 @@ interface BrowserSurfaceProps {
   onShown?: (page: ShownPage | null) => void;
 }
 
-/** One Lotus Browser: its bar and its page. Chat's Preview and Code's Browser pane both draw it. */
-export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes, working = false, active: asked = true, barSlot, barExtra, shortcut = true, reader, agentName = "Agent", onOpenBeside, moveTo, onAsk, onShown }: BrowserSurfaceProps) {
+/** One Lotus Browser: its bar and its page. Chat's Preview, Code's Browser pane and a Canvas browser all draw it. */
+export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes, working = false, active: asked = true, barSlot, barExtra, tray, shortcut = true, reader, agentName = "Agent", onOpenBeside, moveTo, onAsk, onShown }: BrowserSurfaceProps) {
   // A hidden mode or parked shell keeps this mounted at opacity 0; the native browser must park too.
   const active = useSurfaceVisible() && asked;
   const { dialog } = usePage(slot, url);
@@ -114,7 +116,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
   }, [barEl]);
 
   // The agent opens an address as if it was typed in the bar.
-  const agent = useBrowserAgent(slot, reader, Boolean(url), agentName, here, actions.go);
+  const agent = useBrowserAgent(slot, reader, Boolean(url), agentName, here, actions.go, native.away);
   // Problems are for a page the human builds: a public site gets no chip, no panel and no reads.
   const devPage = isDevAddress(here);
   const logs = usePageLogs(slot, devPage && active && !waiting && !error);
@@ -151,7 +153,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
   usePageEvent("agentView", slot, ({ id, view: change }) => {
     const next = applyViewChange(pageOf(slot).view, change);
     setView(next);
-    const size = viewportCssSize(next, box.current?.getBoundingClientRect() ?? { width: 0, height: 0 });
+    const size = viewportCssSize(next, native.size());
     answerBrowserAgentView(id, { mode: next.mode, rotated: next.rotated, zoom: next.mode === "auto" ? next.zoom : "fit", ...size }).catch((reason: unknown) => console.warn("[Preview]", reason));
   });
   // ⌘F pressed inside the page: the page has the keyboard, so it tells Rust, which tells us.
@@ -266,6 +268,7 @@ export function BrowserSurface({ slot, url, root, detected, onNavigate, onNotes,
     <section className="chat-stage" aria-label="Preview">
       {barSlot ? createPortal(bar, barSlot) : bar}
       {strip && !stripInline && <div className="chat-stage-tray">{strip}</div>}
+      {tray}
       <BrowserAgentAskBar agent={agent} />
       <div ref={box} className="chat-stage-page" data-empty={!url || undefined} data-device={Boolean(framed) || undefined}>
         {framed && (

@@ -26,12 +26,18 @@ pub struct Caller {
     pub caller_chat_id: Option<String>,
     #[serde(default)]
     pub caller_pane_id: Option<String>,
+    /// `AGENT_CANVAS_TERMINAL_ID`: an agent on a Canvas.
+    #[serde(default)]
+    pub caller_terminal_id: Option<String>,
 }
 
 fn reader_of(state: &SharedState, caller: &Caller) -> Reader {
     let clean = |v: &Option<String>| v.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    if let Some(terminal) = clean(&caller.caller_terminal_id) {
+        return Reader { terminal: Some(terminal), ..Reader::default() };
+    }
     let pane = clean(&caller.caller_pane_id);
-    Reader { chat: clean(&caller.caller_chat_id), workspace: pane.as_deref().and_then(|pane| state.workspace_of_pane(pane)), pane }
+    Reader { terminal: None, chat: clean(&caller.caller_chat_id), workspace: pane.as_deref().and_then(|pane| state.workspace_of_pane(pane)), pane }
 }
 
 /// The caller's folder and name, for a page Lotus opens with no bar (`browser_agent_nav::Home`).

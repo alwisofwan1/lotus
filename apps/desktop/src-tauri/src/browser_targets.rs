@@ -10,16 +10,6 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::Url;
 
-/// Who a browser belongs to. This decides its cookie jar and where a pick from it goes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Owner {
-    /// A Chat or Code Preview. Its picks go to `browser_preview_emit_annotation`.
-    Preview,
-    /// A Canvas Browser node paired with a terminal. Its picks go to
-    /// `emit_canvas_browser_annotation`, which needs the terminal id.
-    Canvas { terminal_id: String },
-}
-
 /// A cookie and storage jar. Decided 2026-12-01: the jars stay apart, so a login made in a
 /// Preview is never handed to an agent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,15 +20,6 @@ pub enum Jar {
     Agent,
 }
 
-impl Owner {
-    pub fn jar(&self) -> Jar {
-        match self {
-            Owner::Preview => Jar::User,
-            Owner::Canvas { .. } => Jar::Agent,
-        }
-    }
-}
-
 /// One embedded browser.
 ///
 /// A hidden WKWebView (`setHidden`) still takes file drags on macOS: a chat's hidden Preview
@@ -46,7 +27,6 @@ impl Owner {
 /// also parks it out of the window, and `bounds` keeps where it goes back to.
 #[derive(Debug, Clone)]
 struct Target {
-    owner: Owner,
     bounds: BrowserPreviewBounds,
     parked: bool,
     /// An agent last used it while parked: it runs at full speed off-window until this is old.
@@ -65,6 +45,8 @@ struct Target {
 pub enum Grantee {
     Chat(String),
     Workspace(String),
+    /// The agent of one Canvas terminal: its browser node is wired to it.
+    Terminal(String),
 }
 
 /// A human's "let the agent read this page", for one site (decided 2026-12-01, option A): it ends
@@ -76,11 +58,13 @@ pub struct ReadGrant {
     pub origin: String,
 }
 
-/// An agent asking: the chat it runs in, and the Code workspace its pane is in.
+/// An agent asking: the chat, the Code workspace or the Canvas terminal it runs in.
 #[derive(Debug, Clone, Default)]
 pub struct Reader {
     pub chat: Option<String>,
     pub workspace: Option<String>,
+    /// The Canvas terminal it runs in; it then has no other browser.
+    pub terminal: Option<String>,
     /// The agent's own pane: a Code workspace has more than one agent.
     pub pane: Option<String>,
 }
@@ -105,11 +89,10 @@ impl BrowserTargetRegistry {
     }
 
     /// A new browser was added at `bounds` and sent to `url`. Nothing has committed yet.
-    pub fn opened(&self, label: &str, owner: Owner, bounds: BrowserPreviewBounds, url: Url) {
+    pub fn opened(&self, label: &str, bounds: BrowserPreviewBounds, url: Url) {
         self.lock().insert(
             label.to_string(),
             Target {
-                owner,
                 bounds,
                 parked: false,
                 awake: None,
@@ -130,7 +113,7 @@ impl BrowserTargetRegistry {
             let notified = self.opened_signal.notified();
             tokio::pin!(notified);
             notified.as_mut().enable();
-            if self.owner(label).is_some() {
+            if self.is_open(label) {
                 return true;
             }
             if tokio::time::timeout_at(deadline, notified).await.is_err() {
@@ -139,22 +122,8 @@ impl BrowserTargetRegistry {
         }
     }
 
-    /// Every open Canvas browser: its terminal and the address it was last sent to.
-    pub fn canvas_browsers(&self) -> Vec<(String, Option<Url>)> {
-        let mut found: Vec<(String, Option<Url>)> = self
-            .lock()
-            .values()
-            .filter_map(|target| match &target.owner {
-                Owner::Canvas { terminal_id } => Some((terminal_id.clone(), target.url.clone())),
-                Owner::Preview => None,
-            })
-            .collect();
-        found.sort_by(|a, b| a.0.cmp(&b.0));
-        found
-    }
-
-    pub fn owner(&self, label: &str) -> Option<Owner> {
-        self.lock().get(label).map(|target| target.owner.clone())
+    pub fn is_open(&self, label: &str) -> bool {
+        self.lock().contains_key(label)
     }
 
     /// An open browser was sent to a new address. Nothing from it has committed yet.
@@ -165,16 +134,10 @@ impl BrowserTargetRegistry {
         }
     }
 
-    /// A page load event. `started` is WebKit's commit: from then on the page has an address
-    /// Reload can repeat. Returns whether to put the pick overlay back on the new document.
-    pub fn page_load(&self, label: &str, started: bool) -> bool {
-        match self.lock().get_mut(label) {
-            Some(target) if started => {
-                target.committed = true;
-                false
-            }
-            Some(target) => target.picking,
-            None => false,
+    /// WebKit committed a page: from now on it has an address Reload can repeat.
+    pub fn page_committed(&self, label: &str) {
+        if let Some(target) = self.lock().get_mut(label) {
+            target.committed = true;
         }
     }
 
@@ -188,9 +151,7 @@ impl BrowserTargetRegistry {
     /// place off-window and takes them when shown again.
     pub fn set_bounds(&self, label: &str, bounds: BrowserPreviewBounds) -> bool {
         let mut targets = self.lock();
-        // Only a Preview is placed before it is known here (an older open, before this registry).
         let target = targets.entry(label.to_string()).or_insert(Target {
-            owner: Owner::Preview,
             bounds,
             parked: false,
             awake: None,
@@ -264,12 +225,12 @@ impl BrowserTargetRegistry {
         self.lock().remove(label);
     }
 
-    /// Lets `grantee` read a Chat or Code browser on the site of `page`. Refused for a Canvas
-    /// browser (its agent drives it already), and for a page with no real origin.
+    /// Lets `grantee` read a browser on the site of `page`. Refused for a page with no real
+    /// origin.
     pub fn grant_read(&self, label: &str, grantee: Grantee, page: &Url) -> Option<ReadGrant> {
         let origin = origin_of(page)?;
         let mut targets = self.lock();
-        let target = targets.get_mut(label).filter(|t| t.owner == Owner::Preview)?;
+        let target = targets.get_mut(label)?;
         let grant = ReadGrant { grantee, origin };
         target.read_grant = Some(grant.clone());
         Some(grant)
@@ -313,7 +274,7 @@ mod tests {
 
     fn opened() -> BrowserTargetRegistry {
         let registry = BrowserTargetRegistry::default();
-        registry.opened(LABEL, Owner::Preview, bounds(0.0), url("http://localhost:3000/"));
+        registry.opened(LABEL, bounds(0.0), url("http://localhost:3000/"));
         registry
     }
 
@@ -355,17 +316,14 @@ mod tests {
     fn reload_after_a_failed_first_load_loads_the_address_again() {
         let registry = opened();
         assert_eq!(registry.reload_address(LABEL), Some(url("http://localhost:3000/")));
-        // The finished event of a failed load does not commit.
-        assert!(!registry.page_load(LABEL, false));
-        assert!(registry.reload_address(LABEL).is_some());
-        registry.page_load(LABEL, true);
+        registry.page_committed(LABEL);
         assert_eq!(registry.reload_address(LABEL), None, "a committed page uses WebKit's reload");
     }
 
     #[test]
     fn navigate_waits_for_the_new_page_to_commit() {
         let registry = opened();
-        registry.page_load(LABEL, true);
+        registry.page_committed(LABEL);
         registry.navigated(LABEL, url("http://localhost:5173/"));
         assert_eq!(registry.reload_address(LABEL), Some(url("http://localhost:5173/")));
     }
@@ -391,38 +349,6 @@ mod tests {
     }
 
     #[test]
-    fn the_overlay_goes_back_on_each_new_document_while_picking() {
-        let registry = opened();
-        assert!(!registry.page_load(LABEL, false));
-        registry.set_picking(LABEL, true);
-        assert!(!registry.page_load(LABEL, true), "the overlay waits for the document to finish");
-        assert!(registry.page_load(LABEL, false));
-    }
-
-    #[test]
-    fn each_owner_keeps_its_own_jar() {
-        assert_eq!(Owner::Preview.jar(), Jar::User);
-        assert_eq!(Owner::Canvas { terminal_id: "node-1".into() }.jar(), Jar::Agent);
-        let registry = BrowserTargetRegistry::default();
-        let canvas = Owner::Canvas { terminal_id: "node-1".into() };
-        registry.opened("canvas-browser-node-1", canvas.clone(), bounds(0.0), url("https://example.com/"));
-        assert_eq!(registry.owner("canvas-browser-node-1"), Some(canvas));
-        assert_eq!(registry.owner("never-opened"), None);
-    }
-
-    #[test]
-    fn canvas_browsers_lists_only_canvas_ones() {
-        let registry = opened();
-        let canvas = Owner::Canvas { terminal_id: "term.1".into() };
-        registry.opened("canvas-browser-term_1", canvas, bounds(0.0), url("http://localhost:5173/"));
-        assert_eq!(
-            registry.canvas_browsers(),
-            vec![("term.1".to_string(), Some(url("http://localhost:5173/")))],
-            "the terminal id as given, not the label's cleaned form"
-        );
-    }
-
-    #[test]
     fn a_read_grant_covers_one_site_and_ends_on_another() {
         let registry = opened();
         let chat = Grantee::Chat("chat-1".into());
@@ -438,12 +364,9 @@ mod tests {
     }
 
     #[test]
-    fn a_canvas_browser_or_a_page_without_origin_takes_no_grant() {
+    fn a_page_without_origin_takes_no_grant() {
         let registry = opened();
-        let canvas = Owner::Canvas { terminal_id: "t".into() };
-        registry.opened("canvas-browser-t", canvas, bounds(0.0), url("http://localhost:3000/"));
         let chat = Grantee::Chat("c".into());
-        assert_eq!(registry.grant_read("canvas-browser-t", chat.clone(), &url("http://localhost:3000/")), None);
         assert_eq!(registry.grant_read(LABEL, chat.clone(), &url("about:blank")), None);
         assert_eq!(registry.grant_read("never-opened", chat, &url("http://localhost:3000/")), None);
     }
@@ -452,7 +375,7 @@ mod tests {
     fn reopening_a_browser_drops_its_grant() {
         let registry = opened();
         registry.grant_read(LABEL, Grantee::Chat("c".into()), &url("http://localhost:3000/"));
-        registry.opened(LABEL, Owner::Preview, bounds(0.0), url("http://localhost:3000/"));
+        registry.opened(LABEL, bounds(0.0), url("http://localhost:3000/"));
         assert_eq!(registry.read_grant(LABEL), None);
     }
 
@@ -464,7 +387,7 @@ mod tests {
             tokio::spawn(async move { registry.wait_until_open(LABEL, std::time::Duration::from_secs(5)).await })
         };
         tokio::task::yield_now().await;
-        registry.opened(LABEL, Owner::Preview, bounds(0.0), url("http://localhost:3000/"));
+        registry.opened(LABEL, bounds(0.0), url("http://localhost:3000/"));
         assert!(waiter.await.unwrap());
         // Open already: no wait at all.
         assert!(registry.wait_until_open(LABEL, std::time::Duration::ZERO).await);
@@ -473,7 +396,7 @@ mod tests {
     #[tokio::test]
     async fn waiting_for_a_browser_that_never_opens_gives_up() {
         let registry = BrowserTargetRegistry::default();
-        registry.opened("another", Owner::Preview, bounds(0.0), url("http://localhost:3000/"));
+        registry.opened("another", bounds(0.0), url("http://localhost:3000/"));
         assert!(!registry.wait_until_open(LABEL, std::time::Duration::from_millis(30)).await);
     }
 

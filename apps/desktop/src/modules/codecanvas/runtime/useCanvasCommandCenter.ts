@@ -2,7 +2,8 @@ import { useCallback, useRef } from "react";
 import type { Edge, Node, ReactFlowInstance, XYPosition } from "@xyflow/react";
 import { closeTerminalSession } from "@/modules/codespace/services/terminal-session-registry";
 import { resetTerminalActivity } from "@/modules/codespace/services/terminal-activity-registry";
-import { navigateCanvasBrowser } from "@/lib/tauri/canvas-browser";
+import { reloadEmbeddedBrowserPreview } from "@/lib/tauri/browser-preview";
+import { openAddress } from "@/modules/browser/store/preview-tabs-store";
 import type { AgentRunnerType } from "@/lib/agent-runtime";
 import type { AgentDefinition, CanvasSkillPreview, SmartConvertDraft, TaskDispatchMode } from "../types/canvas";
 import { deriveSkillPreviewFocusChain } from "../services/canvas-focus-chain";
@@ -10,7 +11,7 @@ import { getCanvasBehaviorSettings } from "../hooks/useCanvasBehaviorSettings";
 import { shouldTidyOnMutation } from "../services/canvas-tidy-trigger";
 import { CANVAS_MOTION, canvasMotionEnabled } from "../services/canvas-motion";
 import { DEFAULT_NOTE_SIZE } from "../services/canvas-node-placement";
-import { resolveCanvasBrowserPairIdentity } from "../services/canvas-browser-pair";
+import { browserOfNode, openForTerminal, pairedBrowserNode, slotOnScreen, webAddress } from "../services/canvas-browser";
 
 /**
  * Auto-focus a freshly-created node only when it won't fight the auto-tidy. When `tidyOnOpen`
@@ -32,7 +33,6 @@ import {
   centerSpawnBurstOffset,
   centeredSpawnPosition,
 } from "../services/canvas-spawn-position";
-import { planCanvasBrowserControl } from "../services/canvas-browser-control";
 import { type DrawApplication } from "../services/agent-draw/canvas-draw-runtime";
 import { measureDiagramLabel } from "../services/agent-draw/measure-label";
 import { planDiagramDraw } from "../services/agent-draw/diagram-draw-plan";
@@ -206,9 +206,7 @@ export function useCanvasCommandCenter({
         return { nodeId };
       }
       case "toggle-browser": {
-        const browserNode = nodes.find(
-          (node) => node.type === "browser" && edges.some((edge) => edge.source === command.terminalId && edge.target === node.id),
-        );
+        const browserNode = pairedBrowserNode(command.terminalId, { nodes, edges });
         if (browserNode) {
           closeBrowserNode(browserNode.id);
           return { nodeId: browserNode.id };
@@ -217,60 +215,33 @@ export function useCanvasCommandCenter({
         return { nodeId };
       }
       case "open-browser-for-terminal": {
-        const plan = planCanvasBrowserControl(
-          { kind: "open-or-focus", terminalId: command.terminalId, url: command.url },
-          { nodes, edges },
-        );
-        if (plan.kind === "spawn") {
-          return { nodeId: spawnBrowserNode(plan.terminalId, plan.url) };
-        }
-        if (plan.kind === "focus") {
-          focusNode(plan.nodeId);
-          return { nodeId: plan.nodeId };
-        }
-        if (plan.kind === "activate") {
-          patchNodeData(plan.nodeId, { url: plan.url, state: "loading" });
-          focusNode(plan.nodeId);
-          return { nodeId: plan.nodeId };
-        }
-        if (plan.kind === "navigate") {
-          patchNodeData(plan.nodeId, { url: plan.url, state: "active" });
-          focusNode(plan.nodeId);
-          void navigateCanvasBrowser(plan.nativeBrowserId, plan.url).catch((err: unknown) => {
-            console.warn("[canvas-browser-control] navigate failed", err);
-          });
-          return { nodeId: plan.nodeId };
-        }
-        // plan.kind === "ignore": the target terminal isn't a node in this project — do nothing.
-        return {};
+        const paired = pairedBrowserNode(command.terminalId, { nodes, edges }) !== null;
+        const nodeId = openForTerminal(command.terminalId, command.url, { nodes, edges }, spawnBrowserNode);
+        // Not a terminal of this project: nothing to do.
+        if (!nodeId) return {};
+        if (paired) focusNode(nodeId);
+        return { nodeId };
       }
       case "navigate-browser-node": {
         const browserNode = nodes.find((node) => node.id === command.nodeId && node.type === "browser");
         if (!browserNode) {
-          console.warn("[canvas-browser-control] browser node not found", command.nodeId);
+          console.warn("[canvas] browser node not found", command.nodeId);
           return {};
         }
-        const dataParentTerminalId =
-          typeof browserNode.data?.parentTerminalId === "string" ? browserNode.data.parentTerminalId : null;
-        const edgeParentTerminalId = edges.find((edge) => edge.target === command.nodeId)?.source ?? null;
-        const { nativeBrowserId } = resolveCanvasBrowserPairIdentity(command.nodeId, dataParentTerminalId ?? edgeParentTerminalId);
-        const state = typeof browserNode.data?.state === "string" ? browserNode.data.state : "disconnected";
-        patchNodeData(command.nodeId, { url: command.url, state: state === "active" ? "active" : "loading" });
+        const address = webAddress(command.url);
+        if (address) openAddress(browserOfNode(browserNode, edges), address);
         focusNode(command.nodeId);
-        if (state === "active") {
-          void navigateCanvasBrowser(nativeBrowserId, command.url).catch((err: unknown) => {
-            console.warn("[canvas-browser-control] navigate failed", err);
-          });
-        }
         return { nodeId: command.nodeId };
       }
       case "patch-node":
         patchNodeData(command.nodeId, command.patch);
         return { nodeId: command.nodeId };
-      case "recover-browser":
-        patchNodeData(command.nodeId, { state: "loading" });
+      case "recover-browser": {
+        const browserNode = nodes.find((node) => node.id === command.nodeId && node.type === "browser");
+        if (browserNode) void reloadEmbeddedBrowserPreview(slotOnScreen(browserNode)).catch((error: unknown) => console.warn("[canvas] browser reload failed", error));
         focusNode(command.nodeId);
         return { nodeId: command.nodeId };
+      }
       case "recover-terminal": {
         const node = nodes.find((candidate) => candidate.id === command.nodeId);
         const oldPaneId = typeof node?.data?.runtimePaneId === "string" ? node.data.runtimePaneId : command.nodeId;

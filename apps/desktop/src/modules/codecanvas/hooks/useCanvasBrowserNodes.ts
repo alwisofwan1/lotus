@@ -1,6 +1,7 @@
 import { useCallback, useRef } from "react";
 import type { Edge, Node } from "@xyflow/react";
 import { buildCanvasWireEdge } from "../services/canvas-wire-style";
+import { endBrowsersOf } from "../services/canvas-browser";
 import { browserNode } from "../services/canvas-node-factory";
 import { cascadePosition, childPositionRightOf, DEFAULT_BROWSER_SIZE } from "../services/canvas-node-placement";
 
@@ -58,7 +59,9 @@ export function useCanvasBrowserNodes({
 
   const closeBrowserNode = useCallback(
     (nodeId: string) => {
-      const nextEdges = edgesRef.current.filter(
+      const gone = nodesRef.current.filter((n) => n.id === nodeId);
+      const wires = edgesRef.current;
+      const nextEdges = wires.filter(
         (e) => e.source !== nodeId && e.target !== nodeId,
       );
       setEdges(nextEdges);
@@ -67,8 +70,9 @@ export function useCanvasBrowserNodes({
         autosaveRef.current(next, nextEdges);
         return next;
       });
+      endBrowsersOf(gone, wires);
     },
-    [edgesRef, setEdges, setNodes, autosaveRef],
+    [nodesRef, edgesRef, setEdges, setNodes, autosaveRef],
   );
 
   const spawnStandaloneBrowserNode = useCallback(

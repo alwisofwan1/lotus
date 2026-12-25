@@ -105,7 +105,6 @@ const KNOWN_UNPERMITTED: &[&str] = &[
     "editor_rename_entry",
     "editor_rename_entry_ssh",
     "browser_preview_emit_annotation",
-    "emit_canvas_browser_tool_result",
 ];
 
 /// Permitted but no longer registered: dead text in the manifest, harmless, and the same two

@@ -26,20 +26,11 @@ export interface CanvasViewportZoomBounds {
   maxZoom: number;
 }
 
-export interface CanvasNativeOverlayPolicyInput {
-  dragging?: boolean;
-  resizing?: boolean;
-  lodTier: CanvasLodTier;
-  /** A blocking DOM overlay (modal, dialog, menu) is open above the canvas. */
-  overlayBlocked?: boolean;
-}
-
 export interface CanvasNativeBrowserBounds {
   x: number;
   y: number;
   width: number;
   height: number;
-  zoomFactor?: number;
   parked?: boolean;
 }
 
@@ -50,11 +41,8 @@ export interface CanvasRectLike {
   bottom: number;
 }
 
-export const CANVAS_BROWSER_FALLBACK_BOUNDS: CanvasNativeBrowserBounds = { x: 0, y: 0, width: 640, height: 480 };
 export const CANVAS_BROWSER_PARKED_BOUNDS: CanvasNativeBrowserBounds = { x: -10000, y: -10000, width: 1, height: 1, parked: true };
-export const CANVAS_NATIVE_WEBVIEW_SAFE_INSET = 8;
 export const CANVAS_NATIVE_WEBVIEW_MIN_VISIBLE_SIZE = 8;
-export const CANVAS_BROWSER_BOUNDS_EPSILON = 0.5;
 export const CANVAS_BROWSER_BOUNDS_SYNC_THROTTLE_MS = 32;
 
 const DEFAULT_ZOOM_BOUNDS: CanvasViewportZoomBounds = {
@@ -132,30 +120,16 @@ function roundBrowserBound(value: number): number {
   return Math.round(value * 2) / 2;
 }
 
-export function areCanvasBrowserBoundsEquivalent(
-  previous: CanvasNativeBrowserBounds | null,
-  next: CanvasNativeBrowserBounds,
-): boolean {
-  if (!previous) return false;
-  return Math.abs(previous.x - next.x) < CANVAS_BROWSER_BOUNDS_EPSILON &&
-    Math.abs(previous.y - next.y) < CANVAS_BROWSER_BOUNDS_EPSILON &&
-    Math.abs(previous.width - next.width) < CANVAS_BROWSER_BOUNDS_EPSILON &&
-    Math.abs(previous.height - next.height) < CANVAS_BROWSER_BOUNDS_EPSILON &&
-    Math.abs((previous.zoomFactor ?? 1) - (next.zoomFactor ?? 1)) < 0.005;
-}
-
 export function canvasNativeBrowserBoundsFromRects(
   nodeRect: CanvasRectLike,
   clipRect: CanvasRectLike,
   viewportRect: CanvasRectLike,
 ): CanvasNativeBrowserBounds {
-  // Tauri child WebViews sit above the DOM. Keep a small matte around the native
-  // surface so ReactFlow's resize rails remain reachable and the WebView never
-  // covers the node chrome during rapid zoom/pan/resize gestures.
-  const left = Math.max(nodeRect.left + CANVAS_NATIVE_WEBVIEW_SAFE_INSET, viewportRect.left, clipRect.left);
-  const top = Math.max(nodeRect.top + CANVAS_NATIVE_WEBVIEW_SAFE_INSET, viewportRect.top, clipRect.top);
-  const right = Math.min(nodeRect.right - CANVAS_NATIVE_WEBVIEW_SAFE_INSET, viewportRect.right, clipRect.right);
-  const bottom = Math.min(nodeRect.bottom - CANVAS_NATIVE_WEBVIEW_SAFE_INSET, viewportRect.bottom, clipRect.bottom);
+  // The page's box leaves room in the node for the resize rails (styles/canvas/browser-node.css).
+  const left = Math.max(nodeRect.left, viewportRect.left, clipRect.left);
+  const top = Math.max(nodeRect.top, viewportRect.top, clipRect.top);
+  const right = Math.min(nodeRect.right, viewportRect.right, clipRect.right);
+  const bottom = Math.min(nodeRect.bottom, viewportRect.bottom, clipRect.bottom);
   const width = right - left;
   const height = bottom - top;
 
@@ -311,26 +285,4 @@ export function canvasBrowserBoundsSyncDelayMs(nowMs: number, lastSyncMs: number
   if (lastSyncMs == null) return 0;
   if (!Number.isFinite(nowMs) || !Number.isFinite(lastSyncMs)) return 0;
   return Math.max(0, CANVAS_BROWSER_BOUNDS_SYNC_THROTTLE_MS - (nowMs - lastSyncMs));
-}
-
-/** Backoff schedule (ms) for retrying a failed park. Returns null once retries are exhausted. */
-export const CANVAS_PARK_RETRY_DELAYS_MS: readonly number[] = [50, 150, 400];
-
-export function canvasParkRetryDelayMs(attempt: number): number | null {
-  if (!Number.isInteger(attempt) || attempt < 0) return null;
-  return CANVAS_PARK_RETRY_DELAYS_MS[attempt] ?? null;
-}
-
-export function shouldSuspendCanvasNativeOverlay({ dragging, resizing, lodTier, overlayBlocked }: CanvasNativeOverlayPolicyInput): boolean {
-  return Boolean(dragging || resizing || lodTier !== "full" || overlayBlocked);
-}
-
-/**
- * When a native browser WebView is parked for a blocking overlay, keyboard focus may still live in
- * that child WebView — so the overlay's own key handlers (e.g. Escape to close) never fire. Return
- * focus to the main WebView, but only for overlay parks (not transient gesture/LOD parks) and only
- * when a live browser could actually be holding focus.
- */
-export function shouldReturnFocusToMainWebview(input: { overlayBlocked: boolean; browserActive: boolean }): boolean {
-  return input.overlayBlocked && input.browserActive;
 }

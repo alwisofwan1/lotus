@@ -229,7 +229,7 @@ export async function setEmbeddedBrowserPreviewVisible(slot: string, visible: bo
 /** The part of the page to keep, in CSS pixels of the viewport it was measured against. */
 /** Whose a browser is (`PageId` in browser_pages.rs). */
 export interface BrowserPageId {
-  place: "chat" | "code";
+  place: "chat" | "code" | "canvas";
   id: string;
   agent: boolean;
   /** Which agent, by its pane (Code). */
@@ -370,15 +370,15 @@ export async function listenBrowserPreviewLoad(
 
 // ─── An agent reads this browser (audit step 7, read only) ───────────────────
 
-/** Who may read: the agent of one chat, or the agents of one Code workspace. */
+/** Who may read: the agent of one chat, the agents of one Code workspace, or the one in a Canvas terminal. */
 export interface BrowserReader {
-  kind: "chat" | "workspace";
+  kind: "chat" | "workspace" | "terminal";
   id: string;
 }
 
 export interface BrowserReadGrant {
   label: string;
-  granteeKind: "chat" | "workspace";
+  granteeKind: BrowserReader["kind"];
   granteeId: string;
   /** `scheme://host[:port]`: the grant ends when the browser goes to another one. */
   origin: string;
@@ -557,6 +557,8 @@ export interface BrowserAgentTabsRequest {
   id: string;
   chat: string | null;
   workspace: string | null;
+  /** Its Canvas terminal. */
+  terminal: string | null;
   /** The agent's own pane, in Code. */
   paneId: string | null;
   /** What it calls itself. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { splitPage, withPage } from "../page-context";
-import { agentSlot, agentTabSlot, browserOfSlot, chatOfSlot, chatSlot, codeAgentSlot, codeSlot, isAgentSlot, isCodeSlot, pageIdOf } from "../page-id";
+import { agentSlot, agentTabSlot, browserOfSlot, chatOfSlot, chatSlot, codeAgentSlot, codeSlot, isAgentSlot, isChatSlot, pageIdOf } from "../page-id";
 import { addressName, addTab, agentColour, agentIn, closeTab, firstTabs, goTo, openIn, reopen, select, tabsAgain } from "../preview-tabs";
 
 const CHAT = "0a1b-22";
@@ -17,7 +17,7 @@ describe("preview tabs", () => {
     // A Code pane whose name ends as an agent's tab does.
     const pane = codeSlot("my-agent");
     expect(chatOfSlot(pane)).toBe(`${pane}-in-code`);
-    expect([isAgentSlot(pane), isCodeSlot(pane), isAgentSlot("nobody-agent")]).toEqual([false, true, false]);
+    expect([isAgentSlot(pane), isChatSlot(pane), isAgentSlot("nobody-agent")]).toEqual([false, false, false]);
   });
 
   it("gives each agent in a Code pane its own tab, and the pane more than one", () => {

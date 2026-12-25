@@ -12,8 +12,8 @@ const eslintConfig = defineConfig([
     ignores: ["**/__tests__/**"],
     rules: {
       "no-restricted-imports": ["error", { patterns: [{
-        regex: "^@/modules/(chat/(?!domain/thread-event$|runtime/chat-runtime-client$)|workspace-shell/(?!hooks/useCodeVoice$|services/code-voice-transcript$)|codespace/)",
-        message: "modules/browser serves Chat and Code: take what you need as a prop.",
+        regex: "^@/modules/(chat/(?!domain/thread-event$|runtime/chat-runtime-client$)|workspace-shell/(?!hooks/useCodeVoice$|services/code-voice-transcript$)|codespace/|codecanvas/(?!hooks/useVoice(Accuracy|Input)Settings$))",
+        message: "modules/browser serves Chat, Code and Canvas: take what you need as a prop.",
       }] }],
     },
   },

@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
-import { viewportFrame, type ViewportFrame } from "@/lib/browser-viewport";
+import type { ViewportFrame } from "@/lib/browser-viewport";
 import {
   browserPreviewReachable,
   captureEmbeddedBrowserPreview,
@@ -15,6 +15,7 @@ import { pageIdOf } from "../domain/page-id";
 import { hostOf } from "../domain/preview";
 import { sizesBusy } from "../store/page-sizes-store";
 import { askPage, isLivePage, markPageShown, pageFailed, pageOf, pageOpened, patchPage, usePage, usePagesReady, type Page } from "../store/pages";
+import { PageRoomContext, placePage } from "./page-room";
 import { useCovered } from "./use-covered";
 
 // The page is a native browser drawn over the window: it is placed, never animated, and hidden
@@ -58,6 +59,10 @@ export interface NativePage {
   still: string | null;
   /** The device frame inside the box, relative to it; null in Auto. */
   device: ViewportFrame | null;
+  /** Its box is in a part of the board nobody sees now: the page is hidden and may be closed to save memory. */
+  away: boolean;
+  /** The size of its box, as the page is laid out. */
+  size: () => { width: number; height: number };
   /** Opens the address again. */
   again: () => void;
 }
@@ -79,35 +84,33 @@ export function useNativePage({ slot, url, root, active, aside, sizing }: Native
     setStill(null);
   }
   useLayoutEffect(() => askPage(slot, url), [slot, url]);
-  const covered = useCovered(box) || aside;
+  const { room, parked } = useContext(PageRoomContext);
+  // In a place that moves, nothing loads before it is known to be in view.
+  const [away, setAway] = useState(room !== null);
+  const near = active && !away;
+  const covered = useCovered(box) || aside || parked;
   const ready = usePagesReady();
 
-  /** The box, or the device frame inside it: where the native page goes, and its zoom. */
-  const placement = useCallback(() => {
-    const r = box.current!.getBoundingClientRect();
-    const room = { x: Math.max(0, r.x), y: Math.max(0, r.y), width: Math.max(120, r.width), height: Math.max(120, r.height) };
-    const { mode, rotated, zoom } = pageOf(slot).view;
-    const frame = viewportFrame(mode, rotated, room);
-    return frame
-      ? { bounds: { x: frame.x, y: frame.y, width: Math.max(120, frame.width), height: Math.max(120, frame.height) }, zoom: frame.scale, frame: { ...frame, x: frame.x - room.x, y: frame.y - room.y } }
-      : { bounds: room, zoom, frame: null };
-  }, [slot]);
-  /** Moves the native page to its box (or frame) and sets its zoom. */
-  const place = useCallback(() => {
-    if (!box.current || sizesBusy(slot)) return Promise.resolve();
-    const { bounds, zoom, frame } = placement();
+  /** Where the native page goes, and its zoom; null while its box is out of view. */
+  const placement = useCallback(() => placePage(box.current!, pageOf(slot).view, room), [slot, room]);
+  /** Moves the native page to its box (or frame) and sets its zoom. False: it is out of view. */
+  const place = useCallback((): Promise<boolean> => {
+    if (!box.current || sizesBusy(slot)) return Promise.resolve(true);
+    const at = placement();
+    if (room) queueMicrotask(() => setAway(!at));
+    if (!at) return Promise.resolve(false);
     // The caption follows the native page once it has moved.
-    return syncEmbeddedBrowserPreviewBounds(bounds, slot).then(() => {
-      setDevice(frame);
-      return setEmbeddedBrowserPreviewZoom(zoom, slot);
+    return syncEmbeddedBrowserPreviewBounds(at.bounds, slot).then(() => {
+      setDevice(at.frame);
+      return setEmbeddedBrowserPreviewZoom(at.zoom, slot).then(() => true);
     });
-  }, [placement, slot]);
+  }, [placement, slot, room]);
 
   // Load (or navigate) the page. A new address navigates it in place: hiding it first left the box
   // blank between the two calls.
   useEffect(() => {
     if (!ready) return;
-    if (!url || !active) return quietly(setEmbeddedBrowserPreviewVisible(slot, false));
+    if (!url || !near) return quietly(setEmbeddedBrowserPreviewVisible(slot, false));
     if (!box.current) return;
     let live = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
@@ -120,7 +123,7 @@ export function useNativePage({ slot, url, root, active, aside, sizing }: Native
       // Back to a loaded page: show it as it was, logins and form input included.
       quietly(
         place()
-          .then(() => setEmbeddedBrowserPreviewVisible(slot, true))
+          .then((inView) => setEmbeddedBrowserPreviewVisible(slot, inView))
           .then((shown) => {
             if (shown !== false) return;
             // Closed to save memory a moment ago.
@@ -147,10 +150,12 @@ export function useNativePage({ slot, url, root, active, aside, sizing }: Native
           retry = setTimeout(open, WAIT_POLL_MS);
           return;
         }
+        const at = placement();
+        if (!at) return setAway(true);
         // Before the call: a fast local page finishes before the call answers.
         patchPage(slot, { loading: true, stalled: false });
         try {
-          await openEmbeddedBrowserPreview(url, placement().bounds, slot, root, pageIdOf(slot));
+          await openEmbeddedBrowserPreview(url, at.bounds, slot, root, pageIdOf(slot));
           // Recorded even after leaving: the native page exists at this address now.
           pageOpened(slot, url);
           quietly(place());
@@ -166,13 +171,13 @@ export function useNativePage({ slot, url, root, active, aside, sizing }: Native
       clearTimeout(retry);
       markPageShown(slot, false);
     };
-  }, [slot, url, root, placement, place, attempt, active, ready]);
+  }, [slot, url, root, placement, place, attempt, near, ready]);
 
   // A new viewport or zoom: the page moves into its frame (or back to the box) without a reload.
   useEffect(() => {
-    if (!url || !active || sizing || !isLivePage(slot)) return;
+    if (!url || !near || sizing || !isLivePage(slot)) return;
     quietly(place());
-  }, [page.view, url, active, slot, place, sizing]);
+  }, [page.view, url, near, slot, place, sizing]);
 
   // Leaving hides the page but keeps it loaded.
   useEffect(() => () => quietly(setEmbeddedBrowserPreviewVisible(slot, false)), [slot]);
@@ -192,13 +197,15 @@ export function useNativePage({ slot, url, root, active, aside, sizing }: Native
     window.addEventListener("resize", sync);
     // The Workbench slides in with a transform, which moves the box without resizing it.
     document.addEventListener("transitionend", sync);
+    const stop = room && box.current ? room.watch(box.current, sync) : undefined;
     return () => {
+      stop?.();
       cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("resize", sync);
       document.removeEventListener("transitionend", sync);
     };
-  }, [slot, url, place]);
+  }, [slot, url, place, room]);
 
   useEffect(() => {
     if (!page.loading || page.stalled) return;
@@ -212,7 +219,7 @@ export function useNativePage({ slot, url, root, active, aside, sizing }: Native
   const there = page.opened !== null;
   useEffect(() => {
     // Waiting or failed, the page is parked and must stay so: the DOM says why.
-    if (!url || !active || waiting || error || !there) return;
+    if (!url || !near || waiting || error || !there) return;
     if (!covered) return quietly(setEmbeddedBrowserPreviewVisible(slot, true));
     // A page that asks cannot draw a still while it waits (takeSnapshot timed out every time), so
     // it steps aside at once; its still came with the question.
@@ -230,11 +237,16 @@ export function useNativePage({ slot, url, root, active, aside, sizing }: Native
     return () => {
       live = false;
     };
-  }, [slot, url, covered, aside, waiting, error, active, there]);
+  }, [slot, url, covered, aside, waiting, error, near, there]);
 
   const again = useCallback(() => {
     setError(null);
     setAttempt((n) => n + 1);
   }, []);
-  return { box, page, waiting, error, still, device, again };
+  const size = useCallback(() => {
+    const { width = 0, height = 0 } = box.current?.getBoundingClientRect() ?? {};
+    const scale = room?.scale() ?? 1;
+    return { width: width / scale, height: height / scale };
+  }, [room]);
+  return { box, page, waiting, error, still, device, away, size, again };
 }

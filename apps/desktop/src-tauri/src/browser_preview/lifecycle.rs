@@ -1,5 +1,5 @@
-//! The life of every Lotus Browser webview — Preview, Code pane Browser, Canvas Browser Node and
-//! the standalone Lotus Browser window — in one place: the guards a page gets when it is made,
+//! The life of every Lotus Browser webview — in Chat, Code and Canvas, and the standalone
+//! Lotus Browser window — in one place: the guards a page gets when it is made,
 //! parking it off-window, and closing it with everything kept for it.
 //!
 //! Each owner builds its own webview (their navigation handlers really differ), then hands it
@@ -22,10 +22,8 @@ pub(crate) const PARKED_AT: f64 = -100_000.0;
 /// Which kind of Lotus Browser a webview is, for the guards it gets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
-    /// Beside a Chat or in a Code pane: dialogs, popups and downloads reach its bar.
+    /// In Chat, Code or a Canvas: dialogs, popups and downloads reach its bar.
     Preview,
-    /// An agent's browser on a Canvas: no bar, so dialogs are answered at once.
-    Canvas,
     /// The standalone window a link opens when no browser is near: no bar, so a page asks in a
     /// macOS sheet on the window.
     Window,
@@ -42,7 +40,6 @@ pub(crate) fn dialog_script(kind: Kind) -> &'static str {
         Kind::Window => crate::browser_dialog::PLUGIN_DIALOG_FALLBACK_SCRIPT,
         #[cfg(not(target_os = "macos"))]
         Kind::Window => crate::browser_page_guard::DIALOG_RESET_SCRIPT,
-        Kind::Canvas => crate::browser_page_guard::DIALOG_RESET_SCRIPT,
     }
 }
 
@@ -63,7 +60,6 @@ pub(crate) fn guard<R: Runtime>(webview: &Webview<R>, kind: Kind) {
             crate::browser_popup::watch(webview);
             crate::browser_dialog::ask_in_window(webview);
         }
-        Kind::Canvas => {}
     }
 }
 
@@ -116,38 +112,26 @@ pub(crate) fn wake<R: Runtime>(webview: &Webview<R>) {
     });
 }
 
-/// A browser that is closing, and the key its owner keeps its state under.
-pub(crate) enum Closing<'a> {
-    /// A Preview or Code pane Browser: everything is keyed by its webview label.
-    Preview { label: &'a str },
-    /// A Canvas Browser Node: the registry knows its label, the rest its terminal id.
-    Canvas { label: &'a str, terminal_id: &'a str },
-}
-
 /// Forgets everything shared kept for a closing browser: its registry entry and read grant, its
 /// served folder, the agent reads still waiting on it (they end now, not at their deadline) and
 /// an agent's grant and questions. An owner clears its own stores besides.
-pub(crate) fn forget<R: Runtime>(app: &AppHandle<R>, closing: &Closing<'_>) {
-    let (label, key) = match closing {
-        Closing::Preview { label } => (*label, *label),
-        Closing::Canvas { label, terminal_id } => (*label, *terminal_id),
-    };
+pub(crate) fn forget<R: Runtime>(app: &AppHandle<R>, label: &str) {
     if let Some(targets) = app.try_state::<BrowserTargetRegistry>() {
         targets.remove(label);
     }
     if let Some(files) = app.try_state::<crate::canvas_browser_local_files::LocalFileServeStore>() {
-        files.remove(key);
+        files.remove(label);
     }
     if let Some(rpc) = app.try_state::<crate::browser_page_rpc::PageRpc>() {
-        rpc.forget_target(key);
+        rpc.forget_target(label);
     }
     crate::browser_agent::closed(app, label);
     keyboard::closed(label);
 }
 
 /// [`forget`], then the page and its webview, when there still is one.
-pub(crate) fn close<R: Runtime>(app: &AppHandle<R>, closing: &Closing<'_>, webview: Option<Webview<R>>) -> Result<(), AppError> {
-    forget(app, closing);
+pub(crate) fn close<R: Runtime>(app: &AppHandle<R>, label: &str, webview: Option<Webview<R>>) -> Result<(), AppError> {
+    forget(app, label);
     match webview {
         Some(webview) => close_webview(&webview),
         None => Ok(()),

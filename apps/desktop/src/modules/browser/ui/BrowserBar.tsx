@@ -121,7 +121,7 @@ export function BrowserBar({ slot, url, root, native, actions, agent, reader, al
             </button>
           )}
           <CompareButton slot={slot} url={page.here ?? url} />
-          {reader?.kind === "workspace" && <StepsButton slot={slot} />}
+          {reader && reader.kind !== "chat" && <StepsButton slot={slot} />}
           <button
             type="button"
             className="chat-stage-nav chat-stage-pick"

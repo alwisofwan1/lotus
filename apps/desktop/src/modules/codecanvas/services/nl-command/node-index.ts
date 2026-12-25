@@ -4,7 +4,7 @@ import { terminalAliases, terminalDisplayName } from "../terminal/terminal-node-
 import type { CanvasNodeRef } from "./types";
 
 /** The human name a node is addressed by. Defensive — runtime node data is loosely typed. */
-function nodeDisplayName(kind: string, data: Record<string, unknown>): string {
+export function nodeDisplayName(kind: string, data: Record<string, unknown>): string {
   const s = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
   switch (kind) {
     case "agent":

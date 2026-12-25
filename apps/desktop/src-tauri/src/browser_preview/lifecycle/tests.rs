@@ -6,7 +6,7 @@ use super::*;
 use crate::browser_agent::BrowserAgents;
 use crate::browser_page_rpc::PageRpc;
 use crate::browser_preview::BrowserPreviewBounds;
-use crate::browser_targets::{Grantee, Owner};
+use crate::browser_targets::Grantee;
 use crate::canvas_browser_local_files::LocalFileServeStore;
 
 fn app_with_registries() -> tauri::App<tauri::test::MockRuntime> {
@@ -28,41 +28,25 @@ fn bounds() -> BrowserPreviewBounds {
 async fn closing_a_preview_forgets_everything_kept_for_it() {
     let app = app_with_registries();
     let label = "lotus-browser-embed-main-chat";
-    app.state::<BrowserTargetRegistry>().opened(label, Owner::Preview, bounds(), "https://example.com".parse().unwrap());
+    app.state::<BrowserTargetRegistry>().opened(label, bounds(), "https://example.com".parse().unwrap());
     app.state::<BrowserAgents>().bind(label, Some((Grantee::Chat("c1".into()), "Claude".into())));
     app.state::<BrowserAgents>().unmount(label, true);
     let token = app.state::<LocalFileServeStore>().register(label, std::env::temp_dir());
     let read = app.state::<PageRpc>().call(label);
 
-    close(app.handle(), &Closing::Preview { label }, None).unwrap();
+    close(app.handle(), label, None).unwrap();
 
-    assert!(app.state::<BrowserTargetRegistry>().owner(label).is_none());
+    assert!(!app.state::<BrowserTargetRegistry>().is_open(label));
     assert!(app.state::<BrowserAgents>().bound(label).is_none());
     assert!(app.state::<LocalFileServeStore>().root_for(&token).is_none());
     // Ends now, not after the read's 60 s budget.
     assert_eq!(tokio::time::timeout(Duration::from_secs(1), read.reply(Duration::from_secs(60))).await, Ok(None));
 }
 
-#[tokio::test]
-async fn closing_a_canvas_browser_forgets_by_its_label_and_its_terminal_id() {
-    let app = app_with_registries();
-    let (label, terminal_id) = ("canvas-browser-node-1", "node-1");
-    app.state::<BrowserTargetRegistry>().opened(label, Owner::Preview, bounds(), "https://example.com".parse().unwrap());
-    let token = app.state::<LocalFileServeStore>().register(terminal_id, std::env::temp_dir());
-    let read = app.state::<PageRpc>().call(terminal_id);
-
-    close(app.handle(), &Closing::Canvas { label, terminal_id }, None).unwrap();
-
-    assert!(app.state::<BrowserTargetRegistry>().owner(label).is_none());
-    assert!(app.state::<LocalFileServeStore>().root_for(&token).is_none());
-    assert_eq!(tokio::time::timeout(Duration::from_secs(1), read.reply(Duration::from_secs(60))).await, Ok(None));
-}
-
-/// A Canvas browser has no one to ask, so a page never waits there. The window asks the person
-/// in a macOS sheet (#407), so WebKit must reach Lotus: the page's own functions are left alone.
+/// The window asks the person in a macOS sheet (#407), so WebKit must reach Lotus: the page's own
+/// functions are left alone. Elsewhere it has no one to ask, so a page never waits there.
 #[test]
 fn only_a_browser_with_someone_to_ask_lets_a_page_wait_on_a_dialog() {
-    assert_eq!(dialog_script(Kind::Canvas), crate::browser_page_guard::DIALOG_RESET_SCRIPT);
     assert_eq!(dialog_script(Kind::Preview), crate::browser_dialog::PLUGIN_DIALOG_FALLBACK_SCRIPT);
     #[cfg(target_os = "macos")]
     assert_eq!(dialog_script(Kind::Window), crate::browser_dialog::PLUGIN_DIALOG_FALLBACK_SCRIPT);
@@ -74,21 +58,16 @@ fn only_a_browser_with_someone_to_ask_lets_a_page_wait_on_a_dialog() {
 /// of the guards, so any page it showed got the microphone with no prompt.
 #[test]
 fn every_page_webview_is_guarded() {
-    for (file, source) in [
-        ("browser_preview.rs", include_str!("../../browser_preview.rs")),
-        ("canvas_browser.rs", include_str!("../../canvas_browser.rs")),
-    ] {
-        let made = source.matches(".add_child(").count() + source.matches("WebviewWindowBuilder::new(").count();
-        let guarded = source.matches("lifecycle::guard(").count();
-        assert_eq!(made, guarded, "{file}: {made} webviews made, {guarded} guarded");
-    }
+    let source = include_str!("../../browser_preview.rs");
+    let made = source.matches(".add_child(").count() + source.matches("WebviewWindowBuilder::new(").count();
+    assert_eq!(made, source.matches("lifecycle::guard(").count(), "webviews made, webviews guarded");
 }
 
 /// A parked page is asleep until an agent uses it, and sleeps again once that use is old.
 #[test]
 fn a_parked_browser_is_awake_only_while_an_agent_uses_it() {
     let targets = BrowserTargetRegistry::default();
-    targets.opened("a", Owner::Preview, bounds(), "https://example.com".parse().unwrap());
+    targets.opened("a", bounds(), "https://example.com".parse().unwrap());
     assert!(!targets.wake("a"), "on screen: nothing to wake");
     targets.park("a");
     assert!(targets.wake("a"));

@@ -1,26 +1,26 @@
-//! The Lotus browser engine behind Preview, the Chat and Code browsers and Canvas annotation: an
-//! embedded webview per slot, the annotation overlay, and capture. Labels start
+//! The Lotus Browser engine, one for Chat, Code and Canvas: an embedded webview per slot, its bar's
+//! commands, and capture. How the places differ is in `browser_pages::Place`. Labels start
 //! `lotus-browser-embed-`; the capability glob, the injected scripts and the reply scheme
 //! `lotus-browser-annotation://` must change together with them.
 mod address;
-mod annotation;
 pub(crate) mod any_file;
 pub(crate) mod commands;
 pub(crate) mod design;
 mod inspector;
 pub(crate) mod lifecycle;
 pub(crate) mod proof;
+pub(crate) mod said;
 #[cfg(test)]
 mod tests;
 
 pub use address::{browser_preview_reachable, normalize_browser_preview_url};
-pub(crate) use address::loopback_refuses;
-pub(crate) use annotation::{annotation_script, parse_annotation_navigation_payload};
+#[cfg(test)]
+use address::loopback_refuses;
 pub use inspector::inspect_embedded_browser_preview;
 use inspector::open_page_inspector;
 
 use crate::browser_pages::{make_room, pages};
-use crate::browser_targets::{BrowserTargetRegistry, Jar, Owner};
+use crate::browser_targets::{BrowserTargetRegistry, Jar};
 use crate::AppError;
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Runtime, Url, Webview,
@@ -30,8 +30,8 @@ use tauri::{
 pub const BROWSER_PREVIEW_WINDOW_LABEL: &str = "lotus-browser-window";
 pub const BROWSER_PREVIEW_EMBED_LABEL_PREFIX: &str = "lotus-browser-embed";
 
-/// Preview's own cookie and storage jar, apart from the app's default one that the agent-driven
-/// Canvas Browser uses: a login made in Preview is not handed to an agent. One jar for every
+/// Preview's own cookie and storage jar, apart from the app's default one that the pages on a
+/// Canvas use: a login made in Preview is not handed to an agent. One jar for every
 /// Preview, so a login is made once. Fixed forever: a new value logs everyone out.
 /// macOS 14+ only; wry falls back to the default jar on older macOS, Windows and Linux.
 pub const BROWSER_PREVIEW_DATA_STORE: [u8; 16] = [
@@ -151,25 +151,27 @@ pub fn open_embedded_browser_preview<R: Runtime>(
         });
     }
 
+    // Whose logins it gets is its place's; a page nobody said the place of is the human's.
+    let jar = crate::browser_pages::place_of(app, &label).map_or(Jar::User, crate::browser_pages::Place::jar);
     let annotation_app = app.clone();
     let annotation_window_label = window.label().to_string();
     let annotation_webview_label = label.clone();
     let lock_window = window.clone();
-    let mut builder = with_jar(WebviewBuilder::new(&label, WebviewUrl::External(url.clone())), Owner::Preview.jar())
+    let mut builder = with_jar(WebviewBuilder::new(&label, WebviewUrl::External(url.clone())), jar)
         .initialization_script(POINTER_LOCK_SCRIPT)
         // The page's own alert/confirm/prompt reach the bar (#374); see browser_dialog.
         .initialization_script(lifecycle::dialog_script(lifecycle::Kind::Preview))
         .initialization_script(crate::browser_find::FIND_KEY_SCRIPT)
-        // The page's name for the address (#373), the same reporter as a Canvas browser's.
-        .initialization_script(crate::canvas_browser::canvas_browser_title_script())
+        // The page's name for the address (#373), from the page itself.
+        .initialization_script(said::title_script())
         // Console and network entries for an agent the human lets read this page (step 7).
         .initialization_script(crate::canvas_browser_snapshot::collector_init_script())
         // Downloads go to the Downloads folder; the bar shows them (#374).
         .on_download(crate::browser_download::handler())
         .on_page_load(|webview, payload| {
             let started = matches!(payload.event(), tauri::webview::PageLoadEvent::Started);
-            track_page_load(&webview, started);
             if started {
+                targets(&webview).page_committed(webview.label());
                 crate::browser_dialog::page_left(&webview);
                 crate::browser_agent::page_started(&webview);
             }
@@ -217,8 +219,8 @@ pub fn open_embedded_browser_preview<R: Runtime>(
                 );
                 return false;
             }
-            if let Some(payload) = parse_annotation_navigation_payload(url) {
-                if let Some(title) = crate::canvas_browser::parse_canvas_browser_title_payload(&payload) {
+            if let Some(payload) = said::parse_annotation_navigation_payload(url) {
+                if let Some(title) = said::title_said(&payload) {
                     if let Some(pages) = pages(&annotation_app) {
                         pages.titled(&annotation_webview_label, &title);
                     }
@@ -261,7 +263,7 @@ pub fn open_embedded_browser_preview<R: Runtime>(
             AppError::Other(err.to_string())
         })?;
     lifecycle::guard(&webview, lifecycle::Kind::Preview);
-    targets(app).opened(&label, Owner::Preview, bounds, url);
+    targets(app).opened(&label, bounds, url);
     make_room(app, &label);
 
     Ok(BrowserPreview {
@@ -296,7 +298,8 @@ pub fn sync_embedded_browser_preview_bounds<R: Runtime>(
 }
 
 /// The smallest and largest page zoom the bar and a device frame may set.
-pub const MIN_PREVIEW_ZOOM: f64 = 0.25;
+/// A Canvas zoomed far out shows its pages that small.
+pub const MIN_PREVIEW_ZOOM: f64 = 0.05;
 pub const MAX_PREVIEW_ZOOM: f64 = 3.0;
 
 pub fn clamp_preview_zoom(zoom: f64) -> f64 {
@@ -409,7 +412,7 @@ pub fn close_embedded_browser_preview<R: Runtime>(
     if let Some(pages) = pages(app) {
         pages.closed(&label);
     }
-    lifecycle::close(app, &lifecycle::Closing::Preview { label: &label }, get_embedded_browser_preview(app, window, slot))
+    lifecycle::close(app, &label, get_embedded_browser_preview(app, window, slot))
 }
 
 fn eval_embedded_browser_preview<R: Runtime>(
@@ -526,19 +529,6 @@ pub(crate) fn with_jar<R: Runtime>(builder: WebviewBuilder<R>, jar: Jar) -> Webv
     }
 }
 
-/// A page load event in any embedded browser. `started` is WebKit's commit: from then on the
-/// page has an address Reload can repeat. A new document dropped Canvas's pick overlay, so it goes
-/// back on while the human is picking; Design Mode is put back by the frontend, with its notes.
-pub(crate) fn track_page_load<R: Runtime>(webview: &Webview<R>, started: bool) {
-    let targets = targets(webview.app_handle());
-    if !targets.page_load(webview.label(), started) {
-        return;
-    }
-    if let Some(Owner::Canvas { terminal_id }) = targets.owner(webview.label()) {
-        let _ = webview.eval(annotation_script(&terminal_id));
-    }
-}
-
 fn unpark_embedded_browser_preview<R: Runtime>(webview: &Webview<R>) -> Result<(), AppError> {
     if let Some(bounds) = targets(webview).unpark(webview.label()) {
         apply_embedded_browser_preview_bounds(webview, bounds)?;
@@ -562,8 +552,11 @@ fn navigate_existing_browser_preview<R: Runtime>(
         .map_err(|err| AppError::Other(err.to_string()))
 }
 
+/// Smaller than this there is no page to see; a Canvas zoomed out comes near it.
+const MIN_SIDE: f64 = 8.0;
+
 fn validate_browser_preview_bounds(bounds: BrowserPreviewBounds) -> Result<(), AppError> {
-    if bounds.width < 120.0 || bounds.height < 120.0 {
+    if bounds.width < MIN_SIDE || bounds.height < MIN_SIDE {
         return Err(AppError::Other(
             "Browser preview pane is too small to embed a native WebView.".to_string(),
         ));

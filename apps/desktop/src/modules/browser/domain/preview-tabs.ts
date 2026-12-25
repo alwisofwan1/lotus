@@ -1,4 +1,4 @@
-// The tabs of one Lotus Browser, a chat's or a Code pane's (mockups/browser-tabs-agent.html, A). Each
+// The tabs of one Lotus Browser, in Chat, in Code or on a Canvas (mockups/browser-tabs-agent.html, A). Each
 // tab is a browser slot of the human's, or an agent's own one. `browser` is its name (domain/page-id.ts).
 
 import { agentTabSlot, browserOfSlot, isAgentSlot, tabSlot } from "./page-id";

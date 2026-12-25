@@ -10,7 +10,7 @@ import { adoptNotes } from "./design-notes-store";
 import { moveBack, moveTab } from "./preview-tabs-store";
 
 type Place = PageId["place"];
-export const PLACE_NAME: Record<Place, string> = { chat: "Chat", code: "Code" };
+export const PLACE_NAME: Record<Place, string> = { chat: "Chat", code: "Code", canvas: "Canvas" };
 
 /** Where a page can go in Chat, or in Code. `id`: the chat, or the Browser pane. */
 export interface MoveHost {
@@ -65,9 +65,11 @@ function arrive(slot: string): void {
   host.show(page.id);
 }
 
-/** Null: this window has no other place (the canvas, a test). */
+/** Null: it has no other place to go. A Canvas page has logins of its own, so it stays there. */
 export function moveOffer(slot: string, url: string | null): MoveOffer | null {
-  const to: Place = browserPage(browserOfSlot(slot))?.place === "code" ? "chat" : "code";
+  const from = browserPage(browserOfSlot(slot))?.place;
+  if (from === "canvas") return null;
+  const to: Place = from === "code" ? "chat" : "code";
   const host = hosts.get(to);
   if (!host) return null;
   const label = `Move to ${PLACE_NAME[to]}`;

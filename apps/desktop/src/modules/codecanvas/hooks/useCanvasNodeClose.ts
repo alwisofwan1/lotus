@@ -10,6 +10,7 @@ import { stopHeadlessAgent } from "../services/headless-agent-sessions";
 import { detachNodeSessions } from "../services/session-mutations";
 import { canvasSessionStore } from "../services/session-store";
 import { detachOrphanedMembers, frameIdOf } from "../services/canvas-frames";
+import { endBrowsersOf } from "../services/canvas-browser";
 import { canvasFrameRetileStore } from "../services/canvas-frame-retile-store";
 
 interface CloseDeps {
@@ -48,13 +49,15 @@ export function useCanvasNodeClose({ nodesRef, edgesRef, projectIdRef, autosaveR
         if (animation) await animation;
         // A stop receipt from an outgoing board must never mutate the incoming board.
         if (projectIdRef.current !== projectId) return true;
-        const nextEdges = edgesRef.current.filter((e) => e.source !== nodeId && e.target !== nodeId);
+        const wires = edgesRef.current;
+        const nextEdges = wires.filter((e) => e.source !== nodeId && e.target !== nodeId);
         const nextNodes = detachOrphanedMembers(nodesRef.current.filter((n) => n.id !== nodeId));
         edgesRef.current = nextEdges;
         nodesRef.current = nextNodes;
         setEdges(nextEdges);
         setNodes(nextNodes);
         autosaveRef.current(nextNodes, nextEdges);
+        endBrowsersOf([node], wires);
         const frameId = frameIdOf(node);
         if (frameId) canvasFrameRetileStore.request(frameId, { kind: "close", isNote: node.type === "note" });
         return true;

@@ -37,7 +37,7 @@ What `/api/*` promises the host, whichever backend serves it: the desktop on a M
 _Avoid_: API spec, OpenAPI (there is none on purpose)
 
 **Lotus Browser**:
-The browser a person and their agents share while building: one engine behind the browser beside a Chat (the **Preview**) and a Code pane's Browser. It keeps the person's own logins, apart from the agents' own browsers on a Canvas.
+The browser a person and their agents share while building: one engine and one component behind the browser beside a Chat (the **Preview**), a Code pane's Browser and a **Canvas Browser Node**. Chat and Code use the person's own logins; a Canvas has its own.
 _Avoid_: Preview (that is only its place beside a Chat), webview, embedded browser
 
 **Preview**:
@@ -93,16 +93,8 @@ _Avoid_: Ephemeral attachment, runtime attachment
 > **Domain expert:** "No — its **Command Category** is **Design**. Install location is secondary metadata, not the primary grouping."
 
 **Canvas Browser Node**:
-A CodeCanvas node backed by a Tauri native WebView. Displays a live URL, supports browser annotation (click-to-annotate with screenshot back-channel), and is spawned either by the user (manual) or by a running agent via the **Canvas Agent API**. Exactly one Canvas Browser Node may be active per **Canvas Terminal Node** at a time.
+The **Lotus Browser** on a CodeCanvas board, wired to one **Canvas Terminal Node** or on its own. It has the same bar, tabs, sizes and Design Mode as in Chat and Code. The agent in its terminal uses it without asking, with the Canvas's own logins; only password, payment and file steps ask. Exactly one per terminal.
 _Avoid_: WebView node, browser tile, browser pane (that term belongs to CodeSpace)
-
-**Canvas Browser Control**:
-The CodeCanvas module that resolves browser intents against the current canvas graph and turns them into one deterministic plan: spawn a **Canvas Browser Node**, focus an existing one, activate a disconnected one, or navigate the native WebView. It preserves the one-to-one **Canvas Terminal Node** to **Canvas Browser Node** rule across human commands, NL commands, and **Canvas Agent API** events.
-_Avoid_: browser toggle logic, browser command helper, browser event handler
-
-**Canvas Browser Snapshot And Search**:
-The CodeCanvas module that lets a running agent inspect the active **Canvas Browser Node** without full browser automation. It captures a bounded DOM/text/control snapshot and query-ranked page search results through the **Canvas Agent API**, so agents can find page data, links, and controls before asking for Playwright-style automation.
-_Avoid_: screenshot endpoint, page scrape helper, browser search script
 
 **Canvas Agent API**:
 The HTTP API layer (routes on the existing axum server) that canvas PTY sessions can call to interact with the canvas. Accessible via the `AGENT_CANVAS_API` environment variable injected at PTY spawn time. Enables agents to open browsers, navigate, and pull screenshots without modifying their PTY output.
@@ -113,7 +105,7 @@ The ReactFlow node ID of a **Canvas Terminal Node**, injected as `AGENT_CANVAS_T
 _Avoid_: PTY session ID, pane ID, terminal session ID
 
 **Browser Spawn Edge**:
-The dashed ReactFlow edge that connects a **Canvas Terminal Node** to its **Canvas Browser Node**. Carries three functional roles: ownership (browser closes when terminal closes), navigation control (agent navigates via API), and annotation back-channel (screenshots delivered from browser to terminal). Not purely decorative.
+The dashed ReactFlow edge that connects a **Canvas Terminal Node** to its **Canvas Browser Node**: the agent in that terminal uses that browser, and the human's notes on the page go to that terminal.
 _Avoid_: Dashed edge, browser connection, browser link
 
 **File Node**:
@@ -127,10 +119,6 @@ _Avoid_: Canvas editor, Monaco node
 **Canvas Snapshot Codec**:
 The CodeCanvas module that validates, repairs, and migrates persisted canvas snapshots before they hydrate into ReactFlow. It accepts schema-versioned raw snapshot data, quarantines unknown nodes, drops invalid wires, normalizes unsafe geometry, and returns repair records for observability.
 _Avoid_: snapshot parser, JSON cast, migration helper
-
-**Canvas Browser Annotation**:
-A CodeCanvas-scoped annotation contract for **Canvas Browser Node**: user or agent marks a region → screenshot is captured → delivered to the connected **Canvas Terminal Node** as an image attachment. Shares no runtime code with the CodeSpace **Browser Annotation Contract** to avoid cross-module coupling.
-_Avoid_: Browser annotation (ambiguous with the CodeSpace term), annotation callback
 
 **Task**:
 A persistent work item scoped to a Project (via workspace_id = rootDir) and optionally to a Team. Backed by `BridgeTask` (workspace-scoped JSON store). Managed by humans and AI agents alike. Not a one-shot Claude CLI invocation — a Task persists across agent runs.
@@ -168,13 +156,9 @@ _Avoid_: needs-input status, error string, waiting state
 
 - A **Canvas Terminal Node** spawns at most one **Canvas Browser Node** (one-to-one constraint)
 - A **Browser Spawn Edge** connects exactly one **Canvas Terminal Node** to exactly one **Canvas Browser Node**
-- A **Canvas Browser Node** is partially persisted: its URL is saved to the canvas snapshot, but its WebView is not auto-reconnected on restore (starts in "disconnected" state)
-- **Canvas Browser Control** is the single semantic owner for open-or-focus and navigate behavior across human, NL, and agent-triggered browser intents
-- **Canvas Browser Snapshot And Search** exposes bounded page inspection for the **Canvas Browser Node**; full click/fill automation remains an adapter concern such as Playwright MCP
+- A **Canvas Browser Node** keeps its tabs and view with the other **Lotus Browser** pages; the board's snapshot holds only its last address
 - A **Canvas Agent API** call carrying a **Canvas Terminal ID** must resolve to a live **Canvas Terminal Node** on the current canvas
 - A **Canvas Snapshot Codec** must process persisted snapshot data before ReactFlow hydration
-- A **Canvas Browser Annotation** delivers a screenshot (not text) to the **Canvas Terminal Node** on the other end of the **Browser Spawn Edge**
-- A **Canvas Browser Annotation** is independent of the CodeSpace **Browser Annotation Contract** — they share no types or runtime code
 
 **Agent Runner**:
 The CLI launch configuration on an agent specifying which agent binary and permission mode to use when spawning its PTY session. Supported built-in types: `claude` (→ `claude --dangerously-skip-permissions`), `ccs` (→ Claude Code profile `ccs`, YOLO), `csp` (→ Claude Code profile `csp`, YOLO), `codex` (→ `codex --full-auto`). Custom runners use a free-form command string. Stored as `runner` on `AgentDefinition` (TypeScript) and `TeamMember` (Rust).
@@ -744,7 +728,6 @@ _Avoid_: team, crew, swarm, board, group chat
 ## Flagged ambiguities
 
 - "slash command" was used to mean both all `/...` entries and skill-only entries — resolved: use **Bridge Command** for all slash entries and **Bridge Skill** for skill-backed entries.
-- "browser annotation" is overloaded — resolved: use **Canvas Browser Annotation** for CodeCanvas and **Browser Annotation Contract** for CodeSpace. Never abbreviate to "browser annotation" without the module prefix.
 - "Agent Runner lives in the Swarm module" implied it was Swarm-owned — resolved: the **Agent Runner** and **Agent Runner Readiness Adapter** are the **Agent Runtime Kernel**, owned by no surface (ADR-0025).
 - "live agent = promoted terminal" conflated two things — resolved: **Promote to Terminal** (one-way, claude-only prefill) is superseded by **Agent Execution Mode** `live`, which spawns a **Live Agent Session** via the **Agent Runtime Kernel** (provider-portable, readiness-aware) and keeps the agent's identity (ADR-0024).
 - "agent finished / completed" was overloaded between *finished a turn* and *process exited* — resolved: **Turn-Done Signal** (idle watcher / OSC 133, agent still alive) drives **Agent-Done Callouts**; `AgentStatusRegistry` `completed` is **Session-Exit** (PTY ended) and must NOT be used as the callout trigger (ADR-0030).

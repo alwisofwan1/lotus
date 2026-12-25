@@ -1,5 +1,6 @@
 import type { Node } from "@xyflow/react";
 import { captureBrowserPageSnapshot, capturePaneSnapshot } from "@/lib/tauri/pane-snapshot";
+import { slotOnScreen } from "../canvas-browser";
 import type { GenieRect } from "../canvas-genie";
 
 /**
@@ -18,17 +19,16 @@ export function headerFracOf(pane: HTMLElement, S: GenieRect): number {
 /** A Browser Node's page: a separate native view, so the window snapshot shows a black hole where it sits. */
 export async function pageSnapshotOf(node: Node | undefined): Promise<ImageBitmap | null> {
   if (node?.type !== "browser") return null;
-  const parent = (node.data as { parentTerminalId?: unknown } | undefined)?.parentTerminalId;
   try {
-    return await createImageBitmap(await captureBrowserPageSnapshot(typeof parent === "string" && parent ? parent : node.id, 300));
+    return await createImageBitmap(await captureBrowserPageSnapshot(slotOnScreen(node), 300));
   } catch {
     return null;
   }
 }
 
-/** The window picture with the page drawn into its hole (`.cbk-webview-target`), for the flight. */
+/** The window picture with the page drawn into its hole (`.chat-stage-page`), for the flight. */
 export function withPage(shot: ImageBitmap, page: ImageBitmap, pane: HTMLElement, S: GenieRect): HTMLCanvasElement | ImageBitmap {
-  const hole = pane.querySelector(".cbk-webview-target")?.getBoundingClientRect();
+  const hole = pane.querySelector(".chat-stage-page")?.getBoundingClientRect();
   if (!hole || hole.width <= 0 || S.width <= 0) return shot;
   const canvas = document.createElement("canvas");
   canvas.width = shot.width;

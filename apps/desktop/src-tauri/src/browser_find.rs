@@ -80,15 +80,13 @@ fn trimmed_query(query: &str) -> String {
     query.chars().take(MAX_QUERY_CHARS).collect()
 }
 
-pub(crate) fn find_script(request_id: &str, query: &str, step: i32, label: &str) -> String {
+pub(crate) fn find_script(request_id: &str, query: &str, step: i32) -> String {
     let request = serde_json::to_string(request_id).unwrap_or_else(|_| "\"unknown\"".into());
-    let terminal = serde_json::to_string(label).unwrap_or_else(|_| "\"\"".into());
     let query = serde_json::to_string(&trimmed_query(query)).unwrap_or_else(|_| "\"\"".into());
     let step = step.signum();
     let call = crate::canvas_browser_snapshot::exfiltrate_call(
         &format!("Object.assign({{ action: \"find\", requestId: {request} }}, globalThis.__lotusFind.run({query}, {step}))"),
         &request,
-        &terminal,
     );
     format!("{FIND_JS}\n;(() => {{\n  {call}\n}})();")
 }
@@ -123,7 +121,7 @@ pub async fn find<R: Runtime>(
     let call = rpc.call(webview.label());
     let id = call.id().to_string();
     webview
-        .eval(find_script(&id, query, step, webview.label()))
+        .eval(find_script(&id, query, step))
         .map_err(|err| AppError::Other(err.to_string()))?;
     call.reply(FIND_BUDGET)
         .await
@@ -145,7 +143,7 @@ mod tests {
 
     #[test]
     fn the_script_carries_the_query_as_a_json_string() {
-        let script = find_script("req-1", "a\"b</script>", 3, "preview-main");
+        let script = find_script("req-1", "a\"b</script>", 3);
         assert!(script.contains(r#"globalThis.__lotusFind.run("a\"b</script>", 1)"#));
         assert!(script.contains(r#"requestId: "req-1""#));
     }
@@ -173,7 +171,7 @@ mod tests {
     #[test]
     fn the_scripts_are_valid_javascript() {
         assert_valid_javascript("find-key", FIND_KEY_SCRIPT);
-        assert_valid_javascript("find-run", &find_script("r1", "x", 0, "preview-main"));
+        assert_valid_javascript("find-run", &find_script("r1", "x", 0));
         assert_valid_javascript("find-clear", FIND_CLEAR_SCRIPT);
     }
 

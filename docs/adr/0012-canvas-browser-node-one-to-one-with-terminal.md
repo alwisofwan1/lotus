@@ -1,6 +1,6 @@
 # ADR 0012 — One Canvas Browser Node per Canvas Terminal Node (one-to-one constraint)
 
-**Status**: Accepted
+**Status**: Superseded by [ADR 0075](0075-one-browser-in-chat-code-and-canvas.md). One browser per terminal still holds.
 
 ## Context
 

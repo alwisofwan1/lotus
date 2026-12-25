@@ -1,7 +1,7 @@
 use super::address::reachability;
 use super::{
-    annotation_script, embedded_browser_preview_label, loopback_refuses, normalize_browser_preview_url,
-    parse_annotation_navigation_payload, BrowserPreviewBounds,
+    embedded_browser_preview_label, loopback_refuses, normalize_browser_preview_url,
+     BrowserPreviewBounds,
 };
 use std::{fs, process::Command};
 use tauri::Url;
@@ -10,7 +10,7 @@ use tauri::Url;
 fn preview_zoom_is_clamped_and_defaults_to_one() {
     assert_eq!(super::clamp_preview_zoom(f64::NAN), 1.0);
     assert_eq!(super::clamp_preview_zoom(0.0), 1.0);
-    assert_eq!(super::clamp_preview_zoom(0.1), super::MIN_PREVIEW_ZOOM);
+    assert_eq!(super::clamp_preview_zoom(0.01), super::MIN_PREVIEW_ZOOM);
     assert_eq!(super::clamp_preview_zoom(9.0), super::MAX_PREVIEW_ZOOM);
     assert_eq!(super::clamp_preview_zoom(0.66), 0.66);
 }
@@ -116,84 +116,8 @@ fn parses_annotation_navigation_payload() {
     let url = Url::parse("lotus-browser-annotation://selected?payload=%7B%22url%22%3A%22https%3A%2F%2Fexample.com%22%7D").unwrap();
 
     assert_eq!(
-        parse_annotation_navigation_payload(&url).as_deref(),
+        super::said::parse_annotation_navigation_payload(&url).as_deref(),
         Some(r#"{"url":"https://example.com"}"#)
-    );
-}
-
-#[test]
-fn annotation_script_uses_ipc_bridge() {
-    let script = annotation_script("node-1");
-
-    assert!(script.contains("emit_canvas_browser_annotation"));
-    assert!(script.contains("window.__TAURI_INTERNALS__?.invoke"));
-    assert!(script.contains("data-lotus-annotation-selected"));
-    assert!(script.contains("data-lotus-annotation-composer"));
-    assert!(script.contains("selectedLayer.replaceChildren()"));
-    assert!(script.contains("message: composerInput.value.trim()"));
-    assert!(script.contains("createdAt: new Date().toISOString()"));
-    assert!(script.contains(
-        "const attrSelector = (name, value) => `[${name}=${JSON.stringify(String(value))}]`;"
-    ));
-    assert!(script.contains("const safeIdent = (value) =>"));
-    assert!(!script.contains(r#"replace(/[^a-zA-Z0-9_-]/g, "\\$&")"#));
-    assert!(script.contains("isAnnotationSubmitKey(event)"));
-    assert!(script.contains("!composer.hidden"));
-    assert!(script.contains("emitViaNavigation(navigationPayload);"));
-    assert!(script.contains("lotus-browser-annotation://selected?payload="));
-    assert!(script.contains(
-        "id: `browser-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`"
-    ));
-    assert!(script.contains("bestElementForRect(rect, event.clientX, event.clientY)"));
-    assert!(script.contains("readElementText(element)"));
-    assert!(script.contains("summarizeElement(element)"));
-    assert!(script.contains("computedStyles: stylesFor(element)"));
-    assert!(script.contains("outerHTML: htmlFor(element)"));
-    assert!(script.contains("visualAttachmentsFor(element)"));
-    assert!(script.contains("send(payload);"));
-    assert!(script.contains("send({ ...payload, visualAttachments });"));
-    assert!(script.contains("readBlobAsDataUrl(blob)"));
-    assert!(script.contains("blob.size > 8 * 1024 * 1024"));
-    assert!(script.contains("images.length"));
-    assert!(script.contains("element.value"));
-    assert!(!script.contains("window.open"));
-    assert!(script.contains("Toggle Annotate to stop"));
-    assert!(!script.contains("://cancel"));
-    assert!(script.contains("data-lotus-annotation-root"));
-    assert!(script.contains("document.elementFromPoint"));
-}
-
-#[test]
-fn annotation_script_remeasures_the_element_at_submit_time() {
-    // boundingBox is staged when the element is first selected, but the user can spend
-    // several seconds typing their annotation message before submitting — during that gap
-    // a dynamic page (e.g. YouTube's homepage grid) can scroll or reflow, leaving the staged
-    // rect stale. A stale rect only degraded a text hint before; now it drives a pixel-precise
-    // native screenshot crop, so submit must re-measure the live element, not reuse the stage-
-    // time snapshot verbatim.
-    let script = annotation_script("node-1");
-
-    assert!(
-        script.contains("const freshRect = element ? element.getBoundingClientRect() : null;")
-    );
-    assert!(script.contains("freshRect.width > 0 && freshRect.height > 0"));
-}
-
-#[test]
-fn annotation_script_clears_selection_chrome_on_submit_so_it_is_not_captured() {
-    // The selection box + element label are drawn into `selectedLayer` so the user sees
-    // what they picked while typing. But the annotation screenshot is captured shortly
-    // after submit — if that chrome is still in the DOM it bleeds into the crop (a blue
-    // ring + an "img" badge over the captured element). Submit must clear it, so the
-    // layer is cleared in TWO places: when a selection is (re)drawn, and again on submit.
-    let script = annotation_script("node-1");
-    assert!(
-        script.contains("selectedLayer.replaceChildren(); // clear selection chrome before screenshot capture"),
-        "submitPendingSelection must clear the selection chrome so it is not captured"
-    );
-    assert!(
-        script.contains("toolbar.style.display = \"none\"; // hide hint before screenshot capture"),
-        "submitPendingSelection must hide the toolbar hint so it is not captured for top-of-viewport selections"
     );
 }
 
@@ -219,25 +143,5 @@ fn pointer_lock_script_is_valid_javascript() {
         output.status.success(),
         "{}",
         String::from_utf8_lossy(&output.stderr)
-    );
-}
-
-#[test]
-fn annotation_script_is_valid_javascript() {
-    let script = annotation_script("node-1");
-    let path = std::env::temp_dir().join("lotus-browser-annotation-script-check.js");
-    fs::write(&path, script).unwrap();
-
-    let output = Command::new("node")
-        .arg("--check")
-        .arg(&path)
-        .output()
-        .unwrap();
-
-    assert!(
-        output.status.success(),
-        "annotation script failed JavaScript syntax check:\n{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr),
     );
 }

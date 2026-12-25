@@ -138,8 +138,7 @@ async fn look<R: Runtime>(app: &AppHandle<R>, reader: &Reader, pane_name: Option
     let label = super::tabs::pick(app, reader, target.as_deref()).map_err(|(_, why)| why)?;
     let webview = app.get_webview(&label).ok_or("that browser is closed.")?;
     let page = super::current_page(&webview).map_err(|(_, why)| why)?;
-    let policy = crate::browser_agent_policy::load();
-    if !crate::browser_agent_policy::is_trusted(&policy, &page) && !super::allowed_here(app, &label, &page) {
+    if !super::rules::Rules::at(app, &label).open_to(app, &label, &page) {
         return Err("it moved to another site. Take a snapshot to ask for it.".into());
     }
     // Checks the pause and an open page dialog again; the site is allowed, so it asks nothing.

@@ -88,6 +88,10 @@ impl PageDialogs {
         Acting { dialogs: self, label: label.to_string() }
     }
 
+    fn is_acting(&self, label: &str) -> bool {
+        self.acting.lock().unwrap_or_else(|e| e.into_inner()).contains_key(label)
+    }
+
     fn opened(&self, mut dialog: Dialog) -> Dialog {
         dialog.agent = self.acting.lock().unwrap_or_else(|e| e.into_inner()).get(&dialog.label).cloned();
         self.open.lock().unwrap_or_else(|e| e.into_inner()).insert(dialog.label.clone(), dialog.clone());
@@ -136,6 +140,10 @@ enum Note {
 
 type Hook = Arc<dyn Fn(Note) + Send + Sync>;
 
+fn agents_are_free<R: Runtime>(app: &tauri::AppHandle<R>, label: &str) -> bool {
+    crate::browser_pages::place_of(app, label).is_some_and(crate::browser_pages::Place::agents_are_free)
+}
+
 /// Answers this browser's dialogs from now on, and takes the dialog plugin's script out of it.
 pub fn watch<R: Runtime>(webview: &Webview<R>) {
     let app = webview.app_handle().clone();
@@ -144,6 +152,10 @@ pub fn watch<R: Runtime>(webview: &Webview<R>) {
     let hook: Hook = Arc::new(move |note| {
         let dialogs = app.state::<PageDialogs>();
         match note {
+            // Where agents are free the page's question to one answers itself with No, and it goes on.
+            Note::Opened(dialog) if dialogs.is_acting(&label) && agents_are_free(&app, &label) => {
+                answer(&dialog.id, false, None);
+            }
             Note::Opened(dialog) => {
                 let dialog = dialogs.opened(Dialog { label: label.clone(), ..dialog });
                 let mut payload = serde_json::to_value(&dialog).unwrap_or_default();

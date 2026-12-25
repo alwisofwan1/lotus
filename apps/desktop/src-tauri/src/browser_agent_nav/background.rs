@@ -44,8 +44,11 @@ pub struct Home {
     pub name: Option<String>,
 }
 
-/// The agent's own tab in its chat's Preview, whether or not it exists yet.
+/// The agent's own tab in its chat's Preview or its Canvas browser, whether or not it exists yet.
 pub fn agent_label(reader: &Reader) -> Option<String> {
+    if let Some(terminal) = &reader.terminal {
+        return Some(crate::browser_pages::canvas_agent_label(WINDOW, terminal));
+    }
     reader.chat.as_deref().map(|chat| crate::browser_pages::agent_label(WINDOW, chat))
 }
 

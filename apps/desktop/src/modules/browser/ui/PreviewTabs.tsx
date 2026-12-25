@@ -9,7 +9,7 @@ import { agentColour, siteHue } from "../domain/preview-tabs";
 import { goBack, PLACE_NAME } from "../store/move-hosts";
 import { closePreviewTab, selectTab, undoClose, useAgentClosed, useAgentTabTitle, useMovedIn, usePreviewTabs, useTabViews, type AgentOf, type AgentTabState, type TabView } from "../store/preview-tabs-store";
 
-// Mockup: mockups/browser-tabs-agent.html, layout A, the same in Chat and in Code. The row is there
+// Mockup: mockups/browser-tabs-agent.html, layout A, the same in Chat, in Code and on a Canvas. The row is there
 // only when there is something to choose, or to undo.
 
 const toneOf = (agent: string) => ({ "--agent": agentColour(agent) }) as CSSProperties;

@@ -168,7 +168,7 @@ export function attachPaneDrag(opts: { host: HTMLElement; frameId: string; live:
     if (drag !== d) return;
     const stills: HTMLElement[] = [];
     for (const { id, page } of shots) {
-      const target = paneEl(id)?.querySelector<HTMLElement>(".cbk-webview-target");
+      const target = paneEl(id)?.querySelector<HTMLElement>(".chat-stage-page");
       if (!page || !target) continue;
       const still = doc.createElement("canvas");
       still.className = "canvas-pane-drag-still";

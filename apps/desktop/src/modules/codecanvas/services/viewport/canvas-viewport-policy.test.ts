@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canvasBackgroundGapForZoom,
   canvasBackgroundSizeForZoom,
-  areCanvasBrowserBoundsEquivalent,
   canvasBrowserBoundsSyncDelayMs,
-  canvasParkRetryDelayMs,
   canvasClampZoom,
   canvasLodTierForZoom,
   canvasLodTierWithHysteresis,
@@ -13,8 +11,6 @@ import {
   preferVisibleBrowserBounds,
   canvasViewportZoomBoundsForNodeCount,
   readableCanvasViewport,
-  shouldSuspendCanvasNativeOverlay,
-  shouldReturnFocusToMainWebview,
   subtractDockedRects,
   dockedOccluderEdgeStrip,
   CANVAS_BROWSER_BOUNDS_SYNC_THROTTLE_MS,
@@ -39,36 +35,6 @@ describe("canvas viewport policy", () => {
   it("owns overview background density", () => {
     expect(canvasBackgroundGapForZoom(24, 0.25)).toBe(88);
     expect(canvasBackgroundSizeForZoom(0.8, 0.04)).toBe(28.7);
-  });
-
-  it("parks native overlays outside full-detail stable geometry", () => {
-    expect(shouldSuspendCanvasNativeOverlay({ lodTier: "full" })).toBe(false);
-    expect(shouldSuspendCanvasNativeOverlay({ lodTier: "full", dragging: true })).toBe(true);
-    expect(shouldSuspendCanvasNativeOverlay({ lodTier: "full", resizing: true })).toBe(true);
-    expect(shouldSuspendCanvasNativeOverlay({ lodTier: "glyph" })).toBe(true);
-    expect(shouldSuspendCanvasNativeOverlay({ lodTier: "overview" })).toBe(true);
-  });
-
-  it("parks the native overlay while a blocking DOM overlay occludes the canvas", () => {
-    expect(shouldSuspendCanvasNativeOverlay({ lodTier: "full", overlayBlocked: true })).toBe(true);
-    expect(shouldSuspendCanvasNativeOverlay({ lodTier: "full", overlayBlocked: false })).toBe(false);
-  });
-
-  it("returns keyboard focus to the main webview only when parking an active browser for an overlay", () => {
-    // Overlay opened over a live browser → hand focus back so the modal's Escape/shortcuts work.
-    expect(shouldReturnFocusToMainWebview({ overlayBlocked: true, browserActive: true })).toBe(true);
-    // A gesture-driven park (drag/resize/LOD) must not steal focus.
-    expect(shouldReturnFocusToMainWebview({ overlayBlocked: false, browserActive: true })).toBe(false);
-    // No live browser webview holds focus, so nothing to hand off.
-    expect(shouldReturnFocusToMainWebview({ overlayBlocked: true, browserActive: false })).toBe(false);
-  });
-
-  it("schedules bounded park retries with backoff, then gives up", () => {
-    expect(canvasParkRetryDelayMs(0)).toBe(50);
-    expect(canvasParkRetryDelayMs(1)).toBe(150);
-    expect(canvasParkRetryDelayMs(2)).toBe(400);
-    expect(canvasParkRetryDelayMs(3)).toBeNull();
-    expect(canvasParkRetryDelayMs(10)).toBeNull();
   });
 
   describe("canvasVisibleBrowserBoundsFromRects", () => {
@@ -190,26 +156,15 @@ describe("canvas viewport policy", () => {
       { left: 100, top: 200, right: 740, bottom: 680 },
       { left: 0, top: 0, right: 1200, bottom: 900 },
       { left: 0, top: 0, right: 1200, bottom: 900 },
-    )).toEqual({ x: 108, y: 208, width: 624, height: 464 });
+    )).toEqual({ x: 100, y: 200, width: 640, height: 480 });
   });
 
   it("parks native BrowserNode bounds when clipped too small", () => {
     expect(canvasNativeBrowserBoundsFromRects(
-      { left: 100, top: 200, right: 112, bottom: 212 },
+      { left: 100, top: 200, right: 106, bottom: 206 },
       { left: 0, top: 0, right: 1200, bottom: 900 },
       { left: 0, top: 0, right: 1200, bottom: 900 },
     )).toEqual(CANVAS_BROWSER_PARKED_BOUNDS);
-  });
-
-  it("dedupes subpixel native BrowserNode bounds churn", () => {
-    expect(areCanvasBrowserBoundsEquivalent(
-      { x: 108, y: 208, width: 624, height: 464 },
-      { x: 108.1, y: 208.1, width: 624.1, height: 464.1 },
-    )).toBe(true);
-    expect(areCanvasBrowserBoundsEquivalent(
-      { x: 108, y: 208, width: 624, height: 464 },
-      { x: 109, y: 208, width: 624, height: 464 },
-    )).toBe(false);
   });
 
   it("throttles native BrowserNode bounds sync cadence", () => {

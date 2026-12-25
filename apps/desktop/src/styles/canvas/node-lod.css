@@ -64,9 +64,6 @@
   font-size: 1.45rem;
   opacity: 0.76;
 }
-.canvas-node--overview.canvas-browser-node .canvas-node-glyph {
-  background: linear-gradient(160deg, #dbeafe, #93c5fd);
-}
 .canvas-node--overview.canvas-terminal-node .canvas-node-glyph {
   background: linear-gradient(160deg, color-mix(in oklab, var(--node-accent) 52%, #111827), #111827);
 }

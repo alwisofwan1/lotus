@@ -10,7 +10,7 @@ import { codeSlot } from "@/modules/browser/domain/page-id";
 import { addressOf } from "@/modules/browser/domain/preview";
 import { untouched } from "@/modules/browser/domain/preview-tabs";
 import { useAgentOpen } from "@/modules/browser/native/page-events";
-import { useCodeBrowsers } from "@/modules/browser/store/agent-tabs";
+import { useAgentBrowsers } from "@/modules/browser/store/agent-tabs";
 import { useMoveHost } from "@/modules/browser/store/move-hosts";
 import { openAddress, startAt, tabsOf } from "@/modules/browser/store/preview-tabs-store";
 import { OPEN_PANE_EVENT, type OpenPaneDetail } from "@/modules/chat/ui/timeline/MorningBrief";
@@ -64,7 +64,7 @@ export function useCodeBrowserHost({ workspacesRef, activeWorkspaceIdRef, focuse
     if (isWorkspaceZoomed(workspace)) moveFocusToPane(browserId);
     return codeSlot(browserId);
   };
-  useCodeBrowsers((workspaceId, paneId, make) => {
+  useAgentBrowsers("workspace", (workspaceId, paneId, make) => {
     const there = browsersForAgent(workspacesRef.current.find((candidate) => candidate.id === workspaceId)?.cells ?? [], paneId);
     return there.length > 0 || !make ? there : [openBrowserForAgent(workspaceId, paneId) ?? []].flat();
   });

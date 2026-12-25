@@ -13,7 +13,7 @@ import { BrowserSurface } from "./BrowserSurface";
 import { NewTabButton, PreviewTabRow, TakeOverButton } from "./PreviewTabs";
 
 export interface BrowserStageProps {
-  /** The slot of its first tab: the chat, or `codeSlot(pane)`. */
+  /** The slot of its first tab: the chat, `codeSlot(pane)` or `canvasSlot(terminal)`. */
   browser: string;
   /** The agent(s) next to it. */
   reader: BrowserReader;
@@ -37,6 +37,8 @@ export interface BrowserStageProps {
   /** Where the bar draws, or the tab row when there are tabs; the bar then moves above the page. */
   head: Element | null;
   barExtra?: ReactNode;
+  /** A row under the bar (the notes that wait, on a Canvas). */
+  tray?: ReactNode;
   /** False: its pages stay here (a chat's own browser, seen in Code). */
   movable?: boolean;
   onOpenBeside?: (url: string) => void;
@@ -51,13 +53,13 @@ function Aside({ slot, reader: { kind, id }, name }: { slot: string; reader: Bro
   return null;
 }
 
-/** An agent's own tab in Code. A chat's is kept by the chat, which also runs with no browser open. */
+/** An agent's own tab, in Code or on a Canvas. A chat's is kept by the chat, which also runs with no browser open. */
 function OwnTab({ slot, working, seen }: { slot: string; working: boolean; seen: boolean }) {
   useAgentTab(slot, working, seen);
   return null;
 }
 
-/** One Lotus Browser with its tabs, in Chat and in Code: one page on screen (mockups/browser-tabs-agent.html, A). */
+/** One Lotus Browser with its tabs, in Chat, in Code and on a Canvas: one page on screen (mockups/browser-tabs-agent.html, A). */
 export function BrowserStage({ browser, reader, agentName, agentOf, waitsFor, detected = null, onNotes, onShown, onHandedBack, head, barExtra, movable = true, ...rest }: BrowserStageProps) {
   const { tabs, on } = usePreviewTabs(browser);
   const tab = tabs.find((it) => it.slot === on) ?? tabs[0];
@@ -92,7 +94,7 @@ export function BrowserStage({ browser, reader, agentName, agentOf, waitsFor, de
       {[...aside].map((slot) => (
         <Aside key={slot} slot={slot} reader={reader} name={agentOf(slot, null).name} />
       ))}
-      {reader.kind === "workspace" && tabs.filter((it) => isAgentSlot(it.slot)).map(({ slot }) => <OwnTab key={slot} slot={slot} working={agentOf(slot, null).working} seen={slot === tab.slot} />)}
+      {reader.kind !== "chat" && tabs.filter((it) => isAgentSlot(it.slot)).map(({ slot }) => <OwnTab key={slot} slot={slot} working={agentOf(slot, null).working} seen={slot === tab.slot} />)}
       {row && box && (head ? createPortal(row, head) : row)}
       <BrowserSurface
         key={tab.slot}

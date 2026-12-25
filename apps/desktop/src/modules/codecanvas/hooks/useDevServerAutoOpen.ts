@@ -1,19 +1,17 @@
 "use client";
 import { useEffect, useRef } from "react";
 import type { Edge, Node } from "@xyflow/react";
-import { navigateCanvasBrowser } from "@/lib/tauri/canvas-browser";
 import {
   peekTerminalTranscript,
   tapTerminalOutput,
 } from "@/modules/codespace/services/terminal-session-registry";
 import { detectDevServerUrl } from "../services/dev-server-url-detect";
-import { handleCanvasBrowserApiEvent } from "../services/canvas-browser-api-bridge";
+import { openForTerminal } from "../services/canvas-browser";
 
 interface UseDevServerAutoOpenOptions {
   nodes: Node[];
   edges: Edge[];
   spawnBrowserNode: (parentTerminalId: string, url: string) => string;
-  patchNodeData: (nodeId: string, patch: Record<string, unknown>) => void;
   /** Gate from the `autoOpenBrowserOnDevServer` behaviour setting. */
   enabled: boolean;
 }
@@ -45,15 +43,14 @@ function paneIdOf(node: Node): string {
 /**
  * W1 — auto-open a Browser Node when a canvas Terminal's dev server prints its localhost URL. Taps
  * each terminal pane's output (plus its existing transcript, to catch a URL printed before we
- * attached), detects the ready URL, and routes an "open" through the SAME bridge handler an agent
- * uses — so it spawns a paired browser, or navigates the existing one. Mirrors the iOS Simulator
+ * attached), detects the ready URL, and opens it in the terminal's own
+ * browser — a new paired node, or the one that is there. Mirrors the iOS Simulator
  * pane opening itself when the app runs.
  */
 export function useDevServerAutoOpen({
   nodes,
   edges,
   spawnBrowserNode,
-  patchNodeData,
   enabled,
 }: UseDevServerAutoOpenOptions) {
   const graphRef = useRef({ nodes, edges });
@@ -77,16 +74,7 @@ export function useDevServerAutoOpen({
       const key = originKey(nodeId, url);
       if (openedKeys.has(key)) return;
       openedKeys.add(key);
-      void handleCanvasBrowserApiEvent(
-        { kind: "open", terminalId: nodeId, url },
-        {
-          nodes: graphRef.current.nodes,
-          edges: graphRef.current.edges,
-          spawnBrowserNode,
-          patchNodeData,
-          navigateBrowser: navigateCanvasBrowser,
-        },
-      ).catch((err: unknown) => console.warn("[dev-server-auto-open] open failed", err));
+      openForTerminal(nodeId, url, graphRef.current, spawnBrowserNode);
     };
 
     for (const node of graphRef.current.nodes.filter((n) => n.type === "terminal")) {
@@ -115,7 +103,7 @@ export function useDevServerAutoOpen({
     };
     // graphRef is read live inside; only re-run when the pane set or gates change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, paneKey, spawnBrowserNode, patchNodeData]);
+  }, [enabled, paneKey, spawnBrowserNode]);
 }
 
 /** Test-only: reset the session-scoped auto-open guard. */

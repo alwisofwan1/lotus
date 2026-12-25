@@ -74,8 +74,8 @@ describe("canvas-collector", () => {
     // Windows); recorded, they pushed the page's own entries out of the last 200 within minutes.
     const before = globalThis.__lotusCollector.drain("b").maxSeq;
     fetchImpl = async () => ({ status: 200, ok: true });
-    await globalThis.fetch("ipc://localhost/emit_canvas_browser_tool_result", { method: "POST" });
-    await globalThis.fetch("http://ipc.localhost/emit_canvas_browser_tool_result", { method: "POST" });
+    await globalThis.fetch("ipc://localhost/emit_browser_preview_event", { method: "POST" });
+    await globalThis.fetch("http://ipc.localhost/emit_browser_preview_event", { method: "POST" });
     await globalThis.fetch("/api/orders", { method: "GET" });
     const { entries } = drainSince(before, { kinds: ["network"] });
     expect(entries.map((e) => e.url)).toEqual(["/api/orders"]);

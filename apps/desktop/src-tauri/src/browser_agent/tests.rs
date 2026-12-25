@@ -9,11 +9,11 @@ fn a_browser_is_shared_with_the_agent_it_was_bound_to() {
     let agents = BrowserAgents::default();
     agents.bind("a", chat("c1"));
     agents.bind("b", Some((Grantee::Workspace("w1".into()), "Code".into())));
-    let in_chat = Reader { chat: Some("c1".into()), workspace: None, pane: None };
-    let in_ws = Reader { chat: None, workspace: Some("w1".into()), pane: None };
+    let in_chat = Reader { chat: Some("c1".into()), workspace: None, pane: None, terminal: None };
+    let in_ws = Reader { chat: None, workspace: Some("w1".into()), pane: None, terminal: None };
     assert_eq!(agents.shared_with(&in_chat), vec!["a"]);
     assert_eq!(agents.shared_with(&in_ws), vec!["b"]);
-    assert!(agents.shared_with(&Reader { chat: Some("w1".into()), workspace: None, pane: None }).is_empty());
+    assert!(agents.shared_with(&Reader { chat: Some("w1".into()), workspace: None, pane: None, terminal: None }).is_empty());
     agents.bind("a", None);
     assert!(agents.shared_with(&in_chat).is_empty());
 }

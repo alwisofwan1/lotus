@@ -33,7 +33,7 @@
       }
     ],
     "security": {
-      "capabilities": ["default", "canvas-browser-annotation", "browser-preview-annotation"],
+      "capabilities": ["default", "browser-preview-annotation"],
       "assetProtocol": {
         "enable": true,
         "scope": [

@@ -1,4 +1,4 @@
-/* The Lotus Browser, in Chat and in Code (src/modules/browser): its bar, its page and what is drawn in
+/* The Lotus Browser, in Chat, in Code and on a Canvas (src/modules/browser): its bar, its page and what is drawn in
    the page's place. Where it sits in the drawer of a chat is in chat.css, in a Code pane in
    workspace-shell.css. Its tabs, notes, steps and sizes have files of their own.
    The page is a native browser placed over .chat-stage-page, so nothing here animates it. */

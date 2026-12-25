@@ -1,5 +1,5 @@
 /**
- * Browser tools for an agent in a Chat or a Code pane that have no Canvas twin and look or do more:
+ * The Lotus Browser tools that look or do more:
  * `lotus_browser_tabs`, `lotus_browser_screenshot`, `lotus_browser_run` (several steps in one call) and
  * `lotus_browser_inspect` (how one element looks). `lotus-mcp-server.mjs` lists them and gives them its own helpers.
  */
@@ -15,7 +15,7 @@ export const BROWSER_HANDS_TOOLS = [
   {
     name: "lotus_browser_tabs",
     description:
-      "Manage the tabs of the Lotus browser next to your Chat or Code pane, the human's too. `list`: every tab with its id, title, URL, " +
+      "Manage the tabs of the Lotus browser next to you, the human's too. `list`: every tab with its id, title, URL, " +
       "`owner` (`human`, `you`, `another agent`), whether it is on screen, and whether it is asleep. `new`: open a new tab for the human, with " +
       "`url`, and show it (\"open YouTube in a new tab\"); with `background: true` they stay on the tab they look at. `select`: show the tab " +
       "`target` (\"go to tab 2\"). `close`: close `target`, or all of `targets`; the human gets an Undo. Close or change a tab of the human's only when " +
@@ -36,7 +36,7 @@ export const BROWSER_HANDS_TOOLS = [
   {
     name: "lotus_browser_run",
     description:
-      "Do several steps in the Lotus browser next to your Chat or Code pane in one call, in order: click, type, fill_form, select_option, " +
+      "Do several steps in the Lotus browser next to you in one call, in order: click, type, fill_form, select_option, " +
       "press_key, scroll, hover, wait_for. It stops at the first step that fails and says which one. Prefer it to single calls when you " +
       "already know the next steps (fill a form, submit, wait for a text). Refs from your last snapshot stay good for every step until " +
       "the page itself moves; name what appears later by `label`. The human is still asked for each password, payment or file step. " +
@@ -85,7 +85,7 @@ export const BROWSER_HANDS_TOOLS = [
   {
     name: "lotus_browser_screenshot",
     description:
-      "See the page in the Lotus browser next to your Chat or Code pane as a picture: the whole view, or one element by its `ref` " +
+      "See the page in the Lotus browser next to you as a picture: the whole view, or one element by its `ref` " +
       "from lotus_browser_snapshot. Use it when how the page LOOKS matters — layout, spacing, colours, overlap, an image or a chart — " +
       "which a snapshot (text only) cannot show. Returns the image and the file path; the human sees it in the chat too. " +
       "Take a snapshot for text and refs; it is cheaper.",
@@ -100,7 +100,7 @@ export const BROWSER_HANDS_TOOLS = [
   {
     name: "lotus_browser_inspect",
     description:
-      "How an element in the Lotus browser next to your Chat or Code pane is drawn: its box in pixels, main CSS values, text contrast, " +
+      "How an element in the Lotus browser next to you is drawn: its box in pixels, main CSS values, text contrast, " +
       "content that overflows, whether a click reaches it, and the React components that made it (development builds). Name it by `ref`, " +
       "by visible `label`, or by CSS `selector` (the first 5 that match; use it for a heading or a card, which have no ref). " +
       "Use it to check spacing, size and colour exactly; use lotus_browser_screenshot to see it.",

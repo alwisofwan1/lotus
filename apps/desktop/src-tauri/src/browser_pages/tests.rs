@@ -134,7 +134,7 @@ fn a_page_closed_for_good_is_gone_but_not_whose_it_was() {
 #[test]
 fn a_moved_page_is_no_longer_its_old_agents() {
     use crate::browser_agent::BrowserAgents;
-    use crate::browser_targets::{BrowserTargetRegistry, Grantee, Owner};
+    use crate::browser_targets::{BrowserTargetRegistry, Grantee};
     let app = app();
     let app = app.handle();
     app.manage(BrowserAgents::default());
@@ -143,7 +143,7 @@ fn a_moved_page_is_no_longer_its_old_agents() {
     let site = Url::parse("http://localhost:3000/").unwrap();
     know(app, WINDOW, "c1", page(Place::Chat, "c1", false));
     let bounds = crate::browser_preview::BrowserPreviewBounds { x: 0.0, y: 0.0, width: 800.0, height: 600.0 };
-    targets(app).opened(&tab, Owner::Preview, bounds, site.clone());
+    targets(app).opened(&tab, bounds, site.clone());
     targets(app).grant_read(&tab, chat.clone(), &site).unwrap();
     agents(app).bind(&tab, Some((chat, "Mio".into())));
 
@@ -157,4 +157,75 @@ fn a_moved_page_is_no_longer_its_old_agents() {
     assert!(targets(app).read_grant(&tab).is_none());
     // What agents do there is not the chat's, though the page has the chat's name.
     assert_ne!(chat_of(app, &tab), chat_of(app, &label("c1-agent")));
+}
+
+#[test]
+fn a_canvas_page_has_its_own_logins_and_its_own_budget() {
+    assert_eq!((Place::Chat.jar(), Place::Code.jar(), Place::Canvas.jar()), (Jar::User, Jar::User, Jar::Agent));
+    assert!(Place::Canvas.agents_are_free() && !Place::Chat.agents_are_free() && !Place::Code.agents_are_free());
+
+    let pages = BrowserPages::default();
+    let board = |id: &str| {
+        let slot = format!("canvas-{id}");
+        pages.know(WINDOW, &slot, page(Place::Canvas, id, false));
+        pages.sent(&label(&slot), "http://localhost:3000/");
+        pages.touch(&label(&slot), never)
+    };
+    for id in ["1", "2", "3", "4", "5", "6", "7", "8"] {
+        assert!(board(id).is_empty());
+    }
+    // A full board closes nothing in Chat, and Chat nothing on the board.
+    for slot in ["a", "b", "c", "d", "e"] {
+        assert!(open(&pages, slot, "http://localhost:3000/").is_empty());
+    }
+    assert_eq!(board("9"), [label("canvas-1")]);
+    assert_eq!(open(&pages, "f", "http://localhost:3000/"), [label("a")]);
+}
+
+#[test]
+fn a_page_never_moves_to_a_place_with_other_logins() {
+    let pages = BrowserPages::default();
+    pages.know(WINDOW, "c1", page(Place::Chat, "c1", false));
+    assert_eq!(pages.know(WINDOW, "c1", page(Place::Canvas, "t1", false)), News::None);
+    assert_eq!(view(&pages, "c1").page, page(Place::Chat, "c1", false));
+    pages.know(WINDOW, "canvas-t1", page(Place::Canvas, "t1", false));
+    assert_eq!(pages.know(WINDOW, "canvas-t1", page(Place::Code, "p1", false)), News::None);
+    assert_eq!(view(&pages, "canvas-t1").page, page(Place::Canvas, "t1", false));
+    assert_eq!(pages.know(WINDOW, "c1", page(Place::Code, "p1", false)), News::Moved);
+}
+
+#[test]
+fn each_terminals_browser_is_listed_once_its_agents_page_first() {
+    let pages = BrowserPages::default();
+    let show = |slot: &str, id: &str, agent: bool, url: &str| {
+        pages.know(WINDOW, slot, page(Place::Canvas, id, agent));
+        pages.sent(&label(slot), url);
+        pages.shown(&label(slot));
+    };
+    show("canvas-t1", "t1", false, "http://localhost:1/");
+    show("canvas-t1-agent", "t1", true, "http://localhost:2/");
+    show("canvas-t2", "t2", false, "http://localhost:3/");
+    show("canvas-t2-t2", "t2", false, "http://localhost:4/");
+    open(&pages, "c1", "http://localhost:5/");
+    let at = |url: &str| Some(url.to_string());
+    assert_eq!(pages.canvas_browsers(), [("t1".to_string(), at("http://localhost:2/")), ("t2".to_string(), at("http://localhost:4/"))]);
+    pages.closed(&label("canvas-t1-agent"));
+    assert_eq!(pages.canvas_browsers()[0].1, at("http://localhost:1/"));
+}
+
+#[test]
+fn an_agent_is_free_on_a_canvas_page_only() {
+    use crate::browser_agent::rules::Rules;
+    let app = app();
+    let app = app.handle();
+    let pages = pages(app).unwrap();
+    pages.know(WINDOW, "c1", page(Place::Chat, "c1", false));
+    pages.know(WINDOW, "canvas-t1", page(Place::Canvas, "t1", false));
+    // The name alone frees nobody.
+    pages.know(WINDOW, "canvas-t2", None);
+    assert!(Rules::at(app, &label("canvas-t1")).free);
+    for slot in ["c1", "canvas-t2", "nobody"] {
+        assert!(!Rules::at(app, &label(slot)).free, "{slot}");
+    }
+    assert_eq!(canvas_agent_label(WINDOW, "t1"), label("canvas-t1-agent"));
 }

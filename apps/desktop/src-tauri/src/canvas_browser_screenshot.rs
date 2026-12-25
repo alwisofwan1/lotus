@@ -18,7 +18,7 @@ use std::time::Duration;
 pub mod pane_snapshot;
 pub mod small;
 
-use tauri::{AppHandle, Runtime};
+use tauri::Runtime;
 
 use crate::error::AppError;
 
@@ -109,33 +109,6 @@ pub fn resolve_screenshot_timeout(requested: Option<u64>) -> Duration {
         .unwrap_or(SCREENSHOT_TIMEOUT_DEFAULT_MS)
         .clamp(SCREENSHOT_TIMEOUT_MIN_MS, SCREENSHOT_TIMEOUT_MAX_MS);
     Duration::from_millis(ms)
-}
-
-/// Capture a full-viewport PNG screenshot of the canvas browser node's native WebView.
-///
-/// Returns the encoded PNG bytes. Errors if the node isn't open, is parked
-/// off-screen (a parked WebView is ~1px and would snapshot to a useless image),
-/// the platform is unsupported, or the capture times out. Region cropping is done
-/// afterwards in Rust via [`crop_png_to_region`] — NOT via `WKSnapshotConfiguration.rect`,
-/// whose view-coordinate space diverges from `getBoundingClientRect()` under page zoom.
-pub async fn capture_canvas_browser_png<R: Runtime>(
-    app: &AppHandle<R>,
-    terminal_id: &str,
-    timeout: Duration,
-) -> Result<Vec<u8>, AppError> {
-    let webview = crate::canvas_browser::get_canvas_webview(app, terminal_id)
-        .ok_or_else(|| AppError::Other("Canvas browser is not open.".into()))?;
-
-    // A parked node (off-screen, collapsed to ~1px) would snapshot to a 1px image.
-    // Fail with an actionable message rather than returning a useless capture.
-    if crate::canvas_browser::canvas_browser_status(app, terminal_id).viewport_parked {
-        return Err(AppError::Other(
-            "Canvas browser is minimized or off-screen; bring the node into view before capturing a screenshot."
-                .into(),
-        ));
-    }
-
-    capture_webview_png(&webview, timeout).await
 }
 
 /// Capture a full-viewport PNG of any native child webview (a Canvas browser node, a chat's

@@ -214,29 +214,6 @@ describe("useCanvasBoard multi-project orchestration", () => {
     expect((await repository.getIndex()).activeProjectId).toBe(first.id);
   });
 
-  it("tears down outgoing browser overlays only after the incoming project loads", async () => {
-    const base = createInMemoryCodeCanvasProjectRepository();
-    const first = await base.openProject("/repo/first");
-    const second = await base.openProject("/repo/second");
-    await base.setActiveProject(first.id);
-    const order: string[] = [];
-    const repository: CodeCanvasProjectRepository = {
-      ...base,
-      loadProject: async (projectId) => {
-        order.push("load");
-        return base.loadProject(projectId);
-      },
-    };
-    const teardownBrowsers = vi.fn(async () => { order.push("teardown"); });
-    const { result } = renderHook(() => useCanvasBoard({ repository, teardownBrowsers }));
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    order.length = 0;
-
-    await act(async () => { await result.current.selectProject(second.id); });
-
-    expect(order).toEqual(["load", "teardown"]);
-  });
-
   it("marks a project open as loading while native restore is pending", async () => {
     const snapshot: CodeCanvasProjectSnapshot = {
       id: "cp_pending",

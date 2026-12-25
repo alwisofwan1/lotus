@@ -66,14 +66,15 @@ pub async fn list_targets(
     let open = state
         .app_handle
         .as_ref()
-        .map(|app| tauri::Manager::state::<crate::browser_targets::BrowserTargetRegistry>(app).canvas_browsers())
+        .and_then(crate::browser_pages::pages)
+        .map(|pages| pages.canvas_browsers())
         .unwrap_or_default();
-    let target = |terminal_id: String, url: Option<tauri::Url>, open: bool| BrowserTarget {
+    let target = |terminal_id: String, url: Option<String>, open: bool| BrowserTarget {
         id: canvas_target_id(&terminal_id),
         kind: "canvas",
         terminal_id,
         open,
-        url: url.map(|u| u.to_string()),
+        url,
     };
     let targets = match caller {
         Caller::Terminal(own) => {
@@ -111,11 +112,10 @@ target_post!(action_target, BrowserActionRequest, BrowserActionResponse, browser
 
 pub async fn annotation_target(
     caller: AuthCaller,
-    state: State<ApiState>,
     Path(target): Path<String>,
 ) -> Result<Json<BrowserAnnotationResponse>, ApiError> {
     let query = BrowserTerminalQuery { terminal_id: terminal_of(&target)? };
-    browser::get_latest_annotation(caller, state, Query(query)).await
+    browser::get_latest_annotation(caller, Query(query)).await
 }
 
 #[cfg(test)]
@@ -128,12 +128,6 @@ mod tests {
 
     async fn send(token: &str, method: &str, uri: &str, body: &'static str) -> (StatusCode, String) {
         let state = crate::api_server::tests_support::test_state();
-        state.browser_annotations.set(crate::canvas_browser::CanvasBrowserAnnotation {
-            terminal_id: "term-1".into(),
-            payload: "picked".into(),
-            url: "http://localhost:3000/".into(),
-            captured_at: 1,
-        });
         let token = match token {
             "app" => state.api_key.0.clone(),
             terminal => crate::api_auth::terminal_token(&state.api_key, terminal),
@@ -176,7 +170,7 @@ mod tests {
     async fn a_target_command_reaches_the_v1_handler() {
         let (status, body) = send("term-1", "GET", "/api/browser/targets/canvas:term-1/annotation", "").await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        assert!(body.contains("picked"), "{body}");
+        assert!(body.contains("message in this terminal"), "{body}");
     }
 
     #[tokio::test]

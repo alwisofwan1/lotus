@@ -24,6 +24,7 @@ import { usePageEvent } from "../native/page-events";
 // mockups/browser-agent-navigate.html: the agent opens addresses here too, and its chip in the bar
 // says what it does ("Nami · opening").
 
+const WHO: Record<BrowserReader["kind"], string> = { chat: "The agent in this chat", workspace: "The agents in this workspace", terminal: "The agent in this terminal" };
 const POP_WIDTH = 340;
 const POP_MARGIN = 8;
 
@@ -35,9 +36,10 @@ export interface BrowserAgentDoing {
 }
 
 /**
- * The agent of the chat or Code workspace next to this browser: what it may do here, and what it asks.
+ * The agent of the chat, Code workspace or Canvas terminal next to this browser: what it may do here, and what it asks.
  * Bound as soon as the browser is on screen, even with nothing open, so the agent can open a page in
- * it (`onAgentNavigate`: go there as if typed in the bar).
+ * it (`onAgentNavigate`: go there as if typed in the bar). `aside`: the board shows another part, so
+ * Lotus itself loads what the agent opens, as in a tab that is not on screen.
  */
 export function useBrowserAgent(
   slot: string,
@@ -46,6 +48,7 @@ export function useBrowserAgent(
   name: string,
   here: string | null,
   onAgentNavigate?: (url: string) => void,
+  aside = false,
 ) {
   const listening = Boolean(reader);
   const enabled = listening && open;
@@ -75,9 +78,9 @@ export function useBrowserAgent(
   // Bound while the browser is on screen here, so the agent never needs a click to start.
   useEffect(() => {
     if (!listening || !kind || !id) return;
-    void bindBrowserAgent(slot, { kind, id }, name, false, pageIdOf(slot)).then(refresh, () => {});
+    void bindBrowserAgent(slot, { kind, id }, name, aside, pageIdOf(slot)).then(refresh, () => {});
     return () => void bindBrowserAgent(slot, null).catch(() => {});
-  }, [slot, listening, kind, id, name, refresh]);
+  }, [slot, listening, kind, id, name, aside, refresh]);
 
   useEffect(() => {
     if (!listening) return;
@@ -191,7 +194,7 @@ export function BrowserAgentEye({ agent, reader, ready }: { agent: BrowserAgent;
   const acts = state.mode === "act";
   const can = acts ? "read and act on" : "read";
   const on = state.trusted || state.allowedHere;
-  const who = reader.kind === "chat" ? "The agent in this chat" : "The agents in this workspace";
+  const who = WHO[reader.kind];
 
   if (state.paused) {
     return (

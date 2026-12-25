@@ -1,13 +1,13 @@
 "use client";
 
-// Which tabs each Lotus Browser has, a chat's or a Code pane's, and what agents do in them. Kept while
+// Which tabs each Lotus Browser has, in Chat, in Code or on a Canvas, and what agents do in them. Kept while
 // Lotus runs, also for browsers that are not on screen, and for the next start (`kept-tabs.ts`). What a
 // page says of itself is in `pages.ts`. A browser goes by the slot of its first tab.
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 import { answerBrowserAgent, bindBrowserAgent, getBrowserAgentState, pauseBrowserAgent } from "@/lib/tauri/browser-preview";
-import { agentSlot, agentTabSlot, browserOfSlot, browserPage, chatOfSlot, isAgentSlot, isCodeSlot, ownSlot } from "../domain/page-id";
+import { agentSlot, agentTabSlot, browserOfSlot, browserPage, chatOfSlot, isAgentSlot, isChatSlot, ownSlot } from "../domain/page-id";
 import { addTab, addressName, agentIn, closeTab, firstTabs, goTo, openIn, reopen, select, tabsAgain, untouched, type ClosedTab, type PreviewTabs } from "../domain/preview-tabs";
 import { isDefaultView } from "../domain/view";
 import { onPageEvent } from "../native/page-events";
@@ -229,7 +229,7 @@ export function moveBack(browser: string): MovedIn | null {
 /** Browsers that are gone: no page can go back there. */
 const forgetFrom = (gone: (browser: string) => boolean) => movedIn.forEach(({ from }, browser) => gone(from) && movedIn.delete(browser));
 
-/** A Code Browser pane closed: all its pages end. */
+/** A Code Browser pane or a Canvas browser closed: all its pages end. */
 export function closeBrowser(browser: string): void {
   const all = tabsOf(browser);
   browsers.delete(browser);
@@ -244,13 +244,13 @@ export function closeBrowser(browser: string): void {
 
 /**
  * Closes the pages of every chat no longer in `chatIds` (deleted, or archived): a hidden page still
- * holds its memory, and would wait for newer ones to push it out. A Code pane closes its own.
+ * holds its memory, and would wait for newer ones to push it out. A Code pane and a Canvas close their own.
  */
 export function pruneChatPages(chatIds: readonly string[]): void {
   const known = new Set(chatIds);
   forgetFrom((from) => browserPage(from)?.place === "chat" && !known.has(from));
   // After the pages of the last UI are known: one of them may be of a chat that is gone.
-  void pagesFound().then(() => prunePages((slot) => isCodeSlot(slot) || known.has(chatOfSlot(slot))));
+  void pagesFound().then(() => prunePages((slot) => !isChatSlot(slot) || known.has(chatOfSlot(slot))));
 }
 
 // ── What an agent does ─────────────────────────────────────────────────────
@@ -347,7 +347,7 @@ function stateOf(slot: string, working: boolean): AgentTabState | null {
   const now = uses.get(slot) ?? NO_USE;
   if (now.taken) return "taken";
   if (now.asks.length > 0 || (isAgentSlot(slot) && pageOf(slot).dialog)) return "need";
-  if (isAgentSlot(slot)) return working && now.used ? "work" : "idle";
+  if (isAgentSlot(slot)) return now.used && (working || now.doing) ? "work" : "idle";
   return now.doing ? "work" : null;
 }
 const titleOf = (slot: string, asked: string | null, kept?: string | null) => {

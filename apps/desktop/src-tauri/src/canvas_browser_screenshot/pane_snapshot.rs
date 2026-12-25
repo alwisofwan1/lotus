@@ -5,7 +5,7 @@
 //! the main WKWebView with a `rect` copies exactly what is on screen, in one native call, without touching the
 //! page. A native child webview (a Browser Node's page) is a separate view and is NOT in this picture.
 //!
-//! With `browser_id` it pictures that Browser Node's native page instead (full viewport, PNG): the main
+//! With `browser_id` (a page's slot) it pictures that native page instead (full viewport, PNG): the main
 //! window's snapshot shows only the black hole the page sits over. Bytes only, never a file on disk.
 //!
 //! The rect is in the WKWebView's view coordinates: window points, top-left origin. The page runs at the UI zoom
@@ -23,7 +23,7 @@ pub struct PaneSnapshotRect {
     pub height: f64,
 }
 
-/// Capture `rect` of the calling webview as a JPEG, or with `browser_id` that Browser Node's page as a PNG.
+/// Capture `rect` of the calling webview as a JPEG, or with `browser_id` the page of that slot as a PNG.
 /// Errors after `timeout_ms` (the caller falls back to a drawn picture, so a slow capture never holds a minimize).
 #[tauri::command]
 pub async fn capture_pane_snapshot<R: Runtime>(
@@ -34,8 +34,12 @@ pub async fn capture_pane_snapshot<R: Runtime>(
 ) -> Result<tauri::ipc::Response, AppError> {
     if let Some(id) = browser_id {
         let timeout = std::time::Duration::from_millis(timeout_ms.unwrap_or(400).clamp(50, 2000));
-        let app = webview.app_handle().clone();
-        return super::capture_canvas_browser_png(&app, &id, timeout).await.map(tauri::ipc::Response::new);
+        let label = crate::browser_preview::embedded_browser_preview_slot_label(webview.window().label(), Some(&id));
+        let page = webview.app_handle().get_webview(&label).ok_or_else(|| AppError::Other("That page is not open.".into()))?;
+        if crate::browser_preview::targets(&page).is_parked(&label) {
+            return Err(AppError::Other("That page is not on screen.".into()));
+        }
+        return super::capture_webview_png(&page, timeout).await.map(tauri::ipc::Response::new);
     }
     if rect.width < 1.0 || rect.height < 1.0 {
         return Err(AppError::Other("Pane snapshot rect is empty.".into()));

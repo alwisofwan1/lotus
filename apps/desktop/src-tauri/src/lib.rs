@@ -25,10 +25,7 @@ mod worktree_cleanup;
 mod browser_helper;
 mod builtin_skills;
 mod browser_mcp;
-mod canvas_browser;
-mod canvas_browser_approval;
 mod canvas_browser_local_files;
-mod canvas_browser_policy;
 mod canvas_browser_screenshot;
 mod canvas_browser_snapshot;
 mod canvas_templates;
@@ -3235,204 +3232,14 @@ pub mod commands {
         browser_preview::design::emit_design(&webview, &window, payload)
     }
 
-    // ── Canvas Browser WebView commands ──────────────────────────────────
-
-    #[tauri::command]
-    pub fn open_canvas_browser(
-        app: tauri::AppHandle,
-        window: tauri::Window,
-        terminal_id: String,
-        url: String,
-        allowed_root: Option<String>,
-        bounds: canvas_browser::CanvasBrowserBounds,
-    ) -> Result<canvas_browser::CanvasBrowserOpenResult, AppError> {
-        canvas_browser::open_canvas_browser(
-            &app,
-            &window,
-            &terminal_id,
-            &url,
-            allowed_root.map(std::path::PathBuf::from),
-            bounds,
-        )
-    }
-
-    #[tauri::command]
-    pub fn close_canvas_browser(
-        app: tauri::AppHandle,
-        terminal_id: String,
-    ) -> Result<(), AppError> {
-        canvas_browser::close_canvas_browser(&app, &terminal_id)
-    }
-
-    #[tauri::command]
-    pub fn navigate_canvas_browser(
-        app: tauri::AppHandle,
-        terminal_id: String,
-        url: String,
-        allowed_root: Option<String>,
-    ) -> Result<(), AppError> {
-        canvas_browser::navigate_canvas_browser(
-            &app,
-            &terminal_id,
-            &url,
-            allowed_root.map(std::path::PathBuf::from),
-        )
-    }
-
-    #[tauri::command]
-    pub fn sync_canvas_browser_bounds(
-        app: tauri::AppHandle,
-        terminal_id: String,
-        bounds: canvas_browser::CanvasBrowserBounds,
-    ) -> Result<(), AppError> {
-        canvas_browser::sync_canvas_browser_bounds(&app, &terminal_id, bounds)
-    }
-
-    #[tauri::command]
-    pub fn reload_canvas_browser(
-        app: tauri::AppHandle,
-        terminal_id: String,
-    ) -> Result<(), AppError> {
-        canvas_browser::reload_canvas_browser(&app, &terminal_id)
-    }
-
-    #[tauri::command]
-    pub fn is_canvas_browser_open(app: tauri::AppHandle, terminal_id: String) -> bool {
-        canvas_browser::is_canvas_browser_open(&app, &terminal_id)
-    }
-
-    #[tauri::command]
-    pub fn get_canvas_browser_status(
-        app: tauri::AppHandle,
-        terminal_id: String,
-    ) -> canvas_browser::CanvasBrowserStatus {
-        canvas_browser::canvas_browser_status(&app, &terminal_id)
-    }
-
-    #[tauri::command]
-    pub fn history_canvas_browser(
-        app: tauri::AppHandle,
-        terminal_id: String,
-        delta: i32,
-    ) -> Result<(), AppError> {
-        canvas_browser::history_canvas_browser(&app, &terminal_id, delta)
-    }
-
-    /// Set the origin allowlist policy for a browser node. Human-controlled from
-    /// the node UI — deliberately NOT exposed on the agent-facing HTTP API so an
-    /// agent (or injected page) cannot widen its own guardrail.
-    #[tauri::command]
-    pub fn set_canvas_browser_policy(
-        app: tauri::AppHandle,
-        terminal_id: String,
-        policy: crate::canvas_browser_policy::CanvasBrowserPolicy,
-    ) -> Result<(), AppError> {
-        app.state::<crate::canvas_browser_policy::CanvasBrowserPolicyStore>()
-            .set(&terminal_id, policy);
-        Ok(())
-    }
-
-    #[tauri::command]
-    pub fn get_canvas_browser_policy(
-        app: tauri::AppHandle,
-        terminal_id: String,
-    ) -> Result<crate::canvas_browser_policy::CanvasBrowserPolicy, AppError> {
-        Ok(app
-            .state::<crate::canvas_browser_policy::CanvasBrowserPolicyStore>()
-            .get(&terminal_id))
-    }
-
-    /// Set a node's write-action approval mode (Auto/Ask). Human-controlled from
-    /// the node UI; never exposed to the agent HTTP API.
-    #[tauri::command]
-    pub fn set_canvas_browser_approval_mode(
-        app: tauri::AppHandle,
-        terminal_id: String,
-        mode: crate::canvas_browser_approval::ApprovalMode,
-    ) -> Result<(), AppError> {
-        app.state::<crate::canvas_browser_approval::CanvasBrowserApprovalModeStore>()
-            .set(&terminal_id, mode);
-        Ok(())
-    }
-
-    #[tauri::command]
-    pub fn get_canvas_browser_approval_mode(
-        app: tauri::AppHandle,
-        terminal_id: String,
-    ) -> Result<crate::canvas_browser_approval::ApprovalMode, AppError> {
-        Ok(app
-            .state::<crate::canvas_browser_approval::CanvasBrowserApprovalModeStore>()
-            .get(&terminal_id))
-    }
-
-    /// Human decision on a pending write action (from the approval chip). Returns
-    /// whether the action was still pending. This is the ONLY way an `Ask`-mode
-    /// write is released — deliberately a Tauri command, not an agent HTTP route.
-    #[tauri::command]
-    pub fn resolve_canvas_browser_action(
-        app: tauri::AppHandle,
-        request_id: String,
-        approve: bool,
-    ) -> Result<bool, AppError> {
-        use crate::canvas_browser_approval::ApprovalDecision;
-        let decision = if approve {
-            ApprovalDecision::Approve
-        } else {
-            ApprovalDecision::Deny
-        };
-        Ok(app
-            .state::<crate::canvas_browser_approval::CanvasBrowserApprovalGate>()
-            .resolve(&request_id, decision))
-    }
-
     #[tauri::command]
     pub fn focus_canvas_main_webview(app: tauri::AppHandle) -> Result<(), AppError> {
-        canvas_browser::focus_canvas_main_webview(&app)
+        match app.get_webview("main") {
+            Some(webview) => webview.set_focus().map_err(|e| AppError::Other(e.to_string())),
+            None => Ok(()),
+        }
     }
 
-    #[tauri::command]
-    pub fn start_canvas_browser_annotation_mode(
-        app: tauri::AppHandle,
-        terminal_id: String,
-    ) -> Result<(), AppError> {
-        canvas_browser::start_canvas_browser_annotation_mode(&app, &terminal_id)
-    }
-
-    #[tauri::command]
-    pub fn stop_canvas_browser_annotation_mode(
-        app: tauri::AppHandle,
-        terminal_id: String,
-    ) -> Result<(), AppError> {
-        canvas_browser::stop_canvas_browser_annotation_mode(&app, &terminal_id)
-    }
-
-    #[tauri::command]
-    pub fn emit_canvas_browser_annotation(
-        app: tauri::AppHandle,
-        webview: tauri::Webview,
-        terminal_id: String,
-        payload: String,
-    ) -> Result<(), AppError> {
-        canvas_browser::emit_canvas_browser_annotation(&app, webview.label(), &terminal_id, payload)
-    }
-
-    /// IPC command the injected snapshot/search/action script calls to deliver its
-    /// result (slice I1). Granted to `canvas-browser-*` webviews by the
-    /// `canvas-browser-annotation` capability; only accepts tool-result payloads.
-    #[tauri::command]
-    pub fn emit_canvas_browser_tool_result(
-        app: tauri::AppHandle,
-        webview: tauri::Webview,
-        terminal_id: String,
-        payload: String,
-    ) -> Result<(), AppError> {
-        canvas_browser::emit_canvas_browser_tool_result(&app, webview.label(), &terminal_id, payload)
-    }
-
-    /// Verify-first instrumentation (Slice 0): relays a frontend-formatted
-    /// `[canvas][annotation-trace] ...` line into this process's stderr, so a
-    /// live repro can be read from the one Rust dev terminal instead of also
-    /// opening the WebView DevTools console. Main-app webview only.
     /// Mute the Mac's sound output while dictating (true) and put it back after (false).
     #[tauri::command]
     pub fn voice_mute_other_audio(on: bool) {
@@ -3445,22 +3252,10 @@ pub mod commands {
         crate::agent_done_sound::play(&id)
     }
 
+    /// Prints a line of the UI in this process's stderr, where the person debugging already looks.
     #[tauri::command]
     pub fn log_canvas_browser_annotation_trace(line: String) {
-        canvas_browser::log_canvas_browser_annotation_trace(&line);
-    }
-
-    /// Main-app webview only — invoked AFTER an annotation's text context already
-    /// delivered via the nav-scheme path, so screenshot capture never depends on the
-    /// annotated (often remote-origin) child webview's own IPC capability grant.
-    #[tauri::command]
-    pub async fn capture_canvas_browser_annotation_screenshot(
-        app: tauri::AppHandle,
-        terminal_id: String,
-        crop_rect: Option<crate::canvas_browser_screenshot::CanvasBrowserScreenshotCropRect>,
-    ) -> Result<String, AppError> {
-        canvas_browser::capture_canvas_browser_annotation_screenshot(&app, &terminal_id, crop_rect)
-            .await
+        eprintln!("{line}");
     }
 
     // ── CodeCanvas SQLite project store ────────────────────────────────
@@ -7137,14 +6932,7 @@ pub fn run() {
                 base_url: api_base_url,
             });
 
-            // Register the annotation store + origin-policy store as Tauri managed
-            // state so open_canvas_browser can access them from the on_navigation
-            // closure via app.state().
-            let browser_annotations = crate::canvas_browser::CanvasBrowserAnnotationStore::default();
-            app.manage(browser_annotations.clone());
-            let page_rpc = crate::browser_page_rpc::PageRpc::default();
-            app.manage(page_rpc.clone());
-            app.manage(crate::canvas_browser::CanvasBrowserPickGate::default());
+            app.manage(crate::browser_page_rpc::PageRpc::default());
             app.manage(crate::browser_targets::BrowserTargetRegistry::default());
             app.manage(crate::browser_pages::BrowserPages::default());
             app.manage(crate::browser_agent::BrowserAgents::default());
@@ -7152,15 +6940,6 @@ pub fn run() {
             app.manage(crate::browser_agent_view::ViewReplies::default());
             app.manage(crate::browser_download::SavedDownloads::default());
             app.manage(crate::browser_dialog::PageDialogs::default());
-            let canvas_browser_policies =
-                crate::canvas_browser_policy::CanvasBrowserPolicyStore::default();
-            app.manage(canvas_browser_policies.clone());
-            let canvas_browser_approval_modes =
-                crate::canvas_browser_approval::CanvasBrowserApprovalModeStore::default();
-            app.manage(canvas_browser_approval_modes.clone());
-            let canvas_browser_approval_gate =
-                crate::canvas_browser_approval::CanvasBrowserApprovalGate::default();
-            app.manage(canvas_browser_approval_gate.clone());
             let canvas_browser_local_files =
                 crate::canvas_browser_local_files::LocalFileServeStore::with_port(api_port);
             app.manage(canvas_browser_local_files.clone());
@@ -7171,12 +6950,7 @@ pub fn run() {
                 port: api_port,
                 mcp_state: mcp_state_for_api,
                 notification_tx,
-                browser_annotations,
-                page_rpc,
                 browser_actions: Default::default(),
-                canvas_browser_policies,
-                canvas_browser_approval_modes,
-                canvas_browser_approval_gate,
                 canvas_browser_local_files,
                 // The SAME store the TranscriptSink writes into. A fresh one here
                 // would compile and never work: the sink would fill one store
@@ -7716,29 +7490,10 @@ pub fn run() {
             commands::browser_preview_proof,
             commands::browser_preview_agent_steps,
             commands::browser_preview_emit_annotation,
-            // Canvas Browser WebView
-            commands::open_canvas_browser,
-            commands::close_canvas_browser,
-            commands::navigate_canvas_browser,
-            commands::sync_canvas_browser_bounds,
-            commands::reload_canvas_browser,
-            commands::is_canvas_browser_open,
-            commands::get_canvas_browser_status,
-            commands::history_canvas_browser,
-            commands::set_canvas_browser_policy,
-            commands::get_canvas_browser_policy,
-            commands::set_canvas_browser_approval_mode,
-            commands::get_canvas_browser_approval_mode,
-            commands::resolve_canvas_browser_action,
             commands::focus_canvas_main_webview,
-            commands::start_canvas_browser_annotation_mode,
-            commands::stop_canvas_browser_annotation_mode,
-            commands::emit_canvas_browser_annotation,
-            commands::emit_canvas_browser_tool_result,
             commands::log_canvas_browser_annotation_trace,
             commands::voice_mute_other_audio,
             commands::voice_play_agent_done_sound,
-            commands::capture_canvas_browser_annotation_screenshot,
             canvas_browser_screenshot::pane_snapshot::capture_pane_snapshot,
             // CodeChat SQLite store
             // CodeCanvas SQLite project store

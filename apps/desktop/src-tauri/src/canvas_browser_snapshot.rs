@@ -20,19 +20,13 @@ pub fn collector_init_script() -> &'static str {
 /// Result exfiltration is still the `lotus-browser-annotation://` navigation
 /// intercept (parsed + cancelled by `on_navigation`), so remote pages need no
 /// Tauri IPC bridge. Swapping this for a proper invoke channel is plan slice I1.
-pub(crate) fn exfiltrate_call(build_expr: &str, request: &str, terminal: &str) -> String {
+pub(crate) fn exfiltrate_call(build_expr: &str, request: &str) -> String {
     // Primary path (slice I1): a real Tauri IPC command, granted to this webview
-    // by the `canvas-browser-annotation` capability. Fallback: the legacy
+    // by the `browser-preview-annotation` capability. Fallback: the legacy
     // navigation-scheme intercept, for the rare case the IPC bridge isn't present
     // (proven pattern — see browser_preview.rs). on_navigation routes tool-result
     // payloads to the same result store the primary path writes to.
-    // Each kind of browser may call only its own command. The wrong one is denied, and the fallback
-    // is a navigation: it stops a page that is loading, so it must stay rare.
-    let answer = if terminal.starts_with(&format!("\"{}", crate::browser_preview::BROWSER_PREVIEW_EMBED_LABEL_PREFIX)) {
-        r#"invoke("browser_preview_emit_annotation", { payload: json })"#.to_string()
-    } else {
-        format!(r#"invoke("emit_canvas_browser_tool_result", {{ terminalId: {terminal}, requestId: {request}, payload: json }})"#)
-    };
+    let answer = r#"invoke("browser_preview_emit_annotation", { payload: json })"#;
     format!(
         r#"try {{
     const payload = {build_expr};
@@ -54,13 +48,11 @@ pub(crate) fn exfiltrate_call(build_expr: &str, request: &str, terminal: &str) -
     )
 }
 
-pub fn snapshot_script(request_id: &str, terminal_id: &str) -> String {
+pub fn snapshot_script(request_id: &str) -> String {
     let request = serde_json::to_string(request_id).unwrap_or_else(|_| "\"unknown\"".into());
-    let terminal = serde_json::to_string(terminal_id).unwrap_or_else(|_| "\"\"".into());
     let call = exfiltrate_call(
         &format!("globalThis.__lotusInspect.buildSnapshot({request})"),
         &request,
-        &terminal,
     );
     format!("{INSPECT_BUILDER_JS}\n;(() => {{\n  {call}\n}})();")
 }
@@ -69,32 +61,13 @@ pub fn search_script(
     request_id: &str,
     query: &str,
     max_results: usize,
-    terminal_id: &str,
 ) -> String {
     let request = serde_json::to_string(request_id).unwrap_or_else(|_| "\"unknown\"".into());
-    let terminal = serde_json::to_string(terminal_id).unwrap_or_else(|_| "\"\"".into());
     let query = serde_json::to_string(query).unwrap_or_else(|_| "\"\"".into());
     let max_results = max_results.clamp(1, 50);
     let call = exfiltrate_call(
         &format!("globalThis.__lotusInspect.buildSearch({request}, {query}, {max_results})"),
         &request,
-        &terminal,
-    );
-    format!("{INSPECT_BUILDER_JS}\n;(() => {{\n  {call}\n}})();")
-}
-
-/// Build the injected script for an interaction action. `action` is a validated
-/// action object; it is serialized to JSON, which is a valid JS object literal,
-/// and passed to the in-page executor. The executor resolves the ref, performs
-/// the action, and returns a fresh snapshot — all exfiltrated on the same channel.
-pub fn action_script(request_id: &str, action: &Value, terminal_id: &str) -> String {
-    let request = serde_json::to_string(request_id).unwrap_or_else(|_| "\"unknown\"".into());
-    let terminal = serde_json::to_string(terminal_id).unwrap_or_else(|_| "\"\"".into());
-    let action_json = serde_json::to_string(action).unwrap_or_else(|_| "{}".into());
-    let call = exfiltrate_call(
-        &format!("globalThis.__lotusInspect.performAction({request}, {action_json})"),
-        &request,
-        &terminal,
     );
     format!("{INSPECT_BUILDER_JS}\n;(() => {{\n  {call}\n}})();")
 }
@@ -106,16 +79,14 @@ pub fn logs_script(
     request_id: &str,
     kinds: &[String],
     since: Option<i64>,
-    terminal_id: &str,
 ) -> String {
     let request = serde_json::to_string(request_id).unwrap_or_else(|_| "\"unknown\"".into());
-    let terminal = serde_json::to_string(terminal_id).unwrap_or_else(|_| "\"\"".into());
     let opts = json!({ "kinds": kinds, "since": since });
     let opts_json = serde_json::to_string(&opts).unwrap_or_else(|_| "{}".into());
     let build = format!(
         "(globalThis.__lotusCollector ? globalThis.__lotusCollector.drain({request}, {opts_json}) : {{ action: \"logs\", requestId: {request}, entries: [], counts: {{}}, maxSeq: -1, truncated: false, note: \"collector not installed on this page\" }})"
     );
-    let call = exfiltrate_call(&build, &request, &terminal);
+    let call = exfiltrate_call(&build, &request);
     format!(";(() => {{\n  {call}\n}})();")
 }
 
@@ -206,13 +177,12 @@ pub fn search_from_payload(raw: &str, request_id: &str) -> Option<Value> {
 const SELECTION_MAX_CHARS: usize = 2000;
 
 /// The text the human selected on the page, for the composer's Selection chip (#377).
-pub fn selection_script(request_id: &str, terminal_id: &str) -> String {
+pub fn selection_script(request_id: &str) -> String {
     let request = serde_json::to_string(request_id).unwrap_or_else(|_| "\"unknown\"".into());
-    let terminal = serde_json::to_string(terminal_id).unwrap_or_else(|_| "\"\"".into());
     let build = format!(
         "{{ action: \"selection\", requestId: {request}, text: String((globalThis.__lotusCollector && globalThis.__lotusCollector.selection && globalThis.__lotusCollector.selection()) || (globalThis.getSelection && globalThis.getSelection()) || \"\").replace(/\\s+/g, \" \").trim().slice(0, {SELECTION_MAX_CHARS}) }}"
     );
-    let call = exfiltrate_call(&build, &request, &terminal);
+    let call = exfiltrate_call(&build, &request);
     format!(";(() => {{\n  {call}\n}})();")
 }
 
@@ -231,9 +201,8 @@ mod tests {
 
     #[test]
     fn selection_reads_only_its_own_reply() {
-        let script = selection_script("req-9", "slot");
+        let script = selection_script("req-9");
         assert!(script.contains("getSelection"));
-        assert!(script.contains("requestId: \"req-9\""));
         let reply = r#"{"action":"selection","requestId":"req-9","text":"Pending payment"}"#;
         assert_eq!(selection_from_payload(reply, "req-9"), Some(json!({ "text": "Pending payment" })));
         assert_eq!(selection_from_payload(reply, "req-other"), None);
@@ -242,26 +211,24 @@ mod tests {
 
     #[test]
     fn snapshot_script_embeds_builder_request_id_and_dual_path() {
-        let script = snapshot_script("req-1", "node-7");
+        let script = snapshot_script("req-1");
         // The shared builder is inlined, and the wrapper calls it with the id.
         assert!(script.contains("globalThis.__lotusInspect"));
         assert!(script.contains("buildSnapshot(\"req-1\")"));
-        // Primary path: the IPC command, carrying the terminal + request ids.
-        assert!(script.contains("emit_canvas_browser_tool_result"));
-        assert!(script.contains("terminalId: \"node-7\""));
-        assert!(script.contains("requestId: \"req-1\""));
+        // Primary path: the IPC command.
+        assert!(script.contains("browser_preview_emit_annotation"));
         // Fallback path: the legacy navigation scheme.
         assert!(script.contains("lotus-browser-annotation://selected"));
     }
 
     #[test]
     fn exfiltration_falls_back_to_navigation_when_the_ipc_invoke_rejects() {
-        // A denied `emit_canvas_browser_tool_result` invoke rejects its promise.
+        // A denied `browser_preview_emit_annotation` invoke rejects its promise.
         // If the invoke is fire-and-forget, that rejection is swallowed: the
         // result never reaches the store and the agent sees an opaque timeout.
         // The script must handle the rejection and route the SAME payload through
         // the navigation-scheme fallback so the result is still delivered.
-        let script = snapshot_script("req-1", "node-7");
+        let script = snapshot_script("req-1");
         assert!(
             script.contains("Promise.resolve(invoke("),
             "invoke result must be awaited so a rejection can be handled, not fire-and-forget"
@@ -291,23 +258,10 @@ mod tests {
 
     #[test]
     fn search_script_embeds_builder_query_and_request_id() {
-        let script = search_script("req-1", "Sign in", 8, "node-1");
+        let script = search_script("req-1", "Sign in", 8);
         assert!(script.contains("globalThis.__lotusInspect"));
         assert!(script.contains("buildSearch(\"req-1\", \"Sign in\", 8)"));
-        assert!(script.contains("emit_canvas_browser_tool_result"));
-        assert!(script.contains("lotus-browser-annotation://selected"));
-    }
-
-    #[test]
-    fn action_script_embeds_builder_and_serialized_action() {
-        let action = json!({"type": "click", "ref": "e3"});
-        let script = action_script("req-9", &action, "node-2");
-        assert!(script.contains("globalThis.__lotusInspect"));
-        assert!(script.contains("performAction(\"req-9\""));
-        // The action object is inlined as a JS object literal.
-        assert!(script.contains("\"type\":\"click\""));
-        assert!(script.contains("\"ref\":\"e3\""));
-        assert!(script.contains("emit_canvas_browser_tool_result"));
+        assert!(script.contains("browser_preview_emit_annotation"));
         assert!(script.contains("lotus-browser-annotation://selected"));
     }
 
@@ -352,23 +306,20 @@ mod tests {
 
     #[test]
     fn logs_script_drains_collector_with_dual_path_exfiltration() {
-        let script = logs_script("req-2", &["console".into()], Some(3), "node-1");
+        let script = logs_script("req-2", &["console".into()], Some(3));
         assert!(script.contains("__lotusCollector"));
         assert!(script.contains("drain(\"req-2\""));
         assert!(script.contains("\"kinds\":[\"console\"]"));
         assert!(script.contains("\"since\":3"));
         // Both exfiltration paths, same as snapshot/search/action.
-        assert!(script.contains("emit_canvas_browser_tool_result"));
+        assert!(script.contains("browser_preview_emit_annotation"));
         assert!(script.contains("lotus-browser-annotation://selected"));
     }
 
-    /// The wrong command is denied, and its fallback stopped every page that was loading (a
-    /// Preview reads its dev page's logs every two seconds).
+    /// Any other command is denied, and the fallback stopped every page that was loading (a Preview
+    /// reads its dev page's logs every two seconds).
     #[test]
-    fn each_browser_answers_by_the_command_it_may_call() {
-        let preview = logs_script("r", &[], None, "lotus-browser-embed-main--chat");
-        assert!(preview.contains(r#"invoke("browser_preview_emit_annotation", { payload: json })"#));
-        assert!(!preview.contains("emit_canvas_browser_tool_result"));
-        assert!(!logs_script("r", &[], None, "node-1").contains("browser_preview_emit_annotation"));
+    fn a_page_answers_by_the_command_it_may_call() {
+        assert!(logs_script("r", &[], None).contains(r#"invoke("browser_preview_emit_annotation", { payload: json })"#));
     }
 }

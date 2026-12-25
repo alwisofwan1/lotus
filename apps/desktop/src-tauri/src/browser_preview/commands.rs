@@ -1,4 +1,4 @@
-//! What the bar of a Chat or Code browser asks for: its page opens, shows, hides and closes.
+//! What the bar of a Lotus Browser asks for: its page opens, shows, hides and closes.
 
 use tauri::{AppHandle, Manager, Window};
 
@@ -25,7 +25,9 @@ pub fn browser_preview_open(
 ) -> Result<BrowserPreview, AppError> {
     let label = know(&app, &window, slot.as_deref(), page);
     // The human's own address: any file. An agent's was checked against its folder before.
-    let files = any_file::Files::Anywhere(root.as_deref());
+    // Where agents are free, only what the terminal's folder holds: they read any page there.
+    let free = crate::browser_pages::place_of(&app, &label).is_some_and(crate::browser_pages::Place::agents_are_free);
+    let files = if free { any_file::Files::Inside(root.as_deref()) } else { any_file::Files::Anywhere(root.as_deref()) };
     let opened = super::open_embedded_browser_preview(&app, &window, slot.as_deref(), &url, bounds, files)?;
     if let Some(pages) = pages(&app) {
         pages.shown(&label);

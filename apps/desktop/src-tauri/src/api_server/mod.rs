@@ -239,15 +239,7 @@ mod tests {
             port: API_PORT,
             mcp_state: Arc::new(McpIpcState::new("test-secret".to_string())),
             notification_tx,
-            browser_annotations: crate::canvas_browser::CanvasBrowserAnnotationStore::default(),
-            page_rpc: crate::browser_page_rpc::PageRpc::default(),
             browser_actions: Default::default(),
-            canvas_browser_policies:
-                crate::canvas_browser_policy::CanvasBrowserPolicyStore::default(),
-            canvas_browser_approval_modes:
-                crate::canvas_browser_approval::CanvasBrowserApprovalModeStore::default(),
-            canvas_browser_approval_gate:
-                crate::canvas_browser_approval::CanvasBrowserApprovalGate::default(),
             canvas_browser_local_files:
                 crate::canvas_browser_local_files::LocalFileServeStore::default(),
             transcripts: std::sync::Arc::new(std::sync::Mutex::new(

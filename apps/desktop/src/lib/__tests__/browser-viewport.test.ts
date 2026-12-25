@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { deviceSize, stepZoom, viewportFrame, zoomLabel, applyViewChange, viewportCssSize } from "../browser-viewport";
-import { BROWSER_VIEWPORT_PRESETS } from "@/modules/codecanvas/services/browser-node-responsive";
 
 const box = { x: 100, y: 50, width: 800, height: 700 };
 
@@ -38,13 +37,6 @@ describe("zoom steps", () => {
     expect(stepZoom(2, "in")).toBe(2);
     expect(stepZoom(0.5, "out")).toBe(0.5);
     expect(zoomLabel(1.25)).toBe("125%");
-  });
-});
-
-describe("one table of devices", () => {
-  it("Canvas reads the same presets", () => {
-    expect(BROWSER_VIEWPORT_PRESETS.mobile).toEqual({ width: 390, height: 844, label: "Mobile" });
-    expect(BROWSER_VIEWPORT_PRESETS.desktop.width).toBe(1440);
   });
 });
 

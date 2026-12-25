@@ -1,6 +1,6 @@
 # ADR 0013 — Canvas Browser Annotation delivers screenshot via three-channel pattern
 
-**Status**: Accepted
+**Status**: Superseded by [ADR 0075](0075-one-browser-in-chat-code-and-canvas.md).
 
 ## Context
 

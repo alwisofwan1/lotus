@@ -12,9 +12,9 @@ export async function capturePaneSnapshot(rect: { left: number; top: number; wid
   return new Blob([bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes)], { type: "image/jpeg" });
 }
 
-/** A PNG of a Browser Node's native page (full viewport): the window snapshot cannot see it. Bytes only, no file. */
-export async function captureBrowserPageSnapshot(nativeBrowserId: string, timeoutMs = 400): Promise<Blob> {
+/** A PNG of the native page in `slot` (full viewport), a Browser Node's: the window snapshot cannot see it. Bytes only, no file. */
+export async function captureBrowserPageSnapshot(slot: string, timeoutMs = 400): Promise<Blob> {
   const rect = { x: 0, y: 0, width: 0, height: 0 };
-  const bytes = await tauriInvoke<ArrayBuffer | number[]>("capture_pane_snapshot", { rect, timeoutMs, browserId: nativeBrowserId });
+  const bytes = await tauriInvoke<ArrayBuffer | number[]>("capture_pane_snapshot", { rect, timeoutMs, browserId: slot });
   return new Blob([bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes)], { type: "image/png" });
 }

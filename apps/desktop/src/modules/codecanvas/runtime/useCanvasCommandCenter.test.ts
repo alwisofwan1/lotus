@@ -1,12 +1,14 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import * as canvasBrowserApi from "@/lib/tauri/canvas-browser";
+import { reloadEmbeddedBrowserPreview } from "@/lib/tauri/browser-preview";
+import { openAddress, tabsOf } from "@/modules/browser/store/preview-tabs-store";
 import { useCanvasCommandCenter, type CanvasCommandCenterOptions } from "./useCanvasCommandCenter";
 import { resetCanvasBehaviorStoreForTests, setCanvasBehaviorSetting } from "../hooks/useCanvasBehaviorSettings";
 import type { AgentDefinition, CanvasSkillPreview, SmartConvertDraft } from "../types/canvas";
 
-vi.mock("@/lib/tauri/canvas-browser", () => ({
-  navigateCanvasBrowser: vi.fn().mockResolvedValue(undefined),
+vi.mock("@/lib/tauri/browser-preview", async (original) => ({
+  ...(await original<typeof import("@/lib/tauri/browser-preview")>()),
+  reloadEmbeddedBrowserPreview: vi.fn().mockResolvedValue(undefined),
 }));
 
 function makeOptions(overrides: Partial<CanvasCommandCenterOptions> = {}): CanvasCommandCenterOptions {
@@ -329,12 +331,11 @@ describe("useCanvasCommandCenter", () => {
     expect(result.current({ kind: "open-browser-for-terminal", terminalId: "term-1", url: "https://youtube.com" })).toEqual({ nodeId: "browser-1" });
 
     expect(options.closeBrowserNode).not.toHaveBeenCalled();
-    expect(options.patchNodeData).toHaveBeenCalledWith("browser-1", { url: "https://youtube.com", state: "active" });
     expect(options.focusNode).toHaveBeenCalledWith("browser-1");
-    expect(canvasBrowserApi.navigateCanvasBrowser).toHaveBeenCalledWith("term-1", "https://youtube.com");
+    expect(tabsOf("canvas-term-1").tabs[0].url).toBe("https://youtube.com");
   });
 
-  it("navigates a standalone BrowserNode through its native browser id", () => {
+  it("opens an address in a browser with no terminal by its own node", () => {
     const browserNode = {
       id: "browser-1",
       type: "browser",
@@ -346,12 +347,11 @@ describe("useCanvasCommandCenter", () => {
 
     expect(result.current({ kind: "navigate-browser-node", nodeId: "browser-1", url: "https://www.youtube.com/" })).toEqual({ nodeId: "browser-1" });
 
-    expect(options.patchNodeData).toHaveBeenCalledWith("browser-1", { url: "https://www.youtube.com/", state: "active" });
     expect(options.focusNode).toHaveBeenCalledWith("browser-1");
-    expect(canvasBrowserApi.navigateCanvasBrowser).toHaveBeenCalledWith("browser-1", "https://www.youtube.com/");
+    expect(tabsOf("canvas-browser-1").tabs[0].url).toBe("https://www.youtube.com/");
   });
 
-  it("navigates a paired BrowserNode through its parent terminal native id", () => {
+  it("opens an address in a wired browser by its terminal", () => {
     const browserNode = {
       id: "browser-1",
       type: "browser",
@@ -366,11 +366,12 @@ describe("useCanvasCommandCenter", () => {
 
     expect(result.current({ kind: "navigate-browser-node", nodeId: "browser-1", url: "https://www.youtube.com/" })).toEqual({ nodeId: "browser-1" });
 
-    expect(canvasBrowserApi.navigateCanvasBrowser).toHaveBeenCalledWith("term-1", "https://www.youtube.com/");
+    expect(tabsOf("canvas-term-1").tabs[0].url).toBe("https://www.youtube.com/");
   });
 
   it("routes existing-node commands", () => {
-    const options = makeOptions();
+    openAddress("canvas-browser-1", "http://localhost:3000/");
+    const options = makeOptions({ nodes: [{ id: "browser-1", type: "browser", position: { x: 0, y: 0 }, data: {} }] });
     const { result } = renderHook(() => useCanvasCommandCenter(options));
 
     const draft: SmartConvertDraft = {
@@ -397,7 +398,7 @@ describe("useCanvasCommandCenter", () => {
     expect(options.removeAllNodes).toHaveBeenCalled();
     expect(options.dispatchTask).toHaveBeenCalledWith("task-2", "team", undefined, undefined);
     expect(options.patchNodeData).toHaveBeenCalledWith("node-3", { title: "Updated" });
-    expect(options.patchNodeData).toHaveBeenCalledWith("browser-1", { state: "loading" });
+    expect(reloadEmbeddedBrowserPreview).toHaveBeenCalledWith("canvas-browser-1");
     expect(options.convertNoteToTask).toHaveBeenCalledWith("note-1", draft);
   });
 

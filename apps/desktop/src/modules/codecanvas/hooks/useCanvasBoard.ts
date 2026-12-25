@@ -8,7 +8,7 @@ import type {
 } from "@/lib/tauri/codecanvas";
 import { closeWorkspaceTerminalSessions } from "@/modules/codespace/services/terminal-session-registry";
 import { destroyScopePersistentPtys } from "@/lib/pty-session-pool";
-import { collectCanvasBrowserTeardownIds, teardownCanvasBrowsers } from "../services/canvas-browser-teardown";
+import { endBrowsersOf } from "../services/canvas-browser";
 import { toCanvasSnapshot } from "../services/canvas-serialize";
 import { decodeCanvasSnapshot } from "../services/canvas-snapshot-codec";
 import {
@@ -26,7 +26,6 @@ import { useCanvasNodes } from "./useCanvasNodes";
 
 interface UseCanvasBoardOptions {
   repository?: CodeCanvasProjectRepository;
-  teardownBrowsers?: (nodes: Node[]) => Promise<void>;
 }
 
 /** True once the first canvas boot of the app session has completed — see `booted` below. */
@@ -39,9 +38,6 @@ export function resetCanvasBootLatchForTests(): void {
 
 export function useCanvasBoard(options: UseCanvasBoardOptions = {}) {
   const repositoryRef = useRef(options.repository ?? createCodeCanvasProjectRepository());
-  const teardownBrowsersRef = useRef(
-    options.teardownBrowsers ?? ((nodes: Node[]) => teardownCanvasBrowsers(collectCanvasBrowserTeardownIds(nodes))),
-  );
   const [loading, setLoading] = useState(true);
   // Module-scoped so it survives a CanvasPage remount (navigate away → back): the "Restoring
   // canvas…" splash should only appear on the very first cold boot of the app session, never on a
@@ -117,14 +113,11 @@ export function useCanvasBoard(options: UseCanvasBoardOptions = {}) {
     return { ...meta, nodes: snapshot.nodes, edges: snapshot.edges, terminalCounter: snapshot.terminalCounter ?? 0, noteCounter: snapshot.noteCounter, browserCounter: snapshot.browserCounter, shapeCounter: snapshot.shapeCounter };
   }, [noteContentRef, terminalCounterRef, noteCounterRef, browserCounterRef, shapeCounterRef]);
 
-  // Park + close the active project's native browser WebViews before the next project hydrates.
-  // A browser WebView is a window-level child, NOT scoped to the canvas — without this it lingers at
-  // its last on-screen bounds and repaints over the incoming project (the cross-project leak bug).
+  // Leaving a board only hides its browsers; they stay as they are for when it comes back.
   const boardNodesRef = useRef<Node[]>(board.nodes);
   boardNodesRef.current = board.nodes;
-  const teardownActiveBrowsers = useCallback(async () => {
-    await teardownBrowsersRef.current(boardNodesRef.current);
-  }, []);
+  const boardEdgesRef = useRef<Edge[]>(board.edges);
+  boardEdgesRef.current = board.edges;
 
   const prepareNodesForSaveRef = useRef<((nodes: Node[]) => Node[]) | null>(null);
   const setPrepareNodesForSave = useCallback((handler: ((nodes: Node[]) => Node[]) | null) => {
@@ -266,7 +259,6 @@ export function useCanvasBoard(options: UseCanvasBoardOptions = {}) {
         await repositoryRef.current.setActiveProject(activeProjectIdRef.current);
         return null;
       }
-      await teardownActiveBrowsers();
       setActiveProjectId(snapshot.id);
       hydrate(snapshot);
       setShowPicker(false);
@@ -279,7 +271,7 @@ export function useCanvasBoard(options: UseCanvasBoardOptions = {}) {
     } finally {
       if (projectTransitionSeqRef.current === transitionSeq) setLoading(false);
     }
-  }, [cancelAutosave, hydrate, refreshProjectList, saveOutgoingBoard, teardownActiveBrowsers]);
+  }, [cancelAutosave, hydrate, refreshProjectList, saveOutgoingBoard]);
 
   const selectProject = useCallback(async (projectId: string) => {
     if (projectId === activeProjectIdRef.current) {
@@ -303,7 +295,6 @@ export function useCanvasBoard(options: UseCanvasBoardOptions = {}) {
         if (latestProjectId) await repositoryRef.current.setActiveProject(latestProjectId);
         return;
       }
-      await teardownActiveBrowsers();
       // Announce project id and board in one commit. Publishing the incoming id next to outgoing
       // nodes makes fleet consumers attribute agents to the wrong repository.
       setActiveProjectId(projectId);
@@ -312,7 +303,7 @@ export function useCanvasBoard(options: UseCanvasBoardOptions = {}) {
     } finally {
       if (projectTransitionSeqRef.current === transitionSeq) setLoading(false);
     }
-  }, [cancelAutosave, hydrate, saveOutgoingBoard, teardownActiveBrowsers]);
+  }, [cancelAutosave, hydrate, saveOutgoingBoard]);
 
   const renameProject = useCallback(async (projectId: string, alias: string | null) => {
     await repositoryRef.current.renameProject(projectId, alias);
@@ -321,7 +312,9 @@ export function useCanvasBoard(options: UseCanvasBoardOptions = {}) {
 
   const closeProject = useCallback(async (projectId: string) => {
     if (projectId !== activeProjectIdRef.current) {
+      const board = await repositoryRef.current.loadProject(projectId).catch(() => null);
       const index = await repositoryRef.current.closeProject(projectId);
+      if (board) endBrowsersOf(board.nodes.map((record) => ({ ...record, data: record as unknown as Record<string, unknown> })), board.edges);
       closeWorkspaceTerminalSessions(canvasRuntimeScope(projectId));
       destroyScopePersistentPtys(canvasRuntimeScope(projectId));
       canvasProjectViewStateStore.forget(projectId);
@@ -334,11 +327,13 @@ export function useCanvasBoard(options: UseCanvasBoardOptions = {}) {
     projectTransitionSeqRef.current = transitionSeq;
     requestedProjectIdRef.current = null;
     setLoading(true);
+    const [nodes, edges] = [boardNodesRef.current, boardEdgesRef.current];
+    let closed = false;
     try {
       beforeBoardSwapRef.current?.();
-      await teardownActiveBrowsers();
       cancelAutosave();
       const index = await repositoryRef.current.closeProject(projectId);
+      closed = true;
       closeWorkspaceTerminalSessions(canvasRuntimeScope(projectId));
       // Agent PTYs survive a project *switch* but must die when the project is *closed*.
       destroyScopePersistentPtys(canvasRuntimeScope(projectId));
@@ -358,9 +353,11 @@ export function useCanvasBoard(options: UseCanvasBoardOptions = {}) {
       setActiveProjectId(index.activeProjectId);
       hydrate(snapshot);
     } finally {
+      // Last: a browser that ends while its board is still up writes to that board.
+      if (closed) endBrowsersOf(nodes, edges);
       if (projectTransitionSeqRef.current === transitionSeq) setLoading(false);
     }
-  }, [cancelAutosave, hydrate, teardownActiveBrowsers]);
+  }, [cancelAutosave, hydrate]);
 
   const confirmPicker = useCallback(() => { void openProject(pickerInput); }, [openProject, pickerInput]);
 

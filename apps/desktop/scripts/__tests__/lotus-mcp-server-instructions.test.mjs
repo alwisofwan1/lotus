@@ -37,7 +37,7 @@ describe("lotus MCP server instructions", () => {
   it.each([
     ["chat", CHAT, "Preview beside this chat"],
     ["code", CODE, "Browser pane beside you"],
-    ["canvas", CANVAS, "Canvas Browser Node"],
+    ["canvas", CANVAS, "browser wired to it"],
   ])("in %s, lead with the browser the user watches there", async (surface, env, where) => {
     const text = await handshake(env);
     expect(text.startsWith(BROWSER_LEAD[surface])).toBe(true);

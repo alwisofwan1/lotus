@@ -2193,18 +2193,6 @@
           "markdownDescription": "Allows the embedded browser preview to emit selected annotation metadata."
         },
         {
-          "description": "Allows Canvas browser child webviews to emit selected annotation metadata and staged visual attachment paths.",
-          "type": "string",
-          "const": "allow-emit-canvas-browser-annotation",
-          "markdownDescription": "Allows Canvas browser child webviews to emit selected annotation metadata and staged visual attachment paths."
-        },
-        {
-          "description": "Allows Canvas browser child webviews to deliver snapshot/search/action tool results over IPC (slice I1).",
-          "type": "string",
-          "const": "allow-emit-canvas-browser-tool-result",
-          "markdownDescription": "Allows Canvas browser child webviews to deliver snapshot/search/action tool results over IPC (slice I1)."
-        },
-        {
           "description": "Allows the local Lotus application webviews to call first-party desktop commands.",
           "type": "string",
           "const": "allow-main-app-commands",

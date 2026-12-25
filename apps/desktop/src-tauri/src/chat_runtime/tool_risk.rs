@@ -123,7 +123,6 @@ pub const TOOLS: &[ToolClass] = &[
     t("lotus_github_merge", Risky, false),
     t("lotus_github_close", Risky, false),
     // The Lotus Browser: every result can carry the page's own text.
-    t("lotus_browser_open", Safe, true),
     t("lotus_browser_navigate", Safe, true),
     t("lotus_browser_back", Safe, true),
     t("lotus_browser_forward", Safe, true),
@@ -146,7 +145,6 @@ pub const TOOLS: &[ToolClass] = &[
     t("lotus_browser_select_option", Safe, true),
     t("lotus_browser_scroll", Safe, true),
     t("lotus_browser_viewport", Safe, true),
-    t("lotus_browser_annotation", Safe, true),
 ];
 
 pub fn class_of(tool: &str) -> Option<&'static ToolClass> {

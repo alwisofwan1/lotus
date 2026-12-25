@@ -48,14 +48,10 @@ const LOTUS_READ_TOOLS = new Set([
   "lotus_canvas_read_assignment",
   "lotus_canvas_memory_list",
   "lotus_canvas_memory_search",
-  "lotus_canvas_browser_snapshot",
-  "lotus_canvas_browser_logs",
-  "lotus_canvas_browser_annotation_latest",
   "lotus_browser_targets",
   "lotus_browser_snapshot",
   "lotus_browser_logs",
   "lotus_browser_search",
-  "lotus_browser_annotation",
 ]);
 
 /** Read-only commands, by their first word (and git subcommand). */

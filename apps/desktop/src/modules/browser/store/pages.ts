@@ -1,6 +1,6 @@
 "use client";
 
-// Every Lotus Browser page, in Chat and in Code: one record per slot, kept while Lotus runs. The
+// Every Lotus Browser page, in Chat, in Code and on a Canvas: one record per slot, kept while Lotus runs. The
 // bar, the tabs and the workspaces all read it here, so they cannot disagree about a page.
 //
 // Rust keeps the same pages through a reload of the UI, and the one budget of open ones

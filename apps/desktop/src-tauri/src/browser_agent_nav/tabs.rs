@@ -13,7 +13,8 @@ use tokio::time::{Duration, Instant};
 
 use super::{address, background, navigate, show, Home, NavRequest, OPEN_WAIT, POLL};
 use crate::browser_agent::{agents, has_bar, Refused};
-use crate::browser_agent_policy::{self as policy, gate, Gate, Need, PAUSED};
+use crate::browser_agent::rules::Rules;
+use crate::browser_agent_policy::{Need, PAUSED};
 use crate::browser_agent_view::ViewReplies;
 use crate::browser_pages::PageId;
 use crate::browser_preview::{embedded_browser_preview_slot_label, targets};
@@ -84,8 +85,8 @@ fn seen(tabs: &[Tab]) -> Value {
 
 /// Whose agent asks, as a browser is bound to it.
 pub(super) fn grantee(reader: &Reader) -> Option<Grantee> {
-    let chat = reader.chat.clone().map(Grantee::Chat);
-    chat.or_else(|| reader.workspace.clone().map(Grantee::Workspace))
+    let terminal = reader.terminal.clone().map(Grantee::Terminal);
+    terminal.or_else(|| reader.chat.clone().map(Grantee::Chat)).or_else(|| reader.workspace.clone().map(Grantee::Workspace))
 }
 
 /// Asks the frontend, which keeps the tabs. The agent may use every tab it is told of.
@@ -97,7 +98,7 @@ async fn ask_ui<R: Runtime>(app: &AppHandle<R>, reader: &Reader, agent: &str, ac
     let reply = replies.open(&id);
     let _ = app.emit(
         TABS_EVENT,
-        json!({ "id": id, "chat": reader.chat, "workspace": reader.workspace, "paneId": reader.pane, "agent": agent, "action": action, "slots": slots, "show": show }),
+        json!({ "id": id, "chat": reader.chat, "workspace": reader.workspace, "terminal": reader.terminal, "paneId": reader.pane, "agent": agent, "action": action, "slots": slots, "show": show }),
     );
     let answer = tokio::time::timeout(OPEN_WAIT, reply).await.ok().and_then(Result::ok);
     replies.close(&id);
@@ -112,7 +113,7 @@ async fn ask_ui<R: Runtime>(app: &AppHandle<R>, reader: &Reader, agent: &str, ac
     Ok(told)
 }
 
-/// The tab in Code this agent's pages open in, made now when it has none.
+/// The tab in Code or on a Canvas this agent's pages open in, made now when it has none.
 pub(super) async fn own<R: Runtime>(app: &AppHandle<R>, reader: &Reader, agent: &str) -> Result<String, Refused> {
     let told = ask_ui(app, reader, agent, "own", &[], false).await?;
     let label = label_of(&told.slot.ok_or((StatusCode::SERVICE_UNAVAILABLE, "The browser gave you no tab.".to_string()))?);
@@ -130,9 +131,7 @@ async fn wait_for_bar<R: Runtime>(app: &AppHandle<R>, label: &str, budget: Durat
 
 pub async fn manage<R: Runtime>(app: &AppHandle<R>, reader: &Reader, pane_name: Option<String>, home: Home, req: TabsRequest) -> Result<Value, Refused> {
     let need = if req.action == TabsAction::List { Need::Read } else { Need::Act };
-    if let Gate::Refuse(why) = gate(policy::load().mode, need, true, true, false) {
-        return Err((StatusCode::FORBIDDEN, why.into()));
-    }
+    Rules::of(reader).begin(need)?;
     let agent = pane_name.clone().or_else(|| home.name.clone()).unwrap_or_else(|| "Agent".into());
     let slots: Vec<&str> = req.tabs.iter().filter_map(|label| background::slot_of(label.trim())).collect();
     match req.action {
@@ -216,7 +215,7 @@ mod tests {
     #[test]
     fn an_agent_outside_chat_and_code_has_no_tabs() {
         assert_eq!(grantee(&Reader::default()), None);
-        let both = Reader { chat: Some("c".into()), workspace: Some("w".into()), pane: Some("p".into()) };
+        let both = Reader { chat: Some("c".into()), workspace: Some("w".into()), pane: Some("p".into()), terminal: None };
         assert_eq!(grantee(&both), Some(Grantee::Chat("c".into())));
     }
 

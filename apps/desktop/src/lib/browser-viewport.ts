@@ -10,7 +10,7 @@ export interface ViewportPreset {
   label: string;
 }
 
-/** The device sizes, in CSS pixels. Canvas reads the same table (browser-node-responsive.ts). */
+/** The device sizes, in CSS pixels. */
 export const VIEWPORT_PRESETS: Record<DeviceMode, ViewportPreset> = {
   desktop: { width: 1440, height: 900, label: "Desktop" },
   tablet: { width: 820, height: 1180, label: "Tablet" },

@@ -1,4 +1,4 @@
-//! Every Chat and Code browser page: whose it is, where it was, and whether its webview is open.
+//! Every Lotus Browser page, beside a Chat, in Code or on a Canvas: whose it is, where it was, and whether its webview is open.
 //!
 //! The UI made these up again from the slot's name (`code-…`, `…-agent`), and forgot all of it on a
 //! reload, while the webviews lived on. Now whoever makes a page says whose it is, it is kept here
@@ -6,7 +6,7 @@
 //!
 //! Also the one budget of open pages (#366, #370): a hidden page still holds its memory, so past
 //! [`LIVE_PAGES`] the one seen longest ago closes. Its place keeps the address and opens it again.
-//! Canvas browsers are not counted.
+//! A Canvas has a budget of its own ([`Place::budget`]).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard};
@@ -17,6 +17,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, Url, Webview};
 
 use crate::browser_agent::agents;
 use crate::browser_preview::{embedded_browser_preview_slot_label, lifecycle, targets};
+use crate::browser_targets::Jar;
 
 /// To every window: a page closed to save memory. `{label, url}`: where it was.
 pub const CLOSED_EVENT: &str = "browser-preview-page-closed";
@@ -24,19 +25,47 @@ pub const CLOSED_EVENT: &str = "browser-preview-page-closed";
 pub const MADE_EVENT: &str = "browser-preview-page-made";
 
 const LIVE_PAGES: usize = 5;
+/// A board shows more browsers at once than a chat does, and comes back with all of them.
+const LIVE_CANVAS_PAGES: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Place {
     Chat,
     Code,
+    Canvas,
+}
+
+/// How the places differ. Everything else about a page is the same in each of them.
+impl Place {
+    /// Whose logins its pages have. A Canvas is where agents are free, so never the human's.
+    pub fn jar(self) -> Jar {
+        match self {
+            Place::Chat | Place::Code => Jar::User,
+            Place::Canvas => Jar::Agent,
+        }
+    }
+
+    /// Agents use any site here without a question (`browser_agent::rules`), and a page's question to them answers itself.
+    pub fn agents_are_free(self) -> bool {
+        self.jar() == Jar::Agent
+    }
+
+    /// How many of its pages stay open; Chat and Code share theirs.
+    fn budget(self) -> usize {
+        match self {
+            Place::Chat | Place::Code => LIVE_PAGES,
+            Place::Canvas => LIVE_CANVAS_PAGES,
+        }
+    }
 }
 
 /// Whose a page is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PageId {
     pub place: Place,
-    /// The chat, or the Code pane.
+    /// The chat, the Code pane, or on a Canvas the terminal its browser is wired to (a browser with
+    /// no terminal: its own node).
     pub id: String,
     /// The agent's own page, not one of the human's.
     pub agent: bool,
@@ -113,6 +142,13 @@ impl BrowserPages {
             if page.is_none() || known.view.page == page {
                 return News::None;
             }
+            // A page with the human's logins never comes to where agents are free, nor the other way:
+            // its webview keeps the jar it was made with.
+            let jar = |page: &Option<PageId>| page.as_ref().map(|page| page.place.jar());
+            if known.view.page.is_some() && jar(&known.view.page) != jar(&page) {
+                eprintln!("[Preview] refused to move {label} to a place with other logins");
+                return News::None;
+            }
             let before = std::mem::replace(&mut known.view.page, page);
             return if before.is_some() { News::Moved } else { News::Made };
         }
@@ -184,9 +220,11 @@ impl BrowserPages {
         if let Some(page) = inner.pages.get_mut(label) {
             page.used = turn;
         }
-        let mut open: Vec<_> = inner.pages.iter().filter(|(_, page)| page.view.open).map(|(label, page)| (page.used, label.clone())).collect();
+        let place = |page: &Page| page.view.page.as_ref().map_or(Place::Chat, |page| page.place);
+        let here = inner.pages.get(label).map_or(Place::Chat, place);
+        let mut open: Vec<_> = inner.pages.iter().filter(|(_, page)| page.view.open && place(page).jar() == here.jar()).map(|(label, page)| (page.used, label.clone())).collect();
         open.sort();
-        let over = open.len().saturating_sub(LIVE_PAGES);
+        let over = open.len().saturating_sub(here.budget());
         let spare = |it: &String| it != label && !inner.held.contains(it) && !busy(it);
         open.into_iter().map(|(_, it)| it).filter(spare).take(over).collect()
     }
@@ -228,6 +266,21 @@ impl BrowserPages {
         held.retain(|label| pages.contains_key(label));
     }
 
+    /// Each terminal with an open Canvas browser, and where that is: its agent's own page, else the
+    /// one the human saw last. In terminal order.
+    pub fn canvas_browsers(&self) -> Vec<(String, Option<String>)> {
+        let inner = self.lock();
+        let mut open: Vec<_> = inner
+            .pages
+            .values()
+            .filter(|it| it.view.open)
+            .filter_map(|it| it.view.page.as_ref().filter(|page| page.place == Place::Canvas).map(|page| (&page.id, !page.agent, u64::MAX - it.view.shown, &it.view)))
+            .collect();
+        open.sort_by_key(|(id, human, unseen, _)| (*id, *human, *unseen));
+        open.dedup_by_key(|(id, ..)| *id);
+        open.into_iter().map(|(id, _, _, view)| (id.clone(), view.file.clone().or(view.here.clone()).or(view.asked.clone()))).collect()
+    }
+
     /// The browsers of `window`, in the order they were made.
     pub fn snapshot(&self, window: &str) -> Vec<PageView> {
         let inner = self.lock();
@@ -250,6 +303,11 @@ pub(crate) fn know<R: Runtime>(app: &AppHandle<R>, window: &str, slot: &str, pag
         agents(app).moved(&label);
         targets(app).revoke_read(&label);
     }
+}
+
+/// Where the page in `label` is; `None` while nobody said.
+pub(crate) fn place_of<R: Runtime, M: Manager<R>>(app: &M, label: &str) -> Option<Place> {
+    pages(app).and_then(|pages| pages.page_of(label)).map(|(_, page)| page.place)
 }
 
 /// The agent's own page, not one of the human's.
@@ -279,6 +337,11 @@ fn agent_slot(chat: &str) -> String {
     format!("{chat}-agent")
 }
 
+/// The label of the own tab of the agent in Canvas terminal `terminal`, whether or not it exists yet.
+pub(crate) fn canvas_agent_label(window: &str, terminal: &str) -> String {
+    agent_label(window, &format!("canvas-{terminal}"))
+}
+
 /// The label of the agent's own tab in `chat`, whether or not it exists yet.
 pub(crate) fn agent_label(window: &str, chat: &str) -> String {
     embedded_browser_preview_slot_label(window, Some(&agent_slot(chat)))
@@ -299,7 +362,7 @@ pub(crate) fn make_room<R: Runtime>(app: &AppHandle<R>, label: &str) {
     let targets = targets(app);
     for old in pages.touch(label, |it| targets.is_awake(it)) {
         let at = pages.asleep(&old);
-        if let Err(err) = lifecycle::close(app, &lifecycle::Closing::Preview { label: &old }, app.get_webview(&old)) {
+        if let Err(err) = lifecycle::close(app, &old, app.get_webview(&old)) {
             eprintln!("[Preview] could not close a page to save memory: {err}");
         }
         let _ = app.emit(CLOSED_EVENT, json!({ "label": old, "url": at }));

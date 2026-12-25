@@ -7,24 +7,38 @@
 import { useEffect, useRef } from "react";
 
 import { answerBrowserAgentView, type BrowserAgentTabsRequest } from "@/lib/tauri/browser-preview";
-import { agentSlot, agentTabSlot, browserOfSlot, pageIdOf } from "../domain/page-id";
-import { addressName } from "../domain/preview-tabs";
+import { agentSlot, agentTabSlot, browserOfSlot, canvasSlot, pageIdOf } from "../domain/page-id";
+import { addressName, untouched } from "../domain/preview-tabs";
 import { onPageEvent } from "../native/page-events";
 import { isLivePage, pageOf, placeOf } from "./pages";
 import { agentClose, agentNewTab, agentTab, closePreviewTab, revealTab, tabsOf, useAgentTab, type AgentTabState } from "./preview-tabs-store";
 
 /**
- * The Browser panes an agent in Code may use, the one it works in first. `make`: open one when there
- * is none.
+ * The browsers an agent may use, the one it works in first. `whose`: its Code workspace, or its Canvas
+ * terminal. `make`: open one when there is none.
  */
-type CodeBrowsers = (workspace: string, pane: string | null, make: boolean) => string[];
-let codeBrowsers: CodeBrowsers | null = null;
+type FindBrowsers = (whose: string, pane: string | null, make: boolean) => string[];
+const finders = new Map<"workspace" | "terminal", FindBrowsers>();
+
+function browsersFor({ action, chat, workspace, terminal, paneId }: BrowserAgentTabsRequest): string[] {
+  const make = action === "own" || action === "new";
+  if (terminal) {
+    const found = finders.get("terminal")?.(terminal, paneId, make) ?? [];
+    // Its Canvas is not on screen (another project, or Chat): what it has open there goes on.
+    const its = canvasSlot(terminal);
+    return found.length > 0 || untouched(tabsOf(its)) ? found : [its];
+  }
+  if (chat) return [chat];
+  return workspace ? (finders.get("workspace")?.(workspace, paneId, make) ?? []) : [];
+}
 
 function answerOf(request: BrowserAgentTabsRequest): Record<string, unknown> {
-  const { action, chat, workspace, paneId, agent, slots, show } = request;
-  const browsers = chat ? [chat] : workspace ? (codeBrowsers?.(workspace, paneId, action === "own" || action === "new") ?? []) : [];
+  const { action, paneId, agent, slots, show } = request;
+  const browsers = browsersFor(request);
   const [first] = browsers;
-  if (!first && action !== "list") return { error: "No browser is open next to you, and Lotus could not open one." };
+  if (!first && action !== "list") {
+    return { error: request.terminal ? "Your Canvas is not on screen, so Lotus could not open a browser there." : "No browser is open next to you, and Lotus could not open one." };
+  }
   const theirs = (slot: string) => browsers.find((browser) => browserOfSlot(slot) === browser && tabsOf(browser).tabs.some((tab) => tab.slot === slot));
   const own = (browser: string) => agentTabSlot(browser, paneId);
   let slot: string | null = null;
@@ -70,20 +84,20 @@ function answerAgents(): void {
   });
 }
 
-/** Code says which Browser panes an agent there may use. */
-export function useCodeBrowsers(find: CodeBrowsers): void {
+/** Code, or a Canvas, says which browsers an agent there may use. */
+export function useAgentBrowsers(kind: "workspace" | "terminal", find: FindBrowsers): void {
   const latest = useRef(find);
   useEffect(() => {
     latest.current = find;
   });
   useEffect(() => {
     answerAgents();
-    const ask: CodeBrowsers = (...request) => latest.current(...request);
-    codeBrowsers = ask;
+    const ask: FindBrowsers = (...request) => latest.current(...request);
+    finders.set(kind, ask);
     return () => {
-      if (codeBrowsers === ask) codeBrowsers = null;
+      if (finders.get(kind) === ask) finders.delete(kind);
     };
-  }, []);
+  }, [kind]);
 }
 
 /** The own tab of a chat's agent, while the chat is open. */
@@ -94,5 +108,5 @@ export function useChatAgentTab(chat: string | null, working: boolean, seen: boo
 
 export function resetAgentTabsForTest(): void {
   answering = false;
-  codeBrowsers = null;
+  finders.clear();
 }

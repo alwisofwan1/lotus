@@ -1,9 +1,10 @@
-//! The agent of a Chat or a Code workspace uses the browser next to it (audit step 7b).
+//! The agent of a Chat, a Code workspace or a Canvas terminal uses the browser next to it (audit step 7b).
 //!
 //! A Preview is bound to the agent(s) it sits beside when the frontend mounts it, so an agent never
 //! needs a click to start. What it may do there comes from Settings (`browser_agent_policy`):
 //! trusted sites go without a question, any other site asks once in the browser bar, and
-//! passwords, payments and files ask every time. The human can pause the agent with the eye.
+//! passwords, payments and files ask every time. On a Canvas nothing asks (`rules`). The human can
+//! pause the agent with the eye.
 //!
 //! Who asks is what the MCP sidecar says (`LOTUS_CHAT_THREAD_ID`, or `LOTUS_PANE_ID` → the pane's
 //! Code workspace), the same trust every `/v1` route of the sidecar server has today.
@@ -18,11 +19,12 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, Url, Webview, Window};
 use tokio::sync::{oneshot, Notify};
 use tokio::time::Duration;
 
-use crate::browser_agent_policy::{self as policy, gate, Gate, Mode, Need, Sensitive};
+use crate::browser_agent_policy::{self as policy, Gate, Mode, Need, Sensitive};
 use crate::browser_page_rpc::PageRpc;
 use crate::browser_preview::{embedded_browser_preview_slot_label, targets};
 use crate::browser_targets::{origin_of, Grantee, Reader};
 use crate::error::AppError;
+use rules::Rules;
 
 /// To the browser's window: the agent wants an answer. See [`AskView`].
 pub const ASK_EVENT: &str = "browser-preview-agent-ask";
@@ -164,6 +166,7 @@ impl BrowserAgents {
             .filter(|(_, b)| match &b.grantee {
                 Grantee::Chat(id) => reader.chat.as_deref() == Some(id.as_str()),
                 Grantee::Workspace(id) => reader.workspace.as_deref() == Some(id.as_str()),
+                Grantee::Terminal(id) => reader.terminal.as_deref() == Some(id.as_str()),
             })
             .map(|(label, _)| label.clone())
             .collect();
@@ -253,14 +256,14 @@ pub struct AgentStateView {
 pub fn state<R: Runtime>(app: &AppHandle<R>, window: &Window<R>, slot: Option<&str>) -> AgentStateView {
     let label = embedded_browser_preview_slot_label(window.label(), slot);
     let page = app.get_webview(&label).and_then(|w| crate::browser_page_guard::page_url(&w));
-    let policy = policy::load();
+    let (policy, rules) = (policy::load(), Rules::at(app, &label));
     let allowed_here = match (&page, targets(app).read_grant(&label)) {
         (Some(page), Some(grant)) => origin_of(page).as_deref() == Some(grant.origin.as_str()),
         _ => false,
     };
     AgentStateView {
-        mode: policy.mode,
-        trusted: page.as_ref().is_some_and(|p| policy::is_trusted(&policy, p)),
+        mode: rules.mode(),
+        trusted: rules.free || page.as_ref().is_some_and(|p| policy::is_trusted(&policy, p)),
         allowed_here,
         paused: agents(app).bound(&label).is_some_and(|b| b.paused),
         site: page.as_ref().and_then(policy::site_of),
@@ -338,7 +341,6 @@ pub struct SharedTarget {
 }
 
 pub fn shared_targets<R: Runtime>(app: &AppHandle<R>, reader: &Reader) -> Vec<SharedTarget> {
-    let policy = policy::load();
     agents(app)
         .shared_with(reader)
         .into_iter()
@@ -346,19 +348,19 @@ pub fn shared_targets<R: Runtime>(app: &AppHandle<R>, reader: &Reader) -> Vec<Sh
             let webview = app.get_webview(&label)?;
             let bound = agents(app).bound(&label)?;
             let page = crate::browser_page_guard::page_url(&webview);
-            let trusted = page.as_ref().is_some_and(|p| policy::is_trusted(&policy, p));
-            let here = page.as_ref().is_some_and(|p| allowed_here(app, &label, p));
-            let access = match gate(policy.mode, Need::Read, trusted, here, bound.paused) {
+            let rules = Rules::at(app, &label);
+            let access = match rules.gate(app, &label, page.as_ref(), Need::Read, bound.paused) {
                 Gate::Refuse(policy::OFF) => "off",
                 Gate::Refuse(_) => "paused",
                 Gate::AskSite => "asks",
-                Gate::Allow if policy.mode == Mode::Read => "read-only",
+                Gate::Allow if rules.mode() == Mode::Read => "read-only",
                 Gate::Allow => "yes",
             };
             Some(SharedTarget {
                 surface: match bound.grantee {
                     Grantee::Chat(_) => "chat",
                     Grantee::Workspace(_) => "code",
+                    Grantee::Terminal(_) => "canvas",
                 },
                 url: page.map(|u| u.to_string()),
                 access,
@@ -402,14 +404,13 @@ pub async fn admit<R: Runtime>(
     let bound = agents(app).bound(&label).ok_or((StatusCode::FORBIDDEN, NOT_SHARED.to_string()))?;
     let agent = agent_name(pane_name, &bound);
     let page = current_page(&webview)?;
-    let policy = policy::load();
-    let trusted = policy::is_trusted(&policy, &page);
-    match gate(policy.mode, need, trusted, allowed_here(app, &label, &page), bound.paused) {
+    let rules = Rules::at(app, &label);
+    match rules.gate(app, &label, Some(&page), need, bound.paused) {
         Gate::Allow => {}
         Gate::Refuse(why) => return Err((StatusCode::FORBIDDEN, why.into())),
         Gate::AskSite => {
             let site = policy::site_of(&page).unwrap_or_else(|| page.to_string());
-            let what = match policy.mode {
+            let what = match rules.mode() {
                 Mode::Act => format!("read and act on {site}"),
                 _ => format!("read {site}"),
             };
@@ -457,8 +458,8 @@ pub(crate) fn no_answer<R: Runtime>(app: &AppHandle<R>, label: &str) -> Refused 
     }
     (
         StatusCode::CONFLICT,
-        "This step needs the human's yes, but this chat's Preview is closed, so they cannot see the question. \
-Nothing was done. Ask them in chat to open the Preview, or to trust the site in Settings › Browser, then try again."
+        "This step needs the human's yes, but this browser is not on screen, so they cannot see the question. \
+Nothing was done. Ask them in chat to open it, or to trust the site in Settings › Browser, then try again."
             .into(),
     )
 }
@@ -570,7 +571,7 @@ async fn carry_out<R: Runtime>(app: &AppHandle<R>, admitted: Admitted<R>, req: A
         return Ok(json!({ "ok": false, "error": error, "target": label, "url": page.to_string() }));
     }
 
-    // 2. Passwords, payments and files: ask every time, on every site.
+    // 2. Passwords, payments and files: ask every time, on every site and in every place, a Canvas too.
     // The page refuses to do a sensitive step other than this one.
     let mut cleared = Value::Null;
     if let Some(sensitive) = prepared.get("sensitive").and_then(Value::as_str).and_then(Sensitive::parse) {
@@ -686,6 +687,7 @@ impl<R: Runtime> Drop for Working<'_, R> {
     }
 }
 
+pub(crate) mod rules;
 pub mod run;
 pub mod steps;
 pub(crate) mod tabs;

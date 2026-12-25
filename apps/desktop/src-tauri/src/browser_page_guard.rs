@@ -15,6 +15,8 @@ use tauri::{Runtime, Webview};
 /// (tauri `manager/webview.rs`: plugin scripts first, then the builder's own), so this wins.
 /// The values are what a WKWebView does without a UI delegate answer: `alert` returns at once,
 /// `confirm` is `false`. `prompt` is not touched by the plugin and already returns `null`.
+// macOS answers the dialogs itself (`browser_dialog`).
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub(crate) const DIALOG_RESET_SCRIPT: &str = "(function(){try{\
 window.alert=function(){};\
 window.confirm=function(){return false;};\

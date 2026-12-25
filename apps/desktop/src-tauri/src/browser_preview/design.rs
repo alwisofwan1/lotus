@@ -1,4 +1,4 @@
-//! Design Mode: numbered notes the human leaves on a page, in the browsers of Chat and Code.
+//! Design Mode: numbered notes the human leaves on a page, in any Lotus Browser.
 //!
 //! The page part is `scripts/browser/design-*.js`. Lotus asks it with [`run_design`]; it answers
 //! by IPC, or by a `lotus-browser-annotation://` address where the page has no bridge, and both end
@@ -80,8 +80,12 @@ pub fn emit_design<R: Runtime>(webview: &Webview<R>, window: &Window<R>, payload
 /// is too late is dropped without an error: the page would send it again as a navigation, which
 /// stops a page that is loading.
 pub(super) fn deliver_reply<R: Runtime>(app: &AppHandle<R>, label: &str, payload: String) -> Option<String> {
-    if !crate::canvas_browser::is_tool_result_payload(&payload) {
+    if !super::said::is_tool_result_payload(&payload) {
         return Some(payload);
+    }
+    if payload.len() > super::said::MAX_TOOL_RESULT_BYTES {
+        eprintln!("[Preview] dropped an answer from {label}: too large");
+        return None;
     }
     if let Some(rpc) = app.try_state::<crate::browser_page_rpc::PageRpc>() {
         if let Err(why) = rpc.deliver(label, payload) {

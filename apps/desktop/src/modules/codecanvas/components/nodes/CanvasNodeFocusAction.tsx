@@ -10,7 +10,7 @@ interface CanvasNodeFocusActionProps {
   onFocus: () => void;
   /**
    * Local chrome class so the action blends with each node's header idiom (terminal `cth-action`,
-   * browser `cbk-btn`, note/task `canvas-node-close`, …). The Scan glyph is the constant signifier
+   * browser `cnh-act`, note/task `canvas-node-close`, …). The Scan glyph is the constant signifier
    * that keeps the affordance reading identically across every node type.
    */
   className?: string;

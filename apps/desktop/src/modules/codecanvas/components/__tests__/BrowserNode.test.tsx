@@ -1,286 +1,152 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import type { Ref } from "react";
-import { describe, expect, it, beforeEach, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { ReactFlowProvider, type NodeProps } from "@xyflow/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@xyflow/react", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@xyflow/react")>();
+vi.mock("@xyflow/react", async (original) => ({
+  ...(await original<typeof import("@xyflow/react")>()),
+  Handle: () => null,
+  NodeResizer: () => null,
+}));
+const calls = vi.hoisted(() => [] as string[]);
+vi.mock("@/lib/tauri/browser-preview", async (original) => {
+  const real = await original<Record<string, unknown>>();
+  const quiet = Object.fromEntries(Object.keys(real).map((name) => [name, name.startsWith("listen") ? async () => () => {} : async () => null]));
   return {
-    ...actual,
-    Handle: () => null,
-    NodeResizer: () => <div data-testid="node-resizer" />,
+    ...quiet,
+    browserPreviewSlotSuffix: (slot: string) => `--${slot}`,
+    openBrowserDialogs: async () => [],
+    listBrowserPages: async () => [],
+    browserPreviewReachable: async () => "ok",
+    openEmbeddedBrowserPreview: async (url: string, _box: unknown, slot: string) => void calls.push(`open ${slot} ${url}`),
+    setEmbeddedBrowserPreviewVisible: async (slot: string, on: boolean) => void calls.push(`${on ? "show" : "hide"} ${slot}`),
   };
 });
+vi.mock("@/lib/tauri/browser-agent-steps", () => ({ listenAgentSteps: async () => () => {}, readAgentSteps: async () => [], readAgentStepPicture: async () => null }));
+vi.mock("@/lib/tauri/canvas-browser", () => ({ focusCanvasMainWebview: vi.fn(async () => {}) }));
+vi.mock("@/modules/browser/store/useNoteDictation", () => ({ useNoteDictation: () => () => {} }));
+vi.mock("@/lib/tauri-api", () => ({ openExternalLink: vi.fn(), openPathReference: vi.fn() }));
+const sendToNode = vi.hoisted(() => vi.fn(async (): Promise<{ ok: boolean; reason?: string }> => ({ ok: true })));
+vi.mock("../../services/terminal-message", () => ({ sendToNode }));
 
-let mockLodTier: "full" | "glyph" | "overview" = "full";
-vi.mock("@/modules/codecanvas/hooks/useCanvasLodTier", () => ({
-  useCanvasLodTier: () => mockLodTier,
-}));
-
-const browserAnnotationHookMock = vi.hoisted(() => vi.fn(() => ({ annotationActive: false, toggleAnnotation: vi.fn() })));
-const browserTitleChangedHookMock = vi.hoisted(() => vi.fn());
-const routeAnnotationMock = vi.hoisted(() => vi.fn());
-const routeAgentAnnotationMock = vi.hoisted(() => vi.fn());
-const agentReplyRegistryGetMock = vi.hoisted(() => vi.fn());
-const augmentAnnotationPayloadMock = vi.hoisted(() => vi.fn());
-
-vi.mock("@/modules/codecanvas/hooks/useCanvasBrowserAnnotation", () => ({
-  useCanvasBrowserAnnotation: browserAnnotationHookMock,
-}));
-
-vi.mock("@/modules/codecanvas/hooks/useCanvasBrowserTitleChanged", () => ({
-  useCanvasBrowserTitleChanged: browserTitleChangedHookMock,
-}));
-
-vi.mock("@/modules/codecanvas/services/canvas-browser-annotation-routing", () => ({
-  routeCanvasBrowserAnnotationToTerminal: routeAnnotationMock,
-}));
-
-vi.mock("@/modules/codecanvas/services/canvas-browser-annotation-agent-routing", () => ({
-  routeCanvasBrowserAnnotationToAgent: routeAgentAnnotationMock,
-}));
-
-vi.mock("@/modules/codecanvas/services/agent-reply-registry", () => ({
-  agentReplyRegistry: { get: agentReplyRegistryGetMock },
-}));
-
-vi.mock("@/lib/tauri/canvas-browser", () => ({
-  focusCanvasMainWebview: vi.fn().mockResolvedValue(undefined),
-}));
-
-vi.mock("@/modules/codecanvas/services/canvas-browser-annotation-screenshot-merge", () => ({
-  augmentAnnotationPayloadWithScreenshot: augmentAnnotationPayloadMock,
-}));
-
-vi.mock("@/modules/codecanvas/hooks/useCanvasBrowserNode", () => ({
-  useCanvasBrowserNode: vi.fn(() => ({
-    containerRef: { current: null },
-    browserState: "active",
-    currentUrl: "https://example.com",
-    openBrowser: vi.fn(),
-    closeBrowser: vi.fn(),
-    navigateBrowser: vi.fn(),
-    reloadBrowser: vi.fn(),
-    backBrowser: vi.fn(),
-    forwardBrowser: vi.fn(),
-    syncBounds: vi.fn(),
-    nativeViewSuspended: false,
-  })),
-}));
-
-vi.mock("../nodes/BrowserNodeCard", () => ({
-  BrowserNodeCard: ({
-    containerRef,
-    nativeViewSuspended,
-    onClose,
-    onNavigate,
-  }: {
-    containerRef: Ref<HTMLDivElement>;
-    nativeViewSuspended: boolean;
-    onClose: () => void;
-    onNavigate: (url: string) => void;
-  }) => (
-    <div ref={containerRef} data-testid="browser-card" data-native-suspended={String(nativeViewSuspended)}>
-      <button type="button" onClick={() => onNavigate("https://next.example")}>Navigate</button>
-      <button type="button" onClick={onClose}>Close browser</button>
-    </div>
-  ),
-}));
-
-import { useCanvasBrowserNode } from "@/modules/codecanvas/hooks/useCanvasBrowserNode";
+import { focusCanvasMainWebview } from "@/lib/tauri/canvas-browser";
+import type { Pick } from "@/modules/browser/domain/preview";
+import * as notes from "@/modules/browser/store/design-notes-store";
+import { pagesFound, resetPagesForTest } from "@/modules/browser/store/pages";
+import { newTab, resetPreviewTabsForTest, tabsOf } from "@/modules/browser/store/preview-tabs-store";
+import { acquireCanvasOcclusion } from "../../services/canvas-occlusion-store";
 import { BrowserNode } from "../nodes/BrowserNode";
-import type { CanvasBrowserAnnotationEntry } from "@/modules/codecanvas/services/canvas-browser-annotation";
-import type { CanvasBrowserNodeData } from "../../types/canvas";
 
-type CanvasBrowserAnnotationCaptureOptions = {
-  nativeBrowserId: string;
-  onAnnotationCaptured: (entry: CanvasBrowserAnnotationEntry) => void;
-};
+const dispatch = vi.fn();
+const flush = () => act(async () => {
+  for (let i = 0; i < 8; i++) await new Promise((done) => setTimeout(done, 5));
+});
+const node = (data: Record<string, unknown> = {}, props: Record<string, unknown> = {}) => (
+  <ReactFlowProvider>
+    <BrowserNode {...({ id: "b1", type: "browser", data: { url: "http://localhost:3000/", parentTerminalId: "t1", dispatchCommand: dispatch, ...data }, ...props } as unknown as NodeProps)} />
+  </ReactFlowProvider>
+);
+let left = 100;
+const original = Element.prototype.getBoundingClientRect;
 
-type CanvasBrowserTitleChangedOptions = {
-  nativeBrowserId: string;
-  onTitleChanged: (title: string) => void;
-};
+beforeEach(async () => {
+  calls.length = 0;
+  left = 100;
+  dispatch.mockClear();
+  sendToNode.mockClear();
+  resetPagesForTest();
+  resetPreviewTabsForTest();
+  Element.prototype.scrollIntoView = () => {};
+  Element.prototype.getBoundingClientRect = function (this: Element) {
+    const [x, y, width, height] = this.classList.contains("chat-stage-page") ? [left, 100, 500, 400] : [0, 0, 0, 0];
+    return { x, y, width, height, left: x, top: y, right: x + width, bottom: y + height, toJSON() {} } as DOMRect;
+  };
+  await pagesFound();
+});
+afterEach(() => {
+  Element.prototype.getBoundingClientRect = original;
+  vi.restoreAllMocks();
+});
 
-function latestAnnotationOptions(): CanvasBrowserAnnotationCaptureOptions {
-  const calls = browserAnnotationHookMock.mock.calls as unknown as Array<[CanvasBrowserAnnotationCaptureOptions]>;
-  const options = calls.at(-1)?.[0];
-  if (!options) throw new Error("Expected useCanvasBrowserAnnotation options");
-  return options;
-}
-
-function latestTitleChangedOptions(): CanvasBrowserTitleChangedOptions {
-  const calls = browserTitleChangedHookMock.mock.calls as unknown as Array<[CanvasBrowserTitleChangedOptions]>;
-  const options = calls.at(-1)?.[0];
-  if (!options) throw new Error("Expected useCanvasBrowserTitleChanged options");
-  return options;
-}
-
-function makeProps(overrides?: Partial<CanvasBrowserNodeData>): Parameters<typeof BrowserNode>[0] {
-  return {
-    id: "browser-1",
-    data: {
-      browserNumber: 1,
-      url: "https://example.com",
-      state: "active",
-      parentTerminalId: null,
-      onClose: vi.fn(),
-      onNavigate: vi.fn(),
-      onConnect: vi.fn(),
-      ...overrides,
-    },
-    selected: false,
-    dragging: false,
-  } as unknown as Parameters<typeof BrowserNode>[0];
-}
-
-describe("BrowserNode LOD", () => {
-  beforeEach(() => {
-    mockLodTier = "full";
-    vi.clearAllMocks();
-    browserAnnotationHookMock.mockReturnValue({ annotationActive: false, toggleAnnotation: vi.fn() });
-    routeAnnotationMock.mockReturnValue({ ok: true, delivery: "sent", annotationId: "annotation-1", context: "context", resolvedTargetId: "term-1", cropRect: null });
-    agentReplyRegistryGetMock.mockReturnValue(undefined);
-    // Identity passthrough by default: unrelated routing tests don't care about the merge step.
-    augmentAnnotationPayloadMock.mockReset().mockImplementation(async (payload: string) => payload);
+describe("a browser on a Canvas", () => {
+  it("is the Lotus Browser, by its terminal, with the bar in the node's own row", async () => {
+    render(node());
+    await flush();
+    expect(calls).toContain("open canvas-t1 http://localhost:3000/");
+    expect(document.querySelector(".canvas-browser-head")?.contains(screen.getByLabelText("Address"))).toBe(true);
+    await act(async () => void newTab("canvas-t1"));
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
   });
 
-  it("keeps the native browser view active at full detail", () => {
-    render(<BrowserNode {...makeProps()} />);
-
-    expect(screen.getByTestId("browser-card")).toBeInTheDocument();
-    const calls = vi.mocked(useCanvasBrowserNode).mock.calls as unknown as Array<[Record<string, unknown>]>;
-    expect(calls.at(-1)?.[0]).toMatchObject({ suspendNativeView: false });
+  it("loads nothing while its box is off the board", async () => {
+    left = 5000;
+    render(node());
+    await flush();
+    expect(calls.filter((call) => call.startsWith("open"))).toEqual([]);
   });
 
-  it("emits browser commands through the node command seam", () => {
-    const dispatchCommand = vi.fn();
-    render(<BrowserNode {...makeProps({ state: "loading", dispatchCommand, onClose: undefined, onNavigate: undefined, onConnect: undefined })} />);
+  it("steps aside while it is dragged or something lies over the board, and gives the keyboard back", async () => {
+    const view = render(node());
+    await flush();
+    view.rerender(node({}, { dragging: true }));
+    await flush();
+    expect(calls.at(-1)).toBe("hide canvas-t1");
+    view.rerender(node());
+    await flush();
+    expect(calls.at(-1)).toBe("show canvas-t1");
+    let release = () => {};
+    act(() => void (release = acquireCanvasOcclusion("test")));
+    await flush();
+    expect(calls.at(-1)).toBe("hide canvas-t1");
+    expect(focusCanvasMainWebview).toHaveBeenCalled();
+    act(() => release());
+  });
 
-    expect(dispatchCommand).toHaveBeenCalledWith({ kind: "patch-browser", nodeId: "browser-1", patch: { state: "active" } });
+  it("keeps its tabs when the board comes back, whatever address the board saved", async () => {
+    const view = render(node());
+    await flush();
+    view.unmount();
+    render(node({ url: "http://localhost:9999/" }));
+    await flush();
+    expect(tabsOf("canvas-t1").tabs.map((tab) => tab.url)).toEqual(["http://localhost:3000/"]);
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Navigate" }));
+  it("tells the board where it is, and only once", async () => {
+    const patches = () => dispatch.mock.calls.filter(([command]) => command.kind === "patch-browser");
+    const view = render(node());
+    await flush();
+    expect(patches().at(-1)?.[0].patch).toEqual({ url: "http://localhost:3000/", state: "active" });
+    // A patch draws the board again, with a new dispatchCommand each time.
+    dispatch.mockClear();
+    view.rerender(node({ state: "active", dispatchCommand: (command: unknown) => dispatch(command) }));
+    await flush();
+    expect(patches()).toEqual([]);
+  });
+
+  it("closes and maximizes by the node's commands", async () => {
+    render(node());
+    fireEvent.click(screen.getByRole("button", { name: "Maximize" }));
     fireEvent.click(screen.getByRole("button", { name: "Close browser" }));
-
-    expect(dispatchCommand).toHaveBeenCalledWith({ kind: "patch-browser", nodeId: "browser-1", patch: { url: "https://next.example" } });
-    expect(dispatchCommand).toHaveBeenCalledWith({ kind: "close-node", nodeId: "browser-1" });
+    expect(dispatch.mock.calls.map(([command]) => command.kind)).toEqual(expect.arrayContaining(["focus-node", "close-node"]));
   });
+});
 
-  it("stores automatic page titles separately from explicit labels", () => {
-    const dispatchCommand = vi.fn();
-    render(<BrowserNode {...makeProps({
-      label: "Agent Name",
-      dispatchCommand,
-    })} />);
+describe("notes on a Canvas page", () => {
+  const pick = { id: "n1", url: "http://localhost:3000/", selector: "h1", tag: "h1", text: "Acme", images: [], attachments: [], box: null, note: { slot: "canvas-t1", owner: "canvas-t1", text: "Make it larger", changes: {}, words: null, els: [{ name: "Heading" }] } } as unknown as Pick;
 
-    const options = latestTitleChangedOptions();
-    expect(options.nativeBrowserId).toBe("browser-1");
-    options.onTitleChanged("Page Title");
-
-    expect(dispatchCommand).toHaveBeenCalledWith({
-      kind: "patch-browser",
-      nodeId: "browser-1",
-      patch: { pageTitle: "Page Title" },
-    });
-    expect(dispatchCommand).not.toHaveBeenCalledWith(expect.objectContaining({
-      patch: { label: "Page Title" },
-    }));
+  it("wait in a row, go to the terminal together, and stay when they did not arrive", async () => {
+    vi.spyOn(notes, "useNotesFor").mockReturnValue([pick]);
+    vi.spyOn(notes, "notesToSend").mockResolvedValue([pick]);
+    const sent = vi.spyOn(notes, "notesSent").mockImplementation(() => {});
+    sendToNode.mockResolvedValueOnce({ ok: false, reason: "The terminal is closed." });
+    render(node());
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: /^Send to/ }));
+    await flush();
+    expect(sent).not.toHaveBeenCalled();
+    expect(document.querySelector(".canvas-browser-notes-says")?.textContent).toBe("The terminal is closed.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await flush();
+    expect(sendToNode).toHaveBeenLastCalledWith({ nodeId: "t1", paneId: "t1" }, expect.not.stringContaining("\n"));
+    expect(sent).toHaveBeenCalledWith([pick], { message: null, only: true });
   });
-
-  it("does not repeatedly patch active state when the node record is already active", () => {
-    const dispatchCommand = vi.fn();
-    render(<BrowserNode {...makeProps({ state: "active", dispatchCommand, onClose: undefined, onNavigate: undefined, onConnect: undefined })} />);
-
-    expect(dispatchCommand).not.toHaveBeenCalledWith({ kind: "patch-browser", nodeId: "browser-1", patch: { state: "active" } });
-  });
-
-  it("parks the native browser view and renders a map glyph at overview", () => {
-    mockLodTier = "overview";
-    const { container } = render(<BrowserNode {...makeProps()} />);
-
-    expect(screen.queryByTestId("browser-card")).not.toBeInTheDocument();
-    expect(container.querySelector(".canvas-node")).toHaveAttribute("data-lod", "overview");
-    expect(container.querySelector(".canvas-node-glyph")).toBeInTheDocument();
-    const calls = vi.mocked(useCanvasBrowserNode).mock.calls as unknown as Array<[Record<string, unknown>]>;
-    expect(calls.at(-1)?.[0]).toMatchObject({ suspendNativeView: true });
-  });
-
-  it("routes a native annotation to the paired terminal", async () => {
-    render(<BrowserNode {...makeProps({ parentTerminalId: "term-1", parentRuntimePaneId: "canvas:project:term-1" })} />);
-
-    const options = latestAnnotationOptions();
-    expect(options).toMatchObject({ nativeBrowserId: "term-1" });
-
-    await options.onAnnotationCaptured({
-      terminalId: "term-1",
-      payload: "{\"action\":\"selected\"}",
-      capturedAt: 1,
-      source: "native",
-    });
-
-    expect(routeAnnotationMock).toHaveBeenCalledWith(expect.objectContaining({
-      terminalId: "canvas:project:term-1",
-      canvasTerminalId: "term-1",
-      payload: "{\"action\":\"selected\"}",
-    }));
-  });
-
-  it("routes to the live agent's reply handle instead of terminal PTY routing when the parent is a registered agent node", async () => {
-    agentReplyRegistryGetMock.mockReturnValue({ canReply: () => true, sendReply: vi.fn() });
-    routeAgentAnnotationMock.mockReturnValue({ ok: true, delivery: "sent", annotationId: "annotation-1", context: "context", resolvedTargetId: "agent-1", cropRect: null });
-    render(<BrowserNode {...makeProps({ parentTerminalId: "agent-1", parentRuntimePaneId: null })} />);
-
-    const options = latestAnnotationOptions();
-    await options.onAnnotationCaptured({
-      terminalId: "agent-1",
-      payload: "{\"action\":\"selected\"}",
-      capturedAt: 1,
-      source: "native",
-    });
-
-    expect(agentReplyRegistryGetMock).toHaveBeenCalledWith("agent-1");
-    expect(routeAgentAnnotationMock).toHaveBeenCalledWith(expect.objectContaining({
-      agentNodeId: "agent-1",
-      payload: "{\"action\":\"selected\"}",
-    }));
-    expect(routeAnnotationMock).not.toHaveBeenCalled();
-  });
-
-  it("merges the native screenshot into the payload BEFORE routing, so text and screenshot arrive as one combined submission", async () => {
-    augmentAnnotationPayloadMock.mockResolvedValue("{\"action\":\"selected\",\"visualAttachments\":[{\"path\":\"/tmp/shot.png\"}]}");
-    render(<BrowserNode {...makeProps({ id: "browser-1", parentTerminalId: "term-1", parentRuntimePaneId: "canvas:project:term-1" })} />);
-
-    const options = latestAnnotationOptions();
-    await options.onAnnotationCaptured({
-      terminalId: "term-1",
-      payload: "{\"action\":\"selected\"}",
-      capturedAt: 1,
-      source: "native",
-    });
-
-    expect(augmentAnnotationPayloadMock).toHaveBeenCalledWith("{\"action\":\"selected\"}", "term-1");
-    expect(routeAnnotationMock).toHaveBeenCalledWith(expect.objectContaining({
-      payload: "{\"action\":\"selected\",\"visualAttachments\":[{\"path\":\"/tmp/shot.png\"}]}",
-    }));
-  });
-
-  it("routes at most once per annotation id, even when the overlay fires a second event for the same submission", async () => {
-    // The overlay sends a base event then, if the selection has harvestable images, a second
-    // event for the SAME annotation id — each routing call is a full agent turn, so the
-    // second event must be ignored rather than giving the agent two turns for one action.
-    render(<BrowserNode {...makeProps({ parentTerminalId: "term-1", parentRuntimePaneId: "canvas:project:term-1" })} />);
-
-    const options = latestAnnotationOptions();
-    const emit = () => options.onAnnotationCaptured({
-      terminalId: "term-1",
-      payload: "{\"action\":\"selected\",\"id\":\"annotation-1\"}",
-      capturedAt: 1,
-      source: "native",
-    });
-    await emit();
-    await emit();
-
-    expect(augmentAnnotationPayloadMock).toHaveBeenCalledOnce();
-    expect(routeAnnotationMock).toHaveBeenCalledOnce();
-  });
-
 });
