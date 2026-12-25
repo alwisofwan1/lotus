@@ -216,7 +216,7 @@ pub(super) const PARENT_SESSION_ENV_VARS: [&str; 6] = [
     "CLAUDE_CODE_MESSAGING_TOKEN",
 ];
 
-pub(super) const PANE_SCOPED_ENV_VARS: [&str; 7] = [
+pub(crate) const PANE_SCOPED_ENV_VARS: [&str; 7] = [
     "LOTUS_PANE_ID",
     "LOTUS_PROFILE_KEY",
     "AGENT_CANVAS_TERMINAL_ID",

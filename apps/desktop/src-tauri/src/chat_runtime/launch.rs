@@ -68,6 +68,11 @@ fn bridge_env(login: &HashMap<String, String>) -> HashMap<String, String> {
     // An empty login value means "unset", and it also masks a profile Lotus itself inherited
     // (see `shell_env::user_login_env`), so it is removed after the merge, not skipped before it.
     env.retain(|_, value| !value.is_empty());
+    // Nor is a chat the pane Lotus was started from. With a Canvas terminal's marks its browser tools
+    // drove that terminal's browser: a dev chat opened its page in the release app (2026-12-25).
+    for key in crate::pty::PANE_SCOPED_ENV_VARS {
+        env.remove(key);
+    }
     // A Lotus started from another instance's terminal inherits that instance's key; the agent's
     // MCP sidecar would then refuse this instance's tools ("profile mismatch"). Same reset as pty.rs.
     env.insert("LOTUS_PROFILE_KEY".into(), crate::mcp_config::mcp_server_key().into());
@@ -132,4 +137,11 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_chat_is_not_the_pane_lotus_was_started_from() {
+        let marks = ["LOTUS_PANE_ID", "AGENT_CANVAS_TERMINAL_ID", "AGENT_CANVAS_API", "AGENT_CANVAS_API_KEY"];
+        let login = marks.iter().map(|key| (key.to_string(), "another-lotus".to_string())).collect();
+        let env = bridge_env(&login);
+        assert!(marks.iter().all(|key| !env.contains_key(*key)), "{marks:?}");
+    }
 }

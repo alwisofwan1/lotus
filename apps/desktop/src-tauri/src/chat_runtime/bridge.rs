@@ -45,15 +45,19 @@ pub struct Bridge {
     _child: Child,
 }
 
+/// `launch.env` is the whole environment: added to Lotus's own, what `bridge_env` took out came back.
+fn command(launch: &LaunchCommand) -> Command {
+    let mut command = Command::new(&launch.program).no_window();
+    command.args(&launch.args).env_clear().envs(&launch.env);
+    command
+}
+
 impl Bridge {
     pub async fn spawn(
         launch: LaunchCommand,
         on_message: impl Fn(BridgeMessage) + Send + Sync + 'static,
     ) -> Result<Arc<Self>, String> {
-        let mut child = Command::new(&launch.program)
-            .no_window()
-            .args(&launch.args)
-            .envs(&launch.env)
+        let mut child = command(&launch)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -340,5 +344,13 @@ mod gate_routing_tests {
             &on,
         );
         assert_eq!(*seen.lock(), vec![("gate-request-1".to_string(), "gh pr merge 1".to_string())]);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_bridge_gets_only_the_environment_it_was_given() {
+        let env = std::collections::HashMap::from([("GIVEN".to_string(), "1".to_string())]);
+        let out = command(&LaunchCommand { program: "/usr/bin/env".into(), args: vec![], env }).output().await.unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "GIVEN=1");
     }
 }
