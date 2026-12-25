@@ -1,62 +1,157 @@
-/* ── A node with a conversation but no process (Slice 04) ────────────────────────────────────────
-   It covers the PTY viewport rather than sitting beside it, because there IS no terminal behind it:
-   nothing has been spawned. The card must read as "not running", never as an agent gone quiet. */
+/* ── An agent with a conversation but no process (mockups/canvas-resume.html, A) ──────────────────
+   It covers the PTY viewport: nothing has been spawned behind it, and after Resume it stays until the
+   CLI is up. Sized by the pane (container query), so it holds from the smallest node to full screen. */
 .canvas-dormant-card {
+  --dormant-brand: var(--canvas-text);
+  --dormant-orb: 84px;
   position: absolute;
   inset: 0;
   z-index: 3;
+  container-type: size;
   display: flex;
   flex-direction: column;
+  align-items: center;
   justify-content: center;
-  gap: 0.3rem;
-  padding: 0.75rem 0.9rem;
-  background: color-mix(in oklab, var(--canvas-surface) 96%, transparent);
+  padding: 1rem 1.5rem;
+  background: var(--node-floor-solid);
   color: var(--canvas-text);
+  font-family: var(--canvas-font-body, system-ui, sans-serif);
+  text-align: center;
 }
-.canvas-dormant-state {
-  margin: 0;
-  font-size: var(--ds-t-micro);
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--canvas-text-muted);
+.canvas-dormant-card[data-brand="claude"] { --dormant-brand: var(--ai-claude-primary); }
+.canvas-dormant-card[data-brand="gemini"] { --dormant-brand: var(--ai-gemini-primary); }
+.canvas-dormant-card[data-brand="kimi"] { --dormant-brand: var(--ai-kimi-primary); }
+/* The starting CLI must not show through a glass pane. Opacity: the terminal keeps its size. */
+.canvas-dormant-card ~ .canvas-terminal-viewport { opacity: 0; }
+.canvas-dormant-card[data-step="awake"] ~ .canvas-terminal-viewport { opacity: 1; transition: opacity 350ms ease-out; }
+[data-terminal-glass="on"] > .canvas-dormant-card { background: transparent; }
+.canvas-dormant-card[data-step="awake"] {
+  opacity: 0;
+  pointer-events: none;
+  animation: canvas-dormant-leave 350ms ease-out;
 }
-.canvas-dormant-title {
-  margin: 0;
-  font-size: var(--ds-t-meta);
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+@keyframes canvas-dormant-leave { from { opacity: 1; } }
+
+.canvas-dormant-orb {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--dormant-orb);
+  height: var(--dormant-orb);
+  margin-bottom: 1.25rem;
 }
+.canvas-dormant-orb::before {
+  content: "";
+  position: absolute;
+  inset: -55%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--dormant-brand) 22%, transparent), transparent);
+  pointer-events: none;
+  animation: canvas-dormant-breathe 5s ease-in-out infinite alternate;
+}
+@keyframes canvas-dormant-breathe { from { opacity: 0.35; transform: scale(0.86); } }
+.canvas-dormant-orb > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: color-mix(in oklab, var(--canvas-text) 14%, transparent);
+  stroke-width: 1.5;
+  transform: rotate(-90deg);
+}
+.canvas-dormant-orb .canvas-dormant-arc {
+  stroke: var(--dormant-brand);
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  opacity: 0;
+  transition: stroke-dashoffset 500ms var(--canvas-ease-out), opacity 200ms;
+}
+.canvas-dormant-mark {
+  display: grid;
+  place-items: center;
+  width: 40%;
+  height: 40%;
+  color: var(--dormant-brand);
+  font-size: calc(var(--dormant-orb) * 0.36);
+  line-height: 1;
+  opacity: 0.72;
+  transition: opacity 300ms, transform 600ms var(--canvas-ease-out);
+}
+.canvas-dormant-mark > svg { width: 100%; height: 100%; }
+.canvas-dormant-mark[data-logo="mask"] {
+  background: var(--dormant-brand);
+  -webkit-mask: var(--dormant-logo) center / contain no-repeat;
+  mask: var(--dormant-logo) center / contain no-repeat;
+}
+.canvas-dormant-card[data-brand="gemini"] .canvas-dormant-mark { background: var(--ai-gemini-gradient); }
+.canvas-dormant-mark[data-logo="full"] { background: var(--dormant-logo) center / contain no-repeat; }
+
+/* Resume in reach: a first piece of the ring, and the mark turns. */
+.canvas-dormant-card:has(.canvas-dormant-resume:is(:hover, :focus-visible)) .canvas-dormant-arc,
+.canvas-dormant-card:not([data-step="asleep"]) .canvas-dormant-arc { stroke-dashoffset: 72; opacity: 1; }
+.canvas-dormant-card:has(.canvas-dormant-resume:is(:hover, :focus-visible)) .canvas-dormant-mark { opacity: 1; transform: rotate(30deg); }
+.canvas-dormant-card:not([data-step="asleep"]) .canvas-dormant-mark { opacity: 1; }
+.canvas-dormant-card[data-step="waking"] .canvas-dormant-orb > svg { animation: canvas-dormant-spin 1.1s linear infinite; }
+@keyframes canvas-dormant-spin { to { transform: rotate(270deg); } }
+
+.canvas-dormant-state { margin: 0; font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; }
 .canvas-dormant-preview {
-  margin: 0;
-  font-size: var(--ds-t-micro);
+  max-width: 46ch;
+  margin: 0.375rem 0 0;
+  font-size: var(--ds-t-body);
   line-height: 1.5;
-  color: var(--canvas-text-muted);
+  color: color-mix(in oklab, var(--canvas-text) 62%, transparent);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.canvas-dormant-preview[data-loading] {
+  width: 26ch;
+  height: 0.6rem;
+  margin-block: 0.75rem 0.4rem;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--canvas-text) 10%, transparent);
+}
 .canvas-dormant-resume {
-  align-self: flex-start;
-  margin-top: 0.35rem;
+  flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0.2rem 0.6rem;
+  gap: 0.45rem;
+  height: 2rem;
+  margin-top: 1.25rem;
+  padding: 0 0.95rem 0 0.8rem;
   border: 0;
   border-radius: 999px;
-  background: color-mix(in oklab, var(--canvas-accent) 22%, transparent);
-  color: color-mix(in oklab, var(--canvas-accent) 84%, var(--canvas-text) 16%);
-  font-size: var(--ds-t-micro);
+  background: var(--canvas-text);
+  color: var(--node-floor-solid);
+  font: inherit;
+  font-size: var(--ds-t-body);
   font-weight: 600;
   cursor: pointer;
-  transition: background 140ms var(--canvas-ease-out);
+  transition: transform 200ms var(--canvas-ease-out), opacity 200ms;
 }
-.canvas-dormant-resume:hover { background: color-mix(in oklab, var(--canvas-accent) 32%, transparent); }
-.canvas-dormant-resume:focus-visible {
-  outline: 2px solid color-mix(in oklab, var(--canvas-accent) 42%, var(--canvas-text) 24%);
-  outline-offset: 2px;
+.canvas-dormant-resume svg { width: 11px; height: 11px; fill: currentColor; }
+.canvas-dormant-resume:hover { transform: translateY(-1px); }
+.canvas-dormant-resume:active { transform: scale(0.97); }
+.canvas-dormant-resume:disabled { opacity: 0; cursor: default; }
+.canvas-dormant-resume:focus-visible { outline: 2px solid color-mix(in oklab, var(--canvas-text) 58%, transparent); outline-offset: 3px; }
+
+@container (max-height: 300px) {
+  .canvas-dormant-orb { --dormant-orb: 44px; margin-bottom: 0.5rem; }
+  .canvas-dormant-state { font-size: var(--ds-t-body); }
+  .canvas-dormant-preview { margin-top: 0.125rem; font-size: var(--ds-t-meta); -webkit-line-clamp: 2; }
+  .canvas-dormant-resume { height: 1.75rem; margin-top: 0.625rem; font-size: var(--ds-t-meta); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .canvas-dormant-orb::before, .canvas-dormant-card[data-step="waking"] .canvas-dormant-orb > svg { animation: none; }
+  /* Kept, only instant: its end is what removes the card. */
+  .canvas-dormant-card[data-step="awake"] { animation-duration: 1ms; }
+  .canvas-dormant-mark, .canvas-dormant-arc, .canvas-dormant-resume { transition: none; }
 }

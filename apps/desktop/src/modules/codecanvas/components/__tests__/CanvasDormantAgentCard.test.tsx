@@ -1,43 +1,54 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { CanvasDormantAgentCard } from "../sessions/CanvasDormantAgentCard";
+import { CanvasDormantAgentCard, type CanvasDormantAgentCardProps } from "../sessions/CanvasDormantAgentCard";
+import { resolveRunnerVisualIdentity } from "../../services/runner-visual-identity";
+
+const show = (props: Partial<CanvasDormantAgentCardProps> = {}) => {
+  const onResume = vi.fn();
+  const onGone = vi.fn();
+  render(<CanvasDormantAgentCard name="Mio" identity={resolveRunnerVisualIdentity({ runner: "claude" })} step="asleep" onResume={onResume} onGone={onGone} {...props} />);
+  return { onResume, onGone };
+};
+
+/** jsdom has no CSS animations, so React listens there for the prefixed name. */
+const endAnimation = (element: Element) => fireEvent(element, new Event("webkitAnimationEnd", { bubbles: true }));
 
 describe("CanvasDormantAgentCard", () => {
-  // The card exists so an eight-agent board opens instantly instead of spawning eight CLIs. If it
-  // reads as "an agent that is quiet" the deferral looks like a bug, so this is stated outright.
-  it("says plainly that nothing is running", () => {
-    render(<CanvasDormantAgentCard onResume={vi.fn()} />);
-    expect(screen.getByText(/not running/i)).toBeInTheDocument();
+  // It must not read as an agent that is only quiet.
+  it("says the agent is not running, with the last thing it said in plain text", () => {
+    show({ preview: "`localhost:3001` is **open**." });
+    expect(screen.getByRole("status")).toHaveTextContent("Mio is asleep");
+    expect(screen.getByText("localhost:3001 is open.")).toBeInTheDocument();
   });
 
-  it("names the conversation it is holding", () => {
-    render(<CanvasDormantAgentCard title="Transcript route" onResume={vi.fn()} />);
-    expect(screen.getByText("Transcript route")).toBeInTheDocument();
+  it("tells a reply still being read from one that is not there", () => {
+    show({ loadingPreview: true });
+    expect(screen.getByLabelText("Reading the last reply")).toBeInTheDocument();
+    show();
+    expect(screen.getByText(/conversation is saved/)).toBeInTheDocument();
   });
 
-  it("shows the last thing the agent said", () => {
-    render(
-      <CanvasDormantAgentCard preview="Saya sudah pindahkan parser ke tui-source.ts" onResume={vi.fn()} />,
-    );
-    expect(screen.getByText(/parser ke tui-source/)).toBeInTheDocument();
-  });
-
-  it("falls back to a plain statement when there is no preview to show", () => {
-    render(<CanvasDormantAgentCard onResume={vi.fn()} />);
-    expect(screen.getByText(/previous conversation is saved/i)).toBeInTheDocument();
-  });
-
-  it("distinguishes a preview still being read from one that is empty", () => {
-    render(<CanvasDormantAgentCard loadingPreview onResume={vi.fn()} />);
-    expect(screen.getByText(/reading the last conversation/i)).toBeInTheDocument();
-  });
-
-  it("wakes the node only when asked", () => {
-    const onResume = vi.fn();
-    render(<CanvasDormantAgentCard onResume={onResume} />);
+  it("wakes the agent only when asked, and only once", () => {
+    const { onResume } = show();
     expect(onResume).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole("button", { name: /resume/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
     expect(onResume).toHaveBeenCalledOnce();
+  });
+
+  it("stays while the agent starts, then leaves when its own fade ends", () => {
+    const waking = show({ step: "waking" });
+    expect(screen.getByRole("status")).toHaveTextContent("Waking Mio…");
+    expect(screen.getByRole("button", { name: "Resume" })).toBeDisabled();
+    endAnimation(screen.getByTestId("dormant-agent-card"));
+    expect(waking.onGone).not.toHaveBeenCalled();
+  });
+
+  it("is removed after the fade, not after the ring's animation", () => {
+    const { onGone } = show({ step: "awake" });
+    const card = screen.getByTestId("dormant-agent-card");
+    endAnimation(card.querySelector("svg")!);
+    expect(onGone).not.toHaveBeenCalled();
+    endAnimation(card);
+    expect(onGone).toHaveBeenCalledOnce();
   });
 });

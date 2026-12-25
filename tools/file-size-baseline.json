@@ -77,7 +77,7 @@
   "apps/desktop/src/modules/chat/ui/ChatPage.tsx": 1353,
   "apps/desktop/src/modules/codecanvas/components/__tests__/CanvasNlCommandBar.test.tsx": 2133,
   "apps/desktop/src/modules/codecanvas/components/__tests__/LiveAgentNode.test.tsx": 968,
-  "apps/desktop/src/modules/codecanvas/components/nodes/LiveAgentNode.tsx": 1468,
+  "apps/desktop/src/modules/codecanvas/components/nodes/LiveAgentNode.tsx": 1477,
   "apps/desktop/src/modules/codecanvas/components/panels/CanvasAddProjectPanel.tsx": 756,
   "apps/desktop/src/modules/codecanvas/containers/CanvasPage.tsx": 2209,
   "apps/desktop/src/modules/codecanvas/hooks/useCanvasNodes.ts": 994,

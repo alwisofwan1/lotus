@@ -77,6 +77,7 @@ import { canvasSessionStore } from "../../services/session-store";
 import { CanvasDormantAgentCard } from "../sessions/CanvasDormantAgentCard";
 import { conversationFollow } from "../../services/conversation-follow";
 import { useNodeConversation } from "../../hooks/useNodeConversation";
+import { useAgentWake } from "../../hooks/useAgentWake";
 import { ChatAccountPicker, useClaudeAccountChoices } from "@/modules/chat/ui/ChatAccount";
 import { runnerRegistryCache } from "@/lib/runner-registry-cache";
 import {
@@ -574,6 +575,7 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
     now: Date.now(),
   });
   const tone = presentation.tone;
+  const wake = useAgentWake(dormant, phase, pty.status);
   // Read through a ref by the relaunch path: a pane mid-question must be asked before its
   // conversation is swapped, and that check happens at click time, not render time.
   const needsYouRef = useRef(false);
@@ -1444,12 +1446,19 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
         onPointerDown={(e) => e.stopPropagation()}
       >
         <span ref={deliveryTargetRef} className="canvas-live-agent-delivery-target" data-canvas-agent-delivery-target={id} aria-hidden />
-        {dormant && (
+        {wake.step && (
           <CanvasDormantAgentCard
-            title={activeSession?.title}
+            name={name}
+            identity={runnerIdentity}
+            step={wake.step}
             preview={dormantPreview.text}
             loadingPreview={dormantPreview.loading}
-            onResume={() => setDormant(false)}
+            onResume={() => {
+              setDormant(false);
+              wake.wake();
+              xtermRef.current?.focus(); // the button goes; typing belongs to the agent now
+            }}
+            onGone={wake.gone}
           />
         )}
         <CanvasPtyViewport
