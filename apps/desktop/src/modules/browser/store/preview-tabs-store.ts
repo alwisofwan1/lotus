@@ -9,11 +9,12 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { answerBrowserAgent, bindBrowserAgent, getBrowserAgentState, pauseBrowserAgent } from "@/lib/tauri/browser-preview";
 import { agentSlot, agentTabSlot, browserOfSlot, browserPage, chatOfSlot, isAgentSlot, isCodeSlot, ownSlot } from "../domain/page-id";
 import { addTab, addressName, agentIn, closeTab, firstTabs, goTo, openIn, reopen, select, tabsAgain, untouched, type ClosedTab, type PreviewTabs } from "../domain/preview-tabs";
+import { isDefaultView } from "../domain/view";
 import { onPageEvent } from "../native/page-events";
 import type { BrowserPageRecord } from "@/lib/tauri/browser-preview";
 import { hideSteps } from "./agent-steps-store";
 import { forgetKeptTabsForTest, keepTabs, readKeptTabs } from "./kept-tabs";
-import { askPage, closePage, markPageShown, onPageMoved, pageOf, pagesFound, pagesTurn, placeOf, prunePages, resetPagesForTest, subscribePages, tellPages } from "./pages";
+import { askPage, closePage, markPageShown, onPageMoved, pageOf, pagesFound, pagesTurn, placeOf, prunePages, resetPagesForTest, restoreLook, subscribePages, tellPages } from "./pages";
 
 /** What agents do in one tab. */
 interface AgentUse {
@@ -60,7 +61,7 @@ let restored = false;
 export function tabsOf(browser: string): PreviewTabs {
   if (!restored && typeof window !== "undefined") {
     restored = true;
-    for (const [slot, tabs] of readKeptTabs()) if (!browsers.has(slot)) browsers.set(slot, tabs);
+    for (const [slot, tabs] of readKeptTabs(restoreLook)) if (!browsers.has(slot)) browsers.set(slot, tabs);
   }
   const known = browsers.get(browser);
   if (known) return known;
@@ -98,7 +99,10 @@ let keeping: ReturnType<typeof setTimeout> | undefined;
 const keepNow = () => {
   clearTimeout(keeping);
   keeping = undefined;
-  keepTabs(browsers, (slot) => ({ url: placeOf(pageOf(slot)), title: pageOf(slot).title }));
+  keepTabs(browsers, (slot) => {
+    const page = pageOf(slot);
+    return { url: placeOf(page), title: page.title, view: isDefaultView(page.view) ? null : page.view, home: page.home };
+  });
 };
 
 let listening = false;

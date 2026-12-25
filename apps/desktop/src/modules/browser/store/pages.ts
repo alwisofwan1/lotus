@@ -67,6 +67,12 @@ export function patchPage(slot: string, more: Partial<Page>): void {
   tellPages();
 }
 
+/** How a page was shown last time. Said while the tabs are read, before anything draws the page, so nobody is told. */
+export function restoreLook(slot: string, { view, home }: { view: BrowserView | null; home: string | null }): void {
+  const was = pageOf(slot);
+  pages.set(slotKey(slot), { ...was, view: view ?? was.view, home: home ?? was.home });
+}
+
 /** The page at `slot`, for a place that wants it at `url`: what is known of an earlier address does not count. */
 export function usePage(slot: string, url: string | null): Page {
   const page = useSyncExternalStore(subscribePages, useCallback(() => pageOf(slot), [slot]), () => NO_PAGE);
@@ -209,7 +215,7 @@ function takeBack({ slot, page, asked, here, file, title, open }: BrowserPageRec
   if (page) ownSlot(slot, page);
   if (asked === null || pageOf(slot).opened !== null) return;
   // A page closed for memory has only its address and its name.
-  patchPage(slot, { opened: open ? asked : null, asked: open ? asked : null, home: asked, title, here, file: here && file ? { served: here, address: file } : null });
+  patchPage(slot, { opened: open ? asked : null, asked: open ? asked : null, home: pageOf(slot).home ?? asked, title, here, file: here && file ? { served: here, address: file } : null });
 }
 /** True once it is known which pages are open: before that a bar would load its own again. */
 export function usePagesReady(): boolean {

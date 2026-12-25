@@ -6,6 +6,7 @@ Own global and route-level CSS that should not live directly in `src/app`. Style
 ## Ownership
 - `canvas/` owns CodeCanvas route styles and its ordered CSS entrypoint.
 - `codespace.css` owns CodeSpace global terminal/workbench styling imported by the root app layout.
+- `browser.css` owns the Lotus Browser of Chat and Code; behavior is owned by `src/modules/browser`.
 - `design-system.css` owns app-wide design-system tokens and base component styles imported by the root app layout.
 - `automation.css` owns automation Inbox and verdict controls; behavior is owned by `src/modules/automation/AGENTS.md`.
 - `factory.css` owns Factory runtime/agent surfaces; `factory-settings.css` owns task-first setup, check suggestions/editor, explicit trial confirmation/verdict/plain-text output and reversible local configuration management. Behavior is owned by `src/modules/factory/AGENTS.md`. Preserve app theme tokens, readable secondary text, visible keyboard focus and narrow-panel layouts.

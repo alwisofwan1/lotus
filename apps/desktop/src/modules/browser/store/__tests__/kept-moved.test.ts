@@ -14,7 +14,7 @@ it("a moved page is in its new place after Lotus starts again, and its old place
   before.openAddress("c1", FORM);
   const { keepTabs } = await import("../kept-tabs");
   expect(before.moveTab("c1", "code-p1")).toBe(true);
-  keepTabs(new Map(["c1", "code-p1"].map((it) => [it, before.tabsOf(it)])), () => ({ url: null, title: "Form" }));
+  keepTabs(new Map(["c1", "code-p1"].map((it) => [it, before.tabsOf(it)])), () => ({ url: null, title: "Form", view: null, home: null }));
   expect(Object.keys(JSON.parse(localStorage.getItem(KEY)!))).toEqual(["code-p1"]);
 
   const after = await load();
