@@ -1,7 +1,7 @@
 import { isTauri, tauriInvoke } from "@/lib/tauri/runtime";
 import { toWindowRect } from "@/lib/ui-zoom";
 import type { ViewChange } from "@/lib/browser-viewport";
-import type { PageEntry } from "@/modules/chat/domain/page-problems";
+import type { PageEntry } from "@/modules/browser/domain/page-problems";
 
 // The Lotus browser engine behind Preview, the Chat and Code browsers and Canvas annotation.
 // Labels start `lotus-browser-embed-`: the capability glob matches them (browser_preview.rs).

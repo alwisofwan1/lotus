@@ -14,10 +14,11 @@ vi.mock("@/lib/tauri/browser-agent-steps", () => ({
   }),
 }));
 
-import { inRun, lastRun, runsUnderRows, RUN_REST_MS } from "../../domain/agent-steps";
+import { inRun, lastRun, RUN_REST_MS } from "@/modules/browser/domain/agent-steps";
 import type { TimelineRow } from "../../domain/timeline";
-import { hideSteps, resetAgentStepsForTest } from "../../view-model/agent-steps-store";
-import { AgentSteps, AgentStepsChip, StepsRow, useStepRows } from "../AgentSteps";
+import { hideSteps, resetAgentStepsForTest } from "@/modules/browser/store/agent-steps-store";
+import { AgentSteps, AgentStepsChip } from "@/modules/browser/ui/AgentSteps";
+import { runsUnderRows, StepsRow, useStepRows } from "../timeline/BrowserRows";
 
 const step = (n: number, more: Partial<AgentStep> = {}): AgentStep => ({ id: `s${n}`, at: 1000 + n, ms: 1000, agent: "Mio", verb: "Clicked", object: `Button ${n}`, target: { x: 0.1, y: 0.5, width: 0.2, height: 0.1 }, failed: null, secret: false, picture: true, result: false, ...more });
 const rows = [

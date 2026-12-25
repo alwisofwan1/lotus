@@ -1,7 +1,7 @@
 "use client";
 
-import { closeLiveBrowser } from "@/modules/chat/ui/live-browsers";
-import { tabsOf } from "@/modules/chat/view-model/preview-tabs-store";
+import { closeLiveBrowser } from "@/modules/browser/native/live-browsers";
+import { tabsOf } from "@/modules/browser/store/preview-tabs-store";
 import type { BrowserCellData, GridCell } from "@/modules/codespace/components/types";
 
 /** The Chat Preview browser slot a Code Browser pane runs in: one per pane, pane ids are unique. */

@@ -18,8 +18,9 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
 }));
 
 import type { TimelineRow } from "../../domain/timeline";
-import { openSizes, resetSizesForTest, SETTLE_MS } from "../../view-model/page-sizes-store";
-import { AllSizes, AllSizesChip, SizesRow, useSizeRows, useSizesView } from "../AllSizes";
+import { openSizes, resetSizesForTest, SETTLE_MS } from "@/modules/browser/store/page-sizes-store";
+import { AllSizes, AllSizesChip, useSizesView } from "@/modules/browser/ui/AllSizes";
+import { SizesRow, useSizeRows } from "../timeline/BrowserRows";
 
 const table = { kind: "wide", tag: "table", name: "table", selector: "table", over: 150, boxes: [[20, 2000, 520, 200]] };
 const pick = { kind: "cut", tag: "button", name: "button", selector: "button", over: 9, boxes: [[20, 700, 90, 30]] };

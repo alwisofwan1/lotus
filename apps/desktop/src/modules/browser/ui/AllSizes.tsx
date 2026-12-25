@@ -5,15 +5,11 @@
 // aside, as it does for before / after. A click on a caption opens the live page at that size.
 
 import { ChevronLeft, ChevronRight, MonitorSmartphone, X } from "lucide-react";
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import { VIEWPORT_PRESETS, type DeviceMode } from "@/lib/browser-viewport";
-import { runsUnderRows } from "../domain/agent-steps";
-import { columnWidths, fitAsk, fixWord, misfitSays, placeAt, problemsOf, rowOfTime, SIZES, stopsOf, topAt, type SizedPage, type SizeProblem } from "../domain/page-sizes";
-import { chatOfSlot } from "../domain/preview-tabs";
-import type { TimelineRow } from "../domain/timeline";
-import { hideSizes, openSizes, showSizes, sizesAgain, sizesAsked, useShownSizes, useSizeChecks, useSizesBusy, type SizeCheck, type SizedShot } from "../view-model/page-sizes-store";
-import { TurnActionsContext } from "./ChatTurnActions";
+import { columnWidths, fitAsk, fixWord, misfitSays, placeAt, problemsOf, SIZES, stopsOf, topAt, type SizedPage, type SizeProblem } from "../domain/page-sizes";
+import { hideSizes, openSizes, sizesAgain, sizesAsked, useShownSizes, useSizesBusy, type SizeCheck, type SizedShot } from "../store/page-sizes-store";
 import "@/styles/all-sizes.css";
 
 const PAD = 14;
@@ -256,44 +252,5 @@ export function AllSizesChip({ slot, onAuto }: { slot: string; onAuto: () => voi
       All sizes
       <X className="chat-stage-chip-x" size={10} aria-hidden />
     </button>
-  );
-}
-
-/** The newest check of each turn goes under its last row. */
-export function useSizeRows(slot: string | null, rows: readonly TimelineRow[]): ReadonlyMap<string, SizeCheck> {
-  const checks = useSizeChecks();
-  return useMemo(() => {
-    const under = new Map<string, SizeCheck>();
-    const mine = checks.filter((check) => chatOfSlot(check.slot) === slot && check.state === "done");
-    if (mine.length === 0) return under;
-    const runs = runsUnderRows(rows);
-    for (const check of mine) {
-      const row = rowOfTime(runs, check.at);
-      if (row) under.set(row, check);
-    }
-    return under;
-  }, [checks, slot, rows]);
-}
-
-/** One quiet line under the reply. */
-export function SizesRow({ check }: { check: SizeCheck }) {
-  const actions = useContext(TurnActionsContext);
-  const on = useShownSizes(check.slot)?.id === check.id;
-  const count = Object.values(check.shots).reduce((sum, shot) => sum + shot.page.misfits.length, 0);
-  return (
-    <div className="chat-row">
-      <button
-        type="button"
-        className="al-row"
-        aria-pressed={on}
-        onClick={() => {
-          actions?.preview?.(check.slot);
-          showSizes(check);
-        }}
-      >
-        <span><b>3 sizes</b> · {count === 0 ? "all fit" : count === 1 ? "1 problem" : `${count} problems`}</span>
-        <span>{on ? "Showing" : "View"}</span>
-      </button>
-    </div>
   );
 }

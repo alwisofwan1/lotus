@@ -4,15 +4,12 @@
 // big picture, a row of small ones. The native browser steps aside, as it does for before / after.
 
 import { ChevronLeft, ChevronRight, ListVideo, Pause, Play } from "lucide-react";
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 
 import type { AgentStep } from "@/lib/tauri/browser-agent-steps";
-import { fixAsk, inRun, runsUnderRows, stepSays, stoppedAt, took, type StepRun } from "../domain/agent-steps";
-import { agentSlot } from "../domain/preview-tabs";
-import type { TimelineRow } from "../domain/timeline";
-import { hideSteps, newestRun, noteNewestRun, showSteps, useAgentSteps, useShownRun, useStepPicture } from "../view-model/agent-steps-store";
+import { fixAsk, inRun, stepSays, took, type StepRun } from "../domain/agent-steps";
+import { hideSteps, newestRun, showSteps, useAgentSteps, useShownRun, useStepPicture } from "../store/agent-steps-store";
 import { BrowserAgentChip, type BrowserAgentDoing } from "./BrowserAgentControl";
-import { TurnActionsContext } from "./ChatTurnActions";
 import "@/styles/agent-steps.css";
 
 const PLAY_MS = 1100;
@@ -184,52 +181,6 @@ function Shot({ slot, step, n, onAsk }: { slot: string; step: AgentStep; n: numb
 }
 
 // ── The ways in ────────────────────────────────────────────────────────────
-
-/** Which row each run goes under, for the runs that used the browser. */
-export function useStepRows(slot: string | null, rows: readonly TimelineRow[]): ReadonlyMap<string, { run: StepRun; steps: AgentStep[] }> {
-  const all = useAgentSteps(slot);
-  const from = useMemo(() => rows.findLast((row) => row.kind === "user")?.at ?? null, [rows]);
-  useEffect(() => {
-    if (slot) noteNewestRun(slot, from);
-  }, [slot, from]);
-  return useMemo(() => {
-    const under = new Map<string, { run: StepRun; steps: AgentStep[] }>();
-    if (all.length === 0) return under;
-    for (const [row, run] of runsUnderRows(rows)) {
-      const steps = inRun(all, run);
-      if (steps.length > 0) under.set(row, { run, steps });
-    }
-    return under;
-  }, [all, rows]);
-}
-
-/** One quiet line under the reply. */
-export function StepsRow({ slot, run, steps, live }: { slot: string; run: StepRun; steps: AgentStep[]; live: boolean }) {
-  const actions = useContext(TurnActionsContext);
-  const on = useShownRun(slot)?.from === run.from;
-  const stopped = stoppedAt(steps);
-  const failed = steps.filter((step) => step.failed).length;
-  const open = () => {
-    actions?.preview?.(agentSlot(slot));
-    showSteps(slot, run, live ? null : steps[stopped > 0 ? stopped - 1 : 0].id);
-  };
-  return (
-    <div className="chat-row">
-      <button type="button" className="as-row" aria-pressed={on} onClick={open}>
-        <span>
-          {live ? (
-            <><b>Step {steps.length}</b> in the browser · {stepSays(steps[steps.length - 1])}</>
-          ) : stopped > 0 ? (
-            <><b>Stopped at step {stopped}</b> in the browser</>
-          ) : (
-            <><b>{steps.length === 1 ? "1 step" : `${steps.length} steps`}</b> in the browser{failed > 0 ? ` · ${failed} failed` : ` · ${took(steps.reduce((sum, step) => sum + step.ms, 0))}`}</>
-          )}
-        </span>
-        <span>{on ? "Showing" : "View"}</span>
-      </button>
-    </div>
-  );
-}
 
 /** The agent's chip in the bar; a click shows the steps so far. */
 export function AgentStepsChip({ slot, doing }: { slot: string; doing: BrowserAgentDoing | null }) {

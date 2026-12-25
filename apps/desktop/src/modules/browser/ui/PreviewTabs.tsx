@@ -5,7 +5,7 @@ import { useEffect, useRef, type CSSProperties, type KeyboardEvent } from "react
 
 import "@/styles/preview-tabs.css";
 import { agentColour, agentSlot, siteHue } from "../domain/preview-tabs";
-import { closePreviewTab, selectTab, useAgentTabTitle, usePreviewTabs, useTabViews, type AgentTabState, type TabView } from "../view-model/preview-tabs-store";
+import { closePreviewTab, selectTab, useAgentTabTitle, usePreviewTabs, useTabViews, type AgentTabState, type TabView } from "../store/preview-tabs-store";
 
 // Mockup: mockups/browser-tabs.html, layout A. The row is there only when there is something to choose.
 

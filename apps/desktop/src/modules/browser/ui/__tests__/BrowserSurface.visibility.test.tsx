@@ -93,14 +93,14 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
   listenBrowserAgentAsk: vi.fn(async () => () => {}),
   listenBrowserAgentAskDone: vi.fn(async () => () => {}),
 }));
-vi.mock("../../view-model/useNoteDictation", () => ({ useNoteDictation: () => () => {} }));
+vi.mock("../../store/useNoteDictation", () => ({ useNoteDictation: () => () => {} }));
 vi.mock("@/lib/tauri-api", () => ({ openExternalLink: vi.fn(), openPathReference: vi.fn() }));
 
-import { BrowserSurface, STALL_MS } from "../ChatPreview";
+import { BrowserSurface, STALL_MS } from "../BrowserSurface";
 import { PageChips } from "../PageChips";
 import { SurfaceVisible } from "@/lib/surface-visible";
 import { answerBrowserDialog, goBackEmbeddedBrowserPreview, inspectEmbeddedBrowserPreview, openBrowserDialogs, openEmbeddedBrowserPreview, showBrowserDownload } from "@/lib/tauri/browser-preview";
-import { readQuotes, writeQuotes } from "../../domain/quotes";
+import { readQuotes, writeQuotes } from "@/modules/chat/domain/quotes";
 
 /** One tab of a chat's Preview, as ChatStage draws it. */
 function ChatStage({ threadId, ...rest }: { threadId: string } & Omit<React.ComponentProps<typeof BrowserSurface>, "slot" | "reader">) {

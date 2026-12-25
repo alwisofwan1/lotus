@@ -4,7 +4,7 @@
 // rows are not mounted).
 
 import { splitHandoff } from "./handoff";
-import { splitPicks } from "./preview";
+import { splitPicks } from "@/modules/browser/domain/preview";
 import { splitQuotes } from "./quotes";
 import type { TimelineRow } from "./timeline";
 

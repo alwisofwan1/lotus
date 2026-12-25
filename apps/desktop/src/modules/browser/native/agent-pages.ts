@@ -6,7 +6,7 @@ import { closeEmbeddedBrowserPreview, listenBrowserAgentOpen, listenBrowserAgent
 import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 
 import { chatOfSlot } from "../domain/preview-tabs";
-import type { BrowserView } from "./BrowserViewStrip";
+import type { BrowserView } from "../ui/BrowserViewStrip";
 import { dropLiveBrowsers, touchLiveBrowser } from "./live-browsers";
 
 // What Lotus Browsers keep across stage toggles, chat switches and Code panes, within one shared

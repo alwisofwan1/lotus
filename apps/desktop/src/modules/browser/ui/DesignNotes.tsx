@@ -5,7 +5,7 @@ import { useEffect, useRef, type KeyboardEvent } from "react";
 
 import { noteLines, notesLabel, summaryOf, type SentNote } from "../domain/design-notes";
 import type { Pick } from "../domain/preview";
-import { removeNotes, showOriginal, useOpenNote } from "../view-model/design-notes-store";
+import { removeNotes, showOriginal, useOpenNote } from "../store/design-notes-store";
 import "@/styles/design-notes.css";
 
 // Mockup: mockups/browser-design-mode.html. The page draws the card and the pins; this is the list

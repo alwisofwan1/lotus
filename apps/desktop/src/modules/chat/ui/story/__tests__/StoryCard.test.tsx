@@ -33,7 +33,7 @@ import { resetStoryStore } from "../../../runtime/story-store";
 import { OPEN_THREAD_EVENT } from "../../timeline/MorningBrief";
 import { StoryArrival } from "../StoryArrival";
 import { StoryCard } from "../StoryCard";
-import { OVER_BROWSER_MS } from "../../use-beside-browser";
+import { OVER_BROWSER_MS } from "@/modules/browser/native/use-beside-browser";
 
 const RAW = JSON.parse(readFileSync(path.resolve(process.cwd(), "src-tauri/crates/lotus-automation/tests/fixtures/story.json"), "utf8"));
 const STORY = storySchema.parse(RAW);

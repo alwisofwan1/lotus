@@ -4,13 +4,11 @@
 // native browser steps aside: both sides are pictures.
 
 import { ChevronsLeftRight, SquareSplitHorizontal } from "lucide-react";
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 
-import type { TimelineRow } from "../domain/timeline";
-import { pagePath, seenChanges, undoAsk, type Box, type PageChange } from "../domain/page-proof";
-import { hideProof, showProof, useLatestProof, useProofs, useShownProof, type PageProof, type Shot } from "../view-model/page-proof-store";
-import { hideSteps } from "../view-model/agent-steps-store";
-import { TurnActionsContext } from "./ChatTurnActions";
+import { undoAsk, type Box, type PageChange } from "../domain/page-proof";
+import { hideProof, showProof, useLatestProof, useShownProof, type PageProof, type Shot } from "../store/page-proof-store";
+import { hideSteps } from "../store/agent-steps-store";
 import "@/styles/before-after.css";
 
 const GLIDE_MS = 260;
@@ -279,61 +277,5 @@ export function CompareButton({ slot, url }: { slot: string; url: string | null 
       }}>
       <SquareSplitHorizontal size={14} aria-hidden />
     </button>
-  );
-}
-
-/** Which row each proof goes under: the last of the turn its message started. */
-export function useProofRows(rows: readonly TimelineRow[]): ReadonlyMap<string, PageProof> {
-  const proofs = useProofs();
-  return useMemo(() => {
-    const under = new Map<string, PageProof>();
-    for (const proof of proofs) {
-      if (!proof.after || !proof.message) continue;
-      const from = rows.findIndex((row) => row.kind === "user" && row.clientRequestId === proof.message);
-      if (from < 0) continue;
-      const next = rows.findIndex((row, i) => i > from && row.kind === "user");
-      const last = rows[(next < 0 ? rows.length : next) - 1];
-      under.set(last.id, proof);
-    }
-    return under;
-  }, [proofs, rows]);
-}
-
-/** One quiet line under the reply. */
-export function ProofRow({ proof }: { proof: PageProof }) {
-  const actions = useContext(TurnActionsContext);
-  const on = useShownProof(proof.slot)?.id === proof.id;
-  const seen = seenChanges(proof.changes);
-  const where = pagePath(proof.url);
-  if (seen.length === 0) {
-    return (
-      <div className="chat-row">
-        <div className="ba-row" role="status">
-          <span><b>No visible change</b> on {where}</span>
-        </div>
-      </div>
-    );
-  }
-  const extras = seen.filter((change) => change.n === null).length;
-  return (
-    <div className="chat-row">
-      <button
-        type="button"
-        className="ba-row"
-        aria-pressed={on}
-        title={where}
-        onClick={() => {
-          actions?.preview?.(proof.slot, proof.url);
-          hideSteps(proof.slot);
-          showProof(proof);
-        }}
-      >
-        <span>
-          <b>{seen.length === 1 ? "1 change" : `${seen.length} changes`}</b>
-          {extras > 0 && ` · ${extras} not in your notes`}
-        </span>
-        <span className="ba-row-end">{on ? "Showing" : "Compare"}</span>
-      </button>
-    </div>
   );
 }

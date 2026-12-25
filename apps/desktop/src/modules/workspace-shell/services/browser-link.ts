@@ -1,6 +1,6 @@
 import { stripAnsi } from "@/modules/codespace/services/terminal-status-lines";
-import { splitPicks, withPicks, type Pick } from "@/modules/chat/domain/preview";
-import { splitPage } from "@/modules/chat/domain/page-context";
+import { splitPicks, withPicks, type Pick } from "@/modules/browser/domain/preview";
+import { splitPage } from "@/modules/browser/domain/page-context";
 
 // Which agent pane a Code Browser pane talks to (plans/code-browser-redesign/PANE-LINK.md, option A).
 // Pure: the pane, the agents on screen and what each printed in, the owner out.

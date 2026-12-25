@@ -24,13 +24,13 @@ vi.mock("@/lib/tauri/browser-preview", async (original) => {
   };
 });
 vi.mock("@/lib/tauri/browser-agent-steps", () => ({ listenAgentSteps: async () => () => {}, readAgentSteps: async () => [], readAgentStepPicture: async () => null }));
-vi.mock("../../view-model/useNoteDictation", () => ({ useNoteDictation: () => () => {} }));
+vi.mock("@/modules/browser/store/useNoteDictation", () => ({ useNoteDictation: () => () => {} }));
 
 import { SurfaceVisible } from "@/lib/surface-visible";
-import { keepBrowser } from "../agent-pages";
+import { keepBrowser } from "@/modules/browser/native/agent-pages";
 import { ChatStage } from "../ChatStage";
-import { BrowserSurface } from "../ChatPreview";
-import { agentPage, openAddress, tabsOf, useClosedCodePages } from "../../view-model/preview-tabs-store";
+import { BrowserSurface } from "@/modules/browser/ui/BrowserSurface";
+import { agentPage, openAddress, tabsOf, useClosedCodePages } from "@/modules/browser/store/preview-tabs-store";
 
 const flush = () => act(async () => {
   for (let i = 0; i < 8; i++) await new Promise((done) => setTimeout(done, 0));

@@ -3,9 +3,9 @@
 // they can still be edited, removed or steered in. Pure: the store lives in view-model/useChatQueue.
 
 import { readRequestIds } from "./composer";
-import { notesLabel } from "./design-notes";
-import { splitPage } from "./page-context";
-import { splitPicks } from "./preview";
+import { notesLabel } from "@/modules/browser/domain/design-notes";
+import { splitPage } from "@/modules/browser/domain/page-context";
+import { splitPicks } from "@/modules/browser/domain/preview";
 import { splitQuotes } from "./quotes";
 import type { Attachment } from "./thread-event";
 import type { ThreadState } from "./thread-state";

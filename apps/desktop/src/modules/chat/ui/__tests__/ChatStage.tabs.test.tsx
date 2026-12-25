@@ -29,12 +29,12 @@ vi.mock("@/lib/tauri/browser-preview", () => {
   };
 });
 vi.mock("@/lib/tauri/browser-agent-steps", () => ({ listenAgentSteps: async () => () => {}, readAgentSteps: async () => [], readAgentStepPicture: async () => null }));
-vi.mock("../../view-model/useNoteDictation", () => ({ useNoteDictation: () => () => {} }));
+vi.mock("@/modules/browser/store/useNoteDictation", () => ({ useNoteDictation: () => () => {} }));
 vi.mock("@/lib/tauri-api", () => ({ openExternalLink: vi.fn(), openPathReference: vi.fn() }));
 
 import { ChatStage } from "../ChatStage";
-import { AgentTabLine } from "../PreviewTabs";
-import { agentPage, openAddress, resetPreviewTabsForTest, revealTab, tabsOf, useAgentTab } from "../../view-model/preview-tabs-store";
+import { AgentTabLine } from "@/modules/browser/ui/PreviewTabs";
+import { agentPage, openAddress, resetPreviewTabsForTest, revealTab, tabsOf, useAgentTab } from "@/modules/browser/store/preview-tabs-store";
 
 const label = (slot: string) => `lotus-browser-embed-main--${slot}`;
 const flush = () => act(async () => {

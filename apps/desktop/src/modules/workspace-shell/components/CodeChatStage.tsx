@@ -5,7 +5,7 @@ import { useEffect, useState, type ComponentProps } from "react";
 import "@/styles/chat.css";
 import { listChatThreads } from "@/modules/chat/runtime/chat-runtime-client";
 import { ChatStage } from "@/modules/chat/ui/ChatStage";
-import { useAgentTabState } from "@/modules/chat/view-model/preview-tabs-store";
+import { useAgentTabState } from "@/modules/browser/store/preview-tabs-store";
 
 type StageProps = ComponentProps<typeof ChatStage>;
 

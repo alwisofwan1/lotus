@@ -14,12 +14,12 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
   listenBrowserDesign: vi.fn(async (fn) => (page.design.push(fn), () => page.design.splice(page.design.indexOf(fn), 1))),
   listenBrowserPreviewLoad: vi.fn(async (fn) => (page.load.push(fn), () => page.load.splice(page.load.indexOf(fn), 1))),
 }));
-vi.mock("../../runtime/chat-runtime-client", () => ({ savePastedAttachment: vi.fn(async (_: string, file: File) => ({ kind: "image", path: `/t/${file.name}`, name: file.name, mimeType: file.type, sizeBytes: 1 })) }));
-vi.mock("../../view-model/useNoteDictation", () => ({ useNoteDictation: () => vi.fn() }));
+vi.mock("@/modules/chat/runtime/chat-runtime-client", () => ({ savePastedAttachment: vi.fn(async (_: string, file: File) => ({ kind: "image", path: `/t/${file.name}`, name: file.name, mimeType: file.type, sizeBytes: 1 })) }));
+vi.mock("../../store/useNoteDictation", () => ({ useNoteDictation: () => vi.fn() }));
 
 import type { DesignReport } from "../../domain/design-notes";
-import { adoptNotes, notesSent, notesToSend, onSendNotes, openNote, resetDesignNotesForTest, takeDesign, useNotesFor } from "../../view-model/design-notes-store";
-import { useDesignMode } from "../../view-model/useDesignMode";
+import { adoptNotes, notesSent, notesToSend, onSendNotes, openNote, resetDesignNotesForTest, takeDesign, useNotesFor } from "../../store/design-notes-store";
+import { useDesignMode } from "../../store/useDesignMode";
 import { NoteList, SentNotes } from "../DesignNotes";
 
 const el = (selector: string) => ({ selector, tag: "h1", name: "Heading", text: "Hi", component: "", styles: {}, html: "", box: null });

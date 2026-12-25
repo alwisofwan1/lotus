@@ -33,21 +33,21 @@ import {
   type BrowserReader,
 } from "@/lib/tauri/browser-preview";
 import { BeforeAfter, CompareButton } from "./BeforeAfter";
-import { useShownProof } from "../view-model/page-proof-store";
+import { useShownProof } from "../store/page-proof-store";
 import { AgentSteps, AgentStepsChip, StepsButton } from "./AgentSteps";
-import { useShownRun } from "../view-model/agent-steps-store";
+import { useShownRun } from "../store/agent-steps-store";
 import { AllSizes, AllSizesChip, useSizesView } from "./AllSizes";
-import { openSizes, sizesBusy } from "../view-model/page-sizes-store";
+import { openSizes, sizesBusy } from "../store/page-sizes-store";
 import { BrowserAgentAskBar, BrowserAgentEye, useBrowserAgent } from "./BrowserAgentControl";
 import { BrowserCommandList, commandOptionId, COMMAND_LIST_ID } from "./BrowserCommandList";
 import { BrowserFindField } from "./BrowserFindField";
 import { commandItems, type CommandItem } from "../domain/command-bar";
 import { BrowserDialogCard } from "./BrowserDialogCard";
 import { ProblemsChip, ProblemsPanel, usePageLogs } from "./BrowserProblems";
-import { isDevAddress } from "@/modules/chat/domain/page-problems";
+import { isDevAddress } from "../domain/page-problems";
 import type { ShownPage } from "../domain/page-context";
 import { isAgentSlot } from "../domain/preview-tabs";
-import { factsOf } from "../view-model/preview-tabs-store";
+import { factsOf } from "../store/preview-tabs-store";
 import { BrowserViewStrip, DEFAULT_VIEW, MODE_ICON, STRIP_INLINE_MIN_WIDTH, type BrowserView } from "./BrowserViewStrip";
 import { applyViewChange, stepZoom, viewportCssSize, viewportFrame, zoomLabel, type ViewportFrame } from "@/lib/browser-viewport";
 
@@ -57,9 +57,9 @@ import { openExternalLink, openPathReference } from "@/lib/tauri-api";
 import { useAriaKeyShortcuts, useFormatShortcut } from "@/lib/hooks/useShortcutLabel";
 import { addressHint, addressOf, awayFromHome, externalTarget, pickPlace, type SentPick } from "../domain/preview";
 import type { DesignReport } from "../domain/design-notes";
-import { useDesignMode } from "../view-model/useDesignMode";
-import { homeOf, keepBrowser, openedAt, useAgentPages, viewOf } from "./agent-pages";
-import { forgetLiveBrowser, isLiveBrowser, markBrowserShown } from "./live-browsers";
+import { useDesignMode } from "../store/useDesignMode";
+import { homeOf, keepBrowser, openedAt, useAgentPages, viewOf } from "../native/agent-pages";
+import { forgetLiveBrowser, isLiveBrowser, markBrowserShown } from "../native/live-browsers";
 
 // Mockup: mockups/lotus-chat.fig, pages "05d Preview" and "05e Preview · Compare", option C (#284).
 // The page is a native browser drawn over the window: it is placed, never animated, and hidden

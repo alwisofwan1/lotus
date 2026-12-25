@@ -12,7 +12,7 @@ import { actOnStory, type LatestStory } from "../../runtime/story-client";
 import { sawStory, useStorySlip } from "../../runtime/story-store";
 import { useLotusBotFace } from "../LotusBotMark";
 import { OPEN_THREAD_EVENT, type OpenThreadDetail } from "../timeline/MorningBrief";
-import { useBesideBrowser } from "../use-beside-browser";
+import { useBesideBrowser } from "@/modules/browser/native/use-beside-browser";
 
 /** How long the slip shows that it understood, before it goes. */
 const SAID_MS = 1800;

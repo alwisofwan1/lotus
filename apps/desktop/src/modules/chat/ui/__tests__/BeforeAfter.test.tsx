@@ -16,10 +16,11 @@ vi.mock("@/lib/tauri/browser-preview", () => ({
   }),
 }));
 
-import type { Pick } from "../../domain/preview";
+import type { Pick } from "@/modules/browser/domain/preview";
 import type { TimelineRow } from "../../domain/timeline";
-import { LOOKS, LOOK_MS, proofAfter, proofBefore, proofOver, resetProofsForTest } from "../../view-model/page-proof-store";
-import { BeforeAfter, CompareButton, ProofRow, useProofRows } from "../BeforeAfter";
+import { LOOKS, LOOK_MS, proofAfter, proofBefore, proofOver, resetProofsForTest } from "@/modules/browser/store/page-proof-store";
+import { BeforeAfter, CompareButton } from "@/modules/browser/ui/BeforeAfter";
+import { ProofRow, useProofRows } from "../timeline/BrowserRows";
 
 const URL_ = "http://localhost:3000/pricing";
 const row = (color: string, size: string) => [color, "none", "", size, ...Array.from({ length: 21 }, () => "0px")];

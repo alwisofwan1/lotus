@@ -9,7 +9,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { captureEmbeddedBrowserPreview, designCommand } from "@/lib/tauri/browser-preview";
 import { isBareNote, notePick, shotCrop, type DesignReport, type Shoot } from "../domain/design-notes";
 import type { Pick } from "../domain/preview";
-import { savePastedAttachment } from "../runtime/chat-runtime-client";
+import { savePastedAttachment } from "@/modules/chat/runtime/chat-runtime-client";
 import { proofBefore } from "./page-proof-store";
 
 interface NoteTarget {

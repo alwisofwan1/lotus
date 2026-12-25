@@ -10,9 +10,7 @@ import { TimelineRowView } from "./TimelineRowView";
 import { DitherTile } from "../Dither";
 import { SelectionToChat } from "../SelectionToChat";
 import { TurnActionsContext } from "../ChatTurnActions";
-import { ProofRow, useProofRows } from "../BeforeAfter";
-import { StepsRow, useStepRows } from "../AgentSteps";
-import { SizesRow, useSizeRows } from "../AllSizes";
+import { ProofRow, SizesRow, StepsRow, useProofRows, useSizeRows, useStepRows } from "./BrowserRows";
 
 /** Within this distance of the end counts as "at the bottom", so new text keeps it in view. */
 const BOTTOM_SLACK_PX = 48;

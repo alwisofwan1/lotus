@@ -1,6 +1,6 @@
 /*
  * Lotus Browser — before / after: what the page looks like now, as data. Lotus reads it when notes
- * are sent and again when the work is done, and compares the two (src/modules/chat/domain/page-proof.ts).
+ * are sent and again when the work is done, and compares the two (src/modules/browser/domain/page-proof.ts).
  *
  * Runs after design-describe.js. `read` takes everything Lotus drew or tried out off the page and
  * leaves it off, so the picture Rust takes next shows the page itself; `done` puts it back.

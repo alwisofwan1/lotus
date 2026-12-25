@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { briefWeekday } from "../../domain/morning-brief";
 import { briefWaiting, openBriefSheet, putBriefAway, useBrief } from "../../runtime/brief-store";
 import { MorningBrief, OPEN_THREAD_EVENT, captionCount, coverStyle, type OpenThreadDetail } from "../timeline/MorningBrief";
-import { useBesideBrowser } from "../use-beside-browser";
+import { useBesideBrowser } from "@/modules/browser/native/use-beside-browser";
 
 const openThread = (detail: OpenThreadDetail) => window.dispatchEvent(new CustomEvent<OpenThreadDetail>(OPEN_THREAD_EVENT, { detail }));
 

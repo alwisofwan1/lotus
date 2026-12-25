@@ -21,18 +21,18 @@ import {
   type ShellModeStatus,
 } from "@/modules/workspace-shell";
 import { PaneBody } from "@/modules/workspace-shell/components/PaneBody";
-import { useAgentOpen, useAgentPages } from "@/modules/chat/ui/agent-pages";
-import { NoteList } from "@/modules/chat/ui/DesignNotes";
-import { adoptNotes, notesSent, notesToSend, onSendNotes, openNote, takeDesign, useNotesFor } from "@/modules/chat/view-model/design-notes-store";
-import type { DesignReport } from "@/modules/chat/domain/design-notes";
-import { addressOf, type Pick } from "@/modules/chat/domain/preview";
+import { useAgentOpen, useAgentPages } from "@/modules/browser/native/agent-pages";
+import { NoteList } from "@/modules/browser/ui/DesignNotes";
+import { adoptNotes, notesSent, notesToSend, onSendNotes, openNote, takeDesign, useNotesFor } from "@/modules/browser/store/design-notes-store";
+import type { DesignReport } from "@/modules/browser/domain/design-notes";
+import { addressOf, type Pick } from "@/modules/browser/domain/preview";
 import { browserSlotOf, codeBrowserSlot } from "@/modules/codespace/services/webview-registry";
-import { openAddress, useClosedCodePages } from "@/modules/chat/view-model/preview-tabs-store";
-import { HANDED_BACK } from "@/modules/chat/domain/preview-tabs";
+import { openAddress, useClosedCodePages } from "@/modules/browser/store/preview-tabs-store";
+import { HANDED_BACK } from "@/modules/browser/domain/preview-tabs";
 import { browserOwner, browserPaneForLink, chatPaneWithoutBrowser, shortAddress, withBrowserPicks, type LinkAgent } from "@/modules/workspace-shell/services/browser-link";
 import { readBrowserPageSelection } from "@/lib/tauri/browser-preview";
-import { selectionToAdd, withPage, type PageChipState, type ShownPage } from "@/modules/chat/domain/page-context";
-import { PageChips } from "@/modules/chat/ui/PageChips";
+import { selectionToAdd, withPage, type PageChipState, type ShownPage } from "@/modules/browser/domain/page-context";
+import { PageChips } from "@/modules/browser/ui/PageChips";
 import { RailEmptyState } from "@/modules/workspace-shell/components/RailEmptyState";
 import { beginPaneDrag } from "@/modules/workspace-shell/services/pane-drag";
 import { RailPaneMenu, regroupOptions, type RailPaneAction, type RegroupAction } from "@/modules/workspace-shell/components/RailPaneMenu";

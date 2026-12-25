@@ -5,9 +5,9 @@ import { Bot, Check, ChevronRight, FilePlus, FileText, Globe, Lightbulb, Pencil,
 
 import { itemDestroys } from "../../domain/destructive";
 import { splitHandoff } from "../../domain/handoff";
-import { splitPicks } from "../../domain/preview";
-import { splitPage } from "../../domain/page-context";
-import { PageChips } from "../PageChips";
+import { splitPicks } from "@/modules/browser/domain/preview";
+import { splitPage } from "@/modules/browser/domain/page-context";
+import { PageChips } from "@/modules/browser/ui/PageChips";
 import { splitQuotes } from "../../domain/quotes";
 import { decisionRecord, requestTitle } from "../../domain/requests";
 import { itemRun } from "../../domain/runs";
@@ -19,8 +19,8 @@ import { BubbleQuotes } from "../ChatQuotes";
 import { Dither } from "../Dither";
 import { FileLink, ReplyFiles, ReviewLink } from "../ChatFiles";
 import { AGENT_NAMES } from "../ChatModel";
-import { PickChip } from "../ChatPreview";
-import { SentNotes } from "../DesignNotes";
+import { PickChip } from "@/modules/browser/ui/BrowserSurface";
+import { SentNotes } from "@/modules/browser/ui/DesignNotes";
 import { KawungMark, kawungFadeUrl } from "../Kawung";
 import { ErrandCards } from "../errand/ErrandCards";
 import { RecipeCards } from "../recipe/RecipeCards";

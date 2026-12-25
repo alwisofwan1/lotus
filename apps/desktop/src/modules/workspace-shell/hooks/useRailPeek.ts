@@ -196,7 +196,7 @@ export function useRailPeek(enabled: boolean): RailPeek {
 /**
  * What the mode's rail slot carries: the docked states from `useRailPresence`, or — hidden — the
  * peek. A peeking rail is reachable (no `inert`) and says it covers the work, so a native
- * browser under it parks instead of drawing over it (`useCovered` in ChatPreview).
+ * browser under it parks instead of drawing over it (`useCovered` in BrowserSurface).
  */
 export function railSlotProps(presence: string | null, peek: RailPeek | null | undefined) {
   const peeking = presence ? null : (peek?.state ?? null);

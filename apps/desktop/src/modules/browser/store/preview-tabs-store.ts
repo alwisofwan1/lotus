@@ -18,8 +18,8 @@ import {
   pauseBrowserAgent,
 } from "@/lib/tauri/browser-preview";
 import { addTab, addressName, agentIn, agentSlot, chatOfSlot, closeTab, firstTabs, goTo, isAgentSlot, openIn, select, type PreviewTabs } from "../domain/preview-tabs";
-import { homeOf, onBrowserClosed, openedAt, viewOf } from "../ui/agent-pages";
-import { closeLiveBrowser, markBrowserShown } from "../ui/live-browsers";
+import { homeOf, onBrowserClosed, openedAt, viewOf } from "../native/agent-pages";
+import { closeLiveBrowser, markBrowserShown } from "../native/live-browsers";
 import { hideSteps } from "./agent-steps-store";
 
 /** What a page says of itself: where it is now, and its name. */

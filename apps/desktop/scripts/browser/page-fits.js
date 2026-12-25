@@ -1,6 +1,6 @@
 /*
  * Lotus Browser — all sizes: what does not fit at the width the page has now, and where its parts
- * start, so the same part can stand side by side at every width (src/modules/chat/domain/page-sizes.ts).
+ * start, so the same part can stand side by side at every width (src/modules/browser/domain/page-sizes.ts).
  *
  * Runs after design-describe.js. Read by page-proof.js while Lotus's own drawings are off the page.
  */

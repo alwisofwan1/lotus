@@ -1,7 +1,6 @@
 // The steps of an agent in a browser, cut into runs: what it did for one message.
 
 import type { AgentStep } from "@/lib/tauri/browser-agent-steps";
-import type { TimelineRow } from "./timeline";
 
 /** Steps that began from `from` on, and before `to` when there is one. */
 export interface StepRun {
@@ -18,19 +17,6 @@ export function lastRun(steps: readonly AgentStep[]): StepRun {
   let i = steps.length - 1;
   while (i > 0 && steps[i].at - (steps[i - 1].at + steps[i - 1].ms) < RUN_REST_MS) i--;
   return { from: steps[i]?.at ?? 0, to: null };
-}
-
-/** The run of each message, under the last row before the next one. */
-export function runsUnderRows(rows: readonly TimelineRow[]): Map<string, StepRun> {
-  const under = new Map<string, StepRun>();
-  let from: number | null = null;
-  rows.forEach((row, i) => {
-    if (row.kind === "user") from = row.at ?? null;
-    const next = rows[i + 1];
-    if (from === null || (next && next.kind !== "user")) return;
-    under.set(row.id, { from, to: next?.kind === "user" ? (next.at ?? null) : null });
-  });
-  return under;
 }
 
 /** The step the run ended on without success, counted from 1; 0 when it went on after a failure. */

@@ -9,7 +9,7 @@
 
 import { parseBrowserAnnotationPayload } from "@/modules/codespace/services/browser-annotation-contract";
 import type { BrowserAnnotation } from "@/lib/tauri/codespace";
-import { pickDetails, pickFrom } from "@/modules/chat/domain/preview";
+import { pickDetails, pickFrom } from "@/modules/browser/domain/preview";
 import { computeAnnotationScreenshotCropRect, type AnnotationScreenshotCropRect } from "./canvas-browser-annotation-crop";
 
 export type ParsedCanvasBrowserAnnotationContext =

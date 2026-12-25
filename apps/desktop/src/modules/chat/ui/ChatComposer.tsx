@@ -6,17 +6,17 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 
 import type { ComposerStatus, SendMode, SentMessage } from "../domain/composer";
 import type { Attachment } from "../domain/thread-event";
-import type { Pick } from "../domain/preview";
-import { onSendNotes, useNotesFor } from "../view-model/design-notes-store";
+import type { Pick } from "@/modules/browser/domain/preview";
+import { onSendNotes, useNotesFor } from "@/modules/browser/store/design-notes-store";
 import type { InteractionState } from "../domain/thread-state";
 import type { ApprovalDecision, ChatThread, Runner } from "../runtime/chat-runtime-client";
 import { AttachButton, AttachmentDrafts, AttachmentDrop } from "./ChatAttachments";
 import { CHAT_FILE_DROP, CHAT_FILE_OVER } from "./file-drag";
-import { NoteList, sendNotesLabel } from "./DesignNotes";
+import { NoteList, sendNotesLabel } from "@/modules/browser/ui/DesignNotes";
 import { QuoteCards } from "./ChatQuotes";
 import type { Quote } from "../domain/quotes";
-import type { ShownPage } from "../domain/page-context";
-import { PageChips } from "./PageChips";
+import type { ShownPage } from "@/modules/browser/domain/page-context";
+import { PageChips } from "@/modules/browser/ui/PageChips";
 import { useOffRecord } from "./LotusBotMark";
 import { ChatRequest } from "./ChatRequest";
 import { ChatQueue, type QueueView } from "./ChatQueue";

@@ -5,14 +5,14 @@ import { createPortal } from "react-dom";
 
 import { useSurfaceVisible } from "@/lib/surface-visible";
 import { bindBrowserAgent } from "@/lib/tauri/browser-preview";
-import type { DesignReport } from "../domain/design-notes";
-import type { ShownPage } from "../domain/page-context";
-import { agentSlot, isAgentSlot } from "../domain/preview-tabs";
+import type { DesignReport } from "@/modules/browser/domain/design-notes";
+import type { ShownPage } from "@/modules/browser/domain/page-context";
+import { agentSlot, isAgentSlot } from "@/modules/browser/domain/preview-tabs";
 import { readQuotes, writeQuotes } from "../domain/quotes";
-import { handBack, navigateTab, newTab, takeOver, usePreviewTabs, type AgentTabState } from "../view-model/preview-tabs-store";
-import { useStageTurn } from "../view-model/stage-turn";
-import { BrowserSurface } from "./ChatPreview";
-import { NewTabButton, PreviewTabRow, TakeOverButton } from "./PreviewTabs";
+import { handBack, navigateTab, newTab, takeOver, usePreviewTabs, type AgentTabState } from "@/modules/browser/store/preview-tabs-store";
+import { useStageTurn } from "@/modules/browser/store/stage-turn";
+import { BrowserSurface } from "@/modules/browser/ui/BrowserSurface";
+import { NewTabButton, PreviewTabRow, TakeOverButton } from "@/modules/browser/ui/PreviewTabs";
 
 interface ChatStageProps {
   threadId: string;
