@@ -152,6 +152,73 @@
 }
 .codecanvas-shell[data-canvas-motion="off"] :is(.canvas-frame-chip--board, .canvas-cc-focus-slot) { animation: none; }
 
+/* Updates, first in the end zone (CanvasUpdateButton; mockups/canvas-update-button.html, A). Drawn only
+   when there is one. Filled with ink, not the accent: "Add" beside it is the accent. */
+.canvas-update { display: inline-flex; align-items: center; gap: 0.5rem; pointer-events: auto; animation: canvas-space-focus-in 260ms var(--canvas-ease-out, ease-out); }
+.canvas-update :is(.canvas-update-app, .canvas-update-cli) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 0;
+  font: 500 var(--ds-t-meta)/1 var(--canvas-font-body, system-ui, sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.canvas-update .canvas-update-app {
+  height: var(--cc-bar-h, 1.875rem);
+  padding: 0 0.75rem 0 0.625rem;
+  border-radius: 10px;
+  font-weight: 600;
+  transition: background-color 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.canvas-update-app:not(.canvas-topnav) { background: var(--canvas-text); color: var(--node-floor-solid); box-shadow: 0 1px 2px rgb(0 0 0 / 0.2); }
+/* A Space in Focus has "Add" beside it, and that is the bar's one filled control: glass, like the Dock. */
+.canvas-update .canvas-update-app.canvas-topnav { border: 1px solid var(--cc-chrome-border-hi); color: var(--cc-chrome-ink); }
+/* Hover only shifts the fill, like the rest of the bar: nothing in it moves. */
+.canvas-update .canvas-update-app.canvas-topnav:hover:enabled { background: var(--cc-chrome-fill); }
+.canvas-update-app:not(.canvas-topnav):hover:enabled { background: color-mix(in oklab, var(--canvas-text) 88%, var(--node-floor-solid)); }
+.canvas-update .canvas-update-app:disabled { opacity: 0.7; cursor: default; }
+.canvas-update-app:disabled svg { animation: canvas-update-spin 1s linear infinite reverse; }
+.canvas-update-version { font: 500 0.71875rem/1 ui-monospace, Menlo, monospace; opacity: 0.65; }
+.canvas-update-cli { height: var(--cc-control); padding: 0 0.5rem; border-radius: 7px; background: transparent; color: var(--cc-chrome-ink-muted); transition: background 120ms, color 120ms; }
+.canvas-update-cli:hover { background: var(--cc-chrome-fill); color: var(--cc-chrome-ink); }
+.canvas-update-cli[data-state="failed"] svg { color: var(--canvas-status-error-ink, currentColor); }
+.canvas-update-cli[data-state="running"] svg { animation: canvas-update-spin 1s linear infinite; }
+.canvas-update :is(.canvas-update-app, .canvas-update-cli):focus-visible { outline: 2px solid var(--canvas-focus-ring); outline-offset: 1px; }
+@keyframes canvas-update-spin { to { rotate: 360deg; } }
+.canvas-update-short { display: none; }
+.canvas-update[data-compact] .canvas-update-long { display: none; }
+.canvas-update[data-compact] .canvas-update-short { display: inline; }
+/* The Spaces are centred on the window, so what the end zone grows by is taken from both sides of
+   them. Short of room: the count, then one word, then only the icon. */
+.canvas-cc:has(.canvas-update) .canvas-cc-center { max-width: min(46rem, calc(100% - var(--update-room, 32rem))); }
+.canvas-cc:has(.canvas-update-cli) { --update-room: 44rem; }
+@media (max-width: 1400px) {
+  .canvas-cc:has(.canvas-update-cli) { --update-room: 37rem; }
+  .canvas-update-cli .canvas-update-long { display: none; }
+  .canvas-update-cli .canvas-update-short { display: inline; }
+}
+@media (max-width: 1200px) {
+  .canvas-cc:has(.canvas-update) { --update-room: 27rem; }
+  .canvas-cc:has(.canvas-update-cli) { --update-room: 33rem; }
+  .canvas-update-long { display: none; }
+  .canvas-update-short { display: inline; }
+}
+@media (max-width: 1000px) {
+  .canvas-cc:has(.canvas-update) { --update-room: 27rem; }
+  .canvas-update > div { display: none; }
+}
+@media (max-width: 760px) {
+  .canvas-cc:has(.canvas-update) { --update-room: 22rem; }
+  .canvas-update .canvas-update-app { width: var(--cc-bar-h, 1.875rem); padding: 0; justify-content: center; }
+  .canvas-update-app > span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .canvas-update, .canvas-update svg { animation: none !important; }
+  .canvas-update .canvas-update-app { transition: none; }
+}
+.codecanvas-shell[data-canvas-motion="off"] .canvas-update { animation: none; }
+
 /* "Add" in the Focus slot (CanvasSpaceFocusAdd): the bar's one filled control, as tall as a group
    (mockups/canvas-topbar-compact.html). Chrome accent at rest; a step deeper while its panel is open. */
 .canvas-cc .canvas-cc-btn.canvas-space-focus-add {

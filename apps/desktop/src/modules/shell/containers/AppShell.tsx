@@ -34,6 +34,7 @@ import { requestOpenAsk } from "@/modules/automation/services/open-ask-request";
 import { safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 import { VoiceHotkeyProvider } from "@/modules/voice-core/voice-hotkey-context";
 import { LotusSettingsProvider } from "@/modules/lotus-settings/lotus-settings-context";
+import { useUpdateChecks } from "@/modules/lotus-settings/hooks/useUpdateChecks";
 import { SurfaceVisible } from "@/lib/surface-visible";
 import { detectDesktopPlatform, type DesktopPlatform } from "@/lib/platform";
 import { useMacOverlayChrome } from "@/lib/hooks/useMacOverlayChrome";
@@ -156,6 +157,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
    * and its sessions running; it is only invisible.
    */
   const shouldRenderShell = isHome || keepShellMounted;
+  useUpdateChecks();
 
   const toggle = useCallback(() => {
     setCollapsed((value) => {

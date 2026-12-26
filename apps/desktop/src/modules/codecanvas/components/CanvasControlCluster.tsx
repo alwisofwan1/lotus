@@ -5,6 +5,7 @@ import { describeDockWaiting, type CanvasDockWaiting } from "../hooks/useCanvasD
 import type { CodeCanvasProjectMeta } from "@/lib/tauri/codecanvas";
 import { CanvasFrameSwitcher } from "./CanvasFrameSwitcher";
 import { CanvasProjectMenu } from "./CanvasProjectMenu";
+import { CanvasUpdateButton } from "./CanvasUpdateButton";
 import type { RemoteHostCell } from "../services/remote-host";
 import type { SheetTrackerTask } from "../services/commands/command-sheet-items";
 import { useSpaceFocusFrameId } from "../services/canvas-space-focus-store";
@@ -112,16 +113,15 @@ export function CanvasControlCluster({ nav, frameSwitcher, projectAdornment, pro
           />
         </div>
       ) : null}
-      {nav.onToggleDock || focused ? (
-        <div className="canvas-cc-zone canvas-cc-end" data-tauri-drag-region>
-          {focused ? <div ref={attachSpaceFocusSlot} className="canvas-cc-focus-slot" data-testid="space-focus-slot" /> : null}
-          {nav.onToggleDock ? (
-            <div className="canvas-topnav canvas-cc-dock-group">
-              <DockButton nav={nav} />
-            </div>
-          ) : null}
-        </div>
-      ) : null}
+      <div className="canvas-cc-zone canvas-cc-end" data-tauri-drag-region>
+        <CanvasUpdateButton compact={focused} />
+        {focused ? <div ref={attachSpaceFocusSlot} className="canvas-cc-focus-slot" data-testid="space-focus-slot" /> : null}
+        {nav.onToggleDock ? (
+          <div className="canvas-topnav canvas-cc-dock-group">
+            <DockButton nav={nav} />
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

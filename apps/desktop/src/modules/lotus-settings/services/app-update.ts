@@ -29,7 +29,10 @@ export interface AppUpdateSnapshot {
 
 const ENABLED = isTauri() && process.env.NODE_ENV === "production";
 
-let snapshot: AppUpdateSnapshot = { enabled: ENABLED, phase: "idle", version: null, notes: null, date: null, progress: null, error: null, checkedAt: null };
+/** `NEXT_PUBLIC_LOTUS_FAKE_UPDATE=9.9.9 bun run tauri:dev` shows the update buttons; pressing them does nothing. */
+const FAKE_VERSION = process.env.NODE_ENV === "development" ? process.env.NEXT_PUBLIC_LOTUS_FAKE_UPDATE || null : null;
+
+let snapshot: AppUpdateSnapshot = { enabled: ENABLED, phase: FAKE_VERSION ? "ready" : "idle", version: FAKE_VERSION, notes: null, date: null, progress: null, error: null, checkedAt: null };
 let pending: Update | null = null;
 const listeners = new Set<() => void>();
 
