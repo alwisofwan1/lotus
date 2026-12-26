@@ -93,6 +93,7 @@ import {
 } from "../../services/live-agent-ansi-normalizer";
 import { filterLiveAgentTerminalInput } from "../../services/live-agent-terminal-input";
 import { planLiveAgentPaste } from "../../services/live-agent-paste";
+import { isTerminalEdgePress } from "../../services/terminal/terminal-edge-press";
 import { caretAnchorOffset } from "../../services/live-agent-caret-anchor";
 import { createPtySubmitQueue, type PtySubmitQueue } from "../../services/pty-submit-queue";
 import { useLiveAgentDispatchGate } from "../../hooks/useLiveAgentDispatchGate";
@@ -1438,9 +1439,8 @@ export const LiveAgentNode = memo(function LiveAgentNode({ id, data, selected }:
         data-canvas-agent-delivery-surface={id}
         data-terminal-glass={glass ? "on" : undefined}
         onMouseDown={(e) => {
-          // ReactFlow's pan/zoom listener starts on native mousedown, not pointerdown. Claim it
-          // before it can preventDefault() and leave xterm's scroll viewport without DOM focus.
-          e.stopPropagation();
+          e.stopPropagation(); // ReactFlow's pan/zoom also starts on mousedown and would keep the focus
+          if (isTerminalEdgePress(e)) e.preventDefault();
           xtermRef.current?.focus();
         }}
         onPointerDown={(e) => e.stopPropagation()}

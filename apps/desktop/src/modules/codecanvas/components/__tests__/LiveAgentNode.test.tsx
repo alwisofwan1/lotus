@@ -172,7 +172,7 @@ describe("LiveAgentNode direct terminal interaction", () => {
       const stopSpy = vi.spyOn(event, "stopPropagation");
 
       act(() => { body.dispatchEvent(event); });
-
+      expect(event.defaultPrevented).toBe(true); // or the browser takes the focus back
       expect(stopSpy).toHaveBeenCalledOnce();
       expect(term.focus).toHaveBeenCalledOnce();
     } finally {

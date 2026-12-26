@@ -15,6 +15,7 @@ import { CanvasPtyViewport } from "./CanvasPtyViewport";
 import { CanvasTerminalHeader } from "./CanvasTerminalHeader";
 import { useCanvasLodTier } from "@/modules/codecanvas/hooks/useCanvasLodTier";
 import type { DispatchCanvasNodeCommand } from "../../services/nodes/canvas-node-command";
+import { isTerminalEdgePress } from "../../services/terminal/terminal-edge-press";
 import { terminalDisplayName } from "../../services/terminal/terminal-node-identity";
 
 export interface TerminalNodeData {
@@ -141,11 +142,8 @@ export const TerminalNode = memo(function TerminalNode({ id, data, selected }: N
     }
   }, [openSearch]);
 
-  // The xterm sits inside a small inset. A press on that edge belongs to the terminal too; without
-  // preventDefault the browser would move the focus to the page right after this handler.
   const handleMouseDown = useCallback((e: MouseEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || !(e.target instanceof Element)) return;
-    if (e.target.closest(".xterm, button, input, a, [role='status']")) return;
+    if (!isTerminalEdgePress(e)) return;
     e.preventDefault();
     focusTerminal();
   }, [focusTerminal]);
