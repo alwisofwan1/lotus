@@ -114,10 +114,10 @@ describe("files", () => {
   const file = (name: string, kind: "file" | "image" = "file") => ({ kind, name, path: `/tmp/${name}`, mimeType: null, sizeBytes: 1 });
 
   it("says before sending what Claude cannot open; Codex takes it", () => {
-    expect(boardFileProblem("claude", file("plan.DOCX"))).toBe("Claude needs this as PDF");
-    expect(boardFileProblem("claude", file("steps.xlsx"))).toBe("Claude needs this as CSV");
-    for (const name of ["a.pdf", "a.csv", "a.md", "docx"]) expect(boardFileProblem("claude", file(name))).toBeNull();
-    expect(boardFileProblem("codex", file("plan.docx"))).toBeNull();
+    expect(boardFileProblem("claude", file("plan.DOC"))).toBe("Claude needs this as PDF");
+    expect(boardFileProblem("claude", file("steps.numbers"))).toBe("Claude needs this as CSV");
+    for (const name of ["a.pdf", "a.csv", "a.md", "doc", "a.docx", "a.xlsx", "a.pptx"]) expect(boardFileProblem("claude", file(name))).toBeNull();
+    expect(boardFileProblem("codex", file("plan.doc"))).toBeNull();
   });
 
   it("offers asks that fit what is attached", () => {

@@ -13,6 +13,7 @@ const chat = vi.hoisted(() => ({
   createChatThread: vi.fn(async () => ({ id: "t-1" })),
   setChatStrictPermissions: vi.fn(async () => {}),
   renameChatThread: vi.fn(async () => {}),
+  attachmentForReading: vi.fn(async (_thread: string, file: { path: string }) => ({ ...file, path: `${file.path}.md` })),
   sendChatMessage: vi.fn(async (..._args: unknown[]) => {}),
   interruptChatTurn: vi.fn(async () => {}),
   resolveChatInteraction: vi.fn(async (..._args: unknown[]) => {}),
@@ -103,6 +104,20 @@ describe("useBoardAgent", () => {
     expect(chat.createChatThread).toHaveBeenCalledWith({ cwd: "/tmp/acme-web", runner: "claude", permissionMode: "default" });
     expect(chat.setChatStrictPermissions).toHaveBeenCalledWith("t-1");
     expect(chat.sendChatMessage.mock.calls[0][1]).toMatch(/^<lotus-board>[\s\S]*<\/lotus-board>\n\na login form$/);
+  });
+
+  it("sends an Office file as its text, and nothing when it cannot be opened", async () => {
+    const file = { kind: "file" as const, path: "/tmp/plan.docx", name: "plan.docx", mimeType: null, sizeBytes: 10 };
+    const { result } = setup();
+    await act(async () => { expect(await result.current.agent.send("draw it", [file])).toBe(true); });
+    expect(chat.attachmentForReading).toHaveBeenCalledWith("t-1", file);
+    expect(chat.sendChatMessage.mock.calls[0][3]).toEqual([{ ...file, path: "/tmp/plan.docx.md" }]);
+
+    chat.attachmentForReading.mockRejectedValueOnce(new Error("plan.docx could not be opened"));
+    const { result: second } = setup();
+    await act(async () => { expect(await second.current.agent.send("again", [file])).toBe(false); });
+    expect(chat.sendChatMessage).toHaveBeenCalledTimes(1);
+    expect(second.current.agent.turns.at(-1)?.error).toBe("plan.docx could not be opened");
   });
 
   it("says so when the message could not go out", async () => {

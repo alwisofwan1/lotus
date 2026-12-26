@@ -2221,6 +2221,18 @@ pub mod commands {
         runtime.save_pasted(&thread_id, &name, mime_type, &data_base64)
     }
 
+    /// The attachment as an agent that may only read can open it: see `chat_runtime/office.rs`.
+    #[tauri::command]
+    pub async fn chat_attachment_for_reading(
+        thread_id: String,
+        attachment: crate::chat_runtime::Attachment,
+    ) -> Result<crate::chat_runtime::Attachment, String> {
+        let name = attachment.name.clone();
+        tauri::async_runtime::spawn_blocking(move || crate::chat_runtime::office::for_thread(&thread_id, attachment))
+            .await
+            .map_err(|_| format!("{name} could not be opened. Save it as PDF and send that"))?
+    }
+
     /// Copies one attachment to a remote chat's machine (ADR-0069).
     #[tauri::command]
     pub async fn chat_attachment_upload(
@@ -7406,6 +7418,7 @@ pub fn run() {
             commands::chat_set_account,
             commands::chat_set_permission_mode,
             commands::chat_attachment_save_pasted,
+            commands::chat_attachment_for_reading,
             commands::chat_attachment_preview,
             commands::chat_attachment_upload,
             commands::chat_changes,

@@ -48,7 +48,7 @@ To draw, put one block in your reply:
 The user does not see the block, the coordinates or names like "D1"; never mention them.
 Each drawing lands on the Board at once, and the user can undo it. Do not use tools to draw. Read project files only when the user asks for something from the project. Never change files.
 
-When the user attached files, read all of them before you answer. Draw what they say: use their steps, names and numbers, and do not invent any. A long document becomes its main steps or parts, not every sentence. If a file cannot be read, say so in plain text and do not draw a guess.`;
+When the user attached files, read all of them before you answer. Draw what they say: use their steps, names and numbers, and do not invent any. A long document becomes its main steps or parts, not every sentence. If a file cannot be read, say so in plain text and do not draw a guess. If its first line says that pictures or charts were left out, tell the user that you did not see them, and that a PDF of the file shows them.`;
 
 const OPEN = "<lotus-board>";
 const CLOSE = "</lotus-board>";

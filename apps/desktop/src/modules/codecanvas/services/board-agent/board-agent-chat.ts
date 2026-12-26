@@ -1,5 +1,5 @@
 import {
-  createChatThread, deleteChatThread, interruptChatTurn, renameChatThread, resolveChatInteraction, sendChatMessage, setChatStrictPermissions,
+  attachmentForReading, createChatThread, deleteChatThread, interruptChatTurn, renameChatThread, resolveChatInteraction, sendChatMessage, setChatStrictPermissions,
 } from "@/modules/chat/runtime/chat-runtime-client";
 import type { Attachment } from "@/modules/chat/domain/thread-event";
 import { getHomedir } from "@/lib/tauri-api";
@@ -32,8 +32,11 @@ export function boardThread(boardId: string, runner: BoardAgentRunner, cwd: stri
   return start;
 }
 
-export const sendBoardMessage = (threadId: string, text: string, requestId: string, attachments: readonly Attachment[]): Promise<void> =>
-  sendChatMessage(threadId, text, requestId, attachments);
+/** The agent may read a file but run nothing, so Word, Excel and PowerPoint files go as their text. */
+export async function sendBoardMessage(threadId: string, text: string, requestId: string, attachments: readonly Attachment[]): Promise<void> {
+  const readable = await Promise.all(attachments.map((a) => attachmentForReading(threadId, a)));
+  await sendChatMessage(threadId, text, requestId, readable);
+}
 
 export const stopBoardAgent = interruptChatTurn;
 

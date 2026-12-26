@@ -10,6 +10,7 @@
 
 mod api;
 mod attachments;
+pub mod office;
 mod auth;
 pub(crate) mod bridge;
 pub(crate) mod changes;

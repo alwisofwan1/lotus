@@ -1,17 +1,15 @@
 import type { Attachment } from "@/modules/chat/domain/thread-event";
 import { BOARD_AGENT_NAME, type BoardAgentRunner } from "./board-agent-store";
 
-const SHEETS = /\.(xlsx?|ods|numbers)$/i;
-const OFFICE = /\.(docx?|pptx?|odt|odp|pages|key)$/i;
 
-/**
- * Why this agent cannot read the file. Claude opens PDF, text and images, but its Read tool turns Office files down and
- * a Board declines commands. Codex unpacks them with one (both checked with real files, 2026-12-26).
- */
+/** Not readable by Claude, and not by Lotus either; it takes the text out of .docx, .xlsx and .pptx (office.rs). */
+const CLOSED = /\.(doc|ppt|odt|odp|pages|key)$/i;
+
+/** Why this agent cannot read the file. Codex gets a chance: it can run a command that unpacks one. */
 export function boardFileProblem(runner: BoardAgentRunner, file: Attachment): string | null {
   if (runner !== "claude") return null;
-  if (SHEETS.test(file.name)) return `${BOARD_AGENT_NAME.claude} needs this as CSV`;
-  return OFFICE.test(file.name) ? `${BOARD_AGENT_NAME.claude} needs this as PDF` : null;
+  if (/\.numbers$/i.test(file.name)) return `${BOARD_AGENT_NAME.claude} needs this as CSV`;
+  return CLOSED.test(file.name) ? `${BOARD_AGENT_NAME.claude} needs this as PDF` : null;
 }
 
 export interface BoardIdea {

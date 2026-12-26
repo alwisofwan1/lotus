@@ -362,6 +362,11 @@ export async function uploadAttachment(threadId: string, attachment: Attachment,
 }
 
 /** Saves pasted content, which has no file of its own, as an attachment of `threadId` (#279). */
+/** The attachment as an agent that may only read can open it: the text of an Office file, else the file itself. */
+export function attachmentForReading(threadId: string, attachment: Attachment): Promise<Attachment> {
+  return call("chat_attachment_for_reading", { threadId, attachment });
+}
+
 export async function savePastedAttachment(threadId: string, file: File): Promise<Attachment> {
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();

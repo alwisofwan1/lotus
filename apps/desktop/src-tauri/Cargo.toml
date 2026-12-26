@@ -67,6 +67,11 @@ futures-util = { version = "0.3", default-features = false, features = ["sink"] 
 image = { version = "0.25", default-features = false, features = ["png"] }
 if-addrs = "0.15.0"
 vt100 = "0.16"
+# The text of Word, Excel and PowerPoint files, for an agent that can only read (`chat_runtime/office.rs`).
+# calamine 0.32 is the last one on the zip and quick-xml versions Tauri already brings in.
+calamine = "0.32"
+quick-xml = "0.38"
+zip = { version = "4", default-features = false, features = ["deflate"] }
 tauri-plugin-updater = "~2.10.0"
 tauri-plugin-process = "~2.3.0"
 
