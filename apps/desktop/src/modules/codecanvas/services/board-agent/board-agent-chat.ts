@@ -1,5 +1,5 @@
 import {
-  attachmentForReading, createChatThread, deleteChatThread, interruptChatTurn, renameChatThread, resolveChatInteraction, sendChatMessage, setChatStrictPermissions,
+  attachmentForReading, createChatThread, deleteChatThread, interruptChatTurn, renameChatThread, resolveChatInteraction, sendChatMessage, setChatModel, setChatStrictPermissions,
 } from "@/modules/chat/runtime/chat-runtime-client";
 import type { Attachment } from "@/modules/chat/domain/thread-event";
 import { getHomedir } from "@/lib/tauri-api";
@@ -12,20 +12,29 @@ import { boardAgentStore, type BoardAgentRunner } from "./board-agent-store";
 
 const starting = new Map<string, Promise<string>>();
 
-/** The Board's thread for this agent, made on first use. `cwd` null (a project on another machine) runs in the home folder. */
-export function boardThread(boardId: string, runner: BoardAgentRunner, cwd: string | null): Promise<string> {
-  const kept = boardAgentStore.get(boardId).threads[runner];
-  if (kept) return Promise.resolve(kept);
+/** The Board's thread for this agent, on the model picked for it; made on first use. `cwd` null (a project on another machine) runs in the home folder. */
+export async function boardThread(boardId: string, runner: BoardAgentRunner, cwd: string | null): Promise<string> {
+  const { threads, models, applied } = boardAgentStore.get(boardId);
+  const kept = threads[runner];
+  const pick = models?.[runner];
+  if (kept) {
+    const on = applied?.[runner];
+    if (pick && (pick.model !== on?.model || pick.effort !== on.effort)) {
+      await setChatModel(kept, pick.model, pick.label, pick.effort ?? undefined);
+      boardAgentStore.update(boardId, (c) => ({ ...c, applied: { ...c.applied, [runner]: pick } }));
+    }
+    return kept;
+  }
   const key = `${boardId}:${runner}`;
   const running = starting.get(key);
   if (running) return running;
   const start = (async () => {
     // Codex may write inside its folder in the default mode, so it gets the read-only one. Claude asks first, and is told no.
-    const thread = await createChatThread({ cwd: cwd ?? (await getHomedir()), runner, permissionMode: runner === "codex" ? "plan" : "default" });
+    const thread = await createChatThread({ cwd: cwd ?? (await getHomedir()), runner, permissionMode: runner === "codex" ? "plan" : "default", model: pick?.model, effort: pick?.effort });
     await setChatStrictPermissions(thread.id);
     // A name of its own, so no title is written for a chat nobody sees listed.
     await renameChatThread(thread.id, "Board");
-    boardAgentStore.update(boardId, (c) => ({ ...c, threads: { ...c.threads, [runner]: thread.id } }));
+    boardAgentStore.update(boardId, (c) => ({ ...c, threads: { ...c.threads, [runner]: thread.id }, applied: { ...c.applied, [runner]: pick } }));
     return thread.id;
   })().finally(() => starting.delete(key));
   starting.set(key, start);

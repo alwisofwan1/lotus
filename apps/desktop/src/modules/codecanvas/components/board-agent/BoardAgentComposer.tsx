@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
-import { ArrowUp, ChevronDown, Plus, X } from "lucide-react";
+import { ArrowUp, Plus, X } from "lucide-react";
 import { pastedFiles, useChatAttachments } from "@/modules/chat/ui/useChatAttachments";
 import type { BoardAgent } from "../../hooks/useBoardAgent";
-import { BOARD_AGENT_NAME, BOARD_AGENTS, boardAgentPanelStore, useBoardAgentPanel } from "../../services/board-agent/board-agent-store";
+import { BOARD_AGENT_NAME, boardAgentPanelStore, useBoardAgentPanel } from "../../services/board-agent/board-agent-store";
 import { boardFileProblem, boardIdeas } from "../../services/board-agent/board-files";
 import { shapesOfNodes } from "../../services/board-agent/board-shapes";
 import { BoardFile } from "./BoardFile";
+import { BoardModel } from "./BoardModel";
 import { BoardPicture } from "./BoardPicture";
 
 interface Props {
@@ -18,23 +19,20 @@ interface Props {
 }
 
 /**
- * What you want on top, the controls below: add files, choose the agent, Send or Stop. Nothing changes places.
+ * What you want on top, the controls below: add files, choose the model, Send or Stop. Nothing changes places.
  *
  * occlusion-exempt: it shows only while a Board is in Focus, and a Board never holds a browser to cover.
  */
 export function BoardAgentComposer({ agent, inputRef, onDropping, onFiles }: Props) {
   const { live, runner, selection } = agent;
   const [text, setText] = useState("");
-  const [choosing, setChoosing] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   // Where pasted files are saved; the Board may have no thread yet.
   const [pasteId] = useState(() => crypto.randomUUID());
   const files = useChatAttachments({ threadId: pasteId, anchor: boxRef, onDropAccepted: () => inputRef.current?.focus() });
   const drafts = files.drafts.map((d) => ({ ...d, problem: d.problem ?? boardFileProblem(runner, d.attachment) }));
   const blocked = drafts.some((d) => d.problem);
   const has = drafts.length > 0;
-  const name = BOARD_AGENT_NAME[runner];
 
   useLayoutEffect(() => {
     const input = inputRef.current;
@@ -56,16 +54,6 @@ export function BoardAgentComposer({ agent, inputRef, onDropping, onFiles }: Pro
     const paths = boardAgentPanelStore.takeDropped();
     if (paths.length > 0) void attachRef.current([...paths]);
   }, [dropped]);
-
-  useEffect(() => {
-    if (!choosing) return;
-    menuRef.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
-    const close = (event: PointerEvent) => {
-      if (!menuRef.current?.parentElement?.contains(event.target as globalThis.Node)) setChoosing(false);
-    };
-    window.addEventListener("pointerdown", close, true);
-    return () => window.removeEventListener("pointerdown", close, true);
-  }, [choosing]);
 
   const submit = async (words: string) => {
     const ask = words.trim();
@@ -133,30 +121,7 @@ export function BoardAgentComposer({ agent, inputRef, onDropping, onFiles }: Pro
       <textarea ref={inputRef} rows={1} value={text} placeholder={placeholder} aria-label="Ask the agent" onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} onPaste={onPaste} />
       <div className="board-composer-row">
         <button type="button" className="board-round" aria-label="Add files" title="Add files — or paste, or drop them on the board" onClick={() => void files.pick().then(() => inputRef.current?.focus())}><Plus size={17} /></button>
-        <div className="board-who">
-          <button type="button" aria-haspopup="menu" aria-expanded={choosing} title="Choose the agent" onClick={() => setChoosing((v) => !v)}>{name}<ChevronDown size={12} aria-hidden="true" /></button>
-          {choosing ? (
-            <div ref={menuRef} className="board-who-menu" role="menu" aria-label="Agent" onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.stopPropagation();
-                setChoosing(false);
-                inputRef.current?.focus();
-              } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                event.preventDefault();
-                const items = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=menuitemradio]")];
-                items[(items.indexOf(document.activeElement as HTMLElement) + 1) % items.length]?.focus();
-              }
-            }}>
-              {BOARD_AGENTS.map((id) => (
-                <button key={id} type="button" role="menuitemradio" aria-checked={id === runner} onClick={() => {
-                  agent.setRunner(id);
-                  setChoosing(false);
-                  inputRef.current?.focus();
-                }}>{BOARD_AGENT_NAME[id]}</button>
-              ))}
-            </div>
-          ) : null}
-        </div>
+        <BoardModel runner={runner} model={agent.model} onRunner={agent.setRunner} onModel={agent.setModel} composerRef={boxRef} onDone={() => inputRef.current?.focus()} />
         {live ? (
           <button key="stop" type="button" className="board-round board-stop" aria-label="Stop" title="Stop" onClick={agent.stop}>
             <svg className="board-ring" data-waiting={!total || undefined} viewBox="0 0 36 36" aria-hidden="true">

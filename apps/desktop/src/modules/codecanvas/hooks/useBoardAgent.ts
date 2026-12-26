@@ -5,7 +5,7 @@ import type { Attachment } from "@/modules/chat/domain/thread-event";
 import { useChatThread } from "@/modules/chat/view-model/useChatThread";
 import type { DrawApplication } from "../services/agent-draw/canvas-draw-runtime";
 import { boardThread, declineBoardInteraction, sendBoardMessage, stopBoardAgent } from "../services/board-agent/board-agent-chat";
-import { BOARD_AGENT_NAME, boardAgentStore, useBoardConversation, type BoardAgentRunner } from "../services/board-agent/board-agent-store";
+import { BOARD_AGENT_NAME, boardAgentStore, useBoardConversation, type BoardAgentRunner, type BoardModelPick } from "../services/board-agent/board-agent-store";
 import { anchorFor, boardContext, boardShapeNodes, buildBoardDraw, cameraFor, drawingsOnBoard, inBoardCoordinates, replacedIds } from "../services/board-agent/board-draw";
 import { measureBoardText } from "../services/board-agent/measure-board-text";
 import { wrapBoardAsk } from "../services/board-agent/board-prompt";
@@ -224,6 +224,9 @@ export function useBoardAgent({ boardId, cwd, open, commit }: Deps) {
     problem: claude.error ?? codex.error,
     runner: conversation.runner,
     setRunner: useCallback((runner: BoardAgentRunner) => boardAgentStore.setRunner(boardId, runner), [boardId]),
+    model: conversation.models?.[conversation.runner] ?? null,
+    /** For the agent chosen now; it starts with the next message. */
+    setModel: useCallback((pick: BoardModelPick) => boardAgentStore.setModel(boardId, boardAgentStore.get(boardId).runner, pick), [boardId]),
     /** What is seen on the Board but is not on it: the drawing in progress, or an earlier version. `hides` steps back for it. */
     ink: live?.drawing && spot?.turnId === live.id
       ? { x: spot.x, y: spot.y, shapes: live.drawing.shapes, hides: replacedIds(live.drawing, conversation, shapes), who: BOARD_AGENT_NAME[live.who] }

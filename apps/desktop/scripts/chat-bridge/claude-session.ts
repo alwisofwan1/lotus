@@ -413,9 +413,11 @@ export class ClaudeSession {
   }
 
   /** Applies from the next message; a reply already running keeps its model. */
-  async setModel(model: string): Promise<void> {
+  /** From the next reply on. No effort: a model that takes one keeps the session's. */
+  async setModel(model: string, effort?: string): Promise<void> {
     if (!this.q) throw new Error("the chat session has ended");
     await this.q.setModel(sdkModel(model));
+    if (isEffort(effort)) await this.q.applyFlagSettings({ effortLevel: effort });
   }
 
   async interrupt(): Promise<void> {

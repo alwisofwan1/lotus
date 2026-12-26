@@ -197,7 +197,7 @@ async function handle(method: string, rawParams: unknown): Promise<unknown> {
     case "thread/setModel": {
       const params = bridgeRequestSchemas["thread/setModel"].parse(rawParams);
       const { session } = requireThread(params.threadId);
-      await (session instanceof CodexSession || session instanceof AcpSession ? session.setModel(params.model, params.effort) : session.setModel(params.model));
+      await session.setModel(params.model, params.effort);
       return { model: params.model };
     }
     case "models/list": {

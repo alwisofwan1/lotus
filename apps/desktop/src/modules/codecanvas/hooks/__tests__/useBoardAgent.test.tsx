@@ -13,6 +13,7 @@ const chat = vi.hoisted(() => ({
   createChatThread: vi.fn(async () => ({ id: "t-1" })),
   setChatStrictPermissions: vi.fn(async () => {}),
   renameChatThread: vi.fn(async () => {}),
+  setChatModel: vi.fn(async () => {}),
   attachmentForReading: vi.fn(async (_thread: string, file: { path: string }) => ({ ...file, path: `${file.path}.md` })),
   sendChatMessage: vi.fn(async (..._args: unknown[]) => {}),
   interruptChatTurn: vi.fn(async () => {}),
@@ -104,6 +105,35 @@ describe("useBoardAgent", () => {
     expect(chat.createChatThread).toHaveBeenCalledWith({ cwd: "/tmp/acme-web", runner: "claude", permissionMode: "default" });
     expect(chat.setChatStrictPermissions).toHaveBeenCalledWith("t-1");
     expect(chat.sendChatMessage.mock.calls[0][1]).toMatch(/^<lotus-board>[\s\S]*<\/lotus-board>\n\na login form$/);
+  });
+
+  it("starts on the picked model, and moves to another one only with the next message", async () => {
+    const { result } = setup();
+    const send = () => act(async () => { expect(await result.current.agent.send("draw it", [])).toBe(true); });
+    act(() => result.current.agent.setModel({ model: "sonnet", label: "Sonnet 5.6", effort: null }));
+    await send();
+    expect(chat.createChatThread).toHaveBeenCalledWith(expect.objectContaining({ runner: "claude", model: "sonnet", effort: null }));
+    expect(chat.setChatModel).not.toHaveBeenCalled();
+
+    chat.state = talk([turn("a", "Done.")]);
+    act(() => result.current.agent.setModel({ model: "haiku", label: "Haiku 5.5 · Low", effort: "low" }));
+    expect(chat.setChatModel).not.toHaveBeenCalled();
+    const { result: later } = setup();
+    for (let i = 0; i < 2; i += 1) {
+      await act(async () => { await later.current.agent.send("again", []); });
+    }
+    expect(chat.setChatModel.mock.calls).toEqual([["t-1", "haiku", "Haiku 5.5 · Low", "low"]]);
+  });
+
+  it("keeps a model per Board and per agent, and starts a new Board with the last ones", () => {
+    boardAgentStore.setModel("board", "claude", { model: "opus", label: "Opus 5.6", effort: null });
+    boardAgentStore.setModel("board", "codex", { model: "gpt-6-sol", label: "GPT-6-Sol · High", effort: "high" });
+    boardAgentStore.setModel("other", "claude", { model: "haiku", label: "Haiku 5.5", effort: null });
+    boardAgentStore.reset();
+    const models = (id: string) => [boardAgentStore.get(id).models?.claude?.model, boardAgentStore.get(id).models?.codex?.model];
+    expect(models("board")).toEqual(["opus", "gpt-6-sol"]);
+    expect(models("other")).toEqual(["haiku", "gpt-6-sol"]);
+    expect(models("new")).toEqual(["haiku", "gpt-6-sol"]);
   });
 
   it("sends an Office file as its text, and nothing when it cannot be opened", async () => {

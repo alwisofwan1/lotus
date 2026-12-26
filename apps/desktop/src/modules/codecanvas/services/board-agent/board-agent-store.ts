@@ -26,10 +26,21 @@ export interface BoardTurnRecord {
   took?: BoardShelf;
 }
 
+/** A model the user picked. `label` is what people call it, with its reasoning effort. */
+export interface BoardModelPick {
+  model: string;
+  label: string;
+  effort: string | null;
+}
+
 /** One Board's conversation: a Chat thread per agent (a thread cannot change agent), and what each drawing became. */
 export interface BoardConversation {
   runner: BoardAgentRunner;
   threads: Partial<Record<BoardAgentRunner, string>>;
+  /** None: the agent's own default. */
+  models?: Partial<Record<BoardAgentRunner, BoardModelPick>>;
+  /** What each thread runs on now. A pick reaches its thread with the next message. */
+  applied?: Partial<Record<BoardAgentRunner, BoardModelPick>>;
   /** In the order they were drawn. */
   turns: Record<string, BoardTurnRecord>;
   /** What was selected when the last message went out: what "selection" means in its reply. */
@@ -38,6 +49,7 @@ export interface BoardConversation {
 
 const KEY = "lotus-board-agent-v1";
 const LAST_RUNNER_KEY = "lotus-board-agent-runner-v1";
+const LAST_MODELS_KEY = "lotus-board-agent-models-v1";
 
 let cache: Record<string, BoardConversation> | null = null;
 const listeners = new Set<() => void>();
@@ -69,7 +81,7 @@ function save(next: Record<string, BoardConversation>) {
 }
 
 let fresh: BoardConversation | null = null;
-/** A Board nobody asked anything on yet starts with the agent used last. One object, so React sees no change. */
+/** A Board nobody asked anything on yet starts with the agent and the models used last. One object, so React sees no change. */
 function freshConversation(): BoardConversation {
   if (fresh) return fresh;
   let runner: BoardAgentRunner = "claude";
@@ -78,7 +90,13 @@ function freshConversation(): BoardConversation {
   } catch {
     /* Blocked storage: Claude. */
   }
-  return (fresh = { runner, threads: {}, turns: {} });
+  let models: BoardConversation["models"];
+  try {
+    models = (JSON.parse(localStorage.getItem(LAST_MODELS_KEY) ?? "null") as BoardConversation["models"] | null) ?? undefined;
+  } catch {
+    /* Each agent's default. */
+  }
+  return (fresh = { runner, threads: {}, turns: {}, ...(models ? { models } : {}) });
 }
 
 export const boardAgentStore = {
@@ -94,6 +112,16 @@ export const boardAgentStore = {
     }
     fresh = null;
     boardAgentStore.update(boardId, (c) => ({ ...c, runner }));
+  },
+  setModel(boardId: string, runner: BoardAgentRunner, pick: BoardModelPick): void {
+    const models = { ...boardAgentStore.get(boardId).models, [runner]: pick };
+    try {
+      localStorage.setItem(LAST_MODELS_KEY, JSON.stringify(models));
+    } catch {
+      /* Only the default for the next Board is lost. */
+    }
+    fresh = null;
+    boardAgentStore.update(boardId, (c) => ({ ...c, models }));
   },
   /** Forgets a deleted Board and returns its threads, for the caller to delete. */
   drop(boardId: string): string[] {
