@@ -164,7 +164,8 @@ describe("SourceControlPanel (multi-repo)", () => {
       run.resolve("feat(app): add a thing");
       await waitFor(() => expect(box().value).toBe("feat(app): add a thing"));
       expect(screen.getByRole("button", { name: "AI-generated commit message" })).toHaveAttribute("aria-busy", "false");
-      expect(onActivityChange).toHaveBeenLastCalledWith(null);
+      // Reported from an effect, so it can land after the box is filled.
+      await waitFor(() => expect(onActivityChange).toHaveBeenLastCalledWith(null));
     });
 
     it("AI suggest leaves a message typed while it ran", async () => {
