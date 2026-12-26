@@ -150,6 +150,7 @@ export function attachPaneDrag(opts: { host: HTMLElement; frameId: string; live:
   const zoneAt = (x: number, y: number): DropZone & { el?: HTMLElement } => {
     const pill = doc.elementFromPoint(x, y)?.closest<HTMLElement>("[data-frame-id]");
     const id = pill?.dataset.frameId;
+    if (pill && id && id !== frameId && nodeOf(id)?.data.board === true) return { type: "refused" };
     if (pill && id && id !== frameId) return { type: "frame", frameId: id, el: pill };
     return y < barBottom() ? { type: "bar" } : { type: "space" };
   };
@@ -287,6 +288,8 @@ export function attachPaneDrag(opts: { host: HTMLElement; frameId: string; live:
     d.ghost.setCaption(
       z.type === "frame"
         ? `Move to ${pillName}`
+        : z.type === "refused"
+          ? "A board holds drawings only"
         : z.type === "bar" && d.kind === "pane"
           ? canMinimize() ? "Minimize" : "The last pane stays"
           : z.type === "space" && d.kind === "chip"

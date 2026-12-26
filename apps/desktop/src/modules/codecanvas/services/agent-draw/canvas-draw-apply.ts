@@ -35,6 +35,8 @@ export interface DrawPlanContext {
   existingShapeIds: Set<string>;
   /** Mints a fresh, unique node/edge id. Injected so planning stays deterministic in tests. */
   makeId: () => string;
+  /** A higher op limit for a caller that bounds the batch itself (the Board agent). */
+  maxOps?: number;
 }
 
 export interface DrawShapeSpec {
@@ -143,8 +145,9 @@ function sanitizePatch(raw: unknown): ShapeNodePatch {
 export function planDrawOps(payload: unknown, ctx: DrawPlanContext): DrawPlanResult {
   if (!Array.isArray(payload)) return { error: "`ops` must be an array of draw operations." };
   if (payload.length === 0) return { error: "`ops` is empty — nothing to draw." };
-  if (payload.length > MAX_DRAW_OPS) {
-    return { error: `Too many operations: ${payload.length} exceeds the ${MAX_DRAW_OPS}-op limit for one batch.` };
+  const maxOps = ctx.maxOps ?? MAX_DRAW_OPS;
+  if (payload.length > maxOps) {
+    return { error: `Too many operations: ${payload.length} exceeds the ${maxOps}-op limit for one batch.` };
   }
 
   const deleteCount = payload.reduce((n, op) => (isRecord(op) && op.op === "delete_shape" ? n + 1 : n), 0);

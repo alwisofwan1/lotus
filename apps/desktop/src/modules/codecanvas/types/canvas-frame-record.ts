@@ -16,4 +16,6 @@ export interface CanvasFrameNodeRecord {
   taskKey?: string;
   /** Space Focus split: pane order and dragged sizes, an input to the member tiling (canvas-frame-split.ts). */
   split?: FrameSplit;
+  /** A Board: a Space to draw in (canvas-board-space.ts). Never tiled, shows the tool rail. */
+  board?: true;
 }

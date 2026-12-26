@@ -13,8 +13,8 @@ export interface Box {
 /** The chip in the Top Bar (CanvasSpaceThumb THUMB_W × THUMB_H). */
 export const GHOST_CHIP = { width: 62, height: 34 } as const;
 
-/** Where the pane may go. `bar` = minimize, `space` = the Space in Focus, `frame` = another Space's pill. */
-export type DropZone = { type: "space" } | { type: "bar" } | { type: "frame"; frameId: string };
+/** Where the pane may go. `bar` = minimize, `space` = the Space in Focus, `frame` = another Space's pill, `refused` = a Board's pill. */
+export type DropZone = { type: "space" } | { type: "bar" } | { type: "frame"; frameId: string } | { type: "refused" };
 
 /** The pointer is in the Top Bar band when it is this close to the top of the window (CSS px). */
 export const BAR_BAND_PX = 56;

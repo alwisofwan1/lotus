@@ -220,7 +220,7 @@ export function useCanvasNodeIntake({ getSelectedNode, getHoveredNode, getNodeAt
       // a canvas shape — and then we stopPropagation so nothing underneath also grabs it.
       if (isImage) {
         const active = document.activeElement;
-        if (isTerminalFocusTarget(active) || isNoteEditorTarget(active)) return;
+        if (isTerminalFocusTarget(active) || isNoteEditorTarget(active) || active?.closest(".board-agent")) return;
         if (!stateRef.current.createImageShape) return;
         event.preventDefault();
         event.stopImmediatePropagation();

@@ -163,6 +163,7 @@ function normalizeNodeFields(raw: Record<string, unknown>, repairs: CanvasSnapsh
     ...(typeof raw.diagramId === "string" && raw.diagramId ? { diagramId: raw.diagramId } : {}),
     ...(typeof raw.taskKey === "string" && raw.taskKey ? { taskKey: raw.taskKey } : {}),
     ...(normalizeFrameSplit(raw.split) ? { split: normalizeFrameSplit(raw.split) } : {}),
+    ...(raw.board === true ? { board: true as const } : {}),
   };
   if (type === "host-cell") {
     // A headless cell is nothing without its pane id — that is the only handle on a conversation
@@ -264,6 +265,7 @@ function normalizeNodeFields(raw: Record<string, unknown>, repairs: CanvasSnapsh
       ...(hasOwn(raw, "shapeNumber") ? { shapeNumber: numberOf(raw.shapeNumber, 1) } : {}),
       // Legacy group ids: read so the load-time migration can turn them into a Frame, then stripped.
       ...(Array.isArray(raw.groupIds) && raw.groupIds.length > 0 ? { groupIds: stringsOf(raw.groupIds) } : {}),
+      ...(Array.isArray(raw.shapeGroups) && raw.shapeGroups.length > 0 ? { shapeGroups: stringsOf(raw.shapeGroups) } : {}),
       ...(typeof raw.angle === "number" && Number.isFinite(raw.angle) && raw.angle !== 0 ? { angle: raw.angle } : {}),
       ...(typeof raw.diagramId === "string" && raw.diagramId ? { diagramId: raw.diagramId } : {}),
       ...(raw.diagramFrame === true ? { diagramFrame: true } : {}),

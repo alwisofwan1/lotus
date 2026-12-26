@@ -119,6 +119,7 @@ export function shapeNode(opts: {
   style?: CanvasShapeStyle;
   shapeNumber?: number;
   groupIds?: string[];
+  shapeGroups?: string[];
   diagramId?: string;
   diagramFrame?: boolean;
   diagramNodeId?: string;
@@ -146,6 +147,7 @@ export function shapeNode(opts: {
         ...(opts.imageNaturalHeight !== undefined ? { imageNaturalHeight: opts.imageNaturalHeight } : {}),
         ...(opts.shapeNumber ? { shapeNumber: opts.shapeNumber } : {}),
         ...(opts.groupIds && opts.groupIds.length > 0 ? { groupIds: opts.groupIds } : {}),
+        ...(opts.shapeGroups && opts.shapeGroups.length > 0 ? { shapeGroups: opts.shapeGroups } : {}),
         ...(opts.diagramId ? { diagramId: opts.diagramId } : {}),
         ...(opts.diagramFrame ? { diagramFrame: true } : {}),
         ...(opts.diagramNodeId ? { diagramNodeId: opts.diagramNodeId } : {}),
@@ -167,6 +169,7 @@ export function frameNode(opts: {
   diagramId?: string;
   taskKey?: string;
   split?: FrameSplit;
+  board?: boolean;
   size?: CanvasNodeSize;
 }): Node {
   const base = sized(
@@ -180,6 +183,7 @@ export function frameNode(opts: {
         ...(opts.diagramId ? { diagramId: opts.diagramId } : {}),
         ...(opts.taskKey ? { taskKey: opts.taskKey } : {}),
         ...(opts.split ? { split: opts.split } : {}),
+        ...(opts.board ? { board: true } : {}),
       },
     },
     opts.size ?? DEFAULT_FRAME_SIZE,
@@ -543,7 +547,7 @@ function recordToNodeBase(record: CanvasNodeRecord, rootDir: string, activeProje
     });
   }
   if (record.type === "frame") {
-    return frameNode({ id: record.id, position, title: record.title, colorId: record.colorId, diagramId: record.diagramId, taskKey: record.taskKey, split: record.split, size: record.size });
+    return frameNode({ id: record.id, position, title: record.title, colorId: record.colorId, diagramId: record.diagramId, taskKey: record.taskKey, split: record.split, board: record.board, size: record.size });
   }
   if (record.type === "agent") {
     return agentRecordToNode(record, rootDir, position);
@@ -653,6 +657,7 @@ function recordToNodeBase(record: CanvasNodeRecord, rootDir: string, activeProje
       style: record.style,
       shapeNumber: record.shapeNumber,
       groupIds: record.groupIds,
+      shapeGroups: record.shapeGroups,
       diagramId: record.diagramId,
       diagramFrame: record.diagramFrame,
       diagramNodeId: record.diagramNodeId,

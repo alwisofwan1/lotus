@@ -85,7 +85,8 @@
 .canvas-genie-still { position: fixed; }
 
 /* A minimized (or restoring) pane stays mounted and is hidden in place; CanvasSpaceMinimizeLayer sets it. */
-.react-flow__node[data-space-hidden] {
+.react-flow__node[data-space-hidden],
+.react-flow__edge[data-space-hidden] {
   opacity: 0 !important;
   pointer-events: none !important;
 }

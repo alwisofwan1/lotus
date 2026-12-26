@@ -3,6 +3,8 @@ import { act, fireEvent, renderHook } from "@testing-library/react";
 import type { Edge, Node } from "@xyflow/react";
 import { useShapeHistory, SHAPE_HISTORY_COMMIT_MS } from "../useShapeHistory";
 import { restoreShapes, type ShapeSnapshot } from "../../services/canvas-shape-history";
+import { frameNode } from "../../services/canvas-node-factory";
+import { canvasSpaceFocusStore } from "../../services/canvas-space-focus-store";
 import { markLayoutBoard } from "../../services/canvas-board-marks";
 
 const shape = (id: string, x = 0): Node => ({ id, type: "shape", position: { x, y: 0 }, data: { shape: "rectangle" } });
@@ -37,6 +39,26 @@ describe("useShapeHistory", () => {
     act(() => { result.current.redo(); });
     expect(lastSnapshot().placements).toEqual([{ node: s1, index: 0 }]);
     expect(restore).toHaveBeenCalledTimes(2);
+  });
+
+  it("two shapes drawn within the idle window are two steps", () => {
+    const { result, rerender, lastSnapshot } = setup([]);
+    rerender({ nodes: [shape("s1")], edges: [], resetKey: "project-1" });
+    rerender({ nodes: [shape("s1"), shape("s2")], edges: [], resetKey: "project-1" });
+    act(() => { result.current.undo(); });
+    expect(lastSnapshot().placements.map((p) => p.node.id)).toEqual(["s1"]);
+  });
+
+  it("never takes away the Board the user is in, and still does from outside", () => {
+    const board = frameNode({ id: "b", title: "Board", position: { x: 0, y: 0 }, board: true });
+    const { result, restore, mutate, lastSnapshot } = setup([]);
+    mutate([board]);
+    act(() => canvasSpaceFocusStore.enter("c", "b", null));
+    act(() => { result.current.undo(); });
+    expect(restore).not.toHaveBeenCalled();
+    act(() => canvasSpaceFocusStore.reset());
+    act(() => { result.current.undo(); });
+    expect(lastSnapshot().placements).toEqual([]);
   });
 
   it("coalesces rapid mutations (a drag) into one undo step", () => {

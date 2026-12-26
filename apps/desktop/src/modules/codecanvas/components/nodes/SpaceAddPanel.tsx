@@ -18,6 +18,7 @@ const TILES: readonly Tile[] = [
   { kind: "note", label: "Note", words: "write text markdown" },
   { kind: "browser", label: "Browser", words: "web page url site" },
   { kind: "context", label: "Context", words: "files docs knowledge" },
+  { kind: "board", label: "Board", words: "draw sketch whiteboard canvas diagram" },
 ];
 const COLUMNS = 4;
 
@@ -41,15 +42,20 @@ export function SpaceAddPanel({ frameId, onDone }: { frameId: string; onDone: ()
   const q = query.trim();
   const isUrl = looksLikeBrowserUrl(q);
   const tiles = filterSpaceAddTiles(q);
-  const first = q && !isUrl ? tiles[0] : undefined;
+  const boardBlock = actions.boardBlock?.(frameId) ?? null;
+  // On a Board: the other tiles open in another Space, and the panel says which.
+  const rule = actions.addRule?.(frameId) ?? null;
+  const blocked = (t: Tile) => (t.kind === "board" ? boardBlock !== null : Boolean(rule?.blocked));
+  const why = [rule?.text, tiles.some((t) => t.kind === "board") ? boardBlock : null].filter(Boolean).join(" ");
+  const first = q && !isUrl ? tiles.find((t) => !blocked(t)) : undefined;
 
   const add = (kind: SpaceSpawnKind, options?: { url?: string }) => {
     onDone();
     if (options) actions.spawn(frameId, kind, options);
     else actions.spawn(frameId, kind);
   };
-  const openUrl = () => add("browser", { url: normalizeBrowserUrl(q) });
-  const tileButtons = () => Array.from(gridRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
+  const openUrl = () => !rule?.blocked && add("browser", { url: normalizeBrowserUrl(q) });
+  const tileButtons = () => Array.from(gridRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
 
   const onFieldKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
@@ -99,6 +105,8 @@ export function SpaceAddPanel({ frameId, onDone }: { frameId: string; onDone: ()
                 className="canvas-space-add-tile"
                 data-hit={first === t ? "true" : undefined}
                 aria-label={`New ${t.label.toLowerCase()}`}
+                disabled={blocked(t)}
+                aria-describedby={blocked(t) ? "canvas-space-add-why" : undefined}
                 onClick={() => add(t.kind)}
               >
                 <span className="canvas-space-add-art">
@@ -112,6 +120,11 @@ export function SpaceAddPanel({ frameId, onDone }: { frameId: string; onDone: ()
       ) : (
         <p className="canvas-space-add-empty">Nothing to add by that name.</p>
       )}
+      {why && tiles.length > 0 ? (
+        <p id="canvas-space-add-why" className="canvas-space-add-why">
+          {why}
+        </p>
+      ) : null}
       {isUrl ? (
         <div className="canvas-space-add-foot">
           <button type="button" className="canvas-space-add-row" data-hit="true" onClick={openUrl}>

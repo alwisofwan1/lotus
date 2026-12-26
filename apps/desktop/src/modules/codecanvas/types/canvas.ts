@@ -660,11 +660,10 @@ export interface CanvasShapeNodeRecord {
   /** Image shape only — intrinsic pixel dimensions, kept so resize can lock the true aspect ratio. */
   imageNaturalWidth?: number;
   imageNaturalHeight?: number;
-  /**
-   * @deprecated Legacy Excalidraw-style group ids (outermost last). Read only by the load-time
-   * migration, which turns each outermost group into a Frame (`frameId`). Never written any more.
-   */
+  /** @deprecated Old group ids (outermost last). Only the load-time migration reads them, to make a Frame of each. */
   groupIds?: string[];
+  /** The groups this shape is in, outermost first (canvas-shape-groups.ts). */
+  shapeGroups?: string[];
   /** Agent-drawn diagram marks: lets edit-in-place find a diagram after reload. */
   diagramId?: string;
   diagramFrame?: boolean;
@@ -697,6 +696,7 @@ export interface CanvasShapeNodeData {
   imageNaturalHeight?: number;
   /** Legacy group ids, present only until the load-time migration strips them (see CanvasShapeNodeRecord.groupIds). */
   groupIds?: string[];
+  shapeGroups?: string[];
   /** Agent-drawn diagram marks: lets edit-in-place find a diagram after reload. */
   diagramId?: string;
   diagramFrame?: boolean;

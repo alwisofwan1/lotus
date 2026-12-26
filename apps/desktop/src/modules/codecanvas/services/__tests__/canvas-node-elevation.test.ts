@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Node } from "@xyflow/react";
-import { applySelectionElevation } from "../canvas-node-elevation";
+import { applySelectionElevation, settleFocusedBoard } from "../canvas-node-elevation";
 
 const make = (spec: Array<{ id: string; type: string; selected?: boolean; zIndex?: number }>): Node[] =>
   spec.map(({ id, type, selected, zIndex }) => ({
@@ -61,5 +61,21 @@ describe("applySelectionElevation", () => {
     const out = applySelectionElevation(nodes, true);
     expect(out[0]).toBe(nodes[0]);
     expect(out[1]).toBe(nodes[1]);
+  });
+
+  it("a Frame stays under its members, selected or not", () => {
+    const out = applySelectionElevation(make([{ id: "sent-back", type: "shape" }, { id: "f", type: "frame", selected: true }, { id: "g", type: "frame" }]), true);
+    expect(out.map((n) => n.zIndex ?? 0)).toEqual([0, -1, -1]);
+    expect(applySelectionElevation(out, true)[1]).toBe(out[1]);
+  });
+});
+
+describe("settleFocusedBoard", () => {
+  it("only the Board in Focus stops being something to select, move or delete", () => {
+    const nodes = make([{ id: "b", type: "frame", selected: true }, { id: "r", type: "shape", selected: true }]);
+    const [board, rect] = settleFocusedBoard(nodes, "b");
+    expect(board).toMatchObject({ selected: false, selectable: false, draggable: false, deletable: false });
+    expect(rect).toBe(nodes[1]);
+    expect(settleFocusedBoard(nodes, null)).toBe(nodes);
   });
 });

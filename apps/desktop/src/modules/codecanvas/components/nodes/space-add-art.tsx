@@ -79,10 +79,22 @@ function ContextArt() {
   );
 }
 
+function BoardArt() {
+  return (
+    <Svg>
+      <rect className="f" x="6" y="5" width="54" height="36" rx="8" />
+      <rect className="s" x="6" y="5" width="54" height="36" rx="8" />
+      <rect className="s s--soft" x="38" y="12" width="14" height="11" rx="2.5" />
+      <path className="a" d="M14 31c4-13 9-13 10-5s5 8 9 2 7-2 10 3" />
+    </Svg>
+  );
+}
+
 export const SPACE_ADD_ART: Record<SpaceSpawnKind, () => React.JSX.Element> = {
   terminal: TerminalArt,
   agent: AgentArt,
   note: NoteArt,
   browser: BrowserArt,
   context: ContextArt,
+  board: BoardArt,
 };

@@ -10,9 +10,17 @@ import {
   type ShapeSnapshot,
 } from "../services/canvas-shape-history";
 import { isLayoutBoard } from "../services/canvas-board-marks";
+import { focusedBoard } from "../services/canvas-board-space";
+import { canvasSpaceFocusStore } from "../services/canvas-space-focus-store";
 
 /** Idle window that coalesces a gesture (drag frames, keystroke auto-size) into ONE undo step. */
 export const SHAPE_HISTORY_COMMIT_MS = 300;
+
+function addsNode(next: ShapeSnapshot, prev: ShapeSnapshot): boolean {
+  if (next.placements.length <= prev.placements.length) return false;
+  const known = new Set(prev.placements.map((p) => p.node.id));
+  return next.placements.some((p) => !known.has(p.node.id));
+}
 
 interface UseShapeHistoryArgs {
   /** The live board — the hook observes shape (and shape-connector) changes across renders. */
@@ -94,6 +102,8 @@ export function useShapeHistory({ nodes, edges, resetKey, restore }: UseShapeHis
       return;
     }
     if (shapeSnapshotsEqual(snapshot, latestRef.current)) return;
+    // A new shape starts a step of its own, however soon it follows: quick pen strokes undo one by one.
+    if (addsNode(snapshot, latestRef.current)) flush();
     latestRef.current = snapshot;
     cancelPending();
     if (shapeSnapshotsEqual(snapshot, committedRef.current)) return; // settled back to baseline
@@ -109,6 +119,13 @@ export function useShapeHistory({ nodes, edges, resetKey, restore }: UseShapeHis
     flush();
     const snapshot = direction === "undo" ? historyRef.current!.undo() : historyRef.current!.redo();
     if (!snapshot) return;
+    // One ⌘Z too many on a Board must not take away the Board itself while the user is in it.
+    const board = focusedBoard(latestRef.current.placements.map((p) => p.node), canvasSpaceFocusStore.get().frameId);
+    if (board && !snapshot.placements.some((p) => p.node.id === board.id)) {
+      if (direction === "undo") historyRef.current!.redo();
+      else historyRef.current!.undo();
+      return;
+    }
     // Advance the baseline BEFORE the board re-renders so the restore is never re-recorded; the
     // observe effect then rebaselines onto the board's actual post-restore objects (see above).
     committedRef.current = snapshot;

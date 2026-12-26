@@ -15,6 +15,9 @@ export function duplicateShapes(
   nodes: Node[],
   opts: { newId: () => string; offset?: number },
 ): Node[] {
+  // A copied group is a group of its own, not more members for the original.
+  const newGroup = new Map<string, string>();
+  const groupFor = (id: string) => newGroup.get(id) ?? newGroup.set(id, opts.newId()).get(id)!;
   const offset = opts.offset ?? DUPLICATE_OFFSET;
   return nodes
     .filter((n) => n.type === "shape")
@@ -30,6 +33,7 @@ export function duplicateShapes(
         ...(d.areaLabel !== undefined ? { areaLabel: d.areaLabel } : {}),
         ...(d.points ? { points: d.points } : {}),
         ...(d.style ? { style: d.style } : {}),
+        ...(d.shapeGroups?.length ? { shapeGroups: d.shapeGroups.map(groupFor) } : {}),
         ...(d.imageAssetUri ? { imageAssetUri: d.imageAssetUri } : {}),
         ...(d.imageAlt !== undefined ? { imageAlt: d.imageAlt } : {}),
         ...(d.imageNaturalWidth !== undefined ? { imageNaturalWidth: d.imageNaturalWidth } : {}),

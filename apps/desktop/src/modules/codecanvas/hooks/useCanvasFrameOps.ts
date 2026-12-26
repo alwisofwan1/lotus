@@ -3,6 +3,7 @@ import { useCallback } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { Edge, Node } from "@xyflow/react";
 import { canvasFrameNoticeStore } from "../services/canvas-frame-notice-store";
+import { appendBoardAt, markAsBoard } from "../services/canvas-board-space";
 import { appendEmptyFrameAt, appendFrameInBox } from "../services/canvas-frame-switcher";
 import {
   applyMembershipChanges,
@@ -105,6 +106,21 @@ export function useCanvasFrameOps({ setNodes, nodesRef, edgesRef, autosaveRef, r
     [commit, nodesRef],
   );
 
+  // Add → Board: a new Board near `centre`, or the empty Space `into` turned into one (no limit then).
+  const addBoardFrame = useCallback(
+    (centre: { x: number; y: number }, into?: string): string | null => {
+      const limit = into ? null : frameCreateBlock(nodesRef.current);
+      if (limit) {
+        canvasFrameNoticeStore.show(limit);
+        return null;
+      }
+      const frameId = into ?? crypto.randomUUID();
+      commit((nds) => (into ? markAsBoard(nds, into) : appendBoardAt(nds, frameId, centre)));
+      return frameId;
+    },
+    [commit, nodesRef],
+  );
+
   // The Frame tool: an empty Frame filling a dragged box. Null at the limit or on top of another Frame.
   const addFrameInBox = useCallback(
     (box: { x: number; y: number; w: number; h: number }): string | null => {
@@ -163,6 +179,7 @@ export function useCanvasFrameOps({ setNodes, nodesRef, edgesRef, autosaveRef, r
   return {
     createFrame,
     addEmptyFrame,
+    addBoardFrame,
     addFrameInBox,
     applyFrameMembership,
     sendNodesToFrame,

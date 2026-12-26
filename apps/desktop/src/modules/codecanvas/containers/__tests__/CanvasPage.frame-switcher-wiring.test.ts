@@ -44,7 +44,7 @@ describe("CanvasPage Frame Switcher wiring (LOT2-124)", () => {
     expect(focus).toMatch(/arrangeFrameMembers\(frameId, fitInsideRunMargin\(area, margin\)\)/);
     expect(focus).toMatch(/boundsWithRunMargin\(grid, margin\)/);
     expect(focus).toMatch(/const target = frameBoundsInVisibleArea\(bounds, area\);/);
-    expect(focus).toMatch(/fitBounds\(frameBounds\(frame\), \{ padding: 0, duration/);
+    expect(focus).toMatch(/fitBounds\(untiledFrameBounds\(d\.nodesRef\.current, frame\), \{ padding: 0, duration/);
   });
 
   it("registers a go and a move handler for every chip slot through the hotkey registry", () => {

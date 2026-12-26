@@ -7,10 +7,9 @@ describe("CanvasPage Frame create/edit wiring (LOT2-123)", () => {
   // The Frame UI state and handlers live in useCanvasFrameUi; the page only wires it into the tree.
   const ui = readFileSync(resolve(process.cwd(), "src/modules/codecanvas/hooks/useCanvasFrameUi.ts"), "utf8");
 
-  it("Cmd+G uses the shared editable-target guard and only swallows the key when it acts (audit A#6)", () => {
-    expect(source).toMatch(/key\.toLowerCase\(\) !== "g"\) return;\s*if \(isEditableCanvasKeyTarget\(event\.target\)\) return;/);
-    expect(source).toMatch(/if \(!groupEligible\) return;\s*event\.preventDefault\(\);\s*handleGroup\(\);/);
-    expect(source).not.toMatch(/target\.tagName === "INPUT" \|\| target\.tagName === "TEXTAREA" \|\| target\.isContentEditable\)\) return;\s*event\.preventDefault\(\);\s*if \(event\.shiftKey\)/);
+  // The keys themselves (guard, what they swallow, shapes against a Space) are tested in useShapeGroups.test.tsx.
+  it("Cmd+G on more than shapes makes a Space, and never on a Board", () => {
+    expect(source).toMatch(/useShapeGroups\(\{[^]*?canGroup: !boardId && canCreateFrame\(selectedNodes\), canUngroup: !boardId && canDissolveFrame\(selectedNodes\), group: handleGroup, ungroup: handleUngroup/);
   });
 
   it("a Frame made from the selection opens its title for typing", () => {

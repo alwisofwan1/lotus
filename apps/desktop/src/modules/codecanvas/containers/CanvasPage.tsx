@@ -20,14 +20,14 @@ import { CanvasToolRail } from "../components/CanvasToolRail";
 import { CanvasDrawCapture } from "../components/CanvasDrawCapture";
 import { CanvasEraseCapture } from "../components/CanvasEraseCapture";
 import { InspectorPanel, type ArrangeAction } from "../components/InspectorPanel";
-import { resolveToolShortcut, shapeForTool, type CanvasTool } from "../services/canvas-tool";
+import { resolveToolShortcut, shapeForTool } from "../services/canvas-tool";
 import { recordCapturedSession } from "../services/session-sync";
 import { canvasSessionStore } from "../services/session-store";
 import { boundsWithRunMargin, fitInsideRunMargin, nodeRect, runGroupArrangeMargin, runGroupDrop, runGroupsOf, runMemberLabel } from "../services/run-group";
 import { isRunNodeActive } from "../services/run-node-activity";
 import { CanvasAddProjectPanel } from "../components/panels/CanvasAddProjectPanel";
-import { applyShapeStylePatch, cycleSelectBehind, textToolEditTarget } from "../services/canvas-shape";
-import { applySelectionElevation } from "../services/canvas-node-elevation";
+import { applyShapeStylePatch, cycleSelectBehind } from "../services/canvas-shape";
+import { applySelectionElevation, settleFocusedBoard } from "../services/canvas-node-elevation";
 import { useShapeHistory } from "../hooks/useShapeHistory";
 import { CanvasSnapGuides } from "../components/CanvasSnapGuides";
 import { CanvasJumpLabels } from "../components/CanvasJumpLabels";
@@ -37,9 +37,12 @@ import { jumpLabelsStore } from "../services/jump-labels-store";
 import { onScreenNodeIds } from "../services/canvas-jump-labels";
 import { canvasSnapStore } from "../services/canvas-snap-store";
 import { shapeHitTest } from "../services/canvas-erase";
-import { liveThemedShapeStyle } from "../services/canvas-theme-fill";
+import { useCanvasShapeTool } from "../hooks/useCanvasShapeTool";
 import { sharedShapeStyle, selectionSections } from "../services/inspector-selection";
-import { duplicateShapes } from "../services/canvas-duplicate";
+import { useShapeEditing } from "../hooks/useShapeEditing";
+import { useShapeGroups } from "../hooks/useShapeGroups";
+import { CanvasShapeGroupBoxes } from "../components/CanvasShapeGroupBoxes";
+import { canvasShapeGroupStore } from "../services/canvas-shape-group-store";
 import { canCreateFrame, canDissolveFrame, membershipChangesForDrop, resolveAgentFrameRef } from "../services/canvas-frames";
 import { canvasFrameDropStore } from "../services/canvas-frame-drop-store";
 import { canvasFrameEditStore } from "../services/canvas-frame-edit-store";
@@ -49,7 +52,7 @@ import { CanvasFrameDrawCapture } from "../components/CanvasFrameDrawCapture";
 import { CanvasSpaceNotice } from "../components/CanvasSpaceNotice";
 import { CanvasSpaceFlash } from "../components/CanvasSpaceFlash";
 import { CanvasFrameSelectionToolbar } from "../components/CanvasFrameSelectionToolbar";
-import type { AgentNodeStatus, CanvasShapeKind, CanvasSkillPreview, CanvasShapeNodeData, CanvasShapeStyle, ShapeNodePatch } from "../types/canvas";
+import type { AgentNodeStatus, CanvasSkillPreview, CanvasShapeNodeData, CanvasShapeStyle, ShapeNodePatch } from "../types/canvas";
 import { CanvasTopBar } from "../components/CanvasTopBar";
 import { useMachineTunnel } from "../hooks/useMachineTunnel";
 import type { CanvasMachineStatusProps } from "../components/CanvasMachineStatus";
@@ -125,6 +128,8 @@ import { useMcpCanvasDrawBridge } from "../hooks/useMcpCanvasDrawBridge";
 import { measureDiagramLabel } from "../services/agent-draw/measure-label";
 import { buildSceneReadback } from "../services/agent-draw/scene-readback";
 import { AgentDraftPill } from "../components/AgentDraftPill";
+import { BoardAgentLayer } from "../components/board-agent/BoardAgentLayer";
+import { BoardAgentRailButton } from "../components/board-agent/BoardAgentRailButton";
 import { useMcpCanvasSpawnBridge } from "../hooks/useMcpCanvasSpawnBridge";
 import { useCanvasFollowPaneBridge } from "../hooks/useCanvasFollowPaneBridge";
 import { useMcpCloseBridge } from "@/modules/codespace/hooks/useMcpCloseBridge";
@@ -217,6 +222,9 @@ function cssEscapeId(id: string): string {
   return typeof CSS !== "undefined" && CSS.escape ? CSS.escape(id) : id.replace(/["\\]/g, "\\$&");
 }
 
+/** One element for good, so the memoized rail does not re-render with the page. It shows only on a Board. */
+const BOARD_AGENT_BUTTON = <BoardAgentRailButton />;
+
 export function CanvasPage() {
   const router = useRouter();
   const voice = useVoiceFeedback();
@@ -225,7 +233,7 @@ export function CanvasPage() {
     nodes, edges,
     onNodesChange, onBeforeDelete, onEdgesChange, onConnect, onReconnect, isValidConnection,
     removeEdge, updateEdgeLabel,
-    addTerminalNode, addLaunchedTerminalNode, addAdoptedCellNode, addHostCellNode, addNoteNode, addShapeNode, addShapeNodes, addImageShapeNode, reorderNodesByIds, arrangeNodes, arrangeFrameMembers, retileFrameMembers, applyFrameGrid, applyFocusLayout, captureLayoutSnapshot, restoreLayoutSnapshot, settleLayoutSnapshot, createFrame, addEmptyFrame, addFrameInBox, renameFrameNode, recolorFrameNode, fitFrameNode, deleteFrameAndContents, dissolveFrame, applyFrameMembership, sendNodesToFrame, spawnCentreRef, setSelectedNodes, addSkillsNode, addSkillNode, addAgentNode, addPlanNode, addTaskNode, addContextNode, addCriticNode, addHumanGateNode, addTeamNode, addMusicNode, addFactoryNode, addFileNode, addRunNode,
+    addTerminalNode, addLaunchedTerminalNode, addAdoptedCellNode, addHostCellNode, addNoteNode, addShapeNode, addShapeNodes, addImageShapeNode, reorderNodesByIds, arrangeNodes, arrangeFrameMembers, retileFrameMembers, applyFrameGrid, applyFocusLayout, captureLayoutSnapshot, restoreLayoutSnapshot, settleLayoutSnapshot, createFrame, addEmptyFrame, addBoardFrame, addFrameInBox, renameFrameNode, recolorFrameNode, fitFrameNode, deleteFrameAndContents, dissolveFrame, applyFrameMembership, sendNodesToFrame, spawnCentreRef, setSelectedNodes, addSkillsNode, addSkillNode, addAgentNode, addPlanNode, addTaskNode, addContextNode, addCriticNode, addHumanGateNode, addTeamNode, addMusicNode, addFactoryNode, addFileNode, addRunNode,
     appendDispatch, spawnTerminalChild, patchNodeData, agentCounterRef,
     removeNode, markNodeLeaving, markAllNodesLeaving, removeAllNodes, closeError, handleNoteChange, focusNode, morphNoteToTask,
     commitAgentDraw, applyDraftBatch, discardDraftBatch,
@@ -374,7 +382,7 @@ export function CanvasPage() {
   );
   const {
     canvasAnimations,
-    showToolRail,
+    showToolRail: railSetting,
     toastPosition,
     completionToastAutoDismiss,
     autoOpenBrowserOnDevServer,
@@ -419,9 +427,13 @@ export function CanvasPage() {
       window.removeEventListener("blur", clearBypass);
     };
   }, []);
-  // Whiteboard tool-rail state (UI-only). Picking a shape tool then clicking the canvas
-  // creates that shape and snaps back to select.
-  const [activeTool, setActiveTool] = useState<CanvasTool>("select");
+  // Whiteboard tool state: the active tool, what a drawn shape does, and the rail (always on in a Board).
+  const { boardId, activeTool, setActiveTool, handleCreateShape, showToolRail } = useCanvasShapeTool({
+    nodes, railSetting, addShapeNode, setSelectedNodes, patchNodeData,
+  });
+  const { duplicateSelected } = useShapeEditing({
+    nodes, edges, boardId, flowInstance, addShapeNodes, appendDispatch, setSelectedNodes, onNodesChange, removeNode, reorder: reorderNodesByIds,
+  });
   const activeShapeTool = shapeForTool(activeTool);
   // Excalidraw/Miro interaction model, driven by the tool rail:
   //  • Select (default): left-drag = marquee select; pan via middle/right-mouse or Space-drag.
@@ -429,26 +441,6 @@ export function CanvasPage() {
   // Shape tools are handled by the CanvasDrawCapture overlay, so ReactFlow stays idle then.
   const panOnDrag: boolean | number[] = activeTool === "pan" ? true : activeTool === "select" ? [1, 2] : false;
   const selectionOnDrag = activeTool === "select";
-  const handleCreateShape = useCallback(
-    (shape: CanvasShapeKind, position: { x: number; y: number }, size: { w: number; h: number }, points?: Array<[number, number]>) => {
-      // Text tool over an existing editable shape edits THAT shape's text (Excalidraw) instead of
-      // stacking a loose text node that any later z change would hide under the shape.
-      if (shape === "text") {
-        const targetId = textToolEditTarget(position, nodes);
-        if (targetId) {
-          setSelectedNodes(new Set([targetId]));
-          patchNodeData(targetId, { editRequestId: Date.now() });
-          setActiveTool("select");
-          return;
-        }
-      }
-      // Premium theme-aware default: containers are born with a translucent tint of the live
-      // theme accent (stamped, persisted) instead of fully transparent.
-      addShapeNode(shape, position, size, points, liveThemedShapeStyle(shape) ?? undefined);
-      setActiveTool("select");
-    },
-    [addShapeNode, nodes, setSelectedNodes, patchNodeData],
-  );
   // Inspector targets the selected shapes (whiteboard layer only). Single → full per-kind panel;
   // multi → schema intersection with shared/mixed styling, applied to every selected shape.
   const selectedShapes = nodes.filter((node) => node.type === "shape" && node.selected);
@@ -471,9 +463,8 @@ export function CanvasPage() {
     // Arrange the whole selection/group as one contiguous block (single state update,
     // preserves relative order among members) — not shape-by-shape.
     if (action === "front" || action === "back") { reorderNodesByIds(selectedShapes.map((n) => n.id), action); return; }
-    // duplicate: faithful copies (rotation, image, group as a NEW group) — see canvas-duplicate.ts.
-    addShapeNodes(duplicateShapes(selectedShapes, { newId: () => crypto.randomUUID() }));
-  }, [selectedShapes, removeNode, reorderNodesByIds, addShapeNodes]);
+    duplicateSelected();
+  }, [selectedShapes, removeNode, reorderNodesByIds, duplicateSelected]);
 
   // Read through a ref, never a dep: `persistAgentSession` must keep a stable identity (see below),
   // and it only ever runs after a capture, long after the current render committed.
@@ -532,8 +523,6 @@ export function CanvasPage() {
   // ── Frames (Cmd+G creates one around the selection, any node kind; Cmd+Shift+G dissolves) ──
   // Full Frame UX (drag in/out, title tab, menus) lands in LOT2-122 / LOT2-123.
   const selectedNodes = nodes.filter((node) => node.selected);
-  const groupEligible = canCreateFrame(selectedNodes);
-  const ungroupEligible = canDissolveFrame(selectedNodes);
   const handleGroup = useCallback(() => {
     if (!canCreateFrame(selectedNodes)) return;
     const frameId = createFrame(selectedNodes.map((n) => n.id));
@@ -543,6 +532,12 @@ export function CanvasPage() {
   const handleUngroup = useCallback(() => {
     if (canDissolveFrame(selectedNodes)) dissolveFrame(selectedNodes.map((n) => n.id));
   }, [selectedNodes, dissolveFrame]);
+  // Drawn shapes group among themselves; anything else makes a Space, never on a Board (its drawings would leave it).
+  const shapeGroups = useShapeGroups({
+    nodes, patchNodeData, setSelectedNodes,
+    frame: { canGroup: !boardId && canCreateFrame(selectedNodes), canUngroup: !boardId && canDissolveFrame(selectedNodes), group: handleGroup, ungroup: handleUngroup },
+  });
+  const withGroupMates = shapeGroups.dragged;
 
   // Alt-click cycles the selection through overlapping shapes, one deeper per click (Excalidraw's
   // select-behind): once a shape covers another, plain clicks can only ever reach the top one.
@@ -562,8 +557,8 @@ export function CanvasPage() {
     );
     const current = nodes.find((n) => n.type === "shape" && n.selected)?.id ?? null;
     const target = cycleSelectBehind(hits, current);
-    if (target) setSelectedNodes(new Set([target]));
-  }, [flowInstance, nodes, setSelectedNodes]);
+    if (target) setSelectedNodes(new Set(withGroupMates(nodes.filter((n) => n.id === target)).map((n) => n.id)));
+  }, [flowInstance, nodes, setSelectedNodes, withGroupMates]);
 
   // Double-clicking a windowed node's chrome toggles focus mode — the gate keeps xterm word-select,
   // editors, rename, and buttons owning their own double-clicks. Shapes edit via their own handler.
@@ -572,25 +567,6 @@ export function CanvasPage() {
     if (shouldEnterFocusFromDoubleClick(event.target)) enterFocus(node.id);
   }, [enterFocus]);
 
-  // Cmd/Ctrl+G group · Cmd/Ctrl+Shift+G ungroup. The shared editable-target guard also covers
-  // xterm's helper textarea; the key is only swallowed when there is something to do (audit A#6).
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "g") return;
-      if (isEditableCanvasKeyTarget(event.target)) return;
-      if (event.shiftKey) {
-        if (!ungroupEligible) return;
-        event.preventDefault();
-        handleUngroup();
-      } else {
-        if (!groupEligible) return;
-        event.preventDefault();
-        handleGroup();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [handleGroup, handleUngroup, groupEligible, ungroupEligible]);
   // F2 renames the selected Frame (only when exactly one Frame is selected).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -626,7 +602,7 @@ export function CanvasPage() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [showToolRail]);
+  }, [showToolRail, setActiveTool]);
   /**
    * Jump labels (`plans/codecanvas-hotkeys/` S7). Opens badges over every cell; typing one goes there.
    *
@@ -1534,20 +1510,20 @@ export function CanvasPage() {
     frameSelectionIds,
   } = useCanvasFrameUi({
     nodes, nodesLatestRef, flowInstance, liveAgentStatuses, applyFrameMembership, sendNodesToFrame, createFrame,
-    addEmptyFrame, addFrameInBox, renameFrameNode, recolorFrameNode, fitFrameNode, dissolveFrame, deleteFrameAndContents,
+    addEmptyFrame, addBoardFrame, addFrameInBox, renameFrameNode, recolorFrameNode, fitFrameNode, dissolveFrame, deleteFrameAndContents,
     spawnCentreRef, runCanvasCommand, teamLabel: activeProject?.alias ?? undefined, undoHistory, clearHistory, resetTerminal,
     onToolDone: () => setActiveTool("select"), frameCommandRef, focusFrame, activateFrame,
   });
-  const handleFrameToolCancel = useCallback(() => setActiveTool("select"), []);
+  const handleFrameToolCancel = useCallback(() => setActiveTool("select"), [setActiveTool]);
 
   const handleShapeNodeDrag = useCallback((_evt: unknown, node: Node, dragged?: Node[]) => {
-    const changes = membershipChangesForDrop(nodesLatestRef.current, dragged?.length ? dragged : [node]);
+    const changes = membershipChangesForDrop(nodesLatestRef.current, withGroupMates(dragged?.length ? dragged : [node]));
     canvasFrameDropStore.set(changes.find((c) => c.to)?.to ?? null);
     if (node.type !== "shape" || (node.data as CanvasShapeNodeData)?.shape !== "image" || !flowInstance) return;
     canvasDropTargetStore.set(pickIntersectingDropTarget(flowInstance.getIntersectingNodes(node)));
-  }, [flowInstance]);
+  }, [flowInstance, withGroupMates]);
   const handleShapeNodeDragStop = useCallback((_evt: unknown, node: Node, dragged?: Node[]) => {
-    commitFrameDrop(dragged?.length ? dragged : [node]);
+    commitFrameDrop(withGroupMates(dragged?.length ? dragged : [node]));
     commitRunGroupDrop(dragged?.length ? dragged : [node]);
     releaseCanvasNodeDrag();
     canvasSnapStore.setGuides([]);
@@ -1564,7 +1540,7 @@ export function CanvasPage() {
     void codecanvasStageNoteAssetForAgent(assetId)
       .then((path) => intake.deliverImageToNode(target, [{ kind: "path", path }]))
       .catch(() => intake.notify("Couldn't attach the image — rebuild the app if this keeps happening."));
-  }, [nodes, intake, commitFrameDrop, commitRunGroupDrop]);
+  }, [nodes, intake, commitFrameDrop, commitRunGroupDrop, withGroupMates]);
 
   // The project's human name rides along on every cell, so a remote client never has to
   // infer it from a cwd (ADR-14). `projectDisplayName` is the same function the project
@@ -1960,7 +1936,7 @@ export function CanvasPage() {
             <FrameActionsContext.Provider value={frameActions}>
             <CanvasTaskLinksContext.Provider value={canvasTaskLinks}>
             <ReactFlow
-              nodes={flowInjector.nodes(applySelectionElevation(nodes, true), edges, {
+              nodes={flowInjector.nodes(settleFocusedBoard(applySelectionElevation(nodes, true), boardId), edges, {
                 dispatchNodeCommand,
                 activeProjectId,
                 isSkillApplied: isSkillAppliedNow,
@@ -2014,6 +1990,8 @@ export function CanvasPage() {
               elevateNodesOnSelect={false}
               panOnDrag={panOnDrag}
               selectionOnDrag={selectionOnDrag}
+              onSelectionStart={() => { canvasShapeGroupStore.marquee = true; }}
+              onSelectionEnd={() => { canvasShapeGroupStore.marquee = false; }}
               defaultViewport={initialViewport}
               minZoom={viewportZoomBounds.minZoom}
               maxZoom={viewportZoomBounds.maxZoom}
@@ -2031,10 +2009,12 @@ export function CanvasPage() {
             >
               {bgTheme && <CanvasAdaptiveBackground theme={bgTheme} />}
               <CanvasSnapGuides />
+              <CanvasShapeGroupBoxes nodes={nodes} boxes={shapeGroups.boxes} onNodesChange={onNodesChange} patchNodeData={patchNodeData} />
               <CanvasJumpLabels nodes={canvasSuspended ? [] : nodes} />
               <CanvasLodViewportMarker />
               <CanvasFrameChromeMarker />
-              {activeTool === "select" ? <CanvasFrameSelectionToolbar nodeIds={frameSelectionIds} onCreateFrame={handleGroup} /> : null}
+              <BoardAgentLayer cwd={machineLocation ? null : rootDir} commit={commitAgentDraw} apply={applyDraftBatch} discard={discardDraftBatch} />
+              {activeTool === "select" ? <CanvasFrameSelectionToolbar nodeIds={frameSelectionIds} onCreateFrame={handleGroup} onlyShapes={shapeGroups.onlyShapes} /> : null}
               {frameOverview.active ? (
                 <CanvasFrameOverviewLayer nodes={nodes} onFocus={frameOverview.focus} onFlyIn={frameOverview.flyIn} onSwap={frameOverview.swap} onExit={frameOverview.exit} />
               ) : null}
@@ -2079,7 +2059,7 @@ export function CanvasPage() {
                 onErase={removeNode}
               />
             ) : null}
-            {showToolRail ? <CanvasToolRail activeTool={activeTool} onSelectTool={setActiveTool} /> : null}
+            {showToolRail ? <CanvasToolRail activeTool={activeTool} onSelectTool={setActiveTool}>{BOARD_AGENT_BUTTON}</CanvasToolRail> : null}
             <AgentDraftPill onApply={applyDraftBatch} onDiscard={discardDraftBatch} />
             {primaryShape ? (
               <InspectorPanel
@@ -2091,10 +2071,10 @@ export function CanvasPage() {
                 mixed={multiSelect ? selectionMixed : undefined}
                 onPatch={handleShapePatch}
                 onArrange={handleShapeArrange}
-                canGroup={groupEligible}
-                canUngroup={ungroupEligible}
-                onGroup={handleGroup}
-                onUngroup={handleUngroup}
+                canGroup={shapeGroups.canGroup}
+                canUngroup={shapeGroups.canUngroup}
+                onGroup={shapeGroups.group}
+                onUngroup={shapeGroups.ungroup}
               />
             ) : null}
             <CanvasNlCommandBar

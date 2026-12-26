@@ -342,6 +342,8 @@
 .canvas-space-add-art .dot { fill: var(--canvas-text); opacity: 0.35; }
 .canvas-space-add-art .t { font-family: var(--canvas-font-mono, ui-monospace, monospace); font-size: 10px; font-weight: 600; fill: color-mix(in oklab, var(--canvas-text) 50%, transparent); }
 .canvas-space-add-empty { margin: 0; padding: 12px 14px 14px; color: color-mix(in oklab, var(--canvas-text) 50%, transparent); font-size: var(--ds-t-meta, 0.75rem); }
+.canvas-space-add-tile:disabled { opacity: 0.38; cursor: default; pointer-events: none; }
+.canvas-space-add-why { margin: 0; padding: 8px 14px 10px; border-top: 1px solid var(--space-add-hair); color: color-mix(in oklab, var(--canvas-text) 66%, transparent); font-size: var(--ds-t-meta, 0.75rem); }
 .canvas-space-add-foot { padding: 6px; border-top: 1px solid var(--space-add-hair); }
 .canvas-space-add-row {
   display: flex;
@@ -809,14 +811,14 @@
 
 /* In Space Focus the split owns the layout: the dividers resize panes and the grips move them, so the
    per-node resize knobs and the edge-connection handles (white circles on a selected pane) step aside.
-   Removed, not faded, so nothing invisible can still take a drag. */
-.codecanvas-shell:has(.canvas-space-focus-marker[data-space-focus="on"]) .canvas-node :is(.react-flow__resize-control, .canvas-node-handle) {
+   Removed, not faded, so nothing invisible can still take a drag. A Board is not a split: it keeps them. */
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-focus="on"]:not([data-space-board])) .canvas-node :is(.react-flow__resize-control, .canvas-node-handle) {
   display: none;
 }
 
 /* Empty Space in Focus (SpaceEmptyState, mockups/canvas-space-empty.html): one compact tray in the middle of
    the Space, in the same glass as the Top Bar and the command bar, so it reads as Lotus chrome, not a card.
-   Head, the Add panel's five tiles (1-5), and a footer with search and where to go next. Counter-scaled in JS,
+   Head, the Add panel's tiles (1-6), and a footer with search and where to go next. Counter-scaled in JS,
    so the sizes here are screen pixels. */
 .canvas-space-empty {
   --space-add-sig: var(--canvas-wire-active);

@@ -8,6 +8,8 @@ import { useSpaceFocusSlot } from "../services/canvas-space-focus-slot";
 import { canvasSpaceSplitStore, useSpaceSplitPaused } from "../services/canvas-space-split-store";
 import { canvasSpaceMinimizeStore, spaceChipFaces, type ChipFace, type PaneDropOptions } from "../services/canvas-space-minimize-store";
 import { canvasSpaceDragStore, useSpaceDragState } from "../services/canvas-space-drag-store";
+import { outsideBoard } from "../services/canvas-board-rules";
+import { useBoardEdgeVeil } from "../hooks/useBoardEdgeVeil";
 import { useOverviewFromSpace } from "../services/canvas-frame-overview-store";
 import { minimizeSplit, minimizedIn, paneLabel, restoreSplit, visibleIn } from "../services/canvas-space-minimize";
 import { runGenieFade, type GenieRect } from "../services/canvas-genie";
@@ -84,7 +86,10 @@ function MinimizeLayer({ frameId, overview }: { frameId: string; overview: boole
   const drag = useSpaceDragState();
 
   // The pane being dragged (CanvasSpacePaneDrag) is hidden in place too: its ghost stands in for it.
-  const hidden = useMemo(() => new Set([...minimized, ...veiled, ...(drag.lifted ? [drag.lifted] : [])]), [minimized, veiled, drag.lifted]);
+  // On a Board, so is everything that is not on it (canvas-board-rules.ts).
+  const outside = useMemo(() => (overview ? [] : outsideBoard(nodes, frameId)), [overview, nodes, frameId]);
+  useBoardEdgeVeil(host, nodes, overview ? null : frameId);
+  const hidden = useMemo(() => new Set([...minimized, ...veiled, ...outside, ...(drag.lifted ? [drag.lifted] : [])]), [minimized, veiled, outside, drag.lifted]);
   useLayoutEffect(() => {
     const minimizable = new Set(overview || paused || visible.length < 2 ? [] : visible.map((n) => n.id));
     canvasSpaceMinimizeStore.set({ minimizable, hidden });

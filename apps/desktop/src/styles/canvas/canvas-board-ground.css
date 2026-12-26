@@ -1,0 +1,21 @@
+/* A Board is plain paper in every theme: no photo, no dots, no grain. It is dark in a light theme too, because
+   ink is saved as a colour and starts out white. */
+.codecanvas-shell { --board-ground: #09090b; }
+
+/* In Focus the Board is the whole view. The ground goes on React Flow, over the theme's photo (z-index -1). */
+.codecanvas-shell .canvas-center .react-flow { transition: background-color 320ms var(--canvas-ease-out, ease-out); }
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-board]) .canvas-center .react-flow { background-color: var(--board-ground); }
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-board]) .canvas-center .react-flow__background { background: transparent; }
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-board]) .canvas-center .react-flow__background > * { opacity: 0; }
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-board]) .canvas-center::after { display: none; }
+
+/* Out of Focus its box keeps the same paper, also when zooming in takes the other Frames' chrome away. */
+.codecanvas-shell .react-flow .canvas-frame-node[data-board="true"]:is(*, [data-overview]) { background: var(--board-ground); }
+
+@media (prefers-reduced-motion: reduce) {
+  .codecanvas-shell .canvas-center .react-flow { transition: none; }
+}
+.codecanvas-shell[data-canvas-motion="off"] .canvas-center .react-flow { transition: none; }
+
+/* Several shapes chosen: they move, copy and restyle as one, so the knobs of each single shape step aside. */
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-board]) .react-flow__nodes:has(.react-flow__node-shape.selected ~ .react-flow__node-shape.selected) :is(.react-flow__resize-control, .canvas-rotate-handle, .canvas-point-layer) { display: none; }

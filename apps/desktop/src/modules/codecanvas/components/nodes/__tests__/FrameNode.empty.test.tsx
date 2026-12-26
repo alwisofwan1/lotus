@@ -15,11 +15,11 @@ function Zoom({ zoom }: { zoom: number }) {
   return null;
 }
 
-function renderSpace({ members = [] as Node[], zoom = 0.5 } = {}) {
+function renderSpace({ members = [] as Node[], zoom = 0.5, board = false } = {}) {
   const actions: FrameActions = {
     rename: vi.fn(), recolor: vi.fn(), fit: vi.fn(), deleteKeepMembers: vi.fn(), requestDeleteWithContents: vi.fn(), spawn: vi.fn(),
   };
-  const props = { id: "F", data: { title: "Review", colorId: "moss" }, selected: false, width: 1200, height: 700, dragging: false } as unknown as NodeProps;
+  const props = { id: "F", data: { title: "Review", colorId: "moss", board }, selected: false, width: 1200, height: 700, dragging: false } as unknown as NodeProps;
   render(
     <ReactFlowProvider initialNodes={members}>
       <Zoom zoom={zoom} />
@@ -51,13 +51,19 @@ describe("empty Space in Focus", () => {
     const card = screen.getByTestId("space-empty-state");
     expect(card.textContent).toContain("Review is empty");
     expect(card.style.transform).toContain("scale(2)");
-    expect(screen.getAllByRole("button", { name: /^New / })).toHaveLength(5);
+    expect(screen.getAllByRole("button", { name: /^New / })).toHaveLength(6);
   });
 
   it("is not shown on the board, in the Overview, or once the Space holds something", () => {
     renderSpace();
     expect(screen.queryByTestId("space-empty-state")).toBeNull();
     act(() => canvasFrameOverviewStore.open({}, null, false, "F"));
+    expect(screen.queryByTestId("space-empty-state")).toBeNull();
+  });
+
+  it("an empty Board stays clean: no placeholder", () => {
+    renderSpace({ board: true });
+    focusF();
     expect(screen.queryByTestId("space-empty-state")).toBeNull();
   });
 
@@ -74,7 +80,7 @@ describe("empty Space in Focus", () => {
     expect(actions.spawn).toHaveBeenCalledWith("F", "agent");
   });
 
-  it("keys 1–5 add the matching tile, but not with a modifier or while typing", () => {
+  it("keys 1–6 add the matching tile, but not with a modifier or while typing", () => {
     const actions = renderSpace();
     focusF();
     key("1");

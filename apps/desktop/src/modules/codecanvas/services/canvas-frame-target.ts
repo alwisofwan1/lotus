@@ -1,7 +1,11 @@
 import type { Node } from "@xyflow/react";
 import { isTiledCanvasNode } from "./canvas-arrange";
 import { resolveActiveFrameId } from "./canvas-active-frame";
+import { shapeOnFocusedBoard } from "./canvas-board-space";
+import { windowSpaceFor } from "./canvas-board-rules";
+import { canvasSpaceFocusStore } from "./canvas-space-focus-store";
 import {
+  boardRefuses,
   canCreateFrame,
   frameIdOf,
   framesInOrder,
@@ -39,11 +43,13 @@ export function decideNewNodeFrame(nodes: readonly Node[], node: Node, hints: Ne
   if (frameIdOf(node) || !isWindowNode(node)) return { kind: "loose" };
   const frames = framesInOrder(nodes);
   const explicit = hints.explicitFrameId;
-  if (explicit && frames.some((f) => f.id === explicit)) return { kind: "join", frameId: explicit };
+  if (explicit && frames.some((f) => f.id === explicit) && !boardRefuses(nodes, explicit, node)) return { kind: "join", frameId: explicit };
   if (hints.hasTask) return { kind: "loose" };
   const active = resolveActiveFrameId(nodes, hints.activeFrameId);
-  if (active) return { kind: "join", frameId: active };
-  return { kind: "create" };
+  if (!active) return { kind: "create" };
+  // A Board holds drawings only: a window made while it is active opens in the nearest other Space, or a new one.
+  const home = windowSpaceFor(nodes, active);
+  return home ? { kind: "join", frameId: home } : { kind: "create" };
 }
 
 export interface NewNodePlacement {
@@ -69,7 +75,7 @@ export function placeNewWindowNode(nodes: readonly Node[], node: Node, hints: Ne
     if (r.ok) return { nodes: r.nodes, frameId: r.frameId, createdFrame: true };
     return { nodes: appended };
   }
-  return { nodes: [...nodes, node] };
+  return { nodes: [...nodes, shapeOnFocusedBoard(nodes, node, canvasSpaceFocusStore.get().frameId)] };
 }
 
 /** Deterministic, so reloading an unsaved auto Frame yields the same id (and the saved active id still matches). */
@@ -77,9 +83,14 @@ const autoFrameId = (firstMemberId: string) => `frame-auto-${firstMemberId}`;
 
 /**
  * Opening a canvas with no Frame wraps its loose window nodes in "Frame 1" (decision 37): fit, padding
- * 0, no toast. Same array back when there is nothing to do.
+ * 0, no toast. A window saved inside a Board moves out of it. Same array back when there is nothing to do.
  */
-export function wrapLooseWindowsInFrame(nodes: Node[]): Node[] {
+export function wrapLooseWindowsInFrame(saved: Node[]): Node[] {
+  const strays = saved.filter((n) => isWindowNode(n) && boardRefuses(saved, frameIdOf(n), n));
+  const nodes = strays.reduce<Node[]>((board, stray) => {
+    const { frameId: from, ...data } = stray.data as Record<string, unknown>;
+    return placeNewWindowNode(board.filter((n) => n.id !== stray.id), { ...stray, data }, { activeFrameId: from as string }).nodes;
+  }, saved);
   if (framesInOrder(nodes).length > 0) return nodes;
   const loose = nodes.filter((n) => isWindowNode(n) && !frameIdOf(n));
   if (loose.length === 0) return nodes;

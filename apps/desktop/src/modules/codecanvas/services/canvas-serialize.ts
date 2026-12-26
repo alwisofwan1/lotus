@@ -282,7 +282,7 @@ export function toCanvasSnapshot({ id, rootDir, nodes, edges, noteContent, termi
         };
       }
       if (n.type === "frame") {
-        const d = n.data as { title?: unknown; colorId?: unknown; diagramId?: unknown; taskKey?: unknown; split?: unknown };
+        const d = n.data as { title?: unknown; colorId?: unknown; diagramId?: unknown; taskKey?: unknown; split?: unknown; board?: unknown };
         const split = normalizeFrameSplit(d.split);
         return {
           type: "frame" as const,
@@ -292,10 +292,11 @@ export function toCanvasSnapshot({ id, rootDir, nodes, edges, noteContent, termi
           ...(typeof d.diagramId === "string" && d.diagramId ? { diagramId: d.diagramId } : {}),
           ...(typeof d.taskKey === "string" && d.taskKey ? { taskKey: d.taskKey } : {}),
           ...(split ? { split } : {}),
+          ...(d.board === true ? { board: true as const } : {}),
         };
       }
       if (n.type === "shape") {
-        const d = n.data as { shape?: CanvasShapeKind; text?: string; angle?: number; areaLabel?: string; points?: Array<[number, number]>; style?: CanvasShapeStyle; shapeNumber?: number; diagramId?: string; diagramFrame?: boolean; diagramNodeId?: string; imageAssetUri?: string; imageAlt?: string; imageNaturalWidth?: number; imageNaturalHeight?: number };
+        const d = n.data as { shape?: CanvasShapeKind; text?: string; angle?: number; areaLabel?: string; points?: Array<[number, number]>; style?: CanvasShapeStyle; shapeNumber?: number; shapeGroups?: string[]; diagramId?: string; diagramFrame?: boolean; diagramNodeId?: string; imageAssetUri?: string; imageAlt?: string; imageNaturalWidth?: number; imageNaturalHeight?: number };
         return {
           type: "shape" as const,
           id: n.id, position, size,
@@ -312,6 +313,7 @@ export function toCanvasSnapshot({ id, rootDir, nodes, edges, noteContent, termi
           ...(typeof d.imageNaturalWidth === "number" ? { imageNaturalWidth: d.imageNaturalWidth } : {}),
           ...(typeof d.imageNaturalHeight === "number" ? { imageNaturalHeight: d.imageNaturalHeight } : {}),
           ...(d.shapeNumber ? { shapeNumber: d.shapeNumber } : {}),
+          ...(Array.isArray(d.shapeGroups) && d.shapeGroups.length > 0 ? { shapeGroups: d.shapeGroups } : {}),
           ...(typeof d.diagramId === "string" && d.diagramId ? { diagramId: d.diagramId } : {}),
           ...(d.diagramFrame === true ? { diagramFrame: true } : {}),
           ...(typeof d.diagramNodeId === "string" && d.diagramNodeId ? { diagramNodeId: d.diagramNodeId } : {}),

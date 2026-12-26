@@ -19,6 +19,8 @@ const EPHEMERAL = new Set(["skill", "skills"]);
 /** The one Frame predicate: every module that asks "is this a Frame" calls this. */
 export const isFrameNode = (node: { type?: string }): boolean => node.type === "frame";
 const isFrame = isFrameNode;
+/** A Board: a Space to draw in, never tiled (canvas-board-space.ts). */
+export const isBoardFrame = (node: Node): boolean => isFrame(node) && node.data?.board === true;
 const isFrameable = (node: Node): boolean => !isFrame(node) && !EPHEMERAL.has(node.type ?? "");
 
 /** The one title read: a Frame's raw title, "" when it has none. */
@@ -280,6 +282,10 @@ export function frameDragChanges(nodes: readonly Node[], changes: readonly NodeC
 }
 
 
+/** A Board holds drawings only (canvas-board-rules.ts): anything but a shape stays out of it. */
+export const boardRefuses = (nodes: readonly Node[], frameId: string | undefined, node: Node): boolean =>
+  Boolean(frameId) && node.type !== "shape" && nodes.some((n) => n.id === frameId && isBoardFrame(n));
+
 // ── Drop in / out (LOT2-122) ────────────────────────────────────────────────────────────────────
 
 const boxOf = (n: Node) => {
@@ -330,6 +336,9 @@ export function membershipChangesForDrop(nodes: readonly Node[], dropped: readon
     if (from && droppedIds.has(from)) continue;
     const b = boxOf(d);
     const to = frameAtPoint(nodes, { x: b.x + b.w / 2, y: b.y + b.h / 2 })?.id;
+    if (boardRefuses(nodes, to, d)) continue;
+    // A Board has no edge while drawing: dropped past its box, on no other Space, a member stays in it.
+    if (!to && from && nodes.some((n) => n.id === from && isBoardFrame(n))) continue;
     if (to !== from) changes.push({ nodeId: d.id, from, to });
   }
   return changes;
@@ -427,6 +436,7 @@ export function resolveFrame(frames: readonly FrameRef[], query: FrameQuery, mod
 /** The MCP spawn `frame` argument: an id or an EXACT title, as `{ id }` or `{ error }` for the agent. */
 export function resolveAgentFrameRef(nodes: readonly Node[], ref: string): { id: string } | { error: string } {
   const r = resolveFrame(frameRefsOf(nodes), { id: ref }, "exact");
+  if (r.ok && nodes.some((n) => n.id === r.id && isBoardFrame(n))) return { error: `"${r.name}" is a Board: it holds drawings only. Pass another Frame, or leave \`frame\` out.` };
   return r.ok ? { id: r.id } : { error: r.error };
 }
 
@@ -509,7 +519,7 @@ export interface FrameMoveResult {
  */
 export function moveNodesToFrame(nodes: readonly Node[], ids: Iterable<string>, frameId: string | undefined): FrameMoveResult {
   const wanted = new Set(ids);
-  const targets = nodes.filter((n) => wanted.has(n.id) && isFrameable(n) && frameIdOf(n) !== frameId);
+  const targets = nodes.filter((n) => wanted.has(n.id) && isFrameable(n) && frameIdOf(n) !== frameId && !boardRefuses(nodes, frameId, n));
   const nothing: FrameMoveResult = { nodes: [...nodes], changes: [], undo: (b) => b };
   if (targets.length === 0) return nothing;
   const frame = frameId ? nodes.find((n) => n.id === frameId && isFrame(n)) : undefined;

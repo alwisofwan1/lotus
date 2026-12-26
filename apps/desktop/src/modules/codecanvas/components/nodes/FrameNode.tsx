@@ -46,6 +46,7 @@ const statusWord = (status: string): string | null => (status === "idle" ? null 
 export const FrameNode = memo(function FrameNode({ id, data, selected, width, height, dragging, positionAbsoluteX, positionAbsoluteY }: NodeProps) {
   const title = typeof data.title === "string" ? data.title : "";
   const colorId = typeof data.colorId === "string" ? data.colorId : undefined;
+  const board = data.board === true;
   const actions = useFrameActions();
   const armedByDrop = useFrameDropTarget(id);
   const overview = useFrameOverviewMode(id);
@@ -111,6 +112,7 @@ export const FrameNode = memo(function FrameNode({ id, data, selected, width, he
     <div
       ref={boxRef}
       className="canvas-frame-node"
+      data-board={data.board ? "true" : undefined}
       data-drop-target={armedByDrop ? "true" : undefined}
       data-overview={inOverview ? overview : undefined}
       data-empty={inOverview && memberCount === 0 ? "true" : undefined}
@@ -164,7 +166,7 @@ export const FrameNode = memo(function FrameNode({ id, data, selected, width, he
           </div>
           {memberCount === 0 ? (
             <div className="canvas-frame-overview-empty" data-testid="frame-overview-empty" style={{ transform: `translate(-50%, -50%) scale(${cardScale})` }}>
-              Empty Space
+              {board ? "Empty board" : "Empty Space"}
             </div>
           ) : null}
         </>
@@ -229,7 +231,7 @@ export const FrameNode = memo(function FrameNode({ id, data, selected, width, he
           </button>
         </>
       )}
-      {focusedHere && !inOverview && memberCount === 0 ? (
+      {focusedHere && !inOverview && !board && memberCount === 0 ? (
         <SpaceEmptyState frameId={id} name={name} onSearch={(anchor) => openMenu("add", anchor)} />
       ) : null}
       {pillShown ? (

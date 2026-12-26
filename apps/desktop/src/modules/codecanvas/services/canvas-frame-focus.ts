@@ -3,7 +3,7 @@ import { arrangeNodeSet, isTiledCanvasNode, type ArrangeBox } from "./canvas-arr
 import { FRAME_LABEL_INSET, SPACE_GAP, frameOccupiedBox } from "./canvas-frame-geometry";
 import { boxesOverlap, frameBoxOf, placeFrameInFreeSpace } from "./canvas-frame-space";
 import { focusCanvasLayout } from "./canvas-focus-layout";
-import { frameIdOf, frameMembers, framesInOrder, isFrameNode } from "./canvas-frames";
+import { frameIdOf, frameMembers, framesInOrder, isBoardFrame, isFrameNode } from "./canvas-frames";
 import { frameSplitOf, splitOrder } from "./canvas-frame-split";
 import { canvasSpaceFocusStore } from "./canvas-space-focus-store";
 import { hiddenInFocus } from "./canvas-space-minimize";
@@ -44,7 +44,7 @@ export function frameFocusLayout(
   hidden: ReadonlySet<string> = hiddenInFocus(nodes, frameId, hidingFrameId()),
 ): { boxes: Map<string, ArrangeBox> } | null {
   const frame = framesInOrder(nodes).find((f) => f.id === frameId);
-  if (!frame) return null;
+  if (!frame || isBoardFrame(frame)) return null; // a Board is never tiled
   const members = frameMembers(nodes, frameId);
   const windows = members.filter((m) => isTiledCanvasNode(m) && !hidden.has(m.id));
   if (windows.length === 0) return null;

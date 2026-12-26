@@ -8,13 +8,14 @@ import { useOverviewChord } from "../../hooks/useCanvasSpaceFocusHotkey";
 import { useFrameActions, type SpaceSpawnKind } from "./frame-actions-context";
 import { SPACE_ADD_ART } from "./space-add-art";
 
-/** The same five tiles as the Add panel, in the same order: keys 1–5 pick them. */
+/** The same tiles as the Add panel, in the same order: keys 1–6 pick them. */
 export const SPACE_EMPTY_TILES: readonly { kind: SpaceSpawnKind; label: string }[] = [
   { kind: "terminal", label: "Terminal" },
   { kind: "agent", label: "Agent" },
   { kind: "note", label: "Note" },
   { kind: "browser", label: "Browser" },
   { kind: "context", label: "Context" },
+  { kind: "board", label: "Board" },
 ];
 
 /** A typed key belongs to whatever has focus: a field, a terminal, an editor, or an open menu. */
@@ -28,7 +29,7 @@ function keyBelongsElsewhere(event: KeyboardEvent): boolean {
 
 /**
  * The empty Space in Focus (mockups/canvas-space-empty.html): it says so in the middle of the Space and offers
- * the Add panel's five tiles. A click, or 1–5 while nothing else takes keys, adds that item, which then fills
+ * the Add panel's tiles. A click, or 1–6 while nothing else takes keys, adds that item, which then fills
  * the Space. "Search…" (or /) opens the full Add panel. Counter-scaled so it reads at any Focus zoom.
  */
 export function SpaceEmptyState({ frameId, name, onSearch }: { frameId: string; name: string; onSearch: (anchor: DOMRect) => void }) {

@@ -208,6 +208,30 @@
   border: 1.5px solid rgba(232, 102, 61, 0.9);
   border-radius: 8px;
 }
+/* A corner of the group's box: a small dot in an 18px target. The box has a 1.5px border, hence -10px. */
+.canvas-group-knob {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  pointer-events: all;
+  touch-action: none;
+}
+.canvas-group-knob::after {
+  content: "";
+  position: absolute;
+  inset: 4.5px;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 0 0 1.5px rgb(232, 102, 61);
+  transition: scale 120ms ease;
+}
+.canvas-group-knob:hover::after { scale: 1.3; }
+.canvas-group-knob[data-corner^="n"] { top: -10px; }
+.canvas-group-knob[data-corner^="s"] { bottom: -10px; }
+.canvas-group-knob[data-corner$="w"] { left: -10px; }
+.canvas-group-knob[data-corner$="e"] { right: -10px; }
+.canvas-group-knob:is([data-corner="nw"], [data-corner="se"]) { cursor: nwse-resize; }
+.canvas-group-knob:is([data-corner="ne"], [data-corner="sw"]) { cursor: nesw-resize; }
 .canvas-group-box--drilled {
   border-style: dashed;
   border-color: rgba(232, 102, 61, 0.5);

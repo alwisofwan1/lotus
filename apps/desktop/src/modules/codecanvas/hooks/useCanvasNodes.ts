@@ -17,7 +17,9 @@ import { frameFocusLayout, withFrameSplit, type FrameSplit } from "../services/c
 import { layoutSnapshotOf } from "../services/canvas-canonical-layout";
 import { restoreMemberGeometry, restoreShapeEdges, restoreShapes, type ShapeSnapshot } from "../services/canvas-shape-history";
 import { markLayoutBoard, markRestoreBoard } from "../services/canvas-board-marks";
+import { drawOnFocusedBoard } from "../services/canvas-board-rules";
 import { snapDragChanges, SNAP_THRESHOLD_PX } from "../services/canvas-snapping";
+import { wholeShapeGroups } from "../services/canvas-shape-group-store";
 import { canvasSnapStore } from "../services/canvas-snap-store";
 import { arrangeCanvasNodes, type ArrangeBox } from "../services/canvas-arrange";
 import { focusLayoutForHero } from "../services/canvas-space-maximize";
@@ -106,13 +108,12 @@ export function useCanvasNodes(
 
   const handleNodesChange = useCallback<OnNodesChange>(
     (changes) => {
-      // Alignment snapping: a single dragged shape magnetizes to its peers' edges/centers
-      // BEFORE group propagation, so grouped siblings follow the snapped position. Threshold is
+      // A single dragged shape magnetizes to its peers' edges/centers; a group moves as it is. Threshold is
       // screen-space (÷ zoom); holding ⌘/Ctrl bypasses (canvasSnapStore.config, set by CanvasPage).
       for (const change of changes) {
         if (change.type === "remove") void removeNode(change.id);
       }
-      let effective: typeof changes = changes.filter((change) => change.type !== "remove");
+      let effective = wholeShapeGroups(nodesRef.current, changes.filter((change) => change.type !== "remove"));
       if (canvasSnapStore.config.bypass) {
         canvasSnapStore.setGuides([]);
       } else {
@@ -248,7 +249,8 @@ export function useCanvasNodes(
    *  appends), so it lands atomically alongside the user's own edits and autosaves once. A
    *  draft batch is also recorded in the ledger so the Apply/Discard pill can revert it. */
   const commitAgentDraw = useCallback(
-    (application: DrawApplication, opts?: { agentName?: string; summary?: string }) => {
+    (drawn: DrawApplication, opts?: { agentName?: string; summary?: string }) => {
+      const application = drawOnFocusedBoard(nodesRef.current, drawn);
       // Snapshot removed/patched pre-existing content BEFORE applying, so a Discard can fully undo it.
       const restore = captureRestore(nodesRef.current, edgesRef.current, application);
       const merged = applyDrawApplication(nodesRef.current, edgesRef.current, application);
@@ -693,7 +695,7 @@ export function useCanvasNodes(
   }, [setNodes]);
 
   const {
-    createFrame, addEmptyFrame, addFrameInBox, applyFrameMembership, sendNodesToFrame,
+    createFrame, addEmptyFrame, addBoardFrame, addFrameInBox, applyFrameMembership, sendNodesToFrame,
     renameFrameNode, recolorFrameNode, fitFrameNode, deleteFrameAndContents, dissolveFrame,
   } = useCanvasFrameOps({ setNodes, nodesRef, edgesRef, autosaveRef, removeNode });
 
@@ -975,7 +977,7 @@ export function useCanvasNodes(
     onEdgesChange: handleEdgesChange,
     ...edgeOps,
     removeNode, markNodeLeaving, markAllNodesLeaving, removeAllNodes, closeError, waitForNodeCloses, handleNoteChange, handleCwdChange, handleWorktreeChange, handlePlanChange, focusNode,
-    addTerminalNode, addLaunchedTerminalNode, addAdoptedCellNode, addHostCellNode, addNoteNode, addShapeNode, addShapeNodes, addImageShapeNode, reorderNode, reorderNodesByIds, arrangeNodes, arrangeFrameMembers, retileFrameMembers, applyFrameGrid, applyFocusLayout, captureLayoutSnapshot, restoreLayoutSnapshot, settleLayoutSnapshot, createFrame, addEmptyFrame, addFrameInBox, renameFrameNode, recolorFrameNode, fitFrameNode, deleteFrameAndContents, dissolveFrame, applyFrameMembership, sendNodesToFrame, setSelectedNodes, addSkillsNode, addSkillNode, addAgentNode, addPlanNode, addTaskNode, addContextNode, addCriticNode, addHumanGateNode, addTeamNode, addMusicNode, addFactoryNode, addFileNode, addRunNode,
+    addTerminalNode, addLaunchedTerminalNode, addAdoptedCellNode, addHostCellNode, addNoteNode, addShapeNode, addShapeNodes, addImageShapeNode, reorderNode, reorderNodesByIds, arrangeNodes, arrangeFrameMembers, retileFrameMembers, applyFrameGrid, applyFocusLayout, captureLayoutSnapshot, restoreLayoutSnapshot, settleLayoutSnapshot, createFrame, addEmptyFrame, addBoardFrame, addFrameInBox, renameFrameNode, recolorFrameNode, fitFrameNode, deleteFrameAndContents, dissolveFrame, applyFrameMembership, sendNodesToFrame, setSelectedNodes, addSkillsNode, addSkillNode, addAgentNode, addPlanNode, addTaskNode, addContextNode, addCriticNode, addHumanGateNode, addTeamNode, addMusicNode, addFactoryNode, addFileNode, addRunNode,
     morphNoteToTask,
     restoreShapeSnapshot,
     commitAgentDraw, applyDraftBatch, discardDraftBatch,

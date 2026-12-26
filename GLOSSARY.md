@@ -500,6 +500,17 @@ _Avoid_: GitHub board, GitHub project (GitHub Projects is a different product, n
 A named set of things that share one context, such as one feature or one analysis. On a CodeCanvas canvas it is a visible area that holds nodes of any kind (terminal, agent, browser, note, shape); it replaces the old shape-only group. In a Code workspace it holds panes, and opening it shows only its panes. A **Frame** only organises: it does not make its agents work together (that idea was rejected as **Swarm**).
 _Avoid_: Space, Section, Group, context group, region, area, team
 
+**Board**:
+A **Frame** to draw in (`data.board`), added with "Add → Board". It opens empty with no placeholder, always shows the tool rail, keeps the pen for the next stroke, and owns what is drawn while it is in Focus. It holds shapes only: a window or another Frame never goes in it, a window added from it opens in the nearest other Frame, and nothing outside it shows while it is in Focus. It is plain dark paper in every theme, so ink stays readable. In Focus the Board itself is never selected, moved or deleted: only what is drawn on it. It counts toward the four-Frame limit; an empty Frame is turned into the Board instead of adding one.
+_Avoid_: whiteboard, draw mode
+
+**Shape Group**:
+Drawn shapes that are picked, moved, resized (in proportion, from a corner), copied and deleted as one (`data.shapeGroups`, outermost first), made with ⌘G on a **Board** or anywhere on the Canvas. A group can hold a group. A double-click goes into it, Escape comes out, ⇧⌘G takes it apart. It is not a **Frame**: ⌘G on a selection with any other node still makes a Space.
+
+**Board Agent**:
+The agent a **Board** has for itself: a panel (tool rail button, or `I`), never a node on the canvas. It answers with words, or with one drawing that waits as a draft until the user applies it, discards it or asks for something else. A Board has one conversation, kept as a hidden strict Chat thread per runner (Claude or Codex); every tool request is declined, so it can only draw and talk.
+_Avoid_: board bot, design mode, canvas agent
+
 **Split** (Code):
 An unnamed Code **Frame**: panes side by side on one screen, made by splitting (⌘D, ⌘K, the add menu). The rail draws it as one line of its panes, with no name or colour; down to one pane, it dissolves.
 _Avoid_: pane group, tab group

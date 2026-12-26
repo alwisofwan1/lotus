@@ -9,7 +9,7 @@ describe("CanvasPage Frames wiring (LOT2-122)", () => {
 
   it("decides membership on drag stop through the membership service, for any node kind", () => {
     expect(source).toMatch(/handleShapeNodeDragStop = useCallback\(\(_evt: unknown, node: Node, dragged\?: Node\[\]\) => \{\s*commitFrameDrop\(/);
-    expect(source).toMatch(/membershipChangesForDrop\(nodesLatestRef\.current, dragged/);
+    expect(source).toMatch(/membershipChangesForDrop\(nodesLatestRef\.current, withGroupMates\(dragged/);
   });
 
   it("lights the target Frame while dragging", () => {

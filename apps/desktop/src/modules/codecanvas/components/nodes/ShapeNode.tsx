@@ -1,5 +1,6 @@
 "use client";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useIsBoxedShape } from "../../services/canvas-shape-group-store";
 import { createPortal } from "react-dom";
 import { Handle, NodeResizer, Position, useReactFlow, type NodeProps } from "@xyflow/react";
 import rough from "roughjs";
@@ -164,7 +165,8 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected, width = 0
   const isImageShape = shape === "image";
   const resolvedImage = useResolvedShapeImage(isImageShape ? imageAssetUri : undefined);
   const shortcut = useFormatShortcut();
-  const showOwnHandles = !!selected;
+  const boxed = useIsBoxedShape(id); // its group's one box stands for it
+  const showOwnHandles = !!selected && !boxed;
   // Key the rough geometry on stroke/fill fields only — NOT the whole style object — so a
   // high-frequency opacity drag (applied via CSS below) never regenerates the hand-drawn paths.
   const roughSig = roughStyleSignature(style);
@@ -382,7 +384,7 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected, width = 0
   return (
     <div
       ref={rootRef}
-      className={`canvas-shape-node${selected ? " selected" : ""}`}
+      className={`canvas-shape-node${selected ? " selected" : ""}${boxed ? " group-member" : ""}`}
       data-shape={shape}
       style={{ width: "100%", height: "100%", opacity: (style?.opacity ?? 100) / 100 }}
       onDoubleClick={editable || isPath ? handleDoubleClick : undefined}

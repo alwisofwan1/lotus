@@ -5,6 +5,9 @@ import type { MutableRefObject } from "react";
 import type { Node, ReactFlowInstance } from "@xyflow/react";
 import { getTerminalActivity } from "@/modules/codespace/services/terminal-activity-registry";
 import type { FrameActions } from "../components/nodes/frame-actions-context";
+import { boardBlockReason } from "../services/canvas-board-space";
+import { boardAddRule, windowSpaceFor } from "../services/canvas-board-rules";
+import { useAddBoard, useFollowNewSpace } from "./useAddBoard";
 import { canvasFrameDropStore } from "../services/canvas-frame-drop-store";
 import { canvasFrameNoticeStore } from "../services/canvas-frame-notice-store";
 import { pickFrameSuggestion, readDismissedSuggestions, writeDismissedSuggestions } from "../services/canvas-frame-suggestion";
@@ -31,6 +34,7 @@ import {
   type MembershipChange,
 } from "../services/canvas-frames";
 import type { AgentStatusSnapshot } from "../services/agent-status-registry";
+import { forgetBoardConversation } from "../services/board-agent/board-agent-chat";
 import type { CanvasCommand, CanvasCommandResult } from "../services/commands/canvas-command";
 import { buildSpawnFirstAgentDefinition } from "../services/spawn-first-agent";
 import { currentNamePool } from "@/lib/agent-naming";
@@ -54,6 +58,7 @@ interface FrameUiDeps {
   sendNodesToFrame: (ids: readonly string[], frameId: string | undefined) => Pick<FrameMoveResult, "changes"> & { undo: () => void };
   createFrame: (ids: string[], seed?: FrameSeed) => string | null;
   addEmptyFrame: (centre: { x: number; y: number }) => string | null;
+  addBoardFrame: (centre: { x: number; y: number }, into?: string) => string | null;
   addFrameInBox: (box: { x: number; y: number; w: number; h: number }) => string | null;
   renameFrameNode: FrameActions["rename"];
   recolorFrameNode: FrameActions["recolor"];
@@ -80,7 +85,7 @@ interface FrameUiDeps {
 export function useCanvasFrameUi(deps: FrameUiDeps) {
   const {
     nodes, nodesLatestRef, focusFrame, activateFrame, liveAgentStatuses, applyFrameMembership, sendNodesToFrame, createFrame,
-    addEmptyFrame, addFrameInBox, renameFrameNode, recolorFrameNode, fitFrameNode, dissolveFrame, deleteFrameAndContents,
+    addEmptyFrame, addBoardFrame, addFrameInBox, renameFrameNode, recolorFrameNode, fitFrameNode, dissolveFrame, deleteFrameAndContents,
     spawnCentreRef, runCanvasCommand, teamLabel, undoHistory, clearHistory, resetTerminal, onToolDone, frameCommandRef,
   } = deps;
 
@@ -177,6 +182,7 @@ export function useCanvasFrameUi(deps: FrameUiDeps) {
       }
       if (command.kind === "move-to-frame") {
         if (!moveIntoFrameWithToast(command.nodeIds, command.frameId)) {
+          if (command.frameId && boardAddRule(current, command.frameId)) return { error: "A board holds drawings only." };
           return { error: command.frameId ? "Already in that Space." : "Not in a Space." };
         }
         return {};
@@ -215,6 +221,8 @@ export function useCanvasFrameUi(deps: FrameUiDeps) {
   const [requestedDeleteTarget, setFrameDeleteTarget] = useState<string | null>(null);
   // The Frame vanishing (undo, agent) while the dialog is open closes it: no target, no dialog.
   const frameDeleteTarget = requestedDeleteTarget && nodes.some((n) => n.id === requestedDeleteTarget) ? requestedDeleteTarget : null;
+  const addBoard = useAddBoard({ nodes, nodesLatestRef, addBoardFrame, spawnCentreRef });
+  const followNewSpace = useFollowNewSpace(nodes);
   // Every title-tab action is an interaction with that Frame, so it becomes the active one (decision 36).
   const frameActions = useMemo<FrameActions>(() => ({
     rename: (frameId, title) => { activateFrame(frameId); renameFrameNode(frameId, title); },
@@ -222,7 +230,19 @@ export function useCanvasFrameUi(deps: FrameUiDeps) {
     fit: (frameId) => { activateFrame(frameId); fitFrameNode(frameId); },
     deleteKeepMembers: (frameId) => dissolveFrame([frameId]),
     requestDeleteWithContents: setFrameDeleteTarget,
-    spawn: (frameId, kind, options) => {
+    boardBlock: (frameId) => boardBlockReason(nodesLatestRef.current, frameId),
+    addRule: (frameId) => boardAddRule(nodesLatestRef.current, frameId),
+    spawn: (fromFrameId, kind, options) => {
+      if (kind === "board") {
+        addBoard(fromFrameId);
+        return;
+      }
+      // From a Board, a window opens in the nearest other Space (or a new one), and the view goes with it.
+      const home = windowSpaceFor(nodesLatestRef.current, fromFrameId);
+      const frameId = home ?? addEmptyFrame(spawnCentreRef.current?.() ?? { x: 0, y: 0 });
+      if (!frameId) return;
+      if (!home) followNewSpace(frameId);
+      else if (home !== fromFrameId) goToFrame(home);
       activateFrame(frameId);
       if (kind === "terminal" || kind === "note" || kind === "context") {
         runCanvasCommand({ kind: "create-node", nodeType: kind, frameId });
@@ -241,7 +261,7 @@ export function useCanvasFrameUi(deps: FrameUiDeps) {
         options: { teamLabel, frameId },
       });
     },
-  }), [activateFrame, renameFrameNode, recolorFrameNode, fitFrameNode, dissolveFrame, runCanvasCommand, teamLabel, nodesLatestRef]);
+  }), [activateFrame, renameFrameNode, recolorFrameNode, fitFrameNode, dissolveFrame, runCanvasCommand, teamLabel, nodesLatestRef, addBoard, addEmptyFrame, spawnCentreRef, followNewSpace, goToFrame]);
   // What would actually stop: agents with a live session, terminals executing something.
   const liveSessions = useMemo<LiveSessions>(() => {
     const byId = new Map(liveAgentStatuses.map((s) => [s.id, s.status]));
@@ -266,6 +286,7 @@ export function useCanvasFrameUi(deps: FrameUiDeps) {
     // Sessions ended: nothing left for Undo to bring back, so the history is dropped too. Only once the removal
     // has landed: the members close one by one, and clearing first left the Frame's own removal on the stack.
     void Promise.resolve(deleteFrameAndContents(frameDeleteTarget)).finally(clearHistory);
+    forgetBoardConversation(frameDeleteTarget);
   }, [frameDeleteTarget, deleteFrameAndContents, clearHistory, resetTerminal, liveSessions, nodesLatestRef]);
   const deleteFrameOnly = useCallback(() => {
     if (!frameDeleteTarget) return;

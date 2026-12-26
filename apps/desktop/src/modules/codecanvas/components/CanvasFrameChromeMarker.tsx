@@ -42,12 +42,14 @@ function CanvasSpaceFocusMarker() {
     const raw = s.nodeLookup.get(frameId)?.data?.colorId;
     return frameColorOf(typeof raw === "string" ? raw : undefined).id;
   });
+  const board = useStore((s) => (frameId ? s.nodeLookup.get(frameId)?.data?.board === true : false));
   return (
     <Panel
       position="top-left"
       className="canvas-space-focus-marker"
       data-space-focus={frameId ? "on" : "off"}
       data-space-color={colorId ?? undefined}
+      data-space-board={board ? "true" : undefined}
       aria-hidden
     />
   );

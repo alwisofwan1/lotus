@@ -4,7 +4,7 @@ import type { MutableRefObject } from "react";
 import type { Node, ReactFlowInstance } from "@xyflow/react";
 import { ARRANGE_ANIM_MS } from "../services/canvas-arrange";
 import { canvasActiveFrameStore, nearestFrameId, resolveActiveFrameId } from "../services/canvas-active-frame";
-import { frameBounds } from "../services/canvas-frame-switcher";
+import { untiledFrameBounds } from "../services/canvas-board-space";
 import { canvasFrameRetileStore } from "../services/canvas-frame-retile-store";
 import { canvasFrameOverviewStore } from "../services/canvas-frame-overview-store";
 import { planFrameRetile, type FrameFocusRecord, type RetileIntent } from "../services/canvas-frame-retile";
@@ -105,7 +105,7 @@ export function useCanvasFrameFocus(deps: Deps) {
       // Nothing to tile: fit the Frame box itself, still without padding. The glide's end state is the
       // camera target, so it is read once the glide settles (until then the Frame does not count as focused).
       focusRef.current = { frameId, viewport: null, settledAt: Infinity };
-      void Promise.resolve(flow.fitBounds(frameBounds(frame), { padding: 0, duration })).then(() => {
+      void Promise.resolve(flow.fitBounds(untiledFrameBounds(d.nodesRef.current, frame), { padding: 0, duration })).then(() => {
         if (focusTokenRef.current !== token) return;
         focusRef.current = { frameId, viewport: flow.getViewport(), settledAt: 0 };
       });

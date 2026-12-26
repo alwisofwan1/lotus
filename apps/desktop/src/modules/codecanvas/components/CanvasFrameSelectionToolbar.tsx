@@ -7,6 +7,8 @@ interface Props {
   /** The selected nodes the toolbar floats above (Frames excluded by the caller). */
   nodeIds: string[];
   onCreateFrame: () => void;
+  /** Only drawn shapes are selected: ⌘G groups those (useShapeGroups), so the Space button does not claim it. */
+  onlyShapes?: boolean;
 }
 
 /**
@@ -18,17 +20,17 @@ interface Props {
  * occlusion-exempt: a small toolbar anchored to the selection (NodeToolbar), not a modal or a layer
  * over the canvas; it may sit above a Canvas Browser Node it belongs to.
  */
-export function CanvasFrameSelectionToolbar({ nodeIds, onCreateFrame }: Props) {
+export function CanvasFrameSelectionToolbar({ nodeIds, onCreateFrame, onlyShapes = false }: Props) {
   const shortcut = useFormatShortcut();
   if (nodeIds.length < 2) return null;
   return (
     <NodeToolbar nodeId={nodeIds} isVisible position={Position.Top} offset={14} className="nodrag nopan">
       <div className="canvas-frame-selbar" role="toolbar" aria-label="Selection" data-testid="frame-selection-toolbar">
         <span className="canvas-frame-selbar-count">{`${nodeIds.length} selected`}</span>
-        <button type="button" className="canvas-frame-selbar-btn" onClick={onCreateFrame} title={`Group the selection into a Space (${shortcut("⌘G")})`}>
+        <button type="button" className="canvas-frame-selbar-btn" onClick={onCreateFrame} title={`Group the selection into a Space${onlyShapes ? "" : ` (${shortcut("⌘G")})`}`}>
           <SquareDashed size={14} aria-hidden="true" />
           Space
-          <kbd>{shortcut("⌘G")}</kbd>
+          {onlyShapes ? null : <kbd>{shortcut("⌘G")}</kbd>}
         </button>
       </div>
     </NodeToolbar>

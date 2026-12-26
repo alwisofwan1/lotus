@@ -1,7 +1,7 @@
 import type { Node } from "@xyflow/react";
 import { GRID_GAP, isTiledCanvasNode, soloHeightRatio, splitIntoSlots } from "./canvas-arrange";
 import { frameBoxOf } from "./canvas-frame-space";
-import { frameMembers, isFrameNode } from "./canvas-frames";
+import { frameMembers, isBoardFrame, isFrameNode } from "./canvas-frames";
 import { normalizeFrameSplit, type FrameSplit } from "./canvas-frame-split-data";
 
 export { normalizeFrameSplit, type FrameSplit } from "./canvas-frame-split-data";
@@ -75,7 +75,7 @@ export interface SplitRow {
  */
 export function liveSplitRows(nodes: readonly Node[], frameId: string): SplitRow[] {
   const frame = nodes.find((n) => n.id === frameId && isFrameNode(n));
-  if (!frame) return [];
+  if (!frame || isBoardFrame(frame)) return [];
   const split = frameSplitOf(frame);
   // Minimized panes (Space Focus, canvas-space-minimize.ts) are out of the split: no grip, no divider.
   const minimized = new Set(split?.minimized ?? []);

@@ -56,5 +56,7 @@
 @import "./dock-factory.css";
 @import "./dock-small-apps.css";
 @import "./canvas-space-split.css";
+@import "./canvas-board-ground.css";
+@import "./canvas-board-agent.css";
 @import "./note-glass.css";
 @import "./pane-header.css";

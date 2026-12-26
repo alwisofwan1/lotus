@@ -16,7 +16,9 @@ import { attachPaneDrag, type PaneDragLive } from "../services/space-pane-drag/p
 export function CanvasSpacePaneDrag() {
   const frameId = useSpaceFocusFrameId();
   const paused = useSpaceSplitPaused();
-  return frameId && !paused ? <PaneDrag frameId={frameId} /> : null;
+  // A Board is not a split: its panes are dragged freely, by React Flow.
+  const board = useStore((s) => (frameId ? s.nodeLookup.get(frameId)?.data?.board === true : false));
+  return frameId && !paused && !board ? <PaneDrag frameId={frameId} /> : null;
 }
 
 function PaneDrag({ frameId }: { frameId: string }) {

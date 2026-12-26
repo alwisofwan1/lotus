@@ -2,7 +2,7 @@ import type { Node } from "@xyflow/react";
 import { arrangeNodeSet, isTiledCanvasNode, type ArrangeBox } from "./canvas-arrange";
 import { FRAME_LABEL_INSET, FRAME_TAB_STRIP } from "./canvas-frame-geometry";
 import { frameBoxOf } from "./canvas-frame-space";
-import { frameIdOf, frameMembers, framesInOrder } from "./canvas-frames";
+import { frameIdOf, frameMembers, framesInOrder, isBoardFrame } from "./canvas-frames";
 import type { LayoutBounds } from "./viewport/canvas-visible-frame";
 
 /**
@@ -64,8 +64,10 @@ export function frameGridLayout(nodes: readonly Node[], slot: { width: number; h
   // makes its column/row wider, so slots never overlap.
   const locals = frames.map((frame) => {
     const members = frameMembers(nodes, frame.id);
+    // A Board tiles nothing: every member keeps its place, as shapes do.
+    const isTiled = (n: Node) => !isBoardFrame(frame) && isTiledCanvasNode(n);
     // Members tile under the label band, so the Frame (band + tiles) still fills the slot.
-    const tiles = arrangeNodeSet(members.filter(isTiledCanvasNode), { fit: { width: slot.width, height: Math.max(1, slot.height - FRAME_LABEL_INSET) } });
+    const tiles = arrangeNodeSet(members.filter(isTiled), { fit: { width: slot.width, height: Math.max(1, slot.height - FRAME_LABEL_INSET) } });
     let gx = Infinity;
     let gy = Infinity;
     for (const b of tiles.values()) {
@@ -81,7 +83,7 @@ export function frameGridLayout(nodes: readonly Node[], slot: { width: number; h
       right = Math.max(right, placed.x + placed.width);
       bottom = Math.max(bottom, placed.y + placed.height);
     }
-    for (const s of members.filter((m) => !isTiledCanvasNode(m))) {
+    for (const s of members.filter((m) => !isTiled(m))) {
       const placed = { x: s.position.x - frame.position.x, y: s.position.y - frame.position.y, ...dimOf(s) };
       local.set(s.id, placed);
       right = Math.max(right, placed.x + placed.width);

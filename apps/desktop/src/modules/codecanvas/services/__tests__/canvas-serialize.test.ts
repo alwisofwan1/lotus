@@ -136,6 +136,12 @@ describe("toCanvasSnapshot", () => {
     expect(snap.nodes[0]).toMatchObject({ frameId: "fr-1" });
   });
 
+  it("keeps the groups of drawn shapes over a save and a load", () => {
+    const drawn: Node[] = [{ id: "g-1", type: "shape", position: { x: 0, y: 0 }, width: 100, height: 100, data: { shape: "rectangle", shapeGroups: ["out", "in"] } }];
+    const snap = toCanvasSnapshot({ id: "default", rootDir: "/app", nodes: drawn, edges: [], noteContent: new Map() });
+    expect(JSON.stringify(decodeCanvasSnapshot(JSON.parse(JSON.stringify(snap))))).toContain('"shapeGroups":["out","in"]');
+  });
+
   it("serializes a terminal node's cwd, terminalNumber, and assignedWorktree", () => {
     const snap = toCanvasSnapshot({ id: "default", rootDir: "/app", nodes, edges, noteContent: new Map() });
     expect(snap.nodes.find((n) => n.id === "term-1")).toMatchObject({

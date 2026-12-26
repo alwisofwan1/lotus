@@ -43,6 +43,8 @@ const tip = (tool: CanvasTool) => `${TOOLS[tool].label} — ${TOOLS[tool].shortc
 interface CanvasToolRailProps {
   activeTool: CanvasTool;
   onSelectTool: (tool: CanvasTool) => void;
+  /** Below the tools. */
+  children?: ReactNode;
 }
 
 /**
@@ -52,7 +54,7 @@ interface CanvasToolRailProps {
  * page and only change `activeTool`; the rail follows that prop, so a shortcut for a grouped tool
  * also becomes that group's last-used tool.
  */
-export const CanvasToolRail = memo(function CanvasToolRail({ activeTool, onSelectTool }: CanvasToolRailProps) {
+export const CanvasToolRail = memo(function CanvasToolRail({ activeTool, onSelectTool, children }: CanvasToolRailProps) {
   const railRef = useRef<HTMLElement>(null);
   // Browser nodes clip their native WebView around this rail so it never covers the tool buttons.
   useDockedOccluder(railRef);
@@ -193,6 +195,7 @@ export const CanvasToolRail = memo(function CanvasToolRail({ activeTool, onSelec
           renderGroup(slot.group)
         ),
       )}
+      {children}
     </nav>
   );
 });

@@ -1,0 +1,54 @@
+import {
+  createChatThread, deleteChatThread, interruptChatTurn, renameChatThread, resolveChatInteraction, savePastedAttachment, sendChatMessage, setChatStrictPermissions,
+} from "@/modules/chat/runtime/chat-runtime-client";
+import type { Attachment } from "@/modules/chat/domain/thread-event";
+import { getHomedir } from "@/lib/tauri-api";
+import { boardAgentStore, type BoardAgentRunner } from "./board-agent-store";
+
+/**
+ * The Board agent's talk with the Chat runtime. Each Board has its own Chat thread per agent. The thread is strict,
+ * like Live Voice's brain: it loads no user or project settings and the Chat rail does not list it.
+ */
+
+const starting = new Map<string, Promise<string>>();
+
+/** The Board's thread for this agent, made on first use. `cwd` null (a project on another machine) runs in the home folder. */
+export function boardThread(boardId: string, runner: BoardAgentRunner, cwd: string | null): Promise<string> {
+  const kept = boardAgentStore.get(boardId).threads[runner];
+  if (kept) return Promise.resolve(kept);
+  const key = `${boardId}:${runner}`;
+  const running = starting.get(key);
+  if (running) return running;
+  const start = (async () => {
+    // Codex may write inside its folder in the default mode, so it gets the read-only one. Claude asks first, and is told no.
+    const thread = await createChatThread({ cwd: cwd ?? (await getHomedir()), runner, permissionMode: runner === "codex" ? "plan" : "default" });
+    await setChatStrictPermissions(thread.id);
+    // A name of its own, so no title is written for a chat nobody sees listed.
+    await renameChatThread(thread.id, "Board");
+    boardAgentStore.update(boardId, (c) => ({ ...c, threads: { ...c.threads, [runner]: thread.id } }));
+    return thread.id;
+  })().finally(() => starting.delete(key));
+  starting.set(key, start);
+  return start;
+}
+
+export const sendBoardMessage = (threadId: string, text: string, requestId: string, attachments: readonly Attachment[]): Promise<void> =>
+  sendChatMessage(threadId, text, requestId, attachments);
+
+export const stopBoardAgent = interruptChatTurn;
+export const attachToBoardThread = savePastedAttachment;
+
+/** Whatever the agent asks leave for, or asks with a form, is answered here: the panel has no such cards. */
+export function declineBoardInteraction(threadId: string, interactionId: string, kind: string): Promise<void> {
+  const message = kind === "question"
+    ? "The user cannot pick options here. Ask one short question as plain text in your reply."
+    : "Not available on a Board. Put your drawing in a ```board block in your reply.";
+  return resolveChatInteraction(threadId, interactionId, { behavior: "deny", message });
+}
+
+/** The Board was deleted for good: its conversation goes too. */
+export function forgetBoardConversation(boardId: string): void {
+  for (const threadId of boardAgentStore.drop(boardId)) {
+    void deleteChatThread(threadId).catch((error: unknown) => console.warn("[board-agent] could not delete a Board's conversation", error));
+  }
+}

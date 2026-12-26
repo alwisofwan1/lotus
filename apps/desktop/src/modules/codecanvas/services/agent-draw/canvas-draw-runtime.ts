@@ -67,6 +67,8 @@ export interface DrawRuntimeContext {
   makeId: () => string;
   /** Width (px) of one line at the diagram font — for text-based diagram sizing. */
   measure: (text: string) => number;
+  /** See DrawPlanContext. */
+  maxOps?: number;
 }
 
 export interface DrawReceipt {

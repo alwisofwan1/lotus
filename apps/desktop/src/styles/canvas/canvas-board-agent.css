@@ -1,0 +1,134 @@
+/* The Board agent (mockups/canvas-board-agent.html): one surface at the bottom right that is only as tall as what
+   is in it, with no header and no inner lines. Colour is only for the agent itself: its pointer, its progress. */
+/* Opaque on purpose: a drawing can lie under the panel, and theme surfaces let it shine through the words. */
+.codecanvas-shell { --board-agent: #5fd0e6; --board-paper: #151419; --board-pop: #26252b; }
+.codecanvas-shell[data-canvas-mode="light"] { --board-agent: #0e8aa5; --board-paper: #fbf9f5; --board-pop: #fff; }
+
+.board-agent {
+  --board-fill: color-mix(in oklab, var(--canvas-text) 7%, transparent);
+  --board-soft: color-mix(in oklab, var(--canvas-text) 66%, transparent);
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 34;
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+  max-width: calc(100% - 78px);
+  max-height: calc(100% - 70px);
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--board-paper);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--canvas-text) 10%, transparent), 0 24px 60px -18px rgb(0 0 0 / 0.75);
+  color: var(--canvas-text);
+  font-size: 13px;
+  line-height: 1.4;
+  animation: board-agent-in 340ms var(--canvas-ease-out);
+}
+@keyframes board-agent-in { from { opacity: 0; transform: translateY(16px) scale(0.98); } }
+.board-agent button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.board-agent :is(button, textarea):focus-visible { outline: 2px solid var(--board-agent); outline-offset: 1px; }
+.board-agent textarea:focus-visible { outline: 0; }
+
+.board-agent .board-round { position: relative; display: grid; flex: none; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; color: var(--board-soft); }
+.board-agent .board-round:hover { background: var(--board-fill); color: var(--canvas-text); }
+.board-agent .board-agent-close { position: absolute; top: 12px; right: 10px; z-index: 2; width: 28px; height: 28px; background: var(--board-paper); }
+
+.board-thread { display: flex; flex-direction: column; gap: 18px; min-height: 0; overflow-y: auto; padding: 18px 18px 6px; scrollbar-width: none; }
+.board-thread:empty { display: none; }
+.board-thread::-webkit-scrollbar { display: none; }
+.board-thread > * { flex: none; }
+
+/* A drawing as a picture. */
+.board-picture { display: block; width: 100%; aspect-ratio: 16 / 10.4; border-radius: 12px; background: color-mix(in oklab, var(--canvas-text) 5%, transparent); transition: background 200ms; }
+.board-ink-line { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.board-picture .board-ink-line { stroke-width: 1.3; vector-effect: non-scaling-stroke; }
+.board-ink-word { opacity: 0.42; }
+.codecanvas-shell[data-canvas-mode="light"] .board-picture { background: #24232a; }
+
+.board-starters p { margin: 0 34px 14px 0; color: var(--board-soft); }
+.board-starters > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.board-starters button { padding: 0; color: var(--board-soft); font-size: 12px; text-align: left; }
+.board-starters button:hover { color: var(--canvas-text); }
+.board-starters .board-picture { margin-bottom: 7px; transition: transform 300ms var(--canvas-ease-out), background 200ms; }
+.board-starters button:hover .board-picture { transform: translateY(-3px); }
+.board-starters button:hover .board-picture, .board-turn-picture:enabled:hover .board-picture { background: color-mix(in oklab, var(--canvas-text) 10%, transparent); }
+:is(.board-starters, .board-turn[data-folded], .board-composer-ref) .board-ink-line { stroke-width: 0.9; }
+
+/* A turn: what was asked, the picture of it, one line. */
+.board-turn { display: grid; gap: 10px; animation: board-turn-in 300ms var(--canvas-ease-out); }
+@keyframes board-turn-in { from { opacity: 0; transform: translateY(8px); } }
+.board-turn h4 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; white-space: pre-wrap; }
+.board-turn:first-child h4 { margin-right: 34px; }
+.board-turn p { margin: 0; color: var(--board-soft); overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+.board-turn[data-old]:not([data-folded]) { gap: 4px; }
+.board-turn[data-old] h4, .board-turn[data-folded] h4 { font-size: 13px; font-weight: 500; }
+.board-turn .board-turn-picture { width: 100%; padding: 0; border-radius: 12px; }
+.board-turn-picture:disabled { cursor: default; }
+.board-turn[data-folded] { grid-template-columns: 62px 1fr; gap: 1px 12px; align-content: center; }
+.board-turn[data-folded] .board-turn-picture { grid-row: 1 / 3; grid-column: 1; }
+.board-turn[data-folded] .board-picture { border-radius: 8px; }
+.board-turn[data-folded] h4 { align-self: end; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.board-turn[data-folded] p { font-size: 12px; }
+.board-turn[data-gone] { opacity: 0.55; }
+.board-turn-thinking { animation: board-thinking 1.6s ease-in-out infinite; }
+@keyframes board-thinking { 50% { opacity: 0.45; } }
+.board-turn-actions { display: flex; gap: 8px; }
+.board-agent .board-turn-actions button { height: 34px; padding: 0 16px; border-radius: 17px; color: var(--board-soft); }
+.board-agent .board-turn-actions button:hover { background: var(--board-fill); color: var(--canvas-text); }
+.board-agent .board-turn-actions .board-turn-apply { flex: 1; background: var(--canvas-text); color: var(--board-paper); font-weight: 600; }
+.board-agent .board-turn-actions .board-turn-apply:hover { background: color-mix(in oklab, var(--canvas-text) 88%, transparent); color: var(--board-paper); }
+
+/* Composer: one row, one control that changes with the moment. */
+.board-composer { position: relative; flex: none; margin: 12px; border-radius: 24px; background: var(--board-fill); transition: background 200ms; }
+.board-composer:focus-within { background: color-mix(in oklab, var(--canvas-text) 10%, transparent); }
+.board-composer-row { display: flex; align-items: flex-end; gap: 2px; padding: 6px; }
+.board-composer textarea { flex: 1; min-width: 0; max-height: 120px; padding: 7px 4px 9px; border: 0; background: none; color: inherit; font: 400 14px/20px inherit; font-family: inherit; resize: none; scrollbar-width: none; }
+.board-composer textarea::placeholder { color: var(--board-soft); opacity: 1; }
+.board-composer-problem { margin: 0; color: var(--board-soft); }
+.board-composer > .board-composer-problem { padding: 10px 16px 0; }
+.board-composer-refs { display: flex; gap: 8px; padding: 10px 10px 0; }
+.board-composer-ref { position: relative; width: 76px; }
+.board-composer-ref :is(.board-picture, img) { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10.4; border-radius: 14px; object-fit: cover; }
+.board-agent .board-composer-ref button { position: absolute; top: -5px; right: -5px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border-radius: 50%; background: color-mix(in oklab, var(--board-paper) 76%, var(--canvas-text)); }
+.board-composer .board-send, .board-composer .board-stop { animation: board-pop 220ms var(--canvas-ease-out); }
+@keyframes board-pop { from { opacity: 0; transform: scale(0.6); } }
+.board-agent .board-composer .board-send { background: var(--canvas-text); color: var(--board-paper); }
+.board-agent .board-composer .board-stop { color: var(--canvas-text); }
+.board-stop > span { width: 10px; height: 10px; border-radius: 2.5px; background: currentColor; }
+.board-ring { position: absolute; inset: 0; width: 36px; height: 36px; rotate: -90deg; fill: none; stroke: color-mix(in oklab, var(--canvas-text) 14%, transparent); stroke-width: 2.5; }
+.board-ring circle + circle { stroke: var(--board-agent); stroke-linecap: round; stroke-dasharray: 100; transition: stroke-dashoffset 240ms linear; }
+.board-ring[data-waiting] { animation: board-spin 1.1s linear infinite; }
+@keyframes board-spin { to { transform: rotate(360deg); } }
+.board-who { position: relative; flex: none; }
+.board-agent .board-who > button { height: 36px; padding: 0 12px; border-radius: 18px; color: var(--board-soft); }
+.board-agent .board-who > button:hover { background: var(--board-fill); color: var(--canvas-text); }
+/* Fixed, so the panel's rounded edge does not cut it. */
+.board-who-menu { position: fixed; right: 24px; bottom: 78px; z-index: 40; width: 150px; padding: 6px; border-radius: 16px; background: var(--board-pop); box-shadow: 0 0 0 1px color-mix(in oklab, var(--canvas-text) 10%, transparent), 0 16px 40px -12px rgb(0 0 0 / 0.8); }
+.board-agent .board-who-menu button { display: flex; align-items: center; width: 100%; padding: 9px 10px; border-radius: 11px; text-align: left; }
+.board-agent .board-who-menu button:is(:hover, :focus-visible) { background: var(--board-fill); outline: 0; }
+.board-who-menu [aria-checked="true"]::after { content: ""; width: 7px; height: 7px; margin-left: auto; border-radius: 50%; background: var(--board-agent); }
+
+/* On the Board: the drawing as it is written, and the agent's pointer. */
+.board-live, .board-pointed { position: absolute; top: 0; left: 0; pointer-events: none; z-index: 5; }
+.board-live > svg { position: absolute; overflow: visible; opacity: 0.72; font-family: var(--canvas-normal); }
+.board-pointed { border: 1.5px solid var(--board-agent); border-radius: 8px; opacity: 0.8; }
+.board-cursor { position: absolute; top: 0; left: 0; transition: transform 240ms var(--canvas-ease-out); }
+.board-cursor svg { display: block; fill: var(--board-agent); stroke: #050506; stroke-width: 1.5; }
+.board-cursor b { position: absolute; top: 16px; left: 14px; padding: 2px 7px; border-radius: 7px; background: var(--board-agent); color: #06232a; font: 600 11.5px/1.4 var(--canvas-font-body, system-ui, sans-serif); white-space: nowrap; }
+
+/* The tool rail's button. */
+.canvas-tool-rail-rule { width: 18px; margin: 3px auto; border: 0; border-top: 1px solid var(--cc-chrome-border, rgb(255 255 255 / 0.12)); }
+.board-agent-rail-btn { position: relative; }
+.board-agent-rail-btn[data-attention]::after { content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--board-agent); }
+
+/* The zoom control makes room. The command bar and the style inspector step away: one place to type, and
+   the drawing stays in view. Both are back when the panel closes. */
+.codecanvas-shell .canvas-corner-panel { transition: opacity 220ms var(--canvas-ease-out), translate 320ms var(--canvas-ease-out), margin 320ms var(--canvas-ease-out); }
+.codecanvas-shell:has(.board-agent) .canvas-corner-panel { margin-right: 364px; }
+.codecanvas-shell:has(.board-agent) :is(.canvas-nl-bar:not(:has([data-voice], [data-target])), .canvas-inspector) { visibility: hidden; }
+/* A Board holds no Space, so a selection on it is not offered to become one. */
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-board]) .canvas-frame-selbar { display: none; }
+
+.codecanvas-shell[data-canvas-motion="off"] :is(.board-agent, .board-agent *, .board-cursor) { transition: none; animation: none; }
+@media (prefers-reduced-motion: reduce) { :is(.board-agent, .board-agent *, .board-cursor) { transition: none; animation: none; } }
