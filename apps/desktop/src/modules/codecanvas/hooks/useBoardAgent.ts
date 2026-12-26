@@ -119,7 +119,8 @@ export function useBoardAgent({ boardId, cwd, open, commit, apply, discard }: De
     const anchor = inBoardCoordinates(newest.drawing) ? now.current.origin
       : spot?.turnId === newest.id ? spot
         : anchorFor(newest.drawing, onBoard.map(nodeRect), { x: (free.x - camera.x) / camera.zoom, y: (free.y - camera.y) / camera.zoom, w: free.w / camera.zoom, h: free.h / camera.zoom });
-    const app = buildBoardDraw({ drawing: newest.drawing, boardId, anchor, removeIds, measure: measureBoardText, makeId: () => crypto.randomUUID() });
+    const replaced = onBoard.filter((n) => removeIds.includes(n.id));
+    const app = buildBoardDraw({ drawing: newest.drawing, boardId, anchor, replaced, measure: measureBoardText, makeId: () => crypto.randomUUID() });
     if ("error" in app) {
       console.warn("[board-agent] a drawing could not be placed", app.error);
       return;

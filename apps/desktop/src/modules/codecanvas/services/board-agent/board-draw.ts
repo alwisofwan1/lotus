@@ -1,6 +1,7 @@
 import type { Edge, Node } from "@xyflow/react";
 import { buildDrawApplication, STREAM_CLASS, type DrawApplication } from "../agent-draw/canvas-draw-runtime";
 import { frameIdOf } from "../canvas-frames";
+import { groupsOf } from "../canvas-shape-groups";
 import type { BoardConversation } from "./board-agent-store";
 import type { BoardContext } from "./board-prompt";
 import type { BoardDrawing } from "./board-reply";
@@ -78,12 +79,25 @@ export function anchorFor(drawing: BoardDrawing, taken: readonly Rect[], view: R
   return placeDrawing(size, taken, view);
 }
 
-/** The finished drawing as one draft: shapes that belong to the Board, and what they take the place of. */
+/**
+ * The groups the new shapes are in. A drawing is one group of its own, so it is picked and moved as one. A changed
+ * part goes where the shapes it replaces were, so half a drawing never falls out of its group.
+ */
+function groupsForDrawing(count: number, replaced: readonly Node[], makeId: () => string): string[] {
+  const [first = [], ...others] = replaced.map(groupsOf);
+  const differs = first.findIndex((id, i) => others.some((ids) => ids[i] !== id));
+  const shared = differs < 0 ? first : first.slice(0, differs);
+  if (shared.length > 0) return [...shared];
+  return count > 1 ? [makeId()] : [];
+}
+
+/** The finished drawing as one draft: one group of shapes on the Board, and what they take the place of. */
 export function buildBoardDraw(input: {
   drawing: BoardDrawing;
   boardId: string;
   anchor: { x: number; y: number };
-  removeIds: string[];
+  /** The shapes it takes the place of. */
+  replaced: readonly Node[];
   measure: MeasureText;
   makeId: () => string;
 }): DrawApplication | { error: string } {
@@ -92,13 +106,14 @@ export function buildBoardDraw(input: {
     { anchor: input.anchor, existingShapeIds: new Set(), makeId: input.makeId, measure: () => 0, maxOps: Infinity },
   );
   if ("error" in app) return app;
+  const shapeGroups = groupsForDrawing(app.nodes.length, input.replaced, input.makeId);
   // It was already seen being drawn, so it must not fade in a second time.
   const still = <T extends { className?: string }>(item: T): T => ({ ...item, className: item.className?.split(" ").filter((c) => c !== STREAM_CLASS).join(" ") });
   return {
     ...app,
-    nodes: app.nodes.map((n) => still({ ...n, data: { ...n.data, frameId: input.boardId } })),
+    nodes: app.nodes.map((n) => still({ ...n, data: { ...n.data, frameId: input.boardId, ...(shapeGroups.length > 0 ? { shapeGroups } : {}) } })),
     edges: app.edges.map(still),
-    removeIds: input.removeIds,
+    removeIds: input.replaced.map((n) => n.id),
   };
 }
 

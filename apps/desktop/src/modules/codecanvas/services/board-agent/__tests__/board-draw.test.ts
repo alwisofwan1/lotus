@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Node } from "@xyflow/react";
 import { applyDrawApplication, captureRestore, revertDraftBatch } from "../../agent-draw/canvas-draw-commit";
+import { groupsOf } from "../../canvas-shape-groups";
 import { boardAgentStore, type BoardConversation } from "../board-agent-store";
 import { boardContext, buildBoardDraw, cameraFor, drawingsOnBoard, placeDrawing, recordIds, replacedIds } from "../board-draw";
 import { askOf, wrapBoardAsk } from "../board-prompt";
@@ -11,8 +12,8 @@ const drawing = (more: Partial<BoardDrawing> = {}): BoardDrawing => ({ title: "D
 const conversation = (turns: BoardConversation["turns"], more: Partial<BoardConversation> = {}): BoardConversation => ({ runner: "claude", threads: {}, turns, ...more });
 const drawn = (...ids: string[]) => ({ batchId: "b", ids, state: "drawn" as const });
 let n = 0;
-const build = (d: BoardDrawing, removeIds: string[] = []) => {
-  const app = buildBoardDraw({ drawing: d, boardId: "board", anchor: { x: 50, y: 60 }, removeIds, measure: () => 10, makeId: () => `new${++n}` });
+const build = (d: BoardDrawing, replaced: Node[] = []) => {
+  const app = buildBoardDraw({ drawing: d, boardId: "board", anchor: { x: 50, y: 60 }, replaced, measure: () => 10, makeId: () => `new${++n}` });
   if ("error" in app) throw new Error(app.error);
   return app;
 };
@@ -38,9 +39,23 @@ describe("a drawing on the Board", () => {
     expect(build(drawing({ shapes: Array.from({ length: 100 }, () => drawing().shapes[0]) })).nodes).toHaveLength(100);
   });
 
+  it("is one group; a changed part joins the group of what it replaces", () => {
+    const two = drawing({ shapes: [drawing().shapes[0], drawing().shapes[0]] });
+    const groups = (replaced: Node[] = [], d = two) => build(d, replaced).nodes.map((x) => groupsOf(x));
+    const [first, second] = groups();
+    expect(first).toHaveLength(1);
+    expect(second).toEqual(first);
+    expect(groups([], drawing())).toEqual([[]]);
+
+    const member = (id: string, ...shapeGroups: string[]): Node => ({ ...node(id), data: { ...node(id).data, shapeGroups } });
+    expect(groups([member("a", "page", "card"), member("b", "page")], drawing())).toEqual([["page"]]);
+    expect(groups([member("a", "one"), member("b", "two")])[0]).not.toContain("one");
+    expect(groups([member("a", "one"), member("b", "two")])[0]).toHaveLength(1);
+  });
+
   it("gives back what it replaced when it is discarded", () => {
     const before = [node("a"), node("b", 200)];
-    const app = build(drawing({ replace: "D1" }), ["a"]);
+    const app = build(drawing({ replace: "D1" }), [before[0]]);
     const restore = captureRestore(before, [], app);
     const after = applyDrawApplication(before, [], app);
     expect(after.nodes.map((x) => x.id)).toEqual(["b", ...app.createdIds]);
