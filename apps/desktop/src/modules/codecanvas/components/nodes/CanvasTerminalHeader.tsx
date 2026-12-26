@@ -22,6 +22,8 @@ export interface CanvasTerminalHeaderProps {
   onKill: () => void;
   onFocus?: () => void;
   onRename?: (label: string) => void;
+  /** The rename ended from the keyboard (Enter or Escape), so the keyboard is free again. */
+  onRenameEnd?: () => void;
 }
 
 /**
@@ -39,6 +41,7 @@ export const CanvasTerminalHeader = memo(function CanvasTerminalHeader({
   onKill,
   onFocus,
   onRename,
+  onRenameEnd,
 }: CanvasTerminalHeaderProps) {
   const displayName = terminalDisplayName({ label, terminalNumber });
   const [editing, setEditing] = useState(false);
@@ -46,8 +49,19 @@ export const CanvasTerminalHeader = memo(function CanvasTerminalHeader({
   const [renameError, setRenameError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const endedByKeyRef = useRef(false);
+  const onRenameEndRef = useRef(onRenameEnd);
   useEffect(() => {
-    if (!editing) return;
+    onRenameEndRef.current = onRenameEnd;
+  });
+
+  useEffect(() => {
+    if (!editing) {
+      // After the input is gone: focusing earlier would blur it, and a blur saves the draft.
+      if (endedByKeyRef.current) onRenameEndRef.current?.();
+      endedByKeyRef.current = false;
+      return;
+    }
     inputRef.current?.focus();
     inputRef.current?.select();
   }, [editing]);
@@ -67,6 +81,7 @@ export const CanvasTerminalHeader = memo(function CanvasTerminalHeader({
   const commitRename = useCallback(() => {
     const next = normalizeTerminalLabel(draft);
     if (!next) {
+      endedByKeyRef.current = false;
       setRenameError("Enter a terminal name");
       inputRef.current?.focus();
       return;
@@ -94,6 +109,7 @@ export const CanvasTerminalHeader = memo(function CanvasTerminalHeader({
       ref={inputRef}
       className="cth-name-input ph-name-input nodrag"
       aria-label="Terminal name"
+      data-own-escape
       aria-invalid={renameError ? true : undefined}
       title={renameError ?? undefined}
       value={draft}
@@ -107,9 +123,11 @@ export const CanvasTerminalHeader = memo(function CanvasTerminalHeader({
         event.stopPropagation();
         if (event.key === "Enter") {
           event.preventDefault();
+          endedByKeyRef.current = true;
           commitRename();
         } else if (event.key === "Escape") {
           event.preventDefault();
+          endedByKeyRef.current = true;
           cancelRename();
         }
       }}

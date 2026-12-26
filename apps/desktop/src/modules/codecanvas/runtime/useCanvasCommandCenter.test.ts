@@ -2,6 +2,7 @@ import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { reloadEmbeddedBrowserPreview } from "@/lib/tauri/browser-preview";
 import { openAddress, tabsOf } from "@/modules/browser/store/preview-tabs-store";
+import { hasTerminalKeyboardRequest } from "../services/terminal/terminal-keyboard-request";
 import { useCanvasCommandCenter, type CanvasCommandCenterOptions } from "./useCanvasCommandCenter";
 import { resetCanvasBehaviorStoreForTests, setCanvasBehaviorSetting } from "../hooks/useCanvasBehaviorSettings";
 import type { AgentDefinition, CanvasSkillPreview, SmartConvertDraft } from "../types/canvas";
@@ -451,6 +452,7 @@ describe("useCanvasCommandCenter", () => {
 
     expect(options.patchNodeData).toHaveBeenCalledWith("term-1", { runtimePaneId: "canvas:project:term-1:recover:1234" });
     expect(options.focusNode).toHaveBeenCalledWith("term-1");
+    expect(hasTerminalKeyboardRequest("term-1")).toBe(true);
     nowSpy.mockRestore();
   });
 });

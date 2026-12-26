@@ -889,6 +889,8 @@ export function useLegacyTerminalRuntime({
     let suggestionLayoutRaf: number | null = null;
     let fitRaf: number | null = null;
 
+    // `cwd` is where the shell started; this follows its `cd` (file links, folder trust).
+    let liveCwd = cwd;
     let inlineInput = "";
     let activeSuggestionRemainder = "";
     const hiddenOutputBuffer = hiddenOutputBufferFactoryRef.current?.()
@@ -1076,7 +1078,7 @@ export function useLegacyTerminalRuntime({
 
         term.open(containerRef.current);
         const addons = await loadTerminalAddons(term, () => disposed, {
-          cwd,
+          get cwd() { return liveCwd; },
           onLinkContextMenu: (payload) => {
             const rect = containerRef.current?.getBoundingClientRect() ?? null;
             openLinkContextMenu(payload, rect);
@@ -1203,7 +1205,6 @@ export function useLegacyTerminalRuntime({
       }
 
       let trustPromptSeen = false;
-
       const handleRuntimeOutput = (data: string) => {
         if (disposed) return;
 
@@ -1212,8 +1213,8 @@ export function useLegacyTerminalRuntime({
           data,
           paneRuntimeState: paneRuntime.getSnapshot().state,
           trustPromptSeen,
-          cwd,
-          cwdTrusted: getTrustedTerminalDirs().has(cwd),
+          cwd: liveCwd,
+          cwdTrusted: getTrustedTerminalDirs().has(liveCwd),
           hasActiveSuggestionRemainder: Boolean(activeSuggestionRemainder),
         });
         trustPromptSeen = result.nextTrustPromptSeen;
@@ -1227,11 +1228,10 @@ export function useLegacyTerminalRuntime({
         }
 
         for (const nextCwd of result.cwdUpdates) {
+          liveCwd = nextCwd;
           onCurrentDirectoryChangeRef.current?.(nextCwd);
         }
-        for (const event of result.osc133Events) {
-          noteTerminalCommandBoundary(paneId, event);
-        }
+        result.osc133Events.forEach((event) => noteTerminalCommandBoundary(paneId, event));
         if (result.visibleData) {
           noteTerminalOutputChunk(paneId, result.visibleData);
         }
@@ -1240,7 +1240,7 @@ export function useLegacyTerminalRuntime({
           trustTimer = setTimeout(() => writeRuntimeSession(paneId, autoTrustResponse), 80);
         }
         if (result.rememberTrustedCwd) {
-          rememberTrustedTerminalDir(cwd);
+          rememberTrustedTerminalDir(liveCwd);
         }
         if (result.resizeAfterTrust) {
           outputResizeTimer = setTimeout(() => {

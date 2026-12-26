@@ -1,6 +1,6 @@
 "use client";
 import { memo, useCallback, useMemo, useState } from "react";
-import type { KeyboardEvent, SyntheticEvent } from "react";
+import type { KeyboardEvent, MouseEvent, SyntheticEvent } from "react";
 import { SshLinkStrip, holdsInput } from "@/modules/workspace-shell/components/SshLinkStrip";
 import { HostOfferStrip } from "@/modules/managed-host/HostOfferStrip";
 import type { NodeProps } from "@xyflow/react";
@@ -92,6 +92,7 @@ export const TerminalNode = memo(function TerminalNode({ id, data, selected }: N
     searchVisible,
     openSearch,
     closeSearch,
+    focusTerminal,
     link,
     sessionId,
   } = useCanvasTerminalNode({
@@ -140,6 +141,15 @@ export const TerminalNode = memo(function TerminalNode({ id, data, selected }: N
     }
   }, [openSearch]);
 
+  // The xterm sits inside a small inset. A press on that edge belongs to the terminal too; without
+  // preventDefault the browser would move the focus to the page right after this handler.
+  const handleMouseDown = useCallback((e: MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || !(e.target instanceof Element)) return;
+    if (e.target.closest(".xterm, button, input, a, [role='status']")) return;
+    e.preventDefault();
+    focusTerminal();
+  }, [focusTerminal]);
+
   return (
     <CanvasNodeFrame
       kind="terminal"
@@ -163,6 +173,7 @@ export const TerminalNode = memo(function TerminalNode({ id, data, selected }: N
             else onClose?.(id);
           }}
           onRename={dispatchCommand || onLabelChange ? handleLabelChange : undefined}
+          onRenameEnd={focusTerminal}
           onFocus={dispatchCommand ? () => dispatchCommand({ kind: "focus-node", nodeId: id }) : undefined}
         />
       }
@@ -178,6 +189,7 @@ export const TerminalNode = memo(function TerminalNode({ id, data, selected }: N
         data-canvas-command-delivery-target={id}
         data-terminal-glass={glass ? "on" : undefined}
         onKeyDown={handleKeyDown}
+        onMouseDown={handleMouseDown}
         onPointerDown={(e) => e.stopPropagation()}
         data-link-held={linkHeld ? "true" : undefined}
         onKeyDownCapture={holdInput}

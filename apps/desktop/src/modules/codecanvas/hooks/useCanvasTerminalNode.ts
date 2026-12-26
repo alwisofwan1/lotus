@@ -11,6 +11,12 @@ import { tmuxSessionFor } from "@/modules/codecanvas/services/remote-host";
 import { getActiveProjectLocation } from "@/modules/codecanvas/services/canvas-active-project";
 import { machineKey } from "@/modules/codecanvas/services/machine";
 import { getCanvasBehaviorSettings } from "./useCanvasBehaviorSettings";
+import { isTerminalKeyTarget } from "@/modules/codecanvas/services/canvas-keyboard-guard";
+import {
+  clearTerminalKeyboardRequest,
+  hasTerminalKeyboardRequest,
+  isWritingInField,
+} from "@/modules/codecanvas/services/terminal/terminal-keyboard-request";
 import { useLinkStrip, type LinkStrip } from "@/modules/workspace-shell/components/SshLinkStrip";
 import type { TerminalRuntimeStatus } from "@/modules/codespace/services/terminal-session-registry";
 import {
@@ -64,10 +70,15 @@ export interface UseCanvasTerminalNodeResult {
   searchVisible: boolean;
   openSearch: () => void;
   closeSearch: () => void;
+  /** Put the keyboard in this terminal. */
+  focusTerminal: () => void;
   /** A remote node's link to its machine (plans/ssh-pane-durability, phase 3). */
   link: LinkStrip;
   sessionId: string | null;
 }
+
+/** How often a new terminal checks whether it can take the keyboard yet. */
+const KEYBOARD_CLAIM_INTERVAL_MS = 50;
 
 /** canvas:default scopes all canvas PTYs out of the CodeSpace fleet snapshot. */
 const CANVAS_WORKSPACE_ID = "canvas:default";
@@ -97,6 +108,13 @@ export function useCanvasTerminalNode({
   const [activity, setActivity] = useState<TerminalActivity>("idle");
   const [currentCwd, setCurrentCwd] = useState(cwd);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  // The folder the shell STARTS in, held for the life of the runtime pane. `cwd` follows every `cd`
+  // (the node persists it), and the runtime rebuilds its xterm when its cwd changes, so passing the
+  // live value on dropped the keyboard after each `cd`. A restart gets a new pane id, and with it
+  // the last folder.
+  const [spawn, setSpawn] = useState({ paneId: runtimePaneId, cwd });
+  const spawnCwd = spawn.paneId === runtimePaneId ? spawn.cwd : cwd;
+  if (spawn.paneId !== runtimePaneId) setSpawn({ paneId: runtimePaneId, cwd });
   // A dropped plain `ssh -t` node already gets the "Terminal exited" recovery, so no red strip.
   const link = useLinkStrip(sessionId, false);
 
@@ -126,19 +144,19 @@ export function useCanvasTerminalNode({
       // only honest thing a canvas node can do with it: opening a shell would leave the cell where
       // it was and draw an empty prompt next to it.
       if (adoptedPaneId) {
-        return remoteArgv(projectLocation, ["tmux", "attach", "-t", tmuxSessionFor(adoptedPaneId)], cwd);
+        return remoteArgv(projectLocation, ["tmux", "attach", "-t", tmuxSessionFor(adoptedPaneId)], spawnCwd);
       }
-      return buildSshCommand({ target: projectLocation, remoteCwd: cwd });
+      return buildSshCommand({ target: projectLocation, remoteCwd: spawnCwd });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- remoteKey stands in for the machine
-    [remoteKey, cwd, adoptedPaneId, launchKey],
+    [remoteKey, spawnCwd, adoptedPaneId, launchKey],
   );
 
-  const { containerRef, helperTextareaRef } = useLegacyTerminalRuntime({
+  const { containerRef, helperTextareaRef, focus: focusTerminal } = useLegacyTerminalRuntime({
     active,
     workspaceId: runtimeScope,
     paneId: runtimePaneId,
-    cwd: projectLocation ? "" : cwd,
+    cwd: projectLocation ? "" : spawnCwd,
     terminalCommand,
     // An account id names a folder on this desktop; a remote project's PTY is ssh.
     claudeAccount: projectLocation ? undefined : claudeAccount,
@@ -162,7 +180,38 @@ export function useCanvasTerminalNode({
   const openSearch = useCallback(() => {
     if (searchAPI) setSearchVisible(true);
   }, [searchAPI]);
-  const closeSearch = useCallback(() => setSearchVisible(false), []);
+  const closeSearch = useCallback(() => {
+    setSearchVisible(false);
+    focusTerminal();
+  }, [focusTerminal]);
+
+  // Opened or restarted by the user: take the keyboard as soon as the xterm exists.
+  useEffect(() => {
+    if (!hasTerminalKeyboardRequest(id)) return;
+    // Working in another terminal since then: the user has moved on, leave the keyboard there.
+    const onUse = (event: Event) => {
+      if (isTerminalKeyTarget(event.target)) clearTerminalKeyboardRequest(id);
+    };
+    window.addEventListener("keydown", onUse, true);
+    window.addEventListener("pointerdown", onUse, true);
+    const timer = setInterval(() => {
+      if (!hasTerminalKeyboardRequest(id)) {
+        clearInterval(timer);
+        return;
+      }
+      const input = helperTextareaRef.current;
+      if (!input || isWritingInField()) return;
+      focusTerminal();
+      if (document.activeElement !== input) return;
+      clearTerminalKeyboardRequest(id);
+      clearInterval(timer);
+    }, KEYBOARD_CLAIM_INTERVAL_MS);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("keydown", onUse, true);
+      window.removeEventListener("pointerdown", onUse, true);
+    };
+  }, [focusTerminal, helperTextareaRef, id, runtimePaneId]);
 
   return {
     containerRef: containerRef as React.Ref<HTMLDivElement>,
@@ -176,5 +225,6 @@ export function useCanvasTerminalNode({
     sessionId,
     openSearch,
     closeSearch,
+    focusTerminal,
   };
 }

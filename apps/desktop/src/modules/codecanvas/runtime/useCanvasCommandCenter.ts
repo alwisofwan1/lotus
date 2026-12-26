@@ -8,6 +8,7 @@ import type { AgentRunnerType } from "@/lib/agent-runtime";
 import type { AgentDefinition, CanvasSkillPreview, SmartConvertDraft, TaskDispatchMode } from "../types/canvas";
 import { deriveSkillPreviewFocusChain } from "../services/canvas-focus-chain";
 import { getCanvasBehaviorSettings } from "../hooks/useCanvasBehaviorSettings";
+import { requestTerminalKeyboard } from "../services/terminal/terminal-keyboard-request";
 import { shouldTidyOnMutation } from "../services/canvas-tidy-trigger";
 import { CANVAS_MOTION, canvasMotionEnabled } from "../services/canvas-motion";
 import { DEFAULT_NOTE_SIZE } from "../services/canvas-node-placement";
@@ -166,6 +167,10 @@ export function useCanvasCommandCenter({
             case "music": return addMusicNode(at);
           }
         })();
+        // The keyboard is not the camera: a terminal takes it even when a tidy owns the camera.
+        if (command.nodeType === "terminal" && shouldFocusCanvasCommandResult(command) && getCanvasBehaviorSettings().autoFocusNewNodes) {
+          requestTerminalKeyboard(nodeId);
+        }
         if (shouldAutoFocusOnCreate(command)) focusNode(nodeId);
         return { nodeId };
       }
@@ -250,6 +255,7 @@ export function useCanvasCommandCenter({
         closeTerminalSession(oldPaneId);
         resetTerminalActivity(oldPaneId);
         patchNodeData(command.nodeId, { runtimePaneId: nextPaneId });
+        requestTerminalKeyboard(command.nodeId);
         focusNode(command.nodeId);
         return { nodeId: command.nodeId };
       }

@@ -46,6 +46,27 @@ describe("CanvasTerminalHeader", () => {
       expect(onRename).toHaveBeenCalledWith("Test runner");
     });
 
+    it.each([["Enter", 1], ["Escape", 0]])("%s ends the rename and hands the keyboard back", (key, saves) => {
+      const onRename = vi.fn();
+      const onRenameEnd = vi.fn();
+      render(<CanvasTerminalHeader {...makeProps({ label: "API server", onRename, onRenameEnd })} />);
+      fireEvent.contextMenu(screen.getByText("API server"));
+      const input = screen.getByRole("textbox", { name: "Terminal name" });
+      fireEvent.change(input, { target: { value: "Test runner" } });
+      expect(onRenameEnd).not.toHaveBeenCalled();
+      fireEvent.keyDown(input, { key });
+      expect(onRenameEnd).toHaveBeenCalledOnce();
+      expect(onRename).toHaveBeenCalledTimes(saves);
+    });
+
+    it("does not pull the keyboard back when a click elsewhere ends the rename", () => {
+      const onRenameEnd = vi.fn();
+      render(<CanvasTerminalHeader {...makeProps({ label: "API server", onRename: vi.fn(), onRenameEnd })} />);
+      fireEvent.contextMenu(screen.getByText("API server"));
+      fireEvent.blur(screen.getByRole("textbox", { name: "Terminal name" }));
+      expect(onRenameEnd).not.toHaveBeenCalled();
+    });
+
     it("does not enter rename mode on double-click", () => {
       render(<CanvasTerminalHeader {...makeProps({ label: "API server", onRename: vi.fn() })} />);
 

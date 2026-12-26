@@ -24,6 +24,7 @@ let mockSearchVisible = false;
 let mockLink: import("@/modules/workspace-shell/components/SshLinkStrip").LinkStrip = { kind: "none" };
 const mockOpenSearch = vi.fn();
 const mockCloseSearch = vi.fn();
+const mockFocusTerminal = vi.fn();
 
 vi.mock("@/modules/codecanvas/hooks/useCanvasTerminalNode", () => ({
   useCanvasTerminalNode: vi.fn(({ cwd }: { cwd: string }) => ({
@@ -36,6 +37,7 @@ vi.mock("@/modules/codecanvas/hooks/useCanvasTerminalNode", () => ({
     searchVisible:     mockSearchVisible,
     openSearch:        mockOpenSearch,
     closeSearch:       mockCloseSearch,
+    focusTerminal:     mockFocusTerminal,
     link:              mockLink,
     sessionId:         "pty-1",
   })),
@@ -321,6 +323,23 @@ describe("TerminalNode", () => {
       render(<TerminalNode {...makeProps()} />);
       fireEvent.keyDown(screen.getByTestId("canvas-terminal-body"), { key: "f", ctrlKey: true });
       expect(mockOpenSearch).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe("press on the edge around the xterm", () => {
+    it("gives the terminal the keyboard and keeps the browser from moving it on", () => {
+      render(<TerminalNode {...makeProps()} />);
+      const notPrevented = fireEvent.mouseDown(screen.getByTestId("canvas-terminal-body"));
+      expect(mockFocusTerminal).toHaveBeenCalledOnce();
+      expect(notPrevented).toBe(false);
+    });
+
+    it("leaves a press on the search field alone", () => {
+      mockSearchVisible = true;
+      mockSearchAPI = { findNext: vi.fn(), findPrevious: vi.fn(), clearSearch: vi.fn() };
+      render(<TerminalNode {...makeProps()} />);
+      fireEvent.mouseDown(screen.getByPlaceholderText(/search/i));
+      expect(mockFocusTerminal).not.toHaveBeenCalled();
     });
   });
 

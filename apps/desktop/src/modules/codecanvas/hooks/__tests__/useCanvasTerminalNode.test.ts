@@ -24,15 +24,16 @@ const capturedOptions: {
 
 const mockContainerRef    = { current: null };
 const mockHelperTextareaRef = { current: null };
+const mockFocus = vi.fn();
 
 vi.mock("@/modules/codespace/hooks/useLegacyTerminalRuntime", () => ({
   useLegacyTerminalRuntime: vi.fn((opts: (typeof capturedOptions)[0]) => {
     capturedOptions.push(opts);
-    return { containerRef: mockContainerRef, helperTextareaRef: mockHelperTextareaRef };
+    return { containerRef: mockContainerRef, helperTextareaRef: mockHelperTextareaRef, focus: mockFocus };
   }),
   useTerminalRuntime: vi.fn((opts: (typeof capturedOptions)[0]) => {
     capturedOptions.push(opts);
-    return { containerRef: mockContainerRef, helperTextareaRef: mockHelperTextareaRef };
+    return { containerRef: mockContainerRef, helperTextareaRef: mockHelperTextareaRef, focus: mockFocus };
   }),
 }));
 

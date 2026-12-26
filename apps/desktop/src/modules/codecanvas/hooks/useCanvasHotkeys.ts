@@ -35,6 +35,11 @@ export function useCanvasHotkeys(handlers: CanvasHotkeyHandlers): void {
       if (!command) return;
       const handler = handlersRef.current[command];
       if (!handler) return;
+      // A field that cancels on Escape gets the key itself: the blur below would save its draft.
+      if (command === "exit-layer" && event.target instanceof Element && event.target.closest("[data-own-escape]")) {
+        markEscapeHandled(event);
+        return;
+      }
       const codeEditor = isCodeEditorKeyTarget(event.target);
       const target = {
         editable: isEditableCanvasKeyTarget(event.target),

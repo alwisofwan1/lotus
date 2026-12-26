@@ -196,6 +196,18 @@ describe("useCanvasHotkeys", () => {
     xterm.remove();
   });
 
+  it("leaves Escape to a field that cancels on it, and keeps the Space open", () => {
+    const onExit = vi.fn();
+    renderHook(() => useCanvasHotkeys({ "exit-layer": onExit }));
+    const field = document.createElement("input");
+    field.dataset.ownEscape = "";
+    document.body.appendChild(field);
+    const event = press({ key: "Escape" }, field);
+    expect(onExit).not.toHaveBeenCalled();
+    expect(escapeWasHandled(event)).toBe(true);
+    field.remove();
+  });
+
   it("marks an Escape that leaves a text control as handled, so the Space stays open", () => {
     renderHook(() => useCanvasHotkeys({ "exit-layer": vi.fn() }));
     const note = document.createElement("div");
