@@ -37,8 +37,6 @@ export interface DraftBatch {
   agentName?: string;
   /** Prior state of content this batch removed/patched, so Discard can fully restore it. */
   restore?: DraftRestore;
-  /** The Board agent's panel shows this one with its own Apply and Discard, so the pill leaves it out. */
-  inPanel?: boolean;
 }
 
 let batches: DraftBatch[] = [];
@@ -52,11 +50,6 @@ export function recordDraftBatch(batch: DraftBatch): DraftBatch {
   batches = [...batches, batch];
   emit();
   return batch;
-}
-
-export function showDraftInPanel(batchId: string): void {
-  batches = batches.map((b) => (b.batchId === batchId ? { ...b, inPanel: true } : b));
-  emit();
 }
 
 export function resolveDraftBatch(batchId: string): void {

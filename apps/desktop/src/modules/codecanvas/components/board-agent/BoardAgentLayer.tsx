@@ -5,7 +5,6 @@ import { ViewportPortal, useStore } from "@xyflow/react";
 import { ChevronDown } from "lucide-react";
 import { useBoardAgent, type BoardTurnView } from "../../hooks/useBoardAgent";
 import { useDockedOccluder } from "../../hooks/useDockedOccluder";
-import type { DraftBatch } from "../../services/agent-draw/agent-draw-ledger";
 import type { DrawApplication } from "../../services/agent-draw/canvas-draw-runtime";
 import { boardAgentPanelStore, useBoardAgentPanel } from "../../services/board-agent/board-agent-store";
 import { boundsOf, nodeRect, resolveArrows } from "../../services/board-agent/board-shapes";
@@ -22,8 +21,6 @@ interface Props {
   /** The project folder; null for a project on another machine. */
   cwd: string | null;
   commit: (application: DrawApplication, opts: { agentName: string }) => void;
-  apply: (batch: DraftBatch) => void;
-  discard: (batch: DraftBatch) => void;
 }
 
 /** The Board agent: its panel, and what it is drawing on the Board right now. Nothing while no Board is in Focus. */
@@ -44,7 +41,7 @@ function BoardAgentOf({ boardId, ...deps }: Props & { boardId: string }) {
     return () => boardAgentPanelStore.leave(boardId);
   }, [boardId]);
 
-  const attention = agent.live !== null || agent.waiting !== null;
+  const attention = agent.live !== null;
   useEffect(() => boardAgentPanelStore.setAttention(attention), [attention]);
 
   useEffect(() => {
@@ -66,36 +63,43 @@ function BoardAgentOf({ boardId, ...deps }: Props & { boardId: string }) {
   const last = ink ? resolveArrows(ink.shapes).at(-1) : null;
   return (
     <>
-      {/* What the new version takes the place of steps back while it is drawn. By id, so a remounted node keeps it. */}
+      {/* What a new or an earlier version takes the place of steps back while that one is seen. By id, so a remounted node keeps it. */}
       {ink?.hides.length ? <style>{`${ink.hides.map((id) => `.react-flow__node[data-id="${CSS.escape(id)}"]`).join(",")}{opacity:.08!important}`}</style> : null}
       <ViewportPortal>
         {around ? <div className="board-pointed" style={{ transform: `translate(${around.x - 8}px, ${around.y - 8}px)`, width: around.w + 16, height: around.h + 16 }} /> : null}
         {ink ? (
           <div className="board-live" style={{ transform: `translate(${ink.x}px, ${ink.y}px)` }}>
             <svg width="1" height="1" aria-hidden="true"><BoardInk shapes={ink.shapes} /></svg>
-            <div className="board-cursor" style={{ transform: `translate(${last ? last.x + last.w : 0}px, ${last ? last.y + last.h : 0}px)` }}>
-              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3l7 18 2.6-7.4L21 11z" /></svg>
-              <b>{ink.who}</b>
-            </div>
+            {ink.who ? (
+              <div className="board-cursor" style={{ transform: `translate(${last ? last.x + last.w : 0}px, ${last ? last.y + last.h : 0}px)` }}>
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3l7 18 2.6-7.4L21 11z" /></svg>
+                <b>{ink.who}</b>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </ViewportPortal>
-      {open && host ? createPortal(<Panel agent={agent} boardId={boardId} cwd={deps.cwd} onPoint={setPointed} />, host) : null}
+      {open && host ? createPortal(<Panel agent={agent} onPoint={setPointed} />, host) : null}
     </>
   );
 }
 
-function Panel({ agent, boardId, cwd, onPoint }: { agent: ReturnType<typeof useBoardAgent>; boardId: string; cwd: string | null; onPoint: (ids: readonly string[]) => void }) {
+function Panel({ agent, onPoint }: { agent: ReturnType<typeof useBoardAgent>; onPoint: (ids: readonly string[]) => void }) {
   const panelRef = useRef<HTMLElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   useDockedOccluder(panelRef);
-  const { turns, select, send, settle } = agent;
+  const { turns, select, send, undo, restore, peek } = agent;
+  const [dropping, setDropping] = useState(false);
+  const [withFiles, setWithFiles] = useState(false);
 
   useEffect(() => {
     inputRef.current?.focus();
-    return () => onPoint([]);
-  }, [onPoint]);
+    return () => {
+      onPoint([]);
+      peek(null);
+    };
+  }, [onPoint, peek]);
 
   // The panel is as tall as what is in it, and glides to a new height.
   const glide = useRef<{ height: number; animation: Animation | null }>({ height: 0, animation: null });
@@ -124,12 +128,20 @@ function Panel({ agent, boardId, cwd, onPoint }: { agent: ReturnType<typeof useB
     select(turn.ids);
     inputRef.current?.focus();
   }, [select]);
-  const settleAndReturn = useCallback((turnId: string, keep: boolean) => {
-    settle(turnId, keep);
+  // The button that was pressed goes away; without this the keyboard would be left on nothing.
+  const undoAndReturn = useCallback((turnId: string) => {
+    undo(turnId);
+    onPoint([]);
     inputRef.current?.focus();
-  }, [settle]);
+  }, [undo, onPoint]);
+  const restoreAndReturn = useCallback((turnId: string) => {
+    restore(turnId);
+    inputRef.current?.focus();
+  }, [restore]);
 
   return (
+    <>
+    {dropping ? <div className="board-drop" aria-hidden="true" /> : null}
     <section ref={panelRef} className="board-agent nodrag nopan nowheel" aria-label="Board agent">
       <button type="button" className="board-round board-agent-close" aria-label="Close" title="Close" onClick={() => boardAgentPanelStore.setOpen(false)}><ChevronDown size={16} /></button>
       <div ref={threadRef} className="board-thread" role="log" onScroll={(event) => {
@@ -138,23 +150,25 @@ function Panel({ agent, boardId, cwd, onPoint }: { agent: ReturnType<typeof useB
       }}>
         {turns.length === 0 && !agent.loading ? (
           <div className="board-starters">
-            <p>Start with one, or describe your own</p>
-            <div>
+            <h3>{withFiles ? "Draw from your file" : "What should we draw?"}</h3>
+            {withFiles ? null : <p>Describe it, or drop a document to draw from.</p>}
+            {withFiles ? null : <div>
               {BOARD_STARTERS.map((starter) => (
                 <button key={starter.title} type="button" onClick={() => { void send(starter.ask, []); inputRef.current?.focus(); }}>
                   <BoardPicture shapes={starter.shapes} frame={{ x: -30, y: -10, w: 700, h: 420 }} />
                   {starter.title}
                 </button>
               ))}
-            </div>
+            </div>}
           </div>
         ) : null}
         {turns.map((turn) => (
-          <BoardAgentTurn key={turn.requestId ?? turn.id} turn={turn} newest={turn.id === newestId} onSettle={settleAndReturn} onPick={pick} onPoint={onPoint} />
+          <BoardAgentTurn key={turn.requestId ?? turn.id} turn={turn} onUndo={undoAndReturn} onReturn={restoreAndReturn} onPeek={peek} onPick={pick} onPoint={onPoint} />
         ))}
         {agent.problem ? <p className="board-composer-problem" role="alert">{`The conversation could not be opened: ${agent.problem}`}</p> : null}
       </div>
-      <BoardAgentComposer agent={agent} boardId={boardId} cwd={cwd} inputRef={inputRef} />
+      <BoardAgentComposer agent={agent} inputRef={inputRef} onDropping={setDropping} onFiles={setWithFiles} />
     </section>
+    </>
   );
 }

@@ -2,7 +2,7 @@
 import { Sparkle } from "lucide-react";
 import { boardAgentPanelStore, useBoardAgentPanel } from "../../services/board-agent/board-agent-store";
 
-/** The tool rail's last button on a Board: opens the agent's panel. The dot says it is drawing, or that a drawing waits. */
+/** The tool rail's last button on a Board: opens the agent's panel. The dot says it is at work. */
 export function BoardAgentRailButton() {
   const { boardId, open, attention } = useBoardAgentPanel();
   if (!boardId) return null;

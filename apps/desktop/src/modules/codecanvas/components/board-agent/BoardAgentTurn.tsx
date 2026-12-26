@@ -1,56 +1,78 @@
 "use client";
 import { memo } from "react";
-import type { BoardTurnStatus, BoardTurnView } from "../../hooks/useBoardAgent";
-import { inBoardCoordinates } from "../../services/board-agent/board-draw";
+import type { BoardTurnView } from "../../hooks/useBoardAgent";
+import { BoardFile } from "./BoardFile";
 import { BoardPicture } from "./BoardPicture";
-
-const STATUS: Partial<Record<NonNullable<BoardTurnStatus>, string>> = { "on-board": "On the board", changed: "Changed later", discarded: "Discarded", stopped: "Stopped" };
 
 interface Props {
   turn: BoardTurnView;
-  newest: boolean;
-  onSettle: (turnId: string, keep: boolean) => void;
+  onUndo: (turnId: string) => void;
+  onReturn: (turnId: string) => void;
+  onPeek: (turnId: string | null) => void;
   onPick: (turn: BoardTurnView) => void;
   onPoint: (ids: readonly string[]) => void;
 }
 
-/** One question and what came of it: a picture with one line, or plain words. A settled picture folds to a row. */
-export const BoardAgentTurn = memo(function BoardAgentTurn({ turn, newest, onSettle, onPick, onPoint }: Props) {
+function stepOf({ drawing, reading }: BoardTurnView): string {
+  if (drawing) return drawing.count ? `Drawing ${Math.min(drawing.shapes.length + 1, drawing.count)} of ${drawing.count}` : "Drawing";
+  return reading ? `Reading ${reading}` : "Thinking";
+}
+
+function labelOf({ version, status, files, current }: BoardTurnView): string {
+  if (status === "gone") return "No longer on the board";
+  if (status === "stopped") return "Stopped";
+  if (status === "expired") return version ? `Version ${version}, too old to bring back` : "Too old to bring back";
+  const name = version ? `Version ${version}` : status === "on-board" ? "On the board" : "Drawing";
+  if (version && status === "on-board" && !current) return `${name}, on the board`;
+  if (status === "undone") return `${name}, undone`;
+  const source = files.find((f) => f.kind === "file");
+  return !version && source ? `From ${source.name}` : name;
+}
+
+/** What the user said, and the answer: words, and the drawing. Only the newest drawing is large; the others are a row. */
+export const BoardAgentTurn = memo(function BoardAgentTurn({ turn, onUndo, onReturn, onPeek, onPick, onPoint }: Props) {
   const { drawing, phase, status } = turn;
-  const working = phase === "working";
-  const pictured = drawing !== null && (working || drawing.shapes.length > 0);
-  const folded = pictured && !working && status !== "waiting" && status !== null;
-  const frame = drawing && !inBoardCoordinates(drawing) && drawing.w && drawing.h ? { x: 0, y: 0, w: drawing.w, h: drawing.h } : null;
-  const words = folded ? (status ? STATUS[status] : null) : turn.say;
+  const pictured = phase !== "working" && drawing !== null && drawing.shapes.length > 0 && status !== null;
+  const onBoard = status === "on-board";
+  const point = (on: boolean) => {
+    if (onBoard) onPoint(on ? turn.ids : []);
+    else if (turn.canReturn) onPeek(on ? turn.id : null);
+  };
+  const events = {
+    disabled: !onBoard && !turn.canReturn,
+    onClick: () => (onBoard ? onPick(turn) : onReturn(turn.id)),
+    onPointerEnter: () => point(true),
+    onPointerLeave: () => point(false),
+    onFocus: () => point(true),
+    onBlur: () => point(false),
+  };
   return (
-    <article className="board-turn" data-folded={folded || undefined} data-old={!newest || undefined} data-gone={status === "discarded" || status === "stopped" || status === "changed" || undefined}>
-      <h4>{turn.ask}</h4>
-      {pictured ? (
-        <button
-          type="button"
-          className="board-turn-picture"
-          aria-label={`Select ${drawing.title} on the board`}
-          disabled={turn.ids.length === 0}
-          onClick={() => onPick(turn)}
-          onPointerEnter={() => onPoint(turn.ids)}
-          onPointerLeave={() => onPoint([])}
-          onFocus={() => onPoint(turn.ids)}
-          onBlur={() => onPoint([])}
-        >
-          <BoardPicture shapes={drawing.shapes} frame={frame} />
-        </button>
-      ) : null}
-      {words ? <p>{words}</p> : null}
-      {working && !pictured && !turn.say ? <p className="board-turn-thinking">Thinking</p> : null}
-      {phase === "stopped" && !pictured ? <p>Stopped</p> : null}
-      {phase === "failed" ? <p role="alert">{turn.error ? `That did not work: ${turn.error}` : "That did not work. Send it again."}</p> : null}
-      {phase === "done" && !pictured && !turn.say ? <p>Nothing was drawn. Try other words.</p> : null}
-      {status === "waiting" ? (
-        <div className="board-turn-actions">
-          <button type="button" className="board-turn-apply" onClick={() => onSettle(turn.id, true)}>Apply</button>
-          <button type="button" onClick={() => onSettle(turn.id, false)}>Discard</button>
+    <article className="board-turn">
+      <div className="board-me">
+        {turn.files.map((file) => <BoardFile key={file.path} file={file} />)}
+        <p>{turn.ask}</p>
+      </div>
+      {phase === "working" ? <p className="board-step">{stepOf(turn)}</p> : null}
+      {turn.say ? <p className="board-say">{turn.say}</p> : null}
+      {pictured && turn.current ? (
+        <div className="board-drawing">
+          <button type="button" className="board-turn-picture" aria-label={`Select ${drawing.title} on the board`} {...events}><BoardPicture shapes={drawing.shapes} /></button>
+          <div className="board-drawing-foot">
+            <span>{labelOf(turn)}</span>
+            {turn.canUndo ? <button type="button" onClick={() => onUndo(turn.id)}>Undo</button> : null}
+          </div>
         </div>
       ) : null}
+      {pictured && !turn.current ? (
+        <button type="button" className="board-version" {...events}>
+          <BoardPicture shapes={drawing.shapes} />
+          <span>{labelOf(turn)}</span>
+          {turn.canReturn ? <em>Bring back</em> : null}
+        </button>
+      ) : null}
+      {phase === "stopped" && !pictured ? <p className="board-step-still">Stopped</p> : null}
+      {phase === "failed" ? <p role="alert">{turn.error ? `That did not work: ${turn.error}` : "That did not work. Send it again."}</p> : null}
+      {phase === "done" && !pictured && !turn.say ? <p className="board-step-still">Nothing was drawn. Try other words.</p> : null}
     </article>
   );
 });

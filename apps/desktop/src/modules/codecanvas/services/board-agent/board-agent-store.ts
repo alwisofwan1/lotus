@@ -1,16 +1,29 @@
 "use client";
 import { useSyncExternalStore } from "react";
+import type { Edge, Node } from "@xyflow/react";
 
 /** The agents that can draw on a Board. */
 export const BOARD_AGENTS = ["claude", "codex"] as const;
 export type BoardAgentRunner = (typeof BOARD_AGENTS)[number];
 export const BOARD_AGENT_NAME: Record<BoardAgentRunner, string> = { claude: "Claude", codex: "Codex" };
 
-/** What became of a drawing. `batchId` is its draft while it waits for Apply or Discard. */
+/** Shapes that left the Board and can come back as they were. */
+export interface BoardShelf {
+  nodes: Node[];
+  edges: Edge[];
+}
+
+/** What became of a drawing. See board-versions.ts. */
 export interface BoardTurnRecord {
-  batchId: string;
+  /** Its shapes on the Board; none while it is on the shelf. */
   ids: string[];
+  /** "discarded": the user undid it. */
   state: "drawn" | "discarded";
+  /** The drawings it changed. */
+  from?: string[];
+  shelf?: BoardShelf;
+  /** The user's own shapes it took the place of. */
+  took?: BoardShelf;
 }
 
 /** One Board's conversation: a Chat thread per agent (a thread cannot change agent), and what each drawing became. */
@@ -82,9 +95,6 @@ export const boardAgentStore = {
     fresh = null;
     boardAgentStore.update(boardId, (c) => ({ ...c, runner }));
   },
-  recordTurn(boardId: string, turnId: string, record: BoardTurnRecord): void {
-    boardAgentStore.update(boardId, (c) => ({ ...c, turns: { ...c.turns, [turnId]: record } }));
-  },
   /** Forgets a deleted Board and returns its threads, for the caller to delete. */
   drop(boardId: string): string[] {
     const { [boardId]: gone, ...rest } = all();
@@ -108,16 +118,18 @@ export function useBoardConversation(boardId: string): BoardConversation {
 export interface BoardAgentPanelState {
   boardId: string | null;
   open: boolean;
-  /** The agent is drawing, or a drawing waits for Apply. */
+  /** The agent is at work. */
   attention: boolean;
+  /** Files dropped on the Board, for the composer to take. */
+  dropped: readonly string[];
 }
 
-const CLOSED: BoardAgentPanelState = { boardId: null, open: false, attention: false };
+const CLOSED: BoardAgentPanelState = { boardId: null, open: false, attention: false, dropped: [] };
 let panel = CLOSED;
 const panelListeners = new Set<() => void>();
 const setPanel = (patch: Partial<BoardAgentPanelState>) => {
   const next = { ...panel, ...patch };
-  if (next.boardId === panel.boardId && next.open === panel.open && next.attention === panel.attention) return;
+  if (next.boardId === panel.boardId && next.open === panel.open && next.attention === panel.attention && next.dropped === panel.dropped) return;
   panel = next;
   panelListeners.forEach((listener) => listener());
 };
@@ -125,11 +137,22 @@ const setPanel = (patch: Partial<BoardAgentPanelState>) => {
 export const boardAgentPanelStore = {
   get: () => panel,
   /** A Board came into Focus: its panel starts closed. */
-  enter: (boardId: string) => setPanel({ boardId, open: false, attention: false }),
+  enter: (boardId: string) => setPanel({ ...CLOSED, boardId }),
   leave: (boardId: string) => { if (panel.boardId === boardId) setPanel(CLOSED); },
   setOpen: (open: boolean) => { if (panel.boardId) setPanel({ open }); },
   toggle: () => { if (panel.boardId) setPanel({ open: !panel.open }); },
   setAttention: (attention: boolean) => setPanel({ attention }),
+  /** Documents dropped while the panel is closed open it. False when no Board is in Focus. */
+  drop: (paths: readonly string[]): boolean => {
+    if (!panel.boardId) return false;
+    setPanel({ open: true, dropped: paths });
+    return true;
+  },
+  takeDropped: (): readonly string[] => {
+    const { dropped } = panel;
+    setPanel({ dropped: CLOSED.dropped });
+    return dropped;
+  },
 };
 
 export function useBoardAgentPanel(): BoardAgentPanelState {

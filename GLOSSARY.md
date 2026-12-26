@@ -508,7 +508,7 @@ _Avoid_: whiteboard, draw mode
 Drawn shapes that are picked, moved, resized (in proportion, from a corner), copied and deleted as one (`data.shapeGroups`, outermost first), made with ⌘G on a **Board** or anywhere on the Canvas. A group can hold a group. A double-click goes into it, Escape comes out, ⇧⌘G takes it apart. A drawing of the **Board Agent** is one group from the start. It is not a **Frame**: ⌘G on a selection with any other node still makes a Space.
 
 **Board Agent**:
-The agent a **Board** has for itself: a panel (tool rail button, or `I`), never a node on the canvas. It answers with words, or with one drawing that waits as a draft until the user applies it, discards it or asks for something else. A Board has one conversation, kept as a hidden strict Chat thread per runner (Claude or Codex); every tool request is declined, so it can only draw and talk.
+The agent a **Board** has for itself: a panel (tool rail button, or `I`), never a node on the canvas. It answers with words, or with one drawing that lands on the Board at once. Undo takes the newest one off; the drawings it replaced are kept (the newest 12 per Board) and can be brought back as earlier versions. It reads the files the user sends along. A Board has one conversation, kept as a hidden strict Chat thread per runner (Claude or Codex); every tool request is declined, so it can only read, draw and talk.
 _Avoid_: board bot, design mode, canvas agent
 
 **Split** (Code):

@@ -1,3 +1,4 @@
+import type { Attachment } from "@/modules/chat/domain/thread-event";
 import type { ThreadState, TurnState } from "@/modules/chat/domain/thread-state";
 import type { BoardAgentRunner } from "./board-agent-store";
 import { askOf } from "./board-prompt";
@@ -8,12 +9,25 @@ export interface BoardTurn {
   requestId: string | null;
   who: BoardAgentRunner;
   ask: string;
+  /** What the user sent along. */
+  files: readonly Attachment[];
+  /** The file it reads right now. */
+  reading: string | null;
   /** Plain text of the reply: the whole answer, or the line beside a picture. */
   say: string;
   drawing: BoardDrawing | null;
   phase: "working" | "done" | "stopped" | "failed";
   error: string | null;
   startedAt: number;
+}
+
+/** Claude reads a file with a tool of its own, Codex with a command that names it. */
+function readingNow(turn: TurnState): string | null {
+  const item = turn.items.at(-1)?.item;
+  if (item?.status !== "running") return null;
+  if (item.kind === "fileRead") return item.path.split(/[\\/]/).at(-1) || null;
+  if (item.kind === "command") return turn.input?.attachments?.find((a) => item.command.includes(a.path) || item.command.includes(a.name))?.name ?? null;
+  return null;
 }
 
 /** A turn is read once: it is a new object only when an event changed it. */
@@ -31,6 +45,8 @@ function boardTurn(who: BoardAgentRunner, turn: TurnState): BoardTurn {
     requestId: turn.input?.clientRequestId ?? null,
     who,
     ask: askOf(turn.input?.text ?? ""),
+    files: turn.input?.attachments ?? [],
+    reading: phase === "working" ? readingNow(turn) : null,
     say: reply.say,
     drawing: reply.drawing,
     phase,

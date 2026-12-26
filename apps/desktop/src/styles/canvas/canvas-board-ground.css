@@ -19,3 +19,12 @@
 
 /* Several shapes chosen: they move, copy and restyle as one, so the knobs of each single shape step aside. */
 .codecanvas-shell:has(.canvas-space-focus-marker[data-space-board]) .react-flow__nodes:has(.react-flow__node-shape.selected ~ .react-flow__node-shape.selected) :is(.react-flow__resize-control, .canvas-rotate-handle, .canvas-point-layer) { display: none; }
+
+/* An arrow between shapes is part of the drawing: ink, not the theme's wire colour, which can be too dark for this paper.
+   The arrowhead has its colour inline. */
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-board]) .react-flow__edge.canvas-wire--connector {
+  --canvas-edge-stroke: #f1f3f5;
+  --canvas-edge-stroke-soft: transparent;
+}
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-board]) .react-flow__edge.canvas-wire--connector:not(:hover, .selected) .react-flow__edge-path { stroke-width: 2; opacity: 1; filter: none; }
+.codecanvas-shell:has(.canvas-space-focus-marker[data-space-board]) .react-flow__arrowhead * { stroke: #f1f3f5 !important; fill: #f1f3f5 !important; }

@@ -14,7 +14,7 @@ export interface AgentDraftPillProps {
 }
 
 export function AgentDraftPill({ onApply, onDiscard }: AgentDraftPillProps) {
-  const batches = useDraftBatches().filter((b) => !b.inPanel);
+  const batches = useDraftBatches();
   const batch = batches.length ? batches[batches.length - 1] : null;
   if (!batch) return null;
 

@@ -1,5 +1,5 @@
 import {
-  createChatThread, deleteChatThread, interruptChatTurn, renameChatThread, resolveChatInteraction, savePastedAttachment, sendChatMessage, setChatStrictPermissions,
+  createChatThread, deleteChatThread, interruptChatTurn, renameChatThread, resolveChatInteraction, sendChatMessage, setChatStrictPermissions,
 } from "@/modules/chat/runtime/chat-runtime-client";
 import type { Attachment } from "@/modules/chat/domain/thread-event";
 import { getHomedir } from "@/lib/tauri-api";
@@ -36,7 +36,6 @@ export const sendBoardMessage = (threadId: string, text: string, requestId: stri
   sendChatMessage(threadId, text, requestId, attachments);
 
 export const stopBoardAgent = interruptChatTurn;
-export const attachToBoardThread = savePastedAttachment;
 
 /** Whatever the agent asks leave for, or asks with a form, is answered here: the panel has no such cards. */
 export function declineBoardInteraction(threadId: string, interactionId: string, kind: string): Promise<void> {

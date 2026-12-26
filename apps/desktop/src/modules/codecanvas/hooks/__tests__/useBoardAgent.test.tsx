@@ -3,7 +3,7 @@ import { ReactFlowProvider, useStoreApi, type Node } from "@xyflow/react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyThreadState, type ThreadState, type TurnState } from "@/modules/chat/domain/thread-state";
-import { clearDraftLedgerForTests, pendingDraftBatches, recordDraftBatch } from "../../services/agent-draw/agent-draw-ledger";
+import { applyDrawApplication } from "../../services/agent-draw/canvas-draw-commit";
 import type { DrawApplication } from "../../services/agent-draw/canvas-draw-runtime";
 import { boardAgentStore } from "../../services/board-agent/board-agent-store";
 import { useBoardAgent } from "../useBoardAgent";
@@ -31,20 +31,22 @@ const talk = (turns: TurnState[], more: Partial<ThreadState> = {}): ThreadState 
 const board: Node = { id: "board", type: "frame", position: { x: 0, y: 0 }, width: 1200, height: 700, data: { board: true } };
 
 function setup() {
-  const commit = vi.fn((app: DrawApplication) => {
-    recordDraftBatch({ batchId: app.batchId, nodeIds: app.createdIds, edgeIds: [], summary: "" });
-  });
-  const apply = vi.fn();
-  const discard = vi.fn();
+  const commit = vi.fn();
   const wrapper = ({ children }: { children: ReactNode }) => <ReactFlowProvider initialNodes={[board]}>{children}</ReactFlowProvider>;
-  const view = renderHook(() => ({ agent: useBoardAgent({ boardId: "board", cwd: "/tmp/acme-web", open: true, commit, apply, discard }), store: useStoreApi() }), { wrapper });
-  return { ...view, commit, apply, discard };
+  const view = renderHook(() => {
+    const store = useStoreApi();
+    commit.mockImplementation((app: DrawApplication) => {
+      const { nodes, edges } = store.getState();
+      store.getState().setNodes(applyDrawApplication(nodes, edges, app).nodes);
+    });
+    return { agent: useBoardAgent({ boardId: "board", cwd: "/tmp/acme-web", open: true, commit }), store };
+  }, { wrapper });
+  return { ...view, commit };
 }
 
 beforeEach(() => {
   localStorage.clear();
   boardAgentStore.reset();
-  clearDraftLedgerForTests();
   vi.clearAllMocks();
   chat.state = null;
 });
@@ -52,26 +54,44 @@ beforeEach(() => {
 const withThread = () => boardAgentStore.update("board", (c) => ({ ...c, threads: { claude: "t-1" } }));
 
 describe("useBoardAgent", () => {
-  it("puts a finished drawing on the Board once, as a draft the panel owns", () => {
+  it("puts a finished drawing on the Board once, at once, with an Undo that takes it off", () => {
     withThread();
     chat.state = talk([turn("a", DRAWING)]);
     const { result, rerender, commit } = setup();
     rerender();
     expect(commit).toHaveBeenCalledTimes(1);
     expect(commit.mock.calls[0][0].nodes[0].data.frameId).toBe("board");
-    expect(pendingDraftBatches()[0].inPanel).toBe(true);
-    expect(result.current.agent.waiting?.id).toBe("a");
+    expect(commit.mock.calls[0][0].draft).toBe(false);
+    expect(result.current.agent.turns[0]).toMatchObject({ status: "on-board", current: true, canUndo: true, version: null });
+
+    act(() => result.current.agent.undo("a"));
+    expect(result.current.store.getState().nodes.map((n) => n.id)).toEqual(["board"]);
+    expect(result.current.agent.turns[0]).toMatchObject({ status: "undone", canUndo: false, canReturn: true });
+
+    act(() => result.current.agent.peek("a"));
+    expect(result.current.agent.ink).toMatchObject({ who: null, shapes: [{ k: "rect" }] });
+
+    act(() => result.current.agent.restore("a"));
+    expect(result.current.agent.turns[0]).toMatchObject({ status: "on-board", canUndo: true });
+    expect(result.current.agent.ink).toBeNull();
   });
 
   it("draws nothing for a question, a stopped turn or an old drawing that was discarded", () => {
     withThread();
-    boardAgentStore.recordTurn("board", "old", { batchId: "x", ids: [], state: "discarded" });
+    boardAgentStore.update("board", (c) => ({ ...c, turns: { old: { ids: [], state: "discarded" } } }));
     for (const turns of [[turn("a", "A drawer fits best.")], [turn("a", DRAWING, "interrupted")], [turn("old", DRAWING)]]) {
       chat.state = talk(turns);
       const { commit, unmount } = setup();
       expect(commit).not.toHaveBeenCalled();
       unmount();
     }
+  });
+
+  it("tells a drawing too old to bring back from one the user deleted", () => {
+    withThread();
+    boardAgentStore.update("board", (c) => ({ ...c, turns: { a: { ids: [], state: "drawn" }, b: { ids: ["x"], state: "drawn" } } }));
+    chat.state = talk([turn("a", DRAWING), turn("b", DRAWING)]);
+    expect(setup().result.current.agent.turns.map((t) => [t.status, t.canReturn])).toEqual([["expired", false], ["gone", false]]);
   });
 
   it("starts a hidden thread on the first message and shows the ask at once", async () => {
@@ -92,12 +112,16 @@ describe("useBoardAgent", () => {
     expect(result.current.agent.turns[0]).toMatchObject({ phase: "failed", error: "Claude is not installed" });
   });
 
-  it("the next message applies a drawing that still waits", async () => {
+  it("shows what was sent along, and the file the agent reads", async () => {
     withThread();
-    chat.state = talk([turn("a", DRAWING)]);
-    const { result, apply } = setup();
-    await act(async () => { await result.current.agent.send("now a drawer", []); });
-    expect(apply).toHaveBeenCalledTimes(1);
+    const file = { kind: "file" as const, path: "/tmp/docs/policy.pdf", name: "policy.pdf", mimeType: null, sizeBytes: 10 };
+    const reading = (item: object): TurnState => ({ ...turn("a", "", "running"), input: { text: "draw", clientRequestId: "a", attachments: [file] }, items: [{ item: { id: "i", status: "running", ...item } as never, startedAt: 1, endedAt: null }] });
+    for (const item of [{ kind: "fileRead", path: file.path, lineCount: null }, { kind: "command", command: "pdftotext /tmp/docs/policy.pdf -", description: null, output: null }]) {
+      chat.state = talk([reading(item)]);
+      const { result, unmount } = setup();
+      expect(result.current.agent.live).toMatchObject({ files: [file], reading: "policy.pdf" });
+      unmount();
+    }
   });
 
   it("never lets the agent use a tool that asks: every request is declined, once", async () => {

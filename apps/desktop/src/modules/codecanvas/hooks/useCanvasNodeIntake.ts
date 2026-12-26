@@ -15,6 +15,7 @@ import {
   type IntakeExecutorContext,
 } from "../services/canvas-node-intake";
 import type { CanvasImageRef } from "../services/canvas-intake";
+import { boardAgentPanelStore } from "../services/board-agent/board-agent-store";
 import type { DraggedSkill, SkillDropTargetKind } from "./useCanvasSkillDnd";
 import { listenWebviewDragDrop, safeTauriUnlisten } from "@/lib/tauri-listener-cleanup";
 
@@ -210,7 +211,8 @@ export function useCanvasNodeIntake({ getSelectedNode, getHoveredNode, getNodeAt
   useEffect(() => {
     async function onPaste(event: ClipboardEvent) {
       const dt = event.clipboardData;
-      if (!dt) return;
+      // The Board agent's composer takes its own pastes, documents too.
+      if (!dt || document.activeElement?.closest(".board-agent")) return;
       const intent = classifyIntake({ types: [...dt.types], files: [...dt.files], getString: (t) => dt.getData(t) });
       if (intent.kind === "none") return;
       const isImage = intent.kind === "image-files" || intent.kind === "image-paths";
@@ -220,7 +222,7 @@ export function useCanvasNodeIntake({ getSelectedNode, getHoveredNode, getNodeAt
       // a canvas shape — and then we stopPropagation so nothing underneath also grabs it.
       if (isImage) {
         const active = document.activeElement;
-        if (isTerminalFocusTarget(active) || isNoteEditorTarget(active) || active?.closest(".board-agent")) return;
+        if (isTerminalFocusTarget(active) || isNoteEditorTarget(active)) return;
         if (!stateRef.current.createImageShape) return;
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -264,6 +266,8 @@ export function useCanvasNodeIntake({ getSelectedNode, getHoveredNode, getNodeAt
           return [raw, scaled];
         };
         const un = await listenWebviewDragDrop(getCurrentWebview(), async (event) => {
+          // An open Board agent takes every drop itself; one that is closed opens for a document.
+          if (boardAgentPanelStore.get().open) return;
           // enter/over → arm the drop-target frame under the cursor; leave → clear it.
           if (event.payload.type === "leave") { reportHover(null); return; }
           if (event.payload.type === "enter" || event.payload.type === "over") {
@@ -276,6 +280,7 @@ export function useCanvasNodeIntake({ getSelectedNode, getHoveredNode, getNodeAt
           if (paths.length === 0) return;
           const points = toPoints(event.payload);
           const intent = classifyIntake({ types: [], files: [], paths, getString: () => "" });
+          if (intent.kind === "file-paths" && !document.querySelector(".codecanvas-shell")?.closest("[inert]") && boardAgentPanelStore.drop(intent.paths)) return;
           await routeDroppedPayload(await resolveIntakePayload(intent), points);
         });
         if (cancelled) safeCanvasDragDropUnlisten(un);

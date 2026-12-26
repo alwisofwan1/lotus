@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { boardAgentPanelStore } from "../../services/board-agent/board-agent-store";
 import { useCanvasNodeIntake } from "../useCanvasNodeIntake";
 
 const webviewMock = vi.hoisted(() => ({
@@ -115,5 +116,29 @@ describe("useCanvasNodeIntake Tauri file-drop hit testing", () => {
     });
 
     expect(unregister).toHaveBeenCalledOnce();
+  });
+
+  it("on a Board, a document opens the agent; an image is placed, until the agent is open", async () => {
+    let drop: NativeDropHandler | null = null;
+    webviewMock.onDragDropEvent.mockImplementation((handler: NativeDropHandler) => {
+      drop = handler;
+      return Promise.resolve(vi.fn());
+    });
+    const createImageShape = vi.fn(async () => "shape-1");
+    const createCanvasDropTarget = vi.fn(() => null);
+    renderHook(() => useCanvasNodeIntake({ getSelectedNode: () => null, getNodeAtPoint: () => null, createImageShape, createCanvasDropTarget, effects: effects() }));
+    await waitFor(() => expect(drop).toBeTruthy());
+    const release = (path: string) => act(async () => { await drop?.({ payload: { type: "drop", position: { x: 1, y: 1 }, paths: [path] } }); });
+
+    boardAgentPanelStore.enter("board");
+    await release("/tmp/shot.png");
+    expect(createImageShape).toHaveBeenCalledTimes(1);
+    await release("/tmp/policy.pdf");
+    expect(boardAgentPanelStore.get().open).toBe(true);
+    expect(boardAgentPanelStore.takeDropped()).toEqual(["/tmp/policy.pdf"]);
+    await release("/tmp/shot.png");
+    expect(createImageShape).toHaveBeenCalledTimes(1);
+    expect(createCanvasDropTarget).not.toHaveBeenCalled();
+    boardAgentPanelStore.leave("board");
   });
 });

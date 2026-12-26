@@ -3,24 +3,30 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useReactFlow, useStore, type Node } from "@xyflow/react";
 import type { Attachment } from "@/modules/chat/domain/thread-event";
 import { useChatThread } from "@/modules/chat/view-model/useChatThread";
-import { pendingDraftBatches, showDraftInPanel, useDraftBatches, type DraftBatch } from "../services/agent-draw/agent-draw-ledger";
 import type { DrawApplication } from "../services/agent-draw/canvas-draw-runtime";
 import { boardThread, declineBoardInteraction, sendBoardMessage, stopBoardAgent } from "../services/board-agent/board-agent-chat";
 import { BOARD_AGENT_NAME, boardAgentStore, useBoardConversation, type BoardAgentRunner } from "../services/board-agent/board-agent-store";
-import { anchorFor, boardContext, boardShapeNodes, buildBoardDraw, cameraFor, drawingsOnBoard, inBoardCoordinates, recordIds, replacedIds } from "../services/board-agent/board-draw";
+import { anchorFor, boardContext, boardShapeNodes, buildBoardDraw, cameraFor, drawingsOnBoard, inBoardCoordinates, replacedIds } from "../services/board-agent/board-draw";
 import { measureBoardText } from "../services/board-agent/measure-board-text";
 import { wrapBoardAsk } from "../services/board-agent/board-prompt";
-import { nodeRect, shapesBounds, type Rect } from "../services/board-agent/board-shapes";
+import { boundsOf, nodeRect, shapesBounds, shapesOfNodes, type Rect } from "../services/board-agent/board-shapes";
 import { boardTurns, type BoardTurn } from "../services/board-agent/board-turns";
+import { bringBack, canUndo, inTheWayOf, recordDrawing, undoDrawing, versionsOf, type BoardSwap } from "../services/board-agent/board-versions";
 import { canvasEaseOutQuint, canvasMotionEnabled } from "../services/canvas-motion";
 
-/** What a turn's picture is on the Board now. */
-export type BoardTurnStatus = "waiting" | "on-board" | "changed" | "discarded" | "stopped" | null;
+/** What a turn's picture is on the Board now. "gone": the user deleted it. "expired": it was replaced, and too long ago to come back. */
+export type BoardTurnStatus = "on-board" | "shelved" | "undone" | "gone" | "expired" | "stopped" | null;
 
 export interface BoardTurnView extends BoardTurn {
   status: BoardTurnStatus;
   /** Its shapes that are on the Board now. */
   ids: string[];
+  /** Which version of its drawing this is; null when there is only one. */
+  version: number | null;
+  /** The newest drawing on the Board: the one shown large. */
+  current: boolean;
+  canUndo: boolean;
+  canReturn: boolean;
 }
 
 interface Deps {
@@ -28,18 +34,16 @@ interface Deps {
   cwd: string | null;
   open: boolean;
   commit: (application: DrawApplication, opts: { agentName: string }) => void;
-  apply: (batch: DraftBatch) => void;
-  discard: (batch: DraftBatch) => void;
 }
 
 /** Screen space the panel (right), the tool rail (left) and the Top Bar take. */
-const PANEL_ROOM = 364;
+const PANEL_ROOM = 408;
 const freeArea = (width: number, height: number, open: boolean): Rect => ({ x: 66, y: 60, w: Math.max(120, width - 66 - (open ? PANEL_ROOM : 24)), h: Math.max(120, height - 60 - 84) });
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** The conversation of the Board in Focus: its history, what is being drawn right now, and what the user can do. */
-export function useBoardAgent({ boardId, cwd, open, commit, apply, discard }: Deps) {
+export function useBoardAgent({ boardId, cwd, open, commit }: Deps) {
   const flow = useReactFlow();
   const nodes = useStore((s) => s.nodes) as Node[];
   const edges = useStore((s) => s.edges);
@@ -48,8 +52,8 @@ export function useBoardAgent({ boardId, cwd, open, commit, apply, discard }: De
   const conversation = useBoardConversation(boardId);
   const claude = useChatThread(conversation.threads.claude ?? null);
   const codex = useChatThread(conversation.threads.codex ?? null);
-  const batches = useDraftBatches();
   const [sending, setSending] = useState<BoardTurn | null>(null);
+  const [peeked, setPeeked] = useState<string | null>(null);
   const [spot, setSpot] = useState<{ turnId: string; x: number; y: number } | null>(null);
 
   const shapes = useMemo(() => boardShapeNodes(nodes, boardId), [nodes, boardId]);
@@ -64,27 +68,40 @@ export function useBoardAgent({ boardId, cwd, open, commit, apply, discard }: De
   const sent = sending && !stored.some((t) => t.requestId === sending.requestId) ? sending : null;
   const turns = useMemo<BoardTurnView[]>(() => {
     const onBoard = new Map(drawingsOnBoard(conversation, shapes).map((d) => [d.turnId, d.ids]));
-    const waiting = new Set(batches.map((b) => b.batchId));
-    return [...stored, ...(sent ? [sent] : [])].map((turn) => {
+    const list = [...stored, ...(sent ? [sent] : [])];
+    const current = list.findLast((turn) => onBoard.has(turn.id))?.id;
+    return list.map((turn) => {
       const record = conversation.turns[turn.id];
       const ids = onBoard.get(turn.id) ?? [];
+      const versions = record ? versionsOf(conversation.turns, turn.id) : [];
       const status: BoardTurnStatus = turn.phase === "stopped" ? "stopped"
         : !record || !turn.drawing ? null
-          : record.state === "discarded" ? "discarded"
-            : waiting.has(record.batchId) ? "waiting"
-              : ids.length > 0 ? "on-board" : "changed";
-      return { ...turn, status, ids };
+          : ids.length > 0 ? "on-board"
+            : !record.shelf && record.ids.length === 0 ? "expired"
+              : record.state === "discarded" ? "undone"
+                : record.shelf ? "shelved" : "gone";
+      return {
+        ...turn, status, ids,
+        version: versions.length > 1 ? versions.indexOf(turn.id) + 1 : null,
+        current: turn.id === current,
+        canUndo: ids.length > 0 && canUndo(conversation.turns, turn.id),
+        canReturn: ids.length === 0 && Boolean(record?.shelf),
+      };
     });
-  }, [stored, sent, conversation, shapes, batches]);
+  }, [stored, sent, conversation, shapes]);
 
   const newest = turns.at(-1) ?? null;
   const live = newest?.phase === "working" ? newest : null;
-  const waiting = turns.findLast((t) => t.status === "waiting") ?? null;
   const loading = (Boolean(conversation.threads.claude) && !claude.state && !claude.error) || (Boolean(conversation.threads.codex) && !codex.state && !codex.error);
 
   // Everything the callbacks and the effects below read at the moment they run.
-  const now = useRef({ cwd, open, width, height, origin, turns, selection, commit, apply, discard });
-  useEffect(() => { now.current = { cwd, open, width, height, origin, turns, selection, commit, apply, discard }; });
+  const now = useRef({ cwd, open, width, height, origin, turns, selection, commit });
+  useEffect(() => { now.current = { cwd, open, width, height, origin, turns, selection, commit }; });
+
+  const show = useCallback((rect: Rect) => {
+    const target = cameraFor(rect, flow.getViewport(), freeArea(now.current.width, now.current.height, now.current.open));
+    if (target) void flow.setViewport(target, { duration: canvasMotionEnabled() ? 420 : 0, ease: canvasEaseOutQuint });
+  }, [flow]);
 
   // A drawing gets its place as soon as its size is known, and the camera goes there.
   const drawing = live?.drawing ?? null;
@@ -101,13 +118,12 @@ export function useBoardAgent({ boardId, cwd, open, commit, apply, discard }: De
     const rect = inBoardCoordinates(drawing) && box
       ? { ...box, x: box.x + anchor.x, y: box.y + anchor.y }
       : { ...anchor, w: Math.max(drawing.w ?? 0, box?.w ?? 0), h: Math.max(drawing.h ?? 0, box?.h ?? 0) };
-    const target = cameraFor(rect, camera, free);
-    if (target) void flow.setViewport(target, { duration: canvasMotionEnabled() ? 420 : 0, ease: canvasEaseOutQuint });
+    show(rect);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the place depends on the camera and the Board at this moment, and must not move later
     setSpot({ turnId: liveId, x: anchor.x, y: anchor.y });
-  }, [liveId, drawing, sized, spot, flow, boardId]);
+  }, [liveId, drawing, sized, spot, flow, boardId, show]);
 
-  // A finished drawing becomes real shapes, once, as a draft. Also one that finished while the Board was closed.
+  // A finished drawing becomes real shapes, once. Also one that finished while the Board was closed.
   useEffect(() => {
     if (!newest || newest.phase !== "done" || !newest.drawing || newest.drawing.shapes.length === 0 || !board) return;
     const kept = boardAgentStore.get(boardId);
@@ -126,9 +142,9 @@ export function useBoardAgent({ boardId, cwd, open, commit, apply, discard }: De
       return;
     }
     // Recorded first: this effect can run again before the canvas has the new shapes.
-    boardAgentStore.recordTurn(boardId, newest.id, { batchId: app.batchId, ids: recordIds(app.createdIds, removeIds, kept, onBoard), state: "drawn" });
+    const turnsNow = recordDrawing(kept, newest.id, app.createdIds, removeIds, flow.getNodes(), flow.getEdges());
+    boardAgentStore.update(boardId, (c) => ({ ...c, turns: turnsNow }));
     now.current.commit(app, { agentName: BOARD_AGENT_NAME[newest.who] });
-    showDraftInPanel(app.batchId);
   }, [newest, spot, board, boardId, flow]);
 
   const select = useCallback((ids: readonly string[]) => {
@@ -147,26 +163,26 @@ export function useBoardAgent({ boardId, cwd, open, commit, apply, discard }: De
     }
   }, [conversation.threads, claude.state, codex.state]);
 
-  const settle = useCallback((turnId: string, keep: boolean) => {
-    const record = boardAgentStore.get(boardId).turns[turnId];
-    const batch = pendingDraftBatches().find((b) => b.batchId === record?.batchId);
-    if (!record || !batch) return;
-    if (keep) now.current.apply(batch);
-    else {
-      now.current.discard(batch);
-      boardAgentStore.recordTurn(boardId, turnId, { ...record, state: "discarded" });
-    }
-  }, [boardId]);
+  const change = useCallback((how: typeof undoDrawing, turnId: string) => {
+    if (now.current.turns.at(-1)?.phase === "working") return;
+    const swap: BoardSwap | null = how(boardAgentStore.get(boardId).turns, turnId, flow.getNodes(), flow.getEdges());
+    if (!swap) return;
+    setPeeked(null);
+    boardAgentStore.update(boardId, (c) => ({ ...c, turns: swap.turns }));
+    now.current.commit(swap.application, { agentName: "You" });
+    const back = boundsOf(swap.application.nodes.map(nodeRect));
+    if (back) show(back);
+  }, [boardId, flow, show]);
+  const undo = useCallback((turnId: string) => change(undoDrawing, turnId), [change]);
+  const restore = useCallback((turnId: string) => change(bringBack, turnId), [change]);
 
   /** Sends one message. False when it did not go out; the composer keeps the words then. */
   const send = useCallback(async (ask: string, attachments: readonly Attachment[]): Promise<boolean> => {
     const { turns: before, selection: selected, cwd: folder } = now.current;
     if (before.at(-1)?.phase === "working") return false;
-    // Going on means the last drawing is fine.
-    for (const turn of before) if (turn.status === "waiting") settle(turn.id, true);
     const runner = boardAgentStore.get(boardId).runner;
     const requestId = crypto.randomUUID();
-    const turn: BoardTurn = { id: requestId, requestId, who: runner, ask, say: "", drawing: null, phase: "working", error: null, startedAt: Date.now() };
+    const turn: BoardTurn = { id: requestId, requestId, who: runner, ask, files: attachments, reading: null, say: "", drawing: null, phase: "working", error: null, startedAt: Date.now() };
     setSending(turn);
     try {
       const threadId = await boardThread(boardId, runner, folder);
@@ -188,7 +204,7 @@ export function useBoardAgent({ boardId, cwd, open, commit, apply, discard }: De
       setSending({ ...turn, phase: "failed", error: messageOf(error) });
       return false;
     }
-  }, [boardId, flow, settle, select]);
+  }, [boardId, flow, select]);
 
   const stop = useCallback(() => {
     const working = now.current.turns.at(-1);
@@ -196,16 +212,23 @@ export function useBoardAgent({ boardId, cwd, open, commit, apply, discard }: De
     if (threadId) void stopBoardAgent(threadId).catch((error: unknown) => console.warn("[board-agent] could not stop the agent", error));
   }, [boardId]);
 
+  // An earlier version, seen in its place while the pointer is on its row.
+  const peek = live ? null : peeked;
+  const peekInk = useMemo(() => {
+    const shelf = peek ? conversation.turns[peek]?.shelf : undefined;
+    return peek && shelf ? { x: 0, y: 0, shapes: shapesOfNodes(shelf.nodes, shelf.edges, { x: 0, y: 0 }), hides: inTheWayOf(conversation.turns, peek, shapes).flatMap((id) => conversation.turns[id].ids), who: null } : null;
+  }, [peek, conversation, shapes]);
+
   return {
-    turns, live, waiting, loading, selection, shapes, edges,
+    turns, live, loading, selection, shapes, edges,
     problem: claude.error ?? codex.error,
     runner: conversation.runner,
     setRunner: useCallback((runner: BoardAgentRunner) => boardAgentStore.setRunner(boardId, runner), [boardId]),
-    /** Where the drawing in progress stands, and the shapes it takes the place of. */
+    /** What is seen on the Board but is not on it: the drawing in progress, or an earlier version. `hides` steps back for it. */
     ink: live?.drawing && spot?.turnId === live.id
       ? { x: spot.x, y: spot.y, shapes: live.drawing.shapes, hides: replacedIds(live.drawing, conversation, shapes), who: BOARD_AGENT_NAME[live.who] }
-      : null,
-    send, stop, settle, select,
+      : peekInk,
+    send, stop, undo, restore, peek: setPeeked, select,
   };
 }
 

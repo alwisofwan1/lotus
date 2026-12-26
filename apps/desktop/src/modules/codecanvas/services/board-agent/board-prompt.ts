@@ -46,7 +46,9 @@ To draw, put one block in your reply:
 - After the block write at most one short sentence, or nothing. Do not describe the drawing.
 
 The user does not see the block, the coordinates or names like "D1"; never mention them.
-The user applies or discards each drawing. Do not use tools to draw. Read project files only when the user asks for something from the project. Never change files.`;
+Each drawing lands on the Board at once, and the user can undo it. Do not use tools to draw. Read project files only when the user asks for something from the project. Never change files.
+
+When the user attached files, read all of them before you answer. Draw what they say: use their steps, names and numbers, and do not invent any. A long document becomes its main steps or parts, not every sentence. If a file cannot be read, say so in plain text and do not draw a guess.`;
 
 const OPEN = "<lotus-board>";
 const CLOSE = "</lotus-board>";

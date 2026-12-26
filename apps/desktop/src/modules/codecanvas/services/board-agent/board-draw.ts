@@ -91,7 +91,7 @@ function groupsForDrawing(count: number, replaced: readonly Node[], makeId: () =
   return count > 1 ? [makeId()] : [];
 }
 
-/** The finished drawing as one draft: one group of shapes on the Board, and what they take the place of. */
+/** The finished drawing, as it lands on the Board: one group of shapes on the Board, and what they take the place of. */
 export function buildBoardDraw(input: {
   drawing: BoardDrawing;
   boardId: string;
@@ -102,7 +102,7 @@ export function buildBoardDraw(input: {
   makeId: () => string;
 }): DrawApplication | { error: string } {
   const app = buildDrawApplication(
-    { mode: "ops", ops: shapesToOps(input.drawing.shapes, input.measure), draft: true },
+    { mode: "ops", ops: shapesToOps(input.drawing.shapes, input.measure), draft: false },
     { anchor: input.anchor, existingShapeIds: new Set(), makeId: input.makeId, measure: () => 0, maxOps: Infinity },
   );
   if ("error" in app) return app;

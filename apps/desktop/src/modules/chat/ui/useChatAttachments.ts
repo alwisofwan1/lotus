@@ -228,6 +228,8 @@ export function useChatAttachments({ threadId, anchor, refuse = null, onDropAcce
     error,
     pick,
     paste,
+    /** Files dropped where only their paths are known. */
+    attachPaths,
     /** Puts back attachments of a message that could not be sent. */
     restore,
     remove: (id: string) => setDrafts((list) => list.filter((d) => d.id !== id)),

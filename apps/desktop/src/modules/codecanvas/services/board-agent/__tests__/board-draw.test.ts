@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Node } from "@xyflow/react";
-import { applyDrawApplication, captureRestore, revertDraftBatch } from "../../agent-draw/canvas-draw-commit";
 import { groupsOf } from "../../canvas-shape-groups";
 import { boardAgentStore, type BoardConversation } from "../board-agent-store";
 import { boardContext, buildBoardDraw, cameraFor, drawingsOnBoard, placeDrawing, recordIds, replacedIds } from "../board-draw";
@@ -10,7 +9,7 @@ import type { BoardDrawing } from "../board-reply";
 const node = (id: string, x = 0, y = 0): Node => ({ id, type: "shape", position: { x, y }, width: 100, height: 60, data: { shape: "rectangle", text: id, frameId: "board" } });
 const drawing = (more: Partial<BoardDrawing> = {}): BoardDrawing => ({ title: "Drawer", w: 200, h: 100, count: null, replace: null, add: false, shapes: [{ k: "rect", x: 0, y: 0, w: 200, h: 100 }], ...more });
 const conversation = (turns: BoardConversation["turns"], more: Partial<BoardConversation> = {}): BoardConversation => ({ runner: "claude", threads: {}, turns, ...more });
-const drawn = (...ids: string[]) => ({ batchId: "b", ids, state: "drawn" as const });
+const drawn = (...ids: string[]) => ({ ids, state: "drawn" as const });
 let n = 0;
 const build = (d: BoardDrawing, replaced: Node[] = []) => {
   const app = buildBoardDraw({ drawing: d, boardId: "board", anchor: { x: 50, y: 60 }, replaced, measure: () => 10, makeId: () => `new${++n}` });
@@ -28,10 +27,11 @@ describe("placeDrawing", () => {
 });
 
 describe("a drawing on the Board", () => {
-  it("is one draft whose shapes belong to the Board and do not fade in again", () => {
+  it("lands at once: its shapes belong to the Board and do not fade in again", () => {
     const app = build(drawing());
-    expect(app.draft).toBe(true);
-    expect(app.nodes[0]).toMatchObject({ position: { x: 50, y: 60 }, data: { frameId: "board", agentDraft: true } });
+    expect(app.draft).toBe(false);
+    expect(app.nodes[0]).toMatchObject({ position: { x: 50, y: 60 }, data: { frameId: "board" } });
+    expect(app.nodes[0].data).not.toHaveProperty("agentDraft");
     expect(app.nodes[0].className).not.toContain("canvas-shape-enter");
   });
 
@@ -51,16 +51,6 @@ describe("a drawing on the Board", () => {
     expect(groups([member("a", "page", "card"), member("b", "page")], drawing())).toEqual([["page"]]);
     expect(groups([member("a", "one"), member("b", "two")])[0]).not.toContain("one");
     expect(groups([member("a", "one"), member("b", "two")])[0]).toHaveLength(1);
-  });
-
-  it("gives back what it replaced when it is discarded", () => {
-    const before = [node("a"), node("b", 200)];
-    const app = build(drawing({ replace: "D1" }), [before[0]]);
-    const restore = captureRestore(before, [], app);
-    const after = applyDrawApplication(before, [], app);
-    expect(after.nodes.map((x) => x.id)).toEqual(["b", ...app.createdIds]);
-    const back = revertDraftBatch(after.nodes, after.edges, { nodeIds: app.createdIds, edgeIds: [], restore });
-    expect(back.nodes.map((x) => x.id).sort()).toEqual(["a", "b"]);
   });
 });
 
@@ -120,7 +110,7 @@ describe("boardAgentStore", () => {
 
   it("survives a restart, and a deleted Board hands over its threads once", () => {
     boardAgentStore.update("board", (c) => ({ ...c, threads: { claude: "t-1", codex: "t-2" } }));
-    boardAgentStore.recordTurn("board", "turn", drawn("a"));
+    boardAgentStore.update("board", (c) => ({ ...c, turns: { turn: drawn("a") } }));
     boardAgentStore.reset();
     expect(boardAgentStore.get("board").turns.turn.ids).toEqual(["a"]);
     expect(boardAgentStore.drop("board")).toEqual(["t-1", "t-2"]);
