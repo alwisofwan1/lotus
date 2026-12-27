@@ -22,6 +22,8 @@ export interface BoardTurnRecord {
   /** The drawings it changed. */
   from?: string[];
   shelf?: BoardShelf;
+  /** Its changes did not fit the page: nothing was drawn. */
+  unfit?: true;
   /** The user's own shapes it took the place of. */
   took?: BoardShelf;
 }

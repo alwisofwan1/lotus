@@ -7,6 +7,7 @@ import { useBoardAgent, type BoardTurnView } from "../../hooks/useBoardAgent";
 import { useDockedOccluder } from "../../hooks/useDockedOccluder";
 import type { DrawApplication } from "../../services/agent-draw/canvas-draw-runtime";
 import { boardAgentPanelStore, useBoardAgentPanel } from "../../services/board-agent/board-agent-store";
+import { isPageNode } from "../../services/board-agent/board-page-draw";
 import { boundsOf, nodeRect, resolveArrows } from "../../services/board-agent/board-shapes";
 import { BOARD_STARTERS } from "../../services/board-agent/board-starters";
 import { isEditableCanvasKeyTarget } from "../../services/canvas-keyboard-guard";
@@ -15,12 +16,16 @@ import { useSpaceFocusFrameId } from "../../services/canvas-space-focus-store";
 import { jumpLabelsStore } from "../../services/jump-labels-store";
 import { BoardAgentComposer } from "./BoardAgentComposer";
 import { BoardAgentTurn } from "./BoardAgentTurn";
+import { BoardPageFrame } from "./BoardPageFrame";
 import { BoardInk, BoardPicture } from "./BoardPicture";
+import { BoardSketchBar } from "./BoardSketchBar";
 
 interface Props {
   /** The project folder; null for a project on another machine. */
   cwd: string | null;
   commit: (application: DrawApplication, opts: { agentName: string }) => void;
+  /** Puts the pen away: there is something on the Board to point at. */
+  onPointer: () => void;
 }
 
 /** The Board agent: its panel, and what it is drawing on the Board right now. Nothing while no Board is in Focus. */
@@ -60,6 +65,9 @@ function BoardAgentOf({ boardId, ...deps }: Props & { boardId: string }) {
   const { ink } = agent;
   const wanted = new Set(open ? pointed : []);
   const around = boundsOf(agent.shapes.filter((n) => wanted.has(n.id)).map(nodeRect));
+  const chosen = agent.shapes.filter((n) => n.selected);
+  const sketch = chosen.length > 1 && !agent.live && !chosen.some((n) => n.dragging || isPageNode(n)) ? chosen.map((n) => n.id) : null;
+  const inkPage = ink?.shapes.find((s) => s.k === "page");
   const last = ink ? resolveArrows(ink.shapes).at(-1) : null;
   return (
     <>
@@ -70,6 +78,7 @@ function BoardAgentOf({ boardId, ...deps }: Props & { boardId: string }) {
         {ink ? (
           <div className="board-live" style={{ transform: `translate(${ink.x}px, ${ink.y}px)` }}>
             <svg width="1" height="1" aria-hidden="true"><BoardInk shapes={ink.shapes} /></svg>
+            {inkPage ? <div className="board-page board-page-live" style={{ left: inkPage.x, top: inkPage.y, width: inkPage.w, height: inkPage.h }}><BoardPageFrame html={inkPage.text ?? ""} title={inkPage.title ?? "Page"} /></div> : null}
             {ink.who ? (
               <div className="board-cursor" style={{ transform: `translate(${last ? last.x + last.w : 0}px, ${last ? last.y + last.h : 0}px)` }}>
                 <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3l7 18 2.6-7.4L21 11z" /></svg>
@@ -79,6 +88,7 @@ function BoardAgentOf({ boardId, ...deps }: Props & { boardId: string }) {
           </div>
         ) : null}
       </ViewportPortal>
+      {sketch ? <BoardSketchBar ids={sketch} onMakeReal={() => { boardAgentPanelStore.setOpen(true); void agent.send("Make it real", []); }} onChange={() => { boardAgentPanelStore.setOpen(true); host?.querySelector<HTMLTextAreaElement>(".board-composer textarea")?.focus(); }} /> : null}
       {open && host ? createPortal(<Panel agent={agent} onPoint={setPointed} />, host) : null}
     </>
   );
@@ -100,6 +110,10 @@ function Panel({ agent, onPoint }: { agent: ReturnType<typeof useBoardAgent>; on
       peek(null);
     };
   }, [onPoint, peek]);
+
+  // A part was picked on the page: the next thing is to say what should change.
+  const partKey = agent.part ? `${agent.part.nodeId}/${agent.part.path.join(".")}` : null;
+  useEffect(() => { if (partKey) inputRef.current?.focus(); }, [partKey]);
 
   // The panel is as tall as what is in it, and glides to a new height.
   const glide = useRef<{ height: number; animation: Animation | null }>({ height: 0, animation: null });

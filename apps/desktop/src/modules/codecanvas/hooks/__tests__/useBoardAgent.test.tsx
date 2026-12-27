@@ -41,7 +41,7 @@ function setup() {
       const { nodes, edges } = store.getState();
       store.getState().setNodes(applyDrawApplication(nodes, edges, app).nodes);
     });
-    return { agent: useBoardAgent({ boardId: "board", cwd: "/tmp/acme-web", open: true, commit }), store };
+    return { agent: useBoardAgent({ boardId: "board", cwd: "/tmp/acme-web", open: true, onPointer: () => {}, commit }), store };
   }, { wrapper });
   return { ...view, commit };
 }
@@ -56,6 +56,30 @@ beforeEach(() => {
 const withThread = () => boardAgentStore.update("board", (c) => ({ ...c, threads: { claude: "t-1" } }));
 
 describe("useBoardAgent", () => {
+  it("lands a page, changes it in its own node, and says when a change does not fit", () => {
+    const edit = (find: string) => `\`\`\`edit\n{"replace":"D1"}\n<<<<\n${find}\n====\n<h1>Hello</h1>\n>>>>\n\`\`\``;
+    const page = turn("a", '```page\n{"title":"Login","w":340,"h":520}\n<h1>Hi</h1>\n```');
+    withThread();
+    chat.state = talk([page]);
+    const { result, rerender, commit } = setup();
+    rerender();
+    const pages = () => result.current.store.getState().nodes.filter((n) => n.type === "shape");
+    expect(pages()).toMatchObject([{ width: 340, height: 520, data: { shape: "page", areaLabel: "Login" } }]);
+    const { id } = pages()[0];
+
+    chat.state = talk([page, turn("b", edit("<h1>Hi</h1>"))]);
+    rerender();
+    expect(pages()).toMatchObject([{ id, data: { text: expect.stringContaining("Hello") } }]);
+    expect(result.current.agent.turns[1]).toMatchObject({ status: "on-board", version: 2, canUndo: true });
+
+    chat.state = talk([page, turn("b", edit("<h1>Hi</h1>")), turn("c", edit("<h2>"))]);
+    rerender();
+    rerender();
+    expect(commit).toHaveBeenCalledTimes(2);
+    expect(result.current.agent.turns[2]).toMatchObject({ status: "unfit" });
+    expect(result.current.agent.turns[1].canUndo).toBe(true);
+  });
+
   it("puts a finished drawing on the Board once, at once, with an Undo that takes it off", () => {
     withThread();
     chat.state = talk([turn("a", DRAWING)]);

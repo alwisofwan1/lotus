@@ -20,7 +20,7 @@
   overflow: hidden;
   border-radius: 24px;
   background: var(--board-paper);
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--canvas-text) 10%, transparent), 0 24px 60px -18px rgb(0 0 0 / 0.75);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--canvas-text) 10%, transparent), 0 18px 32px -20px rgb(0 0 0 / 0.75);
   color: var(--canvas-text);
   font-size: 14px;
   line-height: 1.45;
@@ -174,6 +174,27 @@
 .board-cursor { position: absolute; top: 0; left: 0; transition: transform 240ms var(--canvas-ease-out); }
 .board-cursor svg { display: block; fill: var(--board-agent); stroke: #050506; stroke-width: 1.5; }
 .board-cursor b { position: absolute; top: 16px; left: 14px; padding: 2px 7px; border-radius: 7px; background: var(--board-agent); color: #06232a; font: 600 11.5px/1.4 var(--canvas-font-body, system-ui, sans-serif); white-space: nowrap; }
+
+/* A page on the Board (mockups/canvas-board-live.html): paper at its real size. Its name and marks keep their size at every zoom. */
+.board-page { position: relative; width: 100%; height: 100%; border-radius: 6px; background: #fff; }
+.board-page[data-selected] { box-shadow: 0 0 0 1.5px var(--board-agent); }
+.board-page-live { position: absolute; }
+.board-page-frame { display: block; width: 100%; height: 100%; border: 0; border-radius: inherit; pointer-events: none; }
+.board-page-name { position: absolute; bottom: 100%; left: 0; display: flex; gap: 8px; padding-bottom: 9px; color: color-mix(in oklab, var(--canvas-text) 66%, transparent); font: 400 12.5px/1.4 var(--canvas-font-body, system-ui, sans-serif); white-space: nowrap; transform-origin: 0 100%; }
+.board-page-name b { max-width: 220px; overflow: hidden; color: var(--canvas-text); font-weight: 500; text-overflow: ellipsis; }
+/* On the page's own paper, which is light in both modes. */
+.board-page-mark { position: absolute; top: 0; left: 0; border-radius: 3px; box-shadow: 0 0 0 1.5px #0e8aa5; opacity: 0.45; pointer-events: none; }
+.board-page-mark[data-picked] { opacity: 1; }
+.board-page-mark span { position: absolute; top: calc(100% + 5px); left: 50%; padding: 2px 7px; border-radius: 6px; background: #0e8aa5; color: #fff; font: 600 11px/1.45 var(--canvas-font-body, system-ui, sans-serif); white-space: nowrap; transform-origin: 50% 0; }
+.board-ink-page { fill: #fbfcfb; }
+.board-ink-page-line { fill: #b9c4be; }
+.board-part-swatch { flex: none; width: 28px; height: 34px; border-radius: 8px; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--canvas-text) 14%, transparent); }
+.board-agent .board-drawing-foot .board-page-link { min-width: 0; margin-left: -8px; margin-right: auto; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-bar { display: flex; gap: 2px; padding: 4px; border-radius: 16px; background: var(--board-pop); box-shadow: 0 0 0 1px color-mix(in oklab, var(--canvas-text) 10%, transparent), 0 14px 34px -14px rgb(0 0 0 / 0.7); }
+.board-bar button { height: 32px; padding: 0 13px; border: 0; border-radius: 12px; background: none; color: color-mix(in oklab, var(--canvas-text) 66%, transparent); font: 400 13px/1 var(--canvas-font-body, system-ui, sans-serif); cursor: pointer; }
+.board-bar button[data-main] { color: var(--canvas-text); font-weight: 500; }
+.board-bar button:hover { background: color-mix(in oklab, var(--canvas-text) 9%, transparent); color: var(--canvas-text); }
+.board-bar button:focus-visible { outline: 2px solid var(--board-agent); outline-offset: 1px; }
 
 /* The tool rail's button. */
 .canvas-tool-rail-rule { width: 18px; margin: 3px auto; border: 0; border-top: 1px solid var(--cc-chrome-border, rgb(255 255 255 / 0.12)); }

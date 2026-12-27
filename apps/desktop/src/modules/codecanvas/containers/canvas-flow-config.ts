@@ -12,7 +12,7 @@ import { CriticNode } from "../components/nodes/CriticNode";
 import { HumanGateNode } from "../components/nodes/HumanGateNode";
 import { TeamNode } from "../components/nodes/TeamNode";
 import { BrowserNode } from "../components/nodes/BrowserNode";
-import { ShapeNode } from "../components/nodes/ShapeNode";
+import { ShapeOrPageNode } from "../components/nodes/PageNode";
 import { MusicNode } from "../components/nodes/MusicNode";
 import { HostCellNode } from "../components/nodes/HostCellNode";
 import { FactoryNode } from "../components/nodes/FactoryNode";
@@ -35,7 +35,7 @@ export const CANVAS_NODE_TYPES: NodeTypes = {
   "human-gate": HumanGateNode,
   team: TeamNode,
   browser: BrowserNode,
-  shape: ShapeNode,
+  shape: ShapeOrPageNode,
   music: MusicNode,
   "host-cell": HostCellNode,
   factory: FactoryNode,

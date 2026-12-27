@@ -16,7 +16,11 @@ interface Props {
   onDone: () => void;
 }
 
-/** Who draws, on which model, and how long it thinks: Chat's model menu (ChatModel.tsx) in the Board's clothes. */
+/**
+ * Who draws, on which model, and how long it thinks: Chat's model menu (ChatModel.tsx) in the Board's clothes.
+ *
+ * occlusion-exempt: it shows only while a Board is in Focus, and a Board never holds a browser to cover.
+ */
 export function BoardModel({ runner, model, onRunner, onModel, composerRef, onDone }: Props) {
   const [open, setOpen] = useState(false);
   const { models, error } = useChatModels(runner);

@@ -125,7 +125,7 @@ export function buildSceneReadback(
       id: node.id,
       shape: str(data.shape) ?? "rectangle",
       bounds: nodeBounds(node),
-      ...(str(data.text) ? { text: str(data.text) } : {}),
+      ...(str(data.text) && data.shape !== "page" ? { text: str(data.text) } : {}),
       ...(str(data.areaLabel) ? { areaLabel: str(data.areaLabel) } : {}),
       ...(str(data.frameId) ? { frameId: str(data.frameId) } : {}),
     };

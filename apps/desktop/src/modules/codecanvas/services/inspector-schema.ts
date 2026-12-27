@@ -36,6 +36,6 @@ export function inspectorSectionsFor(shape: CanvasShapeKind): InspectorSection[]
   if (shape === "arrow") return ARROW;
   if (shape === "line") return LINE;
   if (shape === "draw") return DRAW;
-  if (shape === "image") return IMAGE;
+  if (shape === "image" || shape === "page") return IMAGE;
   return CONTAINER;
 }

@@ -3,6 +3,7 @@ import { buildDrawApplication, STREAM_CLASS, type DrawApplication } from "../age
 import { frameIdOf } from "../canvas-frames";
 import { groupsOf } from "../canvas-shape-groups";
 import type { BoardConversation } from "./board-agent-store";
+import type { PagePart } from "./board-page";
 import type { BoardContext } from "./board-prompt";
 import type { BoardDrawing } from "./board-reply";
 import { boundsOf, shapesBounds, shapesOfNodes, shapesToOps, type MeasureText, type Rect } from "./board-shapes";
@@ -46,6 +47,8 @@ export function boardContext(input: {
   edges: readonly Edge[];
   origin: { x: number; y: number };
   selection: readonly string[];
+  /** The part of a selected page the request is about. */
+  part?: PagePart | null;
   titleOf: (turnId: string) => string;
   elsewhere: readonly string[];
 }): BoardContext {
@@ -54,9 +57,13 @@ export function boardContext(input: {
   const drawings = drawingsOnBoard(conversation, nodes);
   const drawn = new Set(drawings.flatMap((d) => d.ids));
   return {
-    drawings: drawings.map((d) => ({ ref: d.ref, title: input.titleOf(d.turnId), shapes: read(new Set(d.ids)) })),
+    drawings: drawings.map((d) => {
+      const shapes = read(new Set(d.ids));
+      return { ref: d.ref, title: shapes.find((s) => s.k === "page")?.title ?? input.titleOf(d.turnId), shapes };
+    }),
     loose: read(new Set(nodes.filter((n) => !drawn.has(n.id)).map((n) => n.id))),
     selection: read(new Set(selection)),
+    part: input.part ?? null,
     elsewhere: input.elsewhere,
   };
 }

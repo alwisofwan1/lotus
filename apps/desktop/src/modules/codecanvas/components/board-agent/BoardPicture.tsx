@@ -6,6 +6,10 @@ const TEXT_LINE = 1.4;
 /** One shape as SVG. `mini` draws words as bars: at thumbnail size letters are noise. */
 function Shape({ shape, mini }: { shape: BoardShape; mini: boolean }) {
   const { k, x, y, w, h, text } = shape;
+  // A page draws itself in its frame; small, it is a sheet of paper.
+  if (k === "page") {
+    return mini ? <><rect className="board-ink-page" x={x} y={y} width={w} height={h} rx={w * 0.03} />{[0.12, 0.3, 0.48].map((at) => <rect key={at} className="board-ink-page-line" x={x + w * 0.12} y={y + h * at} width={w * (at === 0.12 ? 0.4 : 0.76)} height={h * 0.07} rx={h * 0.02} />)}</> : null;
+  }
   const px = shape.size ?? 14;
   const ink = { stroke: inkOf(shape), ...(shape.dash ? { strokeDasharray: "6 5" } : {}) };
   if (k === "text") {

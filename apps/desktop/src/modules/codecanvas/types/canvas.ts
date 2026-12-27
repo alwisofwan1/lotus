@@ -599,9 +599,9 @@ export interface CanvasBrowserNodeData {
 /**
  * Drawable shape kinds. The tool rail creates the hand-drawn kinds; `image` is created by
  * pasting/dropping a raster image onto empty canvas (Excalidraw-style image element) — it renders
- * a bitmap instead of rough.js geometry but shares the shape node's move/resize/group/arrange model.
+ * a bitmap instead of rough.js geometry. `page` is a live web page on a Board (board-page.ts): `text` is its HTML.
  */
-export type CanvasShapeKind = "rectangle" | "diamond" | "ellipse" | "text" | "arrow" | "line" | "draw" | "image";
+export type CanvasShapeKind = "rectangle" | "diamond" | "ellipse" | "text" | "arrow" | "line" | "draw" | "image" | "page";
 export type CanvasStrokeStyle = "solid" | "dashed" | "dotted";
 
 /** Persisted visual style of a shape — edited via the Inspector panel (PR3). */

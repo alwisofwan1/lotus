@@ -5,7 +5,11 @@ import type { Attachment } from "@/modules/chat/domain/thread-event";
 import { useChatThread } from "@/modules/chat/view-model/useChatThread";
 import type { DrawApplication } from "../services/agent-draw/canvas-draw-runtime";
 import { boardThread, declineBoardInteraction, sendBoardMessage, stopBoardAgent } from "../services/board-agent/board-agent-chat";
-import { BOARD_AGENT_NAME, boardAgentStore, useBoardConversation, type BoardAgentRunner, type BoardModelPick } from "../services/board-agent/board-agent-store";
+import { BOARD_AGENT_NAME, boardAgentStore, useBoardConversation, type BoardAgentRunner, type BoardConversation, type BoardModelPick } from "../services/board-agent/board-agent-store";
+import { pageShows } from "../services/board-agent/board-page";
+import { buildPageDraw, pagePlace } from "../services/board-agent/board-page-draw";
+import { boardPartStore, useBoardPart } from "../services/board-agent/board-part-store";
+import { isDrawn, type BoardDrawing } from "../services/board-agent/board-reply";
 import { anchorFor, boardContext, boardShapeNodes, buildBoardDraw, cameraFor, drawingsOnBoard, inBoardCoordinates, replacedIds } from "../services/board-agent/board-draw";
 import { measureBoardText } from "../services/board-agent/measure-board-text";
 import { wrapBoardAsk } from "../services/board-agent/board-prompt";
@@ -14,8 +18,8 @@ import { boardTurns, type BoardTurn } from "../services/board-agent/board-turns"
 import { bringBack, canUndo, inTheWayOf, recordDrawing, undoDrawing, versionsOf, type BoardSwap } from "../services/board-agent/board-versions";
 import { canvasEaseOutQuint, canvasMotionEnabled } from "../services/canvas-motion";
 
-/** What a turn's picture is on the Board now. "gone": the user deleted it. "expired": it was replaced, and too long ago to come back. */
-export type BoardTurnStatus = "on-board" | "shelved" | "undone" | "gone" | "expired" | "stopped" | null;
+/** What a turn's picture is on the Board now. "gone": the user deleted it. "expired": it was replaced, and too long ago to come back. "unfit": its change did not fit the page. */
+export type BoardTurnStatus = "on-board" | "shelved" | "undone" | "gone" | "expired" | "stopped" | "unfit" | null;
 
 export interface BoardTurnView extends BoardTurn {
   status: BoardTurnStatus;
@@ -34,6 +38,8 @@ interface Deps {
   cwd: string | null;
   open: boolean;
   commit: (application: DrawApplication, opts: { agentName: string }) => void;
+  /** Puts the pen away. A new Board starts with the pen, and its layer takes every click. */
+  onPointer: () => void;
 }
 
 /** Screen space the panel (right), the tool rail (left) and the Top Bar take. */
@@ -42,8 +48,18 @@ const freeArea = (width: number, height: number, open: boolean): Rect => ({ x: 6
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+/** How long a written page stays over its own frame while that one loads. */
+const PAGE_HANDOVER_MS = 350;
+
+/** Where a drawing's 0,0 is: the Board's own, the place of what a page replaces, or a free place. */
+function anchorOf(drawing: BoardDrawing, onBoard: readonly Node[], conversation: BoardConversation, origin: { x: number; y: number }, view: Rect): { x: number; y: number } {
+  if (!drawing.kind && inBoardCoordinates(drawing)) return origin;
+  const replaced = new Set(drawing.kind ? replacedIds(drawing, conversation, onBoard) : []);
+  return pagePlace(onBoard.filter((n) => replaced.has(n.id))) ?? anchorFor(drawing, onBoard.map(nodeRect), view);
+}
+
 /** The conversation of the Board in Focus: its history, what is being drawn right now, and what the user can do. */
-export function useBoardAgent({ boardId, cwd, open, commit }: Deps) {
+export function useBoardAgent({ boardId, cwd, open, commit, onPointer }: Deps) {
   const flow = useReactFlow();
   const nodes = useStore((s) => s.nodes) as Node[];
   const edges = useStore((s) => s.edges);
@@ -55,6 +71,9 @@ export function useBoardAgent({ boardId, cwd, open, commit }: Deps) {
   const [sending, setSending] = useState<BoardTurn | null>(null);
   const [peeked, setPeeked] = useState<string | null>(null);
   const [spot, setSpot] = useState<{ turnId: string; x: number; y: number } | null>(null);
+  /** The turn whose page is in its own frame on the Board, so the one it was written in can go. */
+  const [settled, setSettled] = useState<string | null>(null);
+  const part = useBoardPart();
 
   const shapes = useMemo(() => boardShapeNodes(nodes, boardId), [nodes, boardId]);
   const board = nodes.find((n) => n.id === boardId);
@@ -76,6 +95,7 @@ export function useBoardAgent({ boardId, cwd, open, commit }: Deps) {
       const versions = record ? versionsOf(conversation.turns, turn.id) : [];
       const status: BoardTurnStatus = turn.phase === "stopped" ? "stopped"
         : !record || !turn.drawing ? null
+          : record.unfit ? "unfit"
           : ids.length > 0 ? "on-board"
             : !record.shelf && record.ids.length === 0 ? "expired"
               : record.state === "discarded" ? "undone"
@@ -95,8 +115,8 @@ export function useBoardAgent({ boardId, cwd, open, commit }: Deps) {
   const loading = (Boolean(conversation.threads.claude) && !claude.state && !claude.error) || (Boolean(conversation.threads.codex) && !codex.state && !codex.error);
 
   // Everything the callbacks and the effects below read at the moment they run.
-  const now = useRef({ cwd, open, width, height, origin, turns, selection, commit });
-  useEffect(() => { now.current = { cwd, open, width, height, origin, turns, selection, commit }; });
+  const now = useRef({ cwd, open, width, height, origin, turns, selection, commit, onPointer });
+  useEffect(() => { now.current = { cwd, open, width, height, origin, turns, selection, commit, onPointer }; });
 
   const show = useCallback((rect: Rect) => {
     const target = cameraFor(rect, flow.getViewport(), freeArea(now.current.width, now.current.height, now.current.open));
@@ -105,7 +125,7 @@ export function useBoardAgent({ boardId, cwd, open, commit }: Deps) {
 
   // A drawing gets its place as soon as its size is known, and the camera goes there.
   const drawing = live?.drawing ?? null;
-  const sized = drawing !== null && (inBoardCoordinates(drawing) ? drawing.shapes.length > 0 : (drawing.w !== null && drawing.h !== null) || drawing.shapes.length > 0);
+  const sized = drawing !== null && (drawing.kind || inBoardCoordinates(drawing) ? drawing.shapes.length > 0 : (drawing.w !== null && drawing.h !== null) || drawing.shapes.length > 0);
   const liveId = live?.id ?? null;
   useEffect(() => {
     if (!liveId || !drawing || !sized || spot?.turnId === liveId) return;
@@ -113,9 +133,9 @@ export function useBoardAgent({ boardId, cwd, open, commit }: Deps) {
     const free = freeArea(w, h, isOpen);
     const camera = flow.getViewport();
     const view: Rect = { x: (free.x - camera.x) / camera.zoom, y: (free.y - camera.y) / camera.zoom, w: free.w / camera.zoom, h: free.h / camera.zoom };
-    const anchor = inBoardCoordinates(drawing) ? at : anchorFor(drawing, boardShapeNodes(flow.getNodes(), boardId).map(nodeRect), view);
+    const anchor = anchorOf(drawing, boardShapeNodes(flow.getNodes(), boardId), boardAgentStore.get(boardId), at, view);
     const box = shapesBounds(drawing.shapes);
-    const rect = inBoardCoordinates(drawing) && box
+    const rect = !drawing.kind && inBoardCoordinates(drawing) && box
       ? { ...box, x: box.x + anchor.x, y: box.y + anchor.y }
       : { ...anchor, w: Math.max(drawing.w ?? 0, box?.w ?? 0), h: Math.max(drawing.h ?? 0, box?.h ?? 0) };
     show(rect);
@@ -125,29 +145,35 @@ export function useBoardAgent({ boardId, cwd, open, commit }: Deps) {
 
   // A finished drawing becomes real shapes, once. Also one that finished while the Board was closed.
   useEffect(() => {
-    if (!newest || newest.phase !== "done" || !newest.drawing || newest.drawing.shapes.length === 0 || !board) return;
+    if (!newest || newest.phase !== "done" || !newest.drawing || !isDrawn(newest.drawing) || !board) return;
     const kept = boardAgentStore.get(boardId);
     if (kept.turns[newest.id]) return;
     const onBoard = boardShapeNodes(flow.getNodes(), boardId);
     const removeIds = replacedIds(newest.drawing, kept, onBoard);
     const free = freeArea(now.current.width, now.current.height, now.current.open);
     const camera = flow.getViewport();
-    const anchor = inBoardCoordinates(newest.drawing) ? now.current.origin
-      : spot?.turnId === newest.id ? spot
-        : anchorFor(newest.drawing, onBoard.map(nodeRect), { x: (free.x - camera.x) / camera.zoom, y: (free.y - camera.y) / camera.zoom, w: free.w / camera.zoom, h: free.h / camera.zoom });
+    const anchor = spot?.turnId === newest.id ? spot
+      : anchorOf(newest.drawing, onBoard, kept, now.current.origin, { x: (free.x - camera.x) / camera.zoom, y: (free.y - camera.y) / camera.zoom, w: free.w / camera.zoom, h: free.h / camera.zoom });
     const replaced = onBoard.filter((n) => removeIds.includes(n.id));
-    const app = buildBoardDraw({ drawing: newest.drawing, boardId, anchor, replaced, measure: measureBoardText, makeId: () => crypto.randomUUID() });
+    const makeId = () => crypto.randomUUID();
+    const app = newest.drawing.kind
+      ? buildPageDraw({ drawing: newest.drawing, boardId, anchor, replaced, board: onBoard, edges: flow.getEdges(), makeId })
+      : buildBoardDraw({ drawing: newest.drawing, boardId, anchor, replaced, measure: measureBoardText, makeId });
     if ("error" in app) {
       console.warn("[board-agent] a drawing could not be placed", app.error);
+      boardAgentStore.update(boardId, (c) => ({ ...c, turns: { ...c.turns, [newest.id]: { ids: [], state: "discarded", unfit: true } } }));
       return;
     }
     // Recorded first: this effect can run again before the canvas has the new shapes.
-    const turnsNow = recordDrawing(kept, newest.id, app.createdIds, removeIds, flow.getNodes(), flow.getEdges());
+    const turnsNow = recordDrawing(kept, newest.id, app.createdIds, app.removeIds, flow.getNodes(), flow.getEdges());
     boardAgentStore.update(boardId, (c) => ({ ...c, turns: turnsNow }));
     now.current.commit(app, { agentName: BOARD_AGENT_NAME[newest.who] });
+    if (newest.drawing.kind) now.current.onPointer();
+    setTimeout(() => setSettled(newest.id), PAGE_HANDOVER_MS);
   }, [newest, spot, board, boardId, flow]);
 
   const select = useCallback((ids: readonly string[]) => {
+    if (ids.length > 0) now.current.onPointer();
     const wanted = new Set(ids);
     flow.setNodes((all) => all.map((n) => (Boolean(n.selected) === wanted.has(n.id) ? n : { ...n, selected: wanted.has(n.id) })));
   }, [flow]);
@@ -181,6 +207,7 @@ export function useBoardAgent({ boardId, cwd, open, commit }: Deps) {
     const { turns: before, selection: selected, cwd: folder } = now.current;
     if (before.at(-1)?.phase === "working") return false;
     const runner = boardAgentStore.get(boardId).runner;
+    const picked = boardPartStore.get();
     const requestId = crypto.randomUUID();
     const turn: BoardTurn = { id: requestId, requestId, who: runner, ask, files: attachments, reading: null, say: "", drawing: null, phase: "working", error: null, startedAt: Date.now() };
     setSending(turn);
@@ -193,11 +220,13 @@ export function useBoardAgent({ boardId, cwd, open, commit }: Deps) {
         edges: flow.getEdges(),
         origin: now.current.origin,
         selection: selected,
+        part: picked,
         titleOf: (id) => before.find((t) => t.id === id)?.drawing?.title ?? "Drawing",
         elsewhere: before.filter((t) => t.who !== runner).slice(-6).map((t) => t.ask),
       });
       // It went into the message; what comes back should not be drawn under selection frames.
-      select([]);
+      // A part of a page stays picked: the user watches that part change.
+      if (!picked) select([]);
       await sendBoardMessage(threadId, wrapBoardAsk(ask, context), requestId, attachments);
       return true;
     } catch (error) {
@@ -220,7 +249,7 @@ export function useBoardAgent({ boardId, cwd, open, commit }: Deps) {
   }, [peek, conversation, shapes]);
 
   return {
-    turns, live, loading, selection, shapes, edges,
+    turns, live, loading, selection, shapes, edges, part,
     problem: claude.error ?? codex.error,
     runner: conversation.runner,
     setRunner: useCallback((runner: BoardAgentRunner) => boardAgentStore.setRunner(boardId, runner), [boardId]),
@@ -228,9 +257,12 @@ export function useBoardAgent({ boardId, cwd, open, commit }: Deps) {
     /** For the agent chosen now; it starts with the next message. */
     setModel: useCallback((pick: BoardModelPick) => boardAgentStore.setModel(boardId, boardAgentStore.get(boardId).runner, pick), [boardId]),
     /** What is seen on the Board but is not on it: the drawing in progress, or an earlier version. `hides` steps back for it. */
-    ink: live?.drawing && spot?.turnId === live.id
+    ink: live?.drawing && spot?.turnId === live.id && (live.drawing.kind !== "page" || pageShows(live.drawing.shapes[0]?.text ?? ""))
       ? { x: spot.x, y: spot.y, shapes: live.drawing.shapes, hides: replacedIds(live.drawing, conversation, shapes), who: BOARD_AGENT_NAME[live.who] }
-      : peekInk,
+      // The page is written; it stays in sight until its own frame has loaded.
+      : newest?.phase === "done" && newest.drawing?.kind === "page" && spot?.turnId === newest.id && settled !== newest.id
+        ? { x: spot.x, y: spot.y, shapes: newest.drawing.shapes, hides: [], who: null }
+        : peekInk,
     send, stop, undo, restore, peek: setPeeked, select,
   };
 }

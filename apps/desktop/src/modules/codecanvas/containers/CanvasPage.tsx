@@ -2013,7 +2013,7 @@ export function CanvasPage() {
               <CanvasJumpLabels nodes={canvasSuspended ? [] : nodes} />
               <CanvasLodViewportMarker />
               <CanvasFrameChromeMarker />
-              <BoardAgentLayer cwd={machineLocation ? null : rootDir} commit={commitAgentDraw} />
+              <BoardAgentLayer cwd={machineLocation ? null : rootDir} commit={commitAgentDraw} onPointer={handleFrameToolCancel} />
               {activeTool === "select" ? <CanvasFrameSelectionToolbar nodeIds={frameSelectionIds} onCreateFrame={handleGroup} onlyShapes={shapeGroups.onlyShapes} /> : null}
               {frameOverview.active ? (
                 <CanvasFrameOverviewLayer nodes={nodes} onFocus={frameOverview.focus} onFlyIn={frameOverview.flyIn} onSwap={frameOverview.swap} onExit={frameOverview.exit} />

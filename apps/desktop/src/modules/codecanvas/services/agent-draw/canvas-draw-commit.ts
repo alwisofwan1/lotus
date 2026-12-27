@@ -25,10 +25,13 @@ export function applyDrawApplication(
 ): { nodes: Node[]; edges: Edge[] } {
   const removed = new Set(app.removeIds);
   const patches = new Map(app.patches.map((p) => [p.id, p.patch]));
+  // A new version of the same node stays where it is in the list: a frame that moves in the DOM would load again.
+  const again = new Map(app.nodes.filter((n) => removed.has(n.id)).map((n) => [n.id, n]));
+  const present = new Set(nodes.map((n) => n.id));
   const nextNodes = nodes
-    .filter((n) => !removed.has(n.id))
-    .map((n) => (patches.has(n.id) ? { ...n, data: { ...n.data, ...patches.get(n.id) } } : n))
-    .concat(app.nodes);
+    .filter((n) => !removed.has(n.id) || again.has(n.id))
+    .map((n) => again.get(n.id) ?? (patches.has(n.id) ? { ...n, data: { ...n.data, ...patches.get(n.id) } } : n))
+    .concat(app.nodes.filter((n) => !again.has(n.id) || !present.has(n.id)));
   const nextEdges = edges
     .filter((e) => !removed.has(e.source) && !removed.has(e.target))
     .concat(app.edges);

@@ -5,7 +5,10 @@ import { pastedFiles, useChatAttachments } from "@/modules/chat/ui/useChatAttach
 import type { BoardAgent } from "../../hooks/useBoardAgent";
 import { BOARD_AGENT_NAME, boardAgentPanelStore, useBoardAgentPanel } from "../../services/board-agent/board-agent-store";
 import { boardFileProblem, boardIdeas } from "../../services/board-agent/board-files";
-import { shapesOfNodes } from "../../services/board-agent/board-shapes";
+import { partIdeas } from "../../services/board-agent/board-page";
+import { isPageNode } from "../../services/board-agent/board-page-draw";
+import { boardPartStore } from "../../services/board-agent/board-part-store";
+import { nodeRect, shapesOfNodes } from "../../services/board-agent/board-shapes";
 import { BoardFile } from "./BoardFile";
 import { BoardModel } from "./BoardModel";
 import { BoardPicture } from "./BoardPicture";
@@ -24,7 +27,7 @@ interface Props {
  * occlusion-exempt: it shows only while a Board is in Focus, and a Board never holds a browser to cover.
  */
 export function BoardAgentComposer({ agent, inputRef, onDropping, onFiles }: Props) {
-  const { live, runner, selection } = agent;
+  const { live, runner, selection, part } = agent;
   const [text, setText] = useState("");
   const boxRef = useRef<HTMLDivElement>(null);
   // Where pasted files are saved; the Board may have no thread yet.
@@ -76,6 +79,7 @@ export function BoardAgentComposer({ agent, inputRef, onDropping, onFiles }: Pro
       // One Escape, one step: stop the agent, let go of the selection, then leave the field.
       event.preventDefault();
       if (live) agent.stop();
+      else if (part) boardPartStore.set(null);
       else if (selection.length) agent.select([]);
       else event.currentTarget.blur();
     }
@@ -89,23 +93,33 @@ export function BoardAgentComposer({ agent, inputRef, onDropping, onFiles }: Pro
   };
 
   const selected = new Set(selection);
+  const page = selection.length === 1 ? agent.shapes.find((n) => selected.has(n.id) && isPageNode(n)) : undefined;
+  const pageBox = page ? nodeRect(page) : null;
   const drawn = live?.drawing?.shapes.length ?? 0;
   const total = live?.drawing?.count ?? 0;
   const progress = total ? Math.min(0.97, drawn / total) : 0.12;
   const placeholder = live ? `${BOARD_AGENT_NAME[live.who]} is working`
-    : selection.length ? "Change the selection"
+    : part ? `Change the ${part.label.toLowerCase()}`
+      : page ? "Ask for a change, or click a part of the page"
+      : selection.length ? "Change the selection"
       : has ? "What should it draw from this?"
         : agent.turns.length ? "Ask for a change, or something new" : "Describe it, or drop a file";
-  const ideas = text.trim() || live || blocked ? [] : boardIdeas(files.attachments);
+  const ideas = text.trim() || live || blocked ? [] : part ? partIdeas(part.label).map((title) => ({ title, ask: title })) : boardIdeas(files.attachments);
 
   return (
     <div ref={boxRef} className="board-composer" data-dropping={files.dropping || undefined}>
       {selection.length || has ? (
         <div className="board-composer-refs">
-          {selection.length ? (
+          {part ? (
+            <div className="board-file board-file-selection">
+              <i className="board-part-swatch" style={{ background: part.color }} aria-hidden="true" />
+              <span className="board-file-words"><b>{part.label}</b><small>{part.note}</small></span>
+              <button type="button" aria-label="Back to the whole page" onClick={() => { boardPartStore.set(null); inputRef.current?.focus(); }}><X size={12} /></button>
+            </div>
+          ) : selection.length ? (
             <div className="board-file board-file-selection">
               <BoardPicture shapes={shapesOfNodes(agent.shapes.filter((n) => selected.has(n.id)), agent.edges, { x: 0, y: 0 })} />
-              <span className="board-file-words"><b>Selection</b><small>{selection.length === 1 ? "1 shape" : `${selection.length} shapes`}</small></span>
+              <span className="board-file-words"><b>{page ? String(page.data.areaLabel ?? "Page") : "Selection"}</b><small>{pageBox ? `${Math.round(pageBox.w)} × ${Math.round(pageBox.h)}` : selection.length === 1 ? "1 shape" : `${selection.length} shapes`}</small></span>
               <button type="button" aria-label="Remove the selection" onClick={() => agent.select([])}><X size={12} /></button>
             </div>
           ) : null}

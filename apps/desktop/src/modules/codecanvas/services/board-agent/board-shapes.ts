@@ -6,7 +6,7 @@ import { FONT_SIZE_CQH, FONT_SIZE_PX, SHAPE_DEFAULTS, STROKE_COLORS } from "../s
  * The small shape language the Board agent writes, one JSON object per line. The same shapes draw the picture in
  * the panel, the live ink on the Board and, through `shapesToOps`, the real canvas shapes.
  */
-export type BoardShapeKind = "rect" | "ellipse" | "diamond" | "text" | "line" | "arrow";
+export type BoardShapeKind = "rect" | "ellipse" | "diamond" | "text" | "line" | "arrow" | "page";
 
 export interface BoardShape {
   k: BoardShapeKind;
@@ -15,7 +15,10 @@ export interface BoardShape {
   /** Size of a box. For a line or an arrow: the way from its start to its end, so either can be negative. */
   w: number;
   h: number;
+  /** For a page: its HTML. The agent writes a page in a block of its own, never as a shape line. */
   text?: string;
+  /** A page's name. */
+  title?: string;
   /** Text height in px. */
   size?: number;
   fill?: "soft" | "solid";
@@ -216,12 +219,13 @@ export function nodeRect(node: Node): Rect {
 /** A canvas shape in the Board language, measured from `origin`. For the agent to read, and for its picture. */
 export function shapeOfNode(node: Node, origin: { x: number; y: number }): BoardShape | null {
   if (node.type !== "shape") return null;
-  const { shape, text, style, points } = node.data as CanvasShapeNodeData;
+  const { shape, text, areaLabel, style, points } = node.data as CanvasShapeNodeData;
   const rect = nodeRect(node);
   const x = Math.round(rect.x - origin.x);
   const y = Math.round(rect.y - origin.y);
   const w = Math.round(rect.w);
   const h = Math.round(rect.h);
+  if (shape === "page") return { k: "page", x, y, w, h, text: text ?? "", title: areaLabel ?? "Page" };
   const color = Object.entries(INK).find(([, hex]) => hex === style?.strokeColor)?.[0];
   const look = {
     ...(color ? { color } : {}),
@@ -262,6 +266,7 @@ export function shapesOfNodes(nodes: readonly Node[], edges: readonly Edge[], or
 /** The line the agent reads for a shape: the same words it writes. */
 export function shapeLine(shape: BoardShape): string {
   const { k, x, y, w, h, points, from, to, ...rest } = shape;
+  if (k === "page") return JSON.stringify({ k, x, y, w, h, title: rest.title });
   if (from && to) return JSON.stringify({ k, from, to, ...rest });
   if (points) return JSON.stringify({ k: "freehand", x, y, w, h });
   if (k === "line" || k === "arrow") return JSON.stringify({ k, x, y, x2: x + w, y2: y + h, ...rest });

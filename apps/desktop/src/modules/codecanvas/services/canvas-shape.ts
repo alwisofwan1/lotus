@@ -7,7 +7,7 @@ import { normalizeAngle } from "./canvas-rotation";
  * so the monolithic snapshot codec stays small. No rough/React dependency.
  */
 
-const SHAPE_KINDS = new Set<CanvasShapeKind>(["rectangle", "diamond", "ellipse", "text", "arrow", "line", "draw", "image"]);
+const SHAPE_KINDS = new Set<CanvasShapeKind>(["rectangle", "diamond", "ellipse", "text", "arrow", "line", "draw", "image", "page"]);
 const STROKE_STYLES = new Set<CanvasStrokeStyle>(["solid", "dashed", "dotted"]);
 const SLOPPINESS = new Set(["architect", "artist", "cartoonist"]);
 const FILL_STYLES = new Set<NonNullable<CanvasShapeStyle["fillStyle"]>>(["solid", "hachure", "cross-hatch"]);
