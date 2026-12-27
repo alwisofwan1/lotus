@@ -1,4 +1,4 @@
-/* A picture of the Board (mockups/canvas-board-export.html). What goes into it stays, all else steps back. */
+/* A picture of the Board (mockups/canvas-board-export-2.html). What goes into it stays, all else steps back. */
 .codecanvas-shell:has(.canvas-space-focus-marker[data-space-board]) :is(.react-flow__node, .react-flow__edges) { transition: opacity 260ms ease-out; }
 .react-flow:has(.board-export) :is(.react-flow__node, .react-flow__edges, .canvas-group-box) { opacity: 0; }
 .react-flow:has(.board-export) :is(.react-flow__resize-control, .board-page-name, .board-page-mark, .canvas-rotate-handle, .react-flow__nodesselection) { display: none; }
@@ -21,35 +21,49 @@
 .board-export-flash { position: absolute; inset: 0; border-radius: calc(14px * var(--u)); overflow: hidden; }
 .board-export-flash::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.44) 50%, transparent 65%); transform: translateX(-110%); animation: board-export-sweep 750ms cubic-bezier(0.16, 1, 0.3, 1); }
 @keyframes board-export-sweep { to { transform: translateX(110%); } }
-.board-export-name { position: absolute; bottom: 100%; left: 0; display: flex; justify-content: space-between; gap: 16px; padding-bottom: 10px; color: var(--board-ground-ink); font: 500 12px/18px var(--canvas-font-body, system-ui, sans-serif); white-space: nowrap; transform: scale(var(--u)); transform-origin: 0 100%; }
-.board-export-name b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; }
-.board-export-name span { color: color-mix(in oklab, var(--board-ground-ink) 58%, transparent); font-weight: 400; font-variant-numeric: tabular-nums; }
 .board-export-cover { position: absolute; inset: 0; z-index: 6; }
 
-/* The shelf: three small pictures of what comes out, then what to do with it. */
-.codecanvas-shell .react-flow__panel.board-export-shelf { bottom: 38px; gap: 30px; }
-.board-export-shelf > [role="radiogroup"] { gap: 14px; }
-.board-export-mini { display: grid; justify-items: center; gap: 8px; padding: 0; color: color-mix(in oklab, var(--board-ground-ink) 58%, transparent) !important; }
-.board-export-mini > span { position: relative; display: block; height: 48px; border-radius: 7px; overflow: hidden; opacity: 0.62; transition: opacity 200ms, transform 350ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms; }
-.board-export-mini > span:is([data-paper="none"], [data-paper="pale"]) { background-size: 8px 8px; }
-.board-export-mini svg { display: block; width: 100%; height: 100%; }
-.board-export-mini:hover > span { opacity: 0.9; }
-.board-export-mini[aria-checked="true"] { color: var(--board-ground-ink) !important; }
-.board-export-mini[aria-checked="true"] > span { opacity: 1; transform: translateY(-3px); box-shadow: 0 0 0 2px var(--board-ground), 0 0 0 3.5px var(--board-ground-agent); }
-.board-shelf .board-export-mini:focus-visible > span { outline: 2px solid var(--board-ground-ink); outline-offset: 5px; }
-.board-export-shelf > div:last-child { height: 48px; min-width: 0; font-size: 13px; }
-.board-export-shelf > div:last-child > .board-export-kind { display: flex; height: 34px; margin-right: 4px; padding: 3px; border-radius: 12px; background: color-mix(in oklab, var(--board-ground-ink) 8%, transparent); line-height: 28px; }
-.board-shelf .board-export-kind button { height: 28px; padding: 0 11px; border-radius: 9px; color: color-mix(in oklab, var(--board-ground-ink) 66%, transparent); }
-.board-shelf .board-export-kind button[aria-checked="true"] { background: color-mix(in oklab, var(--board-ground-ink) 14%, transparent); color: var(--board-ground-ink); font-weight: 500; }
-.board-shelf > div:last-child > button[data-lines] { min-width: 92px; padding: 0 8px; }
-.board-shelf > div:last-child > button[data-scale] { min-width: 46px; padding: 0 8px; font-variant-numeric: tabular-nums; }
-.board-export-shelf > div:last-child > button[data-main] { justify-content: center; min-width: 104px; margin-left: 6px; }
-.board-export-shelf > p { position: absolute; top: calc(100% + 6px); left: 50%; margin: 0; color: color-mix(in oklab, var(--board-ground-ink) 58%, transparent); transform: translateX(-50%); }
-.board-export-shelf > p button { padding: 0; color: var(--board-ground-ink); text-decoration: underline; text-underline-offset: 3px; }
-.board-export-shelf > p[data-bad] { color: #fbbf24; }
+/* One bar, under the picture. */
+/* The picture is always shown whole, so there is nothing to zoom. */
+.codecanvas-shell:has(.board-export) .canvas-corner-panel { visibility: hidden; }
+.board-export-dock { position: absolute; top: 0; left: 0; z-index: 7; width: max-content; color: var(--canvas-text); font: 400 13px/18px var(--canvas-font-body, system-ui, sans-serif); }
+.board-export-bar { width: max-content; overflow: hidden; white-space: nowrap; }
+.board-export-bar > * { flex: none; animation: board-export-still 320ms ease-out; }
+.board-export-bar > [role="radiogroup"] { display: flex; gap: 1px; }
+.board-export-bar > hr { width: 1px; height: 18px; margin: 0 6px; border: 0; background: color-mix(in oklab, var(--canvas-text) 12%, transparent); }
+.board-export-bar button { transition: background 150ms, color 150ms; }
+.board-export-bar button:disabled { cursor: default; opacity: 0.6; }
+.board-export-bar button[aria-expanded="true"] { background: color-mix(in oklab, var(--canvas-text) 9%, transparent); color: var(--canvas-text); }
+.board-export-bar button[aria-haspopup] svg { margin-left: -2px; opacity: 0.6; }
+.board-export-bar button[data-save] { min-width: 72px; }
+.board-export-bar button[data-go] { min-width: 100px; margin-left: 4px; background: var(--canvas-text); color: var(--board-pop); font-weight: 500; }
+.board-export-bar button[data-go]:hover { background: color-mix(in oklab, var(--canvas-text) 88%, var(--board-pop)); color: var(--board-pop); }
+/* A paper is a dot of itself; the chosen one says its name. */
+.board-export-bar [role="radio"] { display: flex; align-items: center; padding: 0 7px; font-weight: 500; }
+.board-export-bar [role="radio"] > i { flex: none; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--canvas-text) 26%, transparent); }
+.board-export-bar [role="radio"] > i:is([data-paper="none"], [data-paper="pale"]) { background-size: 10px 10px; }
+.board-export-bar [role="radio"] > span { max-width: 0; overflow: hidden; opacity: 0; line-height: 18px; transition: max-width 400ms cubic-bezier(0.16, 1, 0.3, 1), margin 400ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms; }
+.board-export-bar [role="radio"][aria-checked="true"] { background: color-mix(in oklab, var(--canvas-text) 9%, transparent); color: var(--canvas-text); }
+.board-export-bar [role="radio"][aria-checked="true"] > span { max-width: 60px; margin: 0 5px 0 8px; opacity: 1; }
+.board-export-dock > p { position: absolute; bottom: calc(100% + 8px); left: 50%; width: max-content; max-width: 320px; margin: 0; padding: 7px 13px; border-radius: 16px; background: var(--board-pop); box-shadow: 0 0 0 1px color-mix(in oklab, var(--canvas-text) 10%, transparent), 0 10px 24px -12px rgb(0 0 0 / 0.6); color: color-mix(in oklab, var(--canvas-text) 72%, transparent); font-size: 12px; transform: translateX(-50%); }
+.board-export-dock > p[data-bad] { color: var(--canvas-text); font-weight: 500; }
+
+/* What is chosen once and then left alone. */
+.board-export-menu { position: absolute; bottom: calc(100% + 8px); left: 50%; width: 260px; padding: 6px; border-radius: 18px; background: var(--board-pop); box-shadow: 0 0 0 1px color-mix(in oklab, var(--canvas-text) 10%, transparent), 0 24px 50px -18px rgb(0 0 0 / 0.75); transform: translateX(-50%); animation: board-export-pop 220ms cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes board-export-pop { from { opacity: 0; translate: 0 6px; } }
+.board-export-menu button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 36px; padding: 0 11px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
+.board-export-menu button:is(:hover, :focus-visible) { outline: 0; background: color-mix(in oklab, var(--canvas-text) 9%, transparent); }
+.board-export-menu svg { flex: none; color: var(--board-agent); }
+.board-export-menu i { flex: none; width: 15px; }
+.board-export-menu em { margin-left: auto; color: color-mix(in oklab, var(--canvas-text) 66%, transparent); font-size: 12px; font-style: normal; font-variant-numeric: tabular-nums; }
+.board-export-menu hr { height: 1px; margin: 5px 11px; border: 0; background: color-mix(in oklab, var(--canvas-text) 12%, transparent); }
+.board-export-menu b { position: relative; flex: none; width: 30px; height: 18px; margin-left: auto; border-radius: 9px; background: color-mix(in oklab, var(--canvas-text) 22%, transparent); transition: background 200ms; }
+.board-export-menu b::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform 250ms cubic-bezier(0.16, 1, 0.3, 1); }
+.board-export-menu [aria-checked="true"] > b { background: var(--board-agent); }
+.board-export-menu [aria-checked="true"] > b::after { transform: translateX(12px); }
 
 .board-bar button:has(svg) { display: flex; align-items: center; justify-content: center; gap: 7px; }
 .board-bar button[data-icon] { width: 34px; padding: 0; }
 
-.codecanvas-shell[data-canvas-motion="off"] :is(.board-export, .board-export *, .board-export-piece, .board-export-piece *, .board-export-flash::after, .board-export-shelf *) { transition: none; animation: none; }
-@media (prefers-reduced-motion: reduce) { :is(.board-export, .board-export *, .board-export-piece, .board-export-piece *, .board-export-flash::after, .board-export-shelf *) { transition: none; animation: none; } }
+.codecanvas-shell[data-canvas-motion="off"] :is(.board-export, .board-export *, .board-export-piece, .board-export-piece *, .board-export-flash::after, .board-export-dock *) { transition: none; animation: none; }
+@media (prefers-reduced-motion: reduce) { :is(.board-export, .board-export *, .board-export-piece, .board-export-piece *, .board-export-flash::after, .board-export-dock *) { transition: none; animation: none; } }

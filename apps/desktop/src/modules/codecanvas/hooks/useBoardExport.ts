@@ -10,7 +10,7 @@ import type { BoardAgent } from "./useBoardAgent";
 export interface BoardPictureOf {
   nodes: readonly Node[];
   edges: readonly Edge[];
-  /** Over the picture. */
+  /** What the picture is called. */
   name: string;
   /** Its file in Downloads. */
   file: string;
@@ -28,9 +28,11 @@ export function pictureName(nodes: readonly Node[], turns: ReadonlyArray<{ ids: 
 /** ⇧⌘E, or the button under a selection: a picture of what is selected, or of the whole Board. */
 export function useBoardExport({ agent, chosen, blocked, onPointer }: { agent: Pick<BoardAgent, "shapes" | "edges" | "turns">; chosen: readonly Node[]; blocked: boolean; onPointer: () => void }) {
   const [ids, setIds] = useState<ReadonlySet<string> | null>(null);
+  /** How wide the bar under the selection was: the bar of the picture grows out of it. */
+  const [from, setFrom] = useState(0);
   const { shapes } = agent;
   const nodes = useMemo(() => (ids && !blocked ? shapes.filter((n) => ids.has(n.id)) : []), [ids, blocked, shapes]);
-  const on: BoardPictureOf | null = nodes.length > 0 ? { nodes, edges: agent.edges, ...pictureName(nodes, agent.turns) } : null;
+  const on: (BoardPictureOf & { from: number }) | null = nodes.length > 0 ? { nodes, from, edges: agent.edges, ...pictureName(nodes, agent.turns) } : null;
 
   const close = () => setIds(null);
   const toggle = () => {
@@ -39,6 +41,7 @@ export function useBoardExport({ agent, chosen, blocked, onPointer }: { agent: P
     if (blocked || of.length === 0) return;
     // With a pen in hand its layer would take every click.
     onPointer();
+    setFrom(document.querySelector<HTMLElement>(".board-bar")?.offsetWidth ?? 0);
     setIds(new Set(of.map((n) => n.id)));
   };
 
