@@ -182,6 +182,8 @@
 .board-page-frame { display: block; width: 100%; height: 100%; border: 0; border-radius: inherit; pointer-events: none; }
 .board-page-name { position: absolute; bottom: 100%; left: 0; display: flex; gap: 8px; padding-bottom: 9px; color: color-mix(in oklab, var(--canvas-text) 66%, transparent); font: 400 12.5px/1.4 var(--canvas-font-body, system-ui, sans-serif); white-space: nowrap; transform-origin: 0 100%; }
 .board-page-name b { max-width: 220px; overflow: hidden; color: var(--canvas-text); font-weight: 500; text-overflow: ellipsis; }
+.board-page-name span { color: #fbbf24; }
+.codecanvas-shell[data-canvas-mode="light"] .board-page-name span { color: #92580a; }
 /* On the page's own paper, which is light in both modes. */
 .board-page-mark { position: absolute; top: 0; left: 0; border-radius: 3px; box-shadow: 0 0 0 1.5px #0e8aa5; opacity: 0.45; pointer-events: none; }
 .board-page-mark[data-picked] { opacity: 1; }

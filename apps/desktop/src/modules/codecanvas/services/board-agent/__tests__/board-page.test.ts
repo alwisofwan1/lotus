@@ -5,6 +5,7 @@ import { shapeNode } from "../../canvas-node-factory";
 import { decodeCanvasSnapshot } from "../../canvas-snapshot-codec";
 import { applyEdits, pageShows, pageStep } from "../board-page";
 import { buildPageDraw } from "../board-page-draw";
+import { pageFamilies } from "../board-page-fonts";
 import { cleanPage, elementAt, pathOf, writePage } from "../board-page-dom";
 import { wrapBoardAsk } from "../board-prompt";
 import { parseBoardReply } from "../board-reply";
@@ -56,6 +57,11 @@ it("says what is being built", () => {
   expect(pageStep("<style>.a{")).toBe("Choosing the styles");
   expect(["<style>.a{", "<style>.a{}</style>\n<mai", "<style>.a{}</style><main>"].map(pageShows)).toEqual([false, false, true]);
   expect(pageStep("<style></style><div><h1>Hi</h1><button>")).toBe("Building the button");
+});
+
+it("finds the fonts a page asks for", () => {
+  expect(pageFamilies('<style>:root{--font-sans:"Satoshi",Inter,system-ui;--font-size:16px;--font-weight-bold:700}body{font-family:var(--font-sans)}h1{font:600 22px/1.2 \'Plus Jakarta Sans\',serif}code{font-family:ui-monospace,Menlo}</style>'))
+    .toEqual({ all: ["Menlo", "Satoshi", "Inter", "Plus Jakarta Sans"], first: ["Satoshi", "Plus Jakarta Sans"] });
 });
 
 describe("the frame", () => {

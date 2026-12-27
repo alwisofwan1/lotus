@@ -5,6 +5,7 @@ import type { CanvasShapeNodeData } from "../../types/canvas";
 import { useBoardAgentPanel } from "../../services/board-agent/board-agent-store";
 import type { PagePart } from "../../services/board-agent/board-page";
 import { describePart, elementAt, partUnder } from "../../services/board-agent/board-page-dom";
+import { usePageFonts } from "../../services/board-agent/board-page-fonts";
 import { boardPartStore, useBoardPart } from "../../services/board-agent/board-part-store";
 import { BoardPageFrame } from "../board-agent/BoardPageFrame";
 import { ShapeNode } from "./ShapeNode";
@@ -18,8 +19,8 @@ function useUnzoom() {
   return `scale(${1 / zoom})`;
 }
 
-function Name({ name, w, h }: { name: string; w: number; h: number }) {
-  return <div className="board-page-name" style={{ transform: useUnzoom() }}><b>{name}</b>{`${Math.round(w)} × ${Math.round(h)}`}</div>;
+function Name({ name, w, h, missing }: { name: string; w: number; h: number; missing: string[] }) {
+  return <div className="board-page-name" style={{ transform: useUnzoom() }}><b>{name}</b>{`${Math.round(w)} × ${Math.round(h)}`}{missing.length ? <span title={`${missing.join(", ")} is not in the project, so the page shows another font. Its words can break in other places.`}>{`${missing[0]} is missing`}</span> : null}</div>;
 }
 
 function Mark({ box, size }: { box: Box; size: boolean }) {
@@ -34,6 +35,7 @@ function Mark({ box, size }: { box: Box; size: boolean }) {
 /** A page on the Board. With the agent's panel open, a click picks the part of the page under the pointer. */
 const PageNode = memo(function PageNode({ id, data, selected, width = 0, height = 0 }: NodeProps) {
   const { text: html = "", areaLabel = "Page" } = data as CanvasShapeNodeData;
+  const { missing } = usePageFonts(html);
   const flow = useReactFlow();
   const frame = useRef<HTMLIFrameElement>(null);
   const picking = useBoardAgentPanel().open;
@@ -93,7 +95,7 @@ const PageNode = memo(function PageNode({ id, data, selected, width = 0, height 
     <div className="board-page" data-selected={(selected && !part) || undefined} onPointerDown={(event) => { pressed.current = { x: event.clientX, y: event.clientY }; }} onPointerMove={onMove} onPointerLeave={() => setHover(null)} onClick={onClick}>
       <NodeResizer minWidth={200} minHeight={80} isVisible={selected && !part} handleClassName="canvas-node-resize-handle" lineClassName="canvas-node-resize-line" />
       {WIRES.map(([wire, position]) => <Handle key={wire} id={wire} type="source" position={position} className="canvas-shape-wire-handle" isConnectableStart={false} />)}
-      <Name name={areaLabel} w={width} h={height} />
+      <Name name={areaLabel} w={width} h={height} missing={missing} />
       <BoardPageFrame html={html} title={areaLabel} ease frameRef={frame} onRender={onRender} />
       {hover ? <Mark box={hover} size={false} /> : null}
       {part ? <Mark box={part} size /> : null}

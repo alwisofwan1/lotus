@@ -9,6 +9,7 @@ mod api_server;
 mod automation_host;
 mod automation_google;
 mod automation_slack;
+mod board_fonts;
 mod bridge_chat;
 mod bridge_memory_store;
 mod bridge_task_feedback;
@@ -2245,6 +2246,12 @@ pub mod commands {
             let _ = progress.send(percent);
         });
         runtime.upload_attachment(&thread_id, attachment, progress).await
+    }
+
+    /// The project's own fonts for a page on the Board, as `@font-face` rules: see `board_fonts.rs`.
+    #[tauri::command]
+    pub async fn board_page_fonts(cwd: String, families: Vec<String>, chars: String) -> Vec<crate::board_fonts::BoardFont> {
+        crate::board_fonts::for_page(cwd.into(), families, chars, crate::paths::lotus_state_dir().join("board-fonts")).await
     }
 
     #[tauri::command]
@@ -7419,6 +7426,7 @@ pub fn run() {
             commands::chat_set_permission_mode,
             commands::chat_attachment_save_pasted,
             commands::chat_attachment_for_reading,
+            commands::board_page_fonts,
             commands::chat_attachment_preview,
             commands::chat_attachment_upload,
             commands::chat_changes,

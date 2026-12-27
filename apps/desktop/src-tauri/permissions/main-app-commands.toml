@@ -186,6 +186,7 @@ commands.allow = [
   "chat_set_permission_mode",
   "chat_attachment_save_pasted",
   "chat_attachment_for_reading",
+  "board_page_fonts",
   "chat_attachment_preview",
   "chat_attachment_upload",
   "chat_changes",

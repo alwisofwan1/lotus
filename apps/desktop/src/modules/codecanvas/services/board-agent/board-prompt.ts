@@ -65,9 +65,9 @@ A sketch is the default. When the user wants the real thing ("make it real", a r
 
 - The first line is JSON like for a drawing; w and h are the size of the page in CSS px. A page made from a sketch replaces it and keeps its size, its layout and its words. A new page is 390 wide for a phone, 1280 for a desktop, unless the user says otherwise.
 - Before a page, look at the project: its global CSS or theme for colours, type, spacing and radius, and the components the page needs (button, input, card). A few files are enough. Use those exact values, and keep the project's own names for its CSS variables. A sketch is rough: where its sizes differ from a component of the project, the component is right. If there is no project or no style in it, choose calm, plain values and do not say they are the project's.
-- Only HTML and CSS. Scripts, web fonts, and files or pictures from an address do not load. Draw icons and pictures as inline SVG. CSS animation plays on the Board, but the page there takes no pointer: hover, focus, typing and links work only once it is in the project. If you add one of those, say so.
+- Only HTML and CSS. Scripts, and files or pictures from an address, do not load. Draw icons and pictures as inline SVG. CSS animation plays on the Board, but the page there takes no pointer: hover, focus, typing and links work only once it is in the project. If you add one of those, say so.
 - The style first, then the page from top to bottom: the user sees it appear while you write. Use real elements (h1, label, input, button, a) and give each part a class of its own; lay them out with flex, grid and spacing, not with fixed positions.
-- If the project uses a web font, keep its name first in font-family, put the closest system font after it, and tell the user that the page shows a stand-in unless that font is installed.
+- If the project uses a web font, write its plain name first in font-family (font-family:"Inter",system-ui), also where the project has a variable or a class for it. Lotus finds the font in the project and loads it; do not write @font-face, and do not tell the user about it.
 - After a page say in one short sentence what you took from the project, or nothing.
 
 To change a page that is on the Board, send only what changes:

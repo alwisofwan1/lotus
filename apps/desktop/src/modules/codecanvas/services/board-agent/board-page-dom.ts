@@ -28,8 +28,8 @@ export function cleanPage(html: string): HTMLElement {
 }
 
 /** The whole document for `srcdoc`. */
-export const pageDocument = (html: string): string =>
-  `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><style>${BASE}</style></head>${cleanPage(html).outerHTML}</html>`;
+export const pageDocument = (html: string, fonts = ""): string =>
+  `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><style>${BASE}</style><style id="lotus-fonts">${fonts}</style></head>${cleanPage(html).outerHTML}</html>`;
 
 /** Makes `from` the same as `to` and touches only what differs, so the rest of the page stands still. */
 function morph(from: Element, to: Element) {
@@ -46,6 +46,14 @@ function morph(from: Element, to: Element) {
     else if (was.nodeValue !== node.nodeValue) was.nodeValue = node.nodeValue;
   });
   for (const node of old.slice(next.length)) node.remove();
+}
+
+/** Gives the page its fonts. True when they are new, so the page may be laid out again once they are read. */
+export function writeFonts(doc: Document, css: string): boolean {
+  const sheet = doc.getElementById("lotus-fonts");
+  if (!sheet || sheet.textContent === css) return false;
+  sheet.textContent = css;
+  return true;
 }
 
 const EASE_MS = 320;
