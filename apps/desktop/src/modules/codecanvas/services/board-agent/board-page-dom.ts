@@ -5,7 +5,8 @@ import { partLabel, type PagePart } from "./board-page";
  * nothing from anywhere, and what could try either is taken out before it goes in.
  */
 const POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
-const BASE = "html{background:#fff;color-scheme:light}body{margin:0;font-family:system-ui,-apple-system,sans-serif}"; // color-literal-ok: the page's own paper, not Lotus chrome
+// No background on html: a body's own would then stop where the body ends, and white shows under it.
+const BASE = "html{color-scheme:light}body{margin:0;font-family:system-ui,-apple-system,sans-serif}";
 const BLOCKED = "script,iframe,frame,object,embed,link,meta,base,noscript,template";
 const ADDRESS = new Set(["src", "srcset", "href", "xlink:href", "action", "formaction", "poster", "data", "ping"]);
 

@@ -48,6 +48,15 @@ describe("the parts one can see", () => {
     expect(read(html).parts.map((it) => it.x)).toEqual(["f"]);
   });
 
+  it("takes the body's colour for the whole page, also when the body is short", () => {
+    document.body.style.backgroundColor = "rgb(15,23,43)";
+    document.body.dataset.b = "0,0,340,300";
+    const { parts, paper } = read("");
+    document.body.removeAttribute("style");
+    delete document.body.dataset.b;
+    expect([parts, paper]).toEqual([[], "#0f172b"]);
+  });
+
   it("answers as before when nobody asks for the parts", () => {
     document.body.innerHTML = "<p>f</p>";
     expect(JSON.parse(globalThis.__lotusProof.read([], false)).parts).toBeUndefined();

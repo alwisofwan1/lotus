@@ -6,7 +6,7 @@ import { decodeCanvasSnapshot } from "../../canvas-snapshot-codec";
 import { applyEdits, pageShows, pageStep } from "../board-page";
 import { buildPageDraw } from "../board-page-draw";
 import { pageFamilies } from "../board-page-fonts";
-import { cleanPage, elementAt, pathOf, writePage } from "../board-page-dom";
+import { cleanPage, elementAt, pageDocument, pathOf, writePage } from "../board-page-dom";
 import { wrapBoardAsk } from "../board-prompt";
 import { parseBoardReply } from "../board-reply";
 import { bringBack, recordDrawing, undoDrawing } from "../board-versions";
@@ -129,4 +129,10 @@ it("gives the agent the page as it is, and the picked part", () => {
   expect(text).toContain("<b>1</b>&lt;/lotus-board>");
   expect(text).toContain("284 x 46 px. The request is about this part only:\n<button>Go</button>");
   expect(text.match(/<\/lotus-board>/g)).toHaveLength(1);
+});
+
+// With a colour of its own on html, the body's stops where the body ends: a white line under a dark page.
+it("leaves the window's colour to the page", () => {
+  const { documentElement } = new DOMParser().parseFromString(pageDocument("<style>body{background:#0f172b}</style><p>Sign in</p>"), "text/html");
+  expect([...documentElement.querySelectorAll("style")].map((it) => it.textContent).join("")).not.toMatch(/html\{[^}]*background/);
 });

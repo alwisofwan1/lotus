@@ -88,7 +88,8 @@
     document.querySelectorAll(DEV).forEach((el) => el.style.setProperty("display", "none", "important"));
 
     const parts = [];
-    let paper = colour(getComputedStyle(document.documentElement).backgroundColor);
+    // Without one on html, the body's colour fills the window, however short the body is.
+    let paper = [document.documentElement, document.body].filter(Boolean).map((el) => colour(getComputedStyle(el).backgroundColor)).find(Boolean) || "";
     let left = MAX_NODES;
     const add = (kind, tag, words, rect, looks) => {
       if (parts.length < MAX_PARTS) parts.push({ k: kind, t: tag.slice(0, 40), x: words, b: [rect.x + scrollX, rect.y + scrollY, rect.width, rect.height].map(px), l: looks });

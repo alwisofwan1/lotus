@@ -116,13 +116,24 @@ function sameColour(a: string, b: string): boolean {
   if (a === b) return true;
   const parts = (hex: string) => (hex.length === 7 ? `${hex}ff` : hex).slice(1).match(/../g)?.map((it) => parseInt(it, 16)) ?? [];
   const [p, q] = [parts(a), parts(b)];
-  // A colour written as oklch comes back one step off.
-  return p.length === 4 && q.length === 4 && p.every((n, i) => Math.abs(n - q[i]) <= 2);
+  if (p.length !== 4 || q.length !== 4) return false;
+  // A colour written as oklch comes back one step off, and the more one sees through it, the more steps: white at
+  // 10% can come back as #f5f5f5. What counts is how far it is once it is on the page.
+  const seen = Math.max(p[3], q[3]) / 255;
+  return p.every((n, i) => Math.abs(n - q[i]) * (i === 3 ? 1 : seen) <= 2);
+}
+
+const HEX = /#[0-9a-f]{6}(?:[0-9a-f]{2})?\b/g;
+/** Shadows and gradients: the same words and sizes, and colours that look the same. */
+function samePaint(a: string, b: string): boolean {
+  const [p, q] = [a.match(HEX) ?? [], b.match(HEX) ?? []];
+  return a.replace(HEX, "#") === b.replace(HEX, "#") && p.every((it, i) => sameColour(it, q[i]));
 }
 
 function sameLook(name: string, a: string | number, b: string | number): boolean {
   if (a === b) return true;
   if (COLOURS.has(name)) return sameColour(String(a), String(b));
+  if (name === "shadow" || name === "image") return samePaint(String(a), String(b));
   if (name === "radius") {
     const [p, q] = [a, b].map((it) => String(it).split(" ").map(Number));
     return [0, 1, 2, 3].every((i) => same(p[i] ?? p[0], q[i] ?? q[0]));

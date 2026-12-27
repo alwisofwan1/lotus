@@ -30,6 +30,15 @@ describe("comparePages", () => {
     expect(says(design, but({ 1: { b: [28, 118.4, 38.3, 18] }, 5: { l: { fill: "#7b2e4c" } } }))).toEqual([]);
   });
 
+  it("lets see-through colours come back rounded, and still sees a real change", () => {
+    const glow = (colour: string) => `${colour} 0px 10px 15px -3px, ${colour} 0px 4px 6px -4px`;
+    const base = but({ 2: { l: { edge: "#ffffff1a" } }, 5: { l: { shadow: glow("#05df7233") } } });
+    const code = (edge: string, shadow: string) => says(base, but({ 2: { l: { edge } }, 5: { l: { shadow } } }));
+    expect(code("#f5f5f51a", glow("#05e17333"))).toEqual([]);
+    expect(code("#90a1b91a", glow("#05df7266"))).toEqual(["Input line colour is #90a1b91a, should be #ffffff1a", "Button shadow is not the same"]);
+    expect(code("#ffffff1a", "#05df7233 0px 10px 15px -3px")).toEqual(["Button shadow is not the same"]);
+  });
+
   it("names the size, not what moved because of it", () => {
     // A button 3 px shorter: its words go up by half, the link below by all of it.
     const code = but({ 5: { b: [28, 302, 284, 49] }, 6: { b: [146, 317.5, 48, 18] }, 7: { b: [92, 367, 156, 18] } });
