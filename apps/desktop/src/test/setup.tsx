@@ -81,3 +81,8 @@ for (const proto of [Node.prototype, Element.prototype, Range.prototype] as cons
 if (typeof document !== "undefined" && typeof document.elementFromPoint !== "function") {
   (document as { elementFromPoint: (x: number, y: number) => Element | null }).elementFromPoint = () => null;
 }
+
+// TipTap destroys an editor in a 1 ms timer after unmount. Without this wait the timer of a file's last test can run
+// when jsdom is already gone, and the whole run fails with "window is not defined".
+const realSetTimeout = globalThis.setTimeout;
+afterAll(() => new Promise<void>((resolve) => { realSetTimeout(resolve, 5); }));
