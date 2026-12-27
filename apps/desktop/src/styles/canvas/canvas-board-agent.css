@@ -198,6 +198,40 @@
 .board-bar button:hover { background: color-mix(in oklab, var(--canvas-text) 9%, transparent); color: var(--canvas-text); }
 .board-bar button:focus-visible { outline: 2px solid var(--board-agent); outline-offset: 1px; }
 
+.board-bar button[data-main] { display: flex; align-items: center; gap: 7px; }
+
+/* "Add to project": what the user gets, who builds it, and how that goes. */
+.board-gives { display: grid; gap: 4px; margin: 0; padding: 10px 15px 0; color: var(--board-soft); font-size: 13px; list-style: none; }
+.board-gives li { display: flex; align-items: center; gap: 8px; }
+.board-gives svg { flex: none; }
+.board-risk { display: flex; gap: 8px; margin: 0; padding: 8px 15px 0; color: var(--canvas-text); font-size: 13px; line-height: 1.4; }
+.board-risk svg { flex: none; margin-top: 3px; color: #fbbf24; }
+.board-agent .board-composer .board-add { display: flex; align-items: center; gap: 7px; width: auto; padding: 0 16px 0 13px; border-radius: 17px; font-size: 13.5px; font-weight: 500; }
+.board-agent .board-people { overflow-y: auto; scrollbar-width: none; }
+.board-people h4 { flex: none; margin: 0; padding: 6px 12px 5px; color: var(--board-soft); font-size: 13px; font-weight: 500; }
+.board-agent .board-people button { display: flex; flex: none; align-items: center; gap: 10px; width: 100%; height: 38px; padding: 0 12px; border-radius: 12px; text-align: left; }
+.board-agent .board-people button:is(:hover, :focus-visible) { background: var(--board-fill); outline: 0; }
+.board-people i { flex: none; width: 14px; }
+.board-people b { min-width: 0; overflow: hidden; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.board-people [aria-pressed="true"] b { font-weight: 500; }
+.board-people small { flex: none; color: var(--board-soft); font-size: 13px; }
+.board-people svg { flex: none; margin-left: auto; }
+.board-job { --board-job: #34d399; display: grid; gap: 10px; width: 100%; padding: 12px 14px; border-radius: 16px; background: var(--board-fill); }
+.board-job:is([data-phase="sent"], [data-phase="stopped"], [data-phase="gone"]) { --board-job: color-mix(in oklab, var(--canvas-text) 40%, transparent); }
+.board-job[data-phase="asks"] { --board-job: #fb923c; }
+.board-job[data-phase="done"] { --board-job: #60a5fa; }
+.board-job > div:first-child { display: flex; align-items: center; gap: 9px; }
+.board-job i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--board-job); }
+.board-job[data-phase="working"] i { animation: board-job 1.6s ease-in-out infinite; }
+@keyframes board-job { 50% { opacity: 0.35; } }
+.board-job b { flex: none; max-width: 70%; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.board-job span { flex: 1; min-width: 0; overflow: hidden; color: var(--board-soft); font-size: 13px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.board-turn .board-job p { color: var(--board-soft); font-size: 13px; }
+.board-agent .board-job button { height: 32px; padding: 0 14px; border-radius: 16px; background: var(--board-fill-2); font-size: 13px; font-weight: 500; }
+.board-agent .board-job button:hover { background: color-mix(in oklab, var(--canvas-text) 17%, transparent); }
+.board-agent .board-job button[data-main] { background: var(--canvas-text); color: var(--board-paper); }
+.board-agent .board-job button[data-main]:hover { background: color-mix(in oklab, var(--canvas-text) 86%, transparent); }
+
 /* The tool rail's button. */
 .canvas-tool-rail-rule { width: 18px; margin: 3px auto; border: 0; border-top: 1px solid var(--cc-chrome-border, rgb(255 255 255 / 0.12)); }
 .board-agent-rail-btn { position: relative; }

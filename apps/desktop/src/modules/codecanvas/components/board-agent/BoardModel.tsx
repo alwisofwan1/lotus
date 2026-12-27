@@ -1,8 +1,9 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { ChevronDown } from "lucide-react";
 import { ChatModelMenu, modelChip, RunnerMark, useChatModels } from "@/modules/chat/ui/ChatModel";
 import { BOARD_AGENT_NAME, BOARD_AGENTS, type BoardAgentRunner, type BoardModelPick } from "../../services/board-agent/board-agent-store";
+import { useBoardSheet } from "./useBoardSheet";
 
 interface Props {
   runner: BoardAgentRunner;
@@ -25,43 +26,18 @@ export function BoardModel({ runner, model, onRunner, onModel, composerRef, onDo
   const [open, setOpen] = useState(false);
   const { models, error } = useChatModels(runner);
   const ref = useRef<HTMLDivElement>(null);
-  const sheetRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useBoardSheet({ open, close: () => setOpen(false), around: ref, composerRef });
   const menu = { models, error, current: model?.model ?? null, effort: model?.effort ?? null, runner };
   const chip = modelChip(menu);
   // Until the agent has named its models: what was picked, or just the agent.
   const [name, effort] = models.length > 0 ? [chip.name, chip.effort] : [model?.label ?? BOARD_AGENT_NAME[runner], null];
 
-  // After every render: the composer grows with its words and files.
-  useLayoutEffect(() => {
-    const box = open ? composerRef.current?.getBoundingClientRect() : null;
-    const sheet = sheetRef.current;
-    if (!box || !sheet) return;
-    sheet.style.left = `${box.left}px`;
-    sheet.style.width = `${box.width}px`;
-    sheet.style.bottom = `${window.innerHeight - box.top + 8}px`;
-    sheet.style.maxHeight = `${Math.max(200, box.top - 20)}px`;
-  });
-
+  // The picked model can be far down the list.
   useEffect(() => {
-    if (!open) return;
-    const sheet = sheetRef.current;
-    if (!sheet?.contains(document.activeElement)) sheet?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
-    // The picked model can be far down the list.
-    const picked = sheet?.querySelector<HTMLElement>('.chat-model-option[aria-pressed="true"]');
+    const picked = open ? sheetRef.current?.querySelector<HTMLElement>('.chat-model-option[aria-pressed="true"]') : null;
     const list = picked?.closest<HTMLElement>(".chat-model-list");
     if (picked && list) list.scrollTop = picked.offsetTop - list.offsetTop - list.clientHeight / 2 + picked.offsetHeight;
-    const close = () => setOpen(false);
-    const onDown = (event: PointerEvent) => {
-      if (!ref.current?.contains(event.target as globalThis.Node)) close();
-    };
-    // On the way down: the canvas keeps some presses to itself.
-    window.addEventListener("pointerdown", onDown, true);
-    window.addEventListener("resize", close);
-    return () => {
-      window.removeEventListener("pointerdown", onDown, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [open]);
+  }, [open, sheetRef]);
 
   return (
     <div ref={ref} className="board-who" onKeyDown={(event) => {

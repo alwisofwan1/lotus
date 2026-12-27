@@ -1,6 +1,7 @@
 "use client";
 import { useSyncExternalStore } from "react";
 import type { Edge, Node } from "@xyflow/react";
+import type { BoardJob } from "./board-build";
 
 /** The agents that can draw on a Board. */
 export const BOARD_AGENTS = ["claude", "codex"] as const;
@@ -47,11 +48,14 @@ export interface BoardConversation {
   turns: Record<string, BoardTurnRecord>;
   /** What was selected when the last message went out: what "selection" means in its reply. */
   selection?: string[];
+  /** Pages that went to a coding agent, oldest first. */
+  jobs?: BoardJob[];
 }
 
 const KEY = "lotus-board-agent-v1";
 const LAST_RUNNER_KEY = "lotus-board-agent-runner-v1";
 const LAST_MODELS_KEY = "lotus-board-agent-models-v1";
+const MAX_JOBS = 30;
 
 let cache: Record<string, BoardConversation> | null = null;
 const listeners = new Set<() => void>();
@@ -125,6 +129,15 @@ export const boardAgentStore = {
     fresh = null;
     boardAgentStore.update(boardId, (c) => ({ ...c, models }));
   },
+  /** Adds a job, or puts its new state in its place. */
+  setJob(boardId: string, job: BoardJob): void {
+    boardAgentStore.update(boardId, (c) => {
+      const jobs = c.jobs ?? [];
+      return { ...c, jobs: jobs.some((j) => j.id === job.id) ? jobs.map((j) => (j.id === job.id ? job : j)) : [...jobs, job].slice(-MAX_JOBS) };
+    });
+  },
+  /** The jobs that are not done, of every Board. */
+  openJobs: (): [string, BoardJob][] => Object.entries(all()).flatMap(([boardId, c]) => (c.jobs ?? []).filter((j) => !j.doneAt).map((j): [string, BoardJob] => [boardId, j])),
   /** Forgets a deleted Board and returns its threads, for the caller to delete. */
   drop(boardId: string): string[] {
     const { [boardId]: gone, ...rest } = all();

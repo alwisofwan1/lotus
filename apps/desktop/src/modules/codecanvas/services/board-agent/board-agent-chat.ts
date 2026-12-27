@@ -1,5 +1,5 @@
 import {
-  attachmentForReading, createChatThread, deleteChatThread, interruptChatTurn, renameChatThread, resolveChatInteraction, sendChatMessage, setChatModel, setChatStrictPermissions,
+  attachmentForReading, createChatThread, deleteChatThread, interruptChatTurn, renameChatThread, resolveChatInteraction, savePastedAttachment, sendChatMessage, setChatModel, setChatStrictPermissions,
 } from "@/modules/chat/runtime/chat-runtime-client";
 import type { Attachment } from "@/modules/chat/domain/thread-event";
 import { getHomedir } from "@/lib/tauri-api";
@@ -45,6 +45,12 @@ export async function boardThread(boardId: string, runner: BoardAgentRunner, cwd
 export async function sendBoardMessage(threadId: string, text: string, requestId: string, attachments: readonly Attachment[]): Promise<void> {
   const readable = await Promise.all(attachments.map((a) => attachmentForReading(threadId, a)));
   await sendChatMessage(threadId, text, requestId, readable);
+}
+
+/** Keeps a page as a file for a coding agent to read. It stays as long as the Board's conversation. */
+export async function savePage(threadId: string, title: string, html: string): Promise<string> {
+  const name = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "page";
+  return (await savePastedAttachment(threadId, new File([html], `${name}.html`, { type: "text/html" }))).path;
 }
 
 export const stopBoardAgent = interruptChatTurn;

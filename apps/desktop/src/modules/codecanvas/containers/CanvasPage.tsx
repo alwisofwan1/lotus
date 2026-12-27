@@ -1256,22 +1256,31 @@ export function CanvasPage() {
     The builder's "Open in an agent pane instead": a claude agent node on this canvas, the request
     as its first message. It has to ask the user for a yes, so the Dock steps aside and the node takes focus.
   */
-  const createAutomationWithAgent = useCallback(
-    async (prompt: string): Promise<string | null> => {
+  const openAgent = useCallback(
+    (runner: "claude" | "codex", brief: string, focus = true) => {
       const takenNames = nodes
         .filter((node) => node.type === "agent")
         .map((node) => String((node.data as { name?: string }).name ?? ""));
+      const definition = buildSpawnFirstAgentDefinition(runner, takenNames, { pool: currentNamePool() });
       const result = runCanvasCommand({
         kind: "create-agent",
-        definition: buildSpawnFirstAgentDefinition("claude", takenNames, { pool: currentNamePool() }),
-        brief: prompt,
+        definition,
+        brief,
         options: { teamLabel: activeProject?.alias ?? undefined },
+        focus,
       });
-      if (!result?.nodeId) return result?.error ?? "Lotus could not place an agent on this canvas.";
+      return { ...result, name: definition.name };
+    },
+    [nodes, runCanvasCommand, activeProject?.alias],
+  );
+  const createAutomationWithAgent = useCallback(
+    async (prompt: string): Promise<string | null> => {
+      const result = openAgent("claude", prompt);
+      if (!result.nodeId) return result.error ?? "Lotus could not place an agent on this canvas.";
       closeDock();
       return null;
     },
-    [nodes, runCanvasCommand, activeProject?.alias, closeDock],
+    [openAgent, closeDock],
   );
 
   // A Fleet row in the Dock focuses its node's Space (or flies to a loose node) and hands it the keyboard.
@@ -1293,6 +1302,15 @@ export function CanvasPage() {
     },
     [focusCanvasNode, focusNode, toggleDockWide],
   );
+
+  // "Add to project" on a Board: the user stays on the Board while the agent starts beside it.
+  const boardCrew = useMemo(() => ({
+    open: (runner: "claude" | "codex", ask: string) => {
+      const { nodeId, name } = openAgent(runner, ask, false);
+      return nodeId ? { id: nodeId, name } : null;
+    },
+    go: (nodeId: string) => focusFromDockFleet(nodeId),
+  }), [openAgent, focusFromDockFleet]);
 
   // Delegate in the Dock's Tasks opens the agent as a terminal on this canvas (S4b).
   const sharedTrackerBoard = useOptionalSharedTrackerBoard();
@@ -2013,7 +2031,7 @@ export function CanvasPage() {
               <CanvasJumpLabels nodes={canvasSuspended ? [] : nodes} />
               <CanvasLodViewportMarker />
               <CanvasFrameChromeMarker />
-              <BoardAgentLayer cwd={machineLocation ? null : rootDir} commit={commitAgentDraw} onPointer={handleFrameToolCancel} />
+              <BoardAgentLayer cwd={machineLocation ? null : rootDir} commit={commitAgentDraw} onPointer={handleFrameToolCancel} crew={boardCrew} />
               {activeTool === "select" ? <CanvasFrameSelectionToolbar nodeIds={frameSelectionIds} onCreateFrame={handleGroup} onlyShapes={shapeGroups.onlyShapes} /> : null}
               {frameOverview.active ? (
                 <CanvasFrameOverviewLayer nodes={nodes} onFocus={frameOverview.focus} onFlyIn={frameOverview.flyIn} onSwap={frameOverview.swap} onExit={frameOverview.exit} />

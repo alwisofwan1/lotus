@@ -1,20 +1,24 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
-import { ArrowUp, Plus, X } from "lucide-react";
+import { ArrowDownToLine, ArrowUp, Check, Plus, TriangleAlert, X } from "lucide-react";
 import { pastedFiles, useChatAttachments } from "@/modules/chat/ui/useChatAttachments";
 import type { BoardAgent } from "../../hooks/useBoardAgent";
+import type { BoardBuild } from "../../hooks/useBoardBuild";
 import { BOARD_AGENT_NAME, boardAgentPanelStore, useBoardAgentPanel } from "../../services/board-agent/board-agent-store";
+import { RISK_WORDS } from "../../services/board-agent/board-git";
 import { boardFileProblem, boardIdeas } from "../../services/board-agent/board-files";
 import { partIdeas } from "../../services/board-agent/board-page";
 import { isPageNode } from "../../services/board-agent/board-page-draw";
 import { boardPartStore } from "../../services/board-agent/board-part-store";
 import { nodeRect, shapesOfNodes } from "../../services/board-agent/board-shapes";
+import { BoardBuilderPick } from "./BoardBuilderPick";
 import { BoardFile } from "./BoardFile";
 import { BoardModel } from "./BoardModel";
 import { BoardPicture } from "./BoardPicture";
 
 interface Props {
   agent: BoardAgent;
+  build: BoardBuild;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   /** A file is held over the Board. */
   onDropping: (dropping: boolean) => void;
@@ -26,8 +30,9 @@ interface Props {
  *
  * occlusion-exempt: it shows only while a Board is in Focus, and a Board never holds a browser to cover.
  */
-export function BoardAgentComposer({ agent, inputRef, onDropping, onFiles }: Props) {
+export function BoardAgentComposer({ agent, build, inputRef, onDropping, onFiles }: Props) {
   const { live, runner, selection, part } = agent;
+  const { adding } = build;
   const [text, setText] = useState("");
   const boxRef = useRef<HTMLDivElement>(null);
   // Where pasted files are saved; the Board may have no thread yet.
@@ -71,14 +76,25 @@ export function BoardAgentComposer({ agent, inputRef, onDropping, onFiles }: Pro
     files.restore(sent);
   };
 
+  /** The page goes to the agent that builds it. Words are optional. */
+  const add = async () => {
+    const words = text;
+    if (live) return;
+    setText("");
+    inputRef.current?.focus();
+    if (!(await build.add(words))) setText((now) => now || words);
+  };
+  const go = () => (adding ? add() : submit(text));
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      void submit(text);
+      void go();
     } else if (event.key === "Escape") {
       // One Escape, one step: stop the agent, let go of the selection, then leave the field.
       event.preventDefault();
       if (live) agent.stop();
+      else if (adding) build.cancel();
       else if (part) boardPartStore.set(null);
       else if (selection.length) agent.select([]);
       else event.currentTarget.blur();
@@ -99,18 +115,25 @@ export function BoardAgentComposer({ agent, inputRef, onDropping, onFiles }: Pro
   const total = live?.drawing?.count ?? 0;
   const progress = total ? Math.min(0.97, drawn / total) : 0.12;
   const placeholder = live ? `${BOARD_AGENT_NAME[live.who]} is working`
+    : adding ? "Which page? Anything to add?"
     : part ? `Change the ${part.label.toLowerCase()}`
       : page ? "Ask for a change, or click a part of the page"
       : selection.length ? "Change the selection"
       : has ? "What should it draw from this?"
         : agent.turns.length ? "Ask for a change, or something new" : "Describe it, or drop a file";
-  const ideas = text.trim() || live || blocked ? [] : part ? partIdeas(part.label).map((title) => ({ title, ask: title })) : boardIdeas(files.attachments);
+  const ideas = text.trim() || live || blocked || adding ? [] : part ? partIdeas(part.label).map((title) => ({ title, ask: title })) : boardIdeas(files.attachments);
 
   return (
     <div ref={boxRef} className="board-composer" data-dropping={files.dropping || undefined}>
       {selection.length || has ? (
         <div className="board-composer-refs">
-          {part ? (
+          {adding && page ? (
+            <div className="board-file board-file-selection">
+              <BoardPicture shapes={shapesOfNodes([page], [], { x: 0, y: 0 })} />
+              <span className="board-file-words"><b>Add to project</b><small>{`${String(page.data.areaLabel ?? "Page")}${pageBox ? `, ${Math.round(pageBox.w)} × ${Math.round(pageBox.h)}` : ""}`}</small></span>
+              <button type="button" aria-label="Do not add it" onClick={() => { build.cancel(); inputRef.current?.focus(); }}><X size={12} /></button>
+            </div>
+          ) : part ? (
             <div className="board-file board-file-selection">
               <i className="board-part-swatch" style={{ background: part.color }} aria-hidden="true" />
               <span className="board-file-words"><b>{part.label}</b><small>{part.note}</small></span>
@@ -123,7 +146,7 @@ export function BoardAgentComposer({ agent, inputRef, onDropping, onFiles }: Pro
               <button type="button" aria-label="Remove the selection" onClick={() => agent.select([])}><X size={12} /></button>
             </div>
           ) : null}
-          {drafts.map((d) => <BoardFile key={d.id} file={d.attachment} problem={d.problem} onRemove={() => { files.remove(d.id); inputRef.current?.focus(); }} />)}
+          {adding ? null : drafts.map((d) => <BoardFile key={d.id} file={d.attachment} problem={d.problem} onRemove={() => { files.remove(d.id); inputRef.current?.focus(); }} />)}
         </div>
       ) : null}
       {ideas.length ? (
@@ -131,11 +154,20 @@ export function BoardAgentComposer({ agent, inputRef, onDropping, onFiles }: Pro
           {ideas.map((idea) => <button key={idea.title} type="button" title={idea.ask} onClick={() => void submit(idea.ask)}>{idea.title}</button>)}
         </div>
       ) : null}
+      {adding ? (
+        <ul className="board-gives">
+          {["Every size, space and colour", "Your own components and tokens", build.builder.ownCopy ? `Written in the copy ${build.builder.name} works in` : "Written in your project folder, not committed"].map((line) => <li key={line}><Check size={13} aria-hidden="true" />{line}</li>)}
+        </ul>
+      ) : null}
+      {adding && build.risk ? <p className="board-risk" role="alert"><TriangleAlert size={13} aria-hidden="true" />{RISK_WORDS[build.risk]}</p> : null}
+      {build.problem ? <p className="board-composer-problem" role="alert">{build.problem}</p> : null}
       {files.error ? <p className="board-composer-problem" role="alert">{files.error}</p> : null}
       <textarea ref={inputRef} rows={1} value={text} placeholder={placeholder} aria-label="Ask the agent" onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} onPaste={onPaste} />
       <div className="board-composer-row">
+        {adding ? <BoardBuilderPick here={build.here} builder={build.builder} onPick={build.pick} composerRef={boxRef} onDone={() => inputRef.current?.focus()} /> : <>
         <button type="button" className="board-round" aria-label="Add files" title="Add files — or paste, or drop them on the board" onClick={() => void files.pick().then(() => inputRef.current?.focus())}><Plus size={17} /></button>
         <BoardModel runner={runner} model={agent.model} onRunner={agent.setRunner} onModel={agent.setModel} composerRef={boxRef} onDone={() => inputRef.current?.focus()} />
+        </>}
         {live ? (
           <button key="stop" type="button" className="board-round board-stop" aria-label="Stop" title="Stop" onClick={agent.stop}>
             <svg className="board-ring" data-waiting={!total || undefined} viewBox="0 0 36 36" aria-hidden="true">
@@ -144,6 +176,8 @@ export function BoardAgentComposer({ agent, inputRef, onDropping, onFiles }: Pro
             </svg>
             <span aria-hidden="true" />
           </button>
+        ) : adding ? (
+          <button key="add" type="button" className="board-round board-send board-add" onClick={() => void add()}><ArrowDownToLine size={14} aria-hidden="true" />Add</button>
         ) : (
           <button key="send" type="button" className="board-round board-send" aria-label="Send" disabled={!text.trim() || blocked} onClick={() => void submit(text)}><ArrowUp size={17} /></button>
         )}

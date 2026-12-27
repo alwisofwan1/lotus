@@ -31,6 +31,13 @@ export function cleanPage(html: string): HTMLElement {
 export const pageDocument = (html: string, fonts = ""): string =>
   `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><style>${BASE}</style><style id="lotus-fonts">${fonts}</style></head>${cleanPage(html).outerHTML}</html>`;
 
+/** The page as a file for a coding agent: no policy and no fonts, which it has in the project. */
+export function pageFile(title: string, html: string): string {
+  const name = document.createElement("title");
+  name.textContent = title;
+  return `<!doctype html>\n<html>\n<head>\n<meta charset="utf-8">\n${name.outerHTML}\n<style>${BASE}</style>\n</head>\n${cleanPage(html).outerHTML}\n</html>\n`;
+}
+
 /** Makes `from` the same as `to` and touches only what differs, so the rest of the page stands still. */
 function morph(from: Element, to: Element) {
   if (from.isEqualNode(to)) return;

@@ -20,6 +20,8 @@ export interface AgentState {
   lastTool: string | null;
   /** Absolute paths this agent has touched, in first-seen order. */
   filesTouched: string[];
+  /** The file of the latest tool call that named one. */
+  lastFile?: string;
   errorCount: number;
   /**
    * When the most recent tool failure happened, or `null` if none has.
@@ -231,6 +233,7 @@ export function createAgentStateRegistry(): AgentStateRegistry {
         state.turnActive = false;
       }
 
+      if (event.filePath && looksLikePath(event.filePath)) state.lastFile = event.filePath;
       if (event.kind === "tool_pre") {
         // A tool cannot run outside a turn, so this is proof of a live one — and it is the only such
         // proof for a pane Lotus began watching mid-turn, whose `prompt_intent` it never saw.
