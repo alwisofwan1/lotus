@@ -75,13 +75,20 @@ function load(key: string, cwd: string | null, all: string[], first: string[], c
 /** While a page is being written its styles come in pieces; half a name is no font. */
 const SETTLE_MS = 200;
 
+function askOf(html: string) {
+  const families = pageFamilies(html);
+  const folder = getActiveProjectLocation() ? null : (getActiveProjectRootDir() ?? null);
+  const special = specialChars(html);
+  return { ...families, cwd: folder, chars: special, key: JSON.stringify([folder, families.all, families.first, special]) };
+}
+
+export function fontsOfPage(html: string): Promise<PageFonts> {
+  const { key, cwd, all, first, chars } = askOf(html);
+  return all.length === 0 ? Promise.resolve(NONE) : load(key, cwd, all, first, chars);
+}
+
 export function usePageFonts(html: string): PageFonts {
-  const { key, cwd, all, first, chars } = useMemo(() => {
-    const families = pageFamilies(html);
-    const folder = getActiveProjectLocation() ? null : (getActiveProjectRootDir() ?? null);
-    const special = specialChars(html);
-    return { ...families, cwd: folder, chars: special, key: JSON.stringify([folder, families.all, families.first, special]) };
-  }, [html]);
+  const { key, cwd, all, first, chars } = useMemo(() => askOf(html), [html]);
   const [last, setLast] = useState<PageFonts>(NONE);
   const ready = loaded.get(key);
   useEffect(() => {

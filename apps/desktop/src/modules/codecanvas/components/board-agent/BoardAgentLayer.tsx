@@ -5,10 +5,12 @@ import { ViewportPortal, useStore } from "@xyflow/react";
 import { ArrowDownToLine, ChevronDown } from "lucide-react";
 import { useBoardAgent, type BoardTurnView } from "../../hooks/useBoardAgent";
 import { useBoardBuild, type BoardBuild, type BoardCrew } from "../../hooks/useBoardBuild";
+import { useBoardCompare, type BoardCompare } from "../../hooks/useBoardCompare";
 import { useDockedOccluder } from "../../hooks/useDockedOccluder";
 import type { DrawApplication } from "../../services/agent-draw/canvas-draw-runtime";
 import { boardAgentPanelStore, useBoardAgentPanel } from "../../services/board-agent/board-agent-store";
 import { pageToBuild } from "../../services/board-agent/board-build";
+import { boardCompareStore } from "../../services/board-agent/board-compare-store";
 import { useBoardJobs, useBoardJobWatch, type BoardJobView } from "../../services/board-agent/board-job-watch";
 import { isPageNode } from "../../services/board-agent/board-page-draw";
 import { boundsOf, nodeRect, resolveArrows } from "../../services/board-agent/board-shapes";
@@ -19,6 +21,7 @@ import { useSpaceFocusFrameId } from "../../services/canvas-space-focus-store";
 import { jumpLabelsStore } from "../../services/jump-labels-store";
 import { BoardAgentComposer } from "./BoardAgentComposer";
 import { BoardAgentTurn } from "./BoardAgentTurn";
+import { BoardCompareView } from "./BoardCompareView";
 import { BoardJobCard } from "./BoardJobCard";
 import { BoardPageFrame } from "./BoardPageFrame";
 import { BoardInk, BoardPicture } from "./BoardPicture";
@@ -50,6 +53,7 @@ function BoardAgentOf({ boardId, crew, ...deps }: Props & { boardId: string }) {
   const chosen = agent.shapes.filter((n) => n.selected);
   const page = pageToBuild(chosen);
   const build = useBoardBuild({ boardId, cwd: deps.cwd, page, nodes, crew });
+  const compare = useBoardCompare({ boardId, cwd: deps.cwd, jobs, nodes });
   const [pointed, setPointed] = useState<readonly string[]>([]);
 
   useEffect(() => {
@@ -78,7 +82,7 @@ function BoardAgentOf({ boardId, crew, ...deps }: Props & { boardId: string }) {
   const around = boundsOf(agent.shapes.filter((n) => wanted.has(n.id)).map(nodeRect));
   const sketch = chosen.length > 1 && !agent.live && !chosen.some((n) => n.dragging || isPageNode(n)) ? chosen.map((n) => n.id) : null;
   // Not while a part of it is picked: then the talk is about that part.
-  const ready = page && build.possible && !build.adding && !agent.live && !agent.part && !page.dragging && !page.resizing ? [page.id] : null;
+  const ready = page && compare.shown?.node.id !== page.id && build.possible && !build.adding && !agent.live && !agent.part && !page.dragging && !page.resizing ? [page.id] : null;
   const ask = () => { boardAgentPanelStore.setOpen(true); host?.querySelector<HTMLTextAreaElement>(".board-composer textarea")?.focus(); };
   const inkPage = ink?.shapes.find((s) => s.k === "page");
   const last = ink ? resolveArrows(ink.shapes).at(-1) : null;
@@ -103,12 +107,13 @@ function BoardAgentOf({ boardId, crew, ...deps }: Props & { boardId: string }) {
       </ViewportPortal>
       {sketch ? <BoardSketchBar ids={sketch} name="Sketch" next="Make it real" onNext={() => { boardAgentPanelStore.setOpen(true); void agent.send("Make it real", []); }} onChange={ask} /> : null}
       {ready ? <BoardSketchBar ids={ready} name="Page" next={<><ArrowDownToLine size={14} aria-hidden="true" />Add to project</>} onNext={() => { build.start(); ask(); }} onChange={ask} /> : null}
-      {open && host ? createPortal(<Panel agent={agent} build={build} jobs={jobs} onGo={crew.go} onPoint={setPointed} />, host) : null}
+      {compare.shown ? <BoardCompareView shown={compare.shown} onFix={() => void compare.fix(compare.shown!.job)} /> : null}
+      {open && host ? createPortal(<Panel agent={agent} build={build} compare={compare} jobs={jobs} onGo={crew.go} onPoint={setPointed} />, host) : null}
     </>
   );
 }
 
-function Panel({ agent, build, jobs, onGo, onPoint }: { agent: ReturnType<typeof useBoardAgent>; build: BoardBuild; jobs: readonly BoardJobView[]; onGo: (agentId: string) => void; onPoint: (ids: readonly string[]) => void }) {
+function Panel({ agent, build, compare, jobs, onGo, onPoint }: { agent: ReturnType<typeof useBoardAgent>; build: BoardBuild; compare: BoardCompare; jobs: readonly BoardJobView[]; onGo: (agentId: string) => void; onPoint: (ids: readonly string[]) => void }) {
   const panelRef = useRef<HTMLElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -194,7 +199,8 @@ function Panel({ agent, build, jobs, onGo, onPoint }: { agent: ReturnType<typeof
           </div>
         ) : null}
         {[...turns.map((turn) => ({ at: turn.startedAt, turn })), ...jobs.map((job) => ({ at: job.at, job }))].sort((a, b) => a.at - b.at).map((one) => ("job" in one
-          ? <BoardJobCard key={one.job.id} job={one.job} onGo={onGo} />
+          ? <BoardJobCard key={one.job.id} job={one.job} compare={compare.of(one.job)} onGo={onGo} onCompare={(url) => compare.start(one.job, url)} onFix={() => void compare.fix(one.job)}
+            onShow={(it) => boardCompareStore.show(one.job.id, it ? ((it.at[0] + it.at[2] / 2) / one.job.w) * 100 : 50)} />
           : <BoardAgentTurn key={one.turn.requestId ?? one.turn.id} turn={one.turn} onUndo={undoAndReturn} onReturn={restoreAndReturn} onPeek={peek} onPick={pick} onPoint={onPoint} />
         ))}
         {agent.problem ? <p className="board-composer-problem" role="alert">{`The conversation could not be opened: ${agent.problem}`}</p> : null}

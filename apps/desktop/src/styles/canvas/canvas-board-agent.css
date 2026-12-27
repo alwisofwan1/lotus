@@ -180,10 +180,9 @@
 .board-page[data-selected] { box-shadow: 0 0 0 1.5px var(--board-agent); }
 .board-page-live { position: absolute; }
 .board-page-frame { display: block; width: 100%; height: 100%; border: 0; border-radius: inherit; pointer-events: none; }
-.board-page-name { position: absolute; bottom: 100%; left: 0; display: flex; gap: 8px; padding-bottom: 9px; color: color-mix(in oklab, var(--canvas-text) 66%, transparent); font: 400 12.5px/1.4 var(--canvas-font-body, system-ui, sans-serif); white-space: nowrap; transform-origin: 0 100%; }
-.board-page-name b { max-width: 220px; overflow: hidden; color: var(--canvas-text); font-weight: 500; text-overflow: ellipsis; }
+.board-page-name { position: absolute; bottom: 100%; left: 0; display: flex; gap: 8px; padding-bottom: 9px; color: color-mix(in oklab, var(--board-ground-ink) 66%, transparent); font: 400 12.5px/1.4 var(--canvas-font-body, system-ui, sans-serif); white-space: nowrap; transform-origin: 0 100%; }
+.board-page-name b { max-width: 220px; overflow: hidden; color: var(--board-ground-ink); font-weight: 500; text-overflow: ellipsis; }
 .board-page-name span { color: #fbbf24; }
-.codecanvas-shell[data-canvas-mode="light"] .board-page-name span { color: #92580a; }
 /* On the page's own paper, which is light in both modes. */
 .board-page-mark { position: absolute; top: 0; left: 0; border-radius: 3px; box-shadow: 0 0 0 1.5px #0e8aa5; opacity: 0.45; pointer-events: none; }
 .board-page-mark[data-picked] { opacity: 1; }
@@ -231,6 +230,33 @@
 .board-agent .board-job button:hover { background: color-mix(in oklab, var(--canvas-text) 17%, transparent); }
 .board-agent .board-job button[data-main] { background: var(--canvas-text); color: var(--board-paper); }
 .board-agent .board-job button[data-main]:hover { background: color-mix(in oklab, var(--canvas-text) 86%, transparent); }
+
+.board-job > div:last-child:not(:first-child) { display: flex; flex-wrap: wrap; gap: 6px; }
+.board-job[data-phase="differs"] { --board-job: #fbbf24; }
+.board-job ul { display: grid; gap: 2px; margin: 0; padding: 0; color: var(--board-soft); font-size: 13px; list-style: none; }
+.board-agent .board-job li button { width: 100%; height: auto; margin: 0 -8px; padding: 4px 8px; border-radius: 8px; background: none; color: inherit; font-weight: 400; line-height: 1.4; text-align: left; white-space: normal; }
+.board-job li b { max-width: none; color: var(--canvas-text); white-space: normal; }
+.board-address { display: flex; gap: 6px; }
+.board-address input { flex: 1; min-width: 0; height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--board-fill-2); color: var(--canvas-text); font: inherit; font-size: 13px; outline: 0; }
+.board-address input:focus-visible { box-shadow: 0 0 0 1.5px var(--board-agent); }
+.board-address button:disabled { opacity: 0.45; }
+
+/* The design and the real page in one frame. Both are paper, so they do not follow the canvas mode. */
+.board-compare { position: absolute; top: 0; left: 0; z-index: 6; pointer-events: auto; cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
+.board-compare[data-look="difference"] { cursor: default; }
+.board-compare-paper { position: absolute; inset: 0; overflow: hidden; border-radius: 6px; isolation: isolate; }
+.board-compare-side { position: absolute; inset: 0; overflow: hidden; }
+.board-compare-side img { display: block; width: 100%; height: auto; max-width: none; pointer-events: none; }
+.board-compare-design { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--cut, 50%)) 0 0); }
+.board-compare[data-look="difference"] .board-compare-design { clip-path: none; mix-blend-mode: difference; }
+.board-compare-line { position: absolute; top: 0; bottom: 0; left: var(--cut, 50%); width: 28px; margin-left: -14px; outline: 0; }
+.board-compare-line::before { content: ""; position: absolute; top: 0; bottom: 0; left: 13px; width: 2px; background: var(--board-agent); }
+.board-compare-line i { position: absolute; top: calc(50% - 13px); left: 1px; width: 26px; height: 26px; border-radius: 50%; background: var(--board-agent); box-shadow: 0 2px 10px rgb(0 0 0 / 0.4); }
+.board-compare-line:focus-visible i { outline: 2px solid var(--canvas-text); outline-offset: 2px; }
+.board-compare-name { position: absolute; bottom: 100%; left: 0; padding-bottom: 9px; color: var(--board-ground-agent); font: 500 12.5px/1.4 var(--canvas-font-body, system-ui, sans-serif); white-space: nowrap; transform-origin: 0 100%; }
+.board-compare-name[data-code] { right: 0; left: auto; color: var(--board-ground-ink); transform-origin: 100% 100%; }
+.board-bar button[aria-pressed="true"] { background: color-mix(in oklab, var(--canvas-text) 12%, transparent); color: var(--canvas-text); }
+.board-bar hr { width: 1px; margin: 6px 4px; border: 0; background: color-mix(in oklab, var(--canvas-text) 14%, transparent); }
 
 /* The tool rail's button. */
 .canvas-tool-rail-rule { width: 18px; margin: 3px auto; border: 0; border-top: 1px solid var(--cc-chrome-border, rgb(255 255 255 / 0.12)); }

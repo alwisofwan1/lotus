@@ -121,10 +121,11 @@
 
   globalThis.__lotusProof = {
     STYLES,
-    /** `fits`: what does not fit at this width (page-fits.js), instead of every element. */
-    read(marks, fits) {
+    /** `fits`: what does not fit at this width (page-fits.js), instead of every element. `parts`: what one sees (page-parts.js). */
+    read(marks, fits, parts) {
       bare(true);
       try {
+        if (parts) return JSON.stringify({ ...page(), ...globalThis.__lotusParts() });
         if (!fits) return JSON.stringify(digest(marks));
         const now = page();
         return JSON.stringify({ ...now, ...globalThis.__lotusFits(now.width, now.height) });

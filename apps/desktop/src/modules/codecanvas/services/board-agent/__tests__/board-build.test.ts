@@ -45,6 +45,13 @@ describe("how the job goes", () => {
     expect(jobView(job, { ...on, live: { ...other, status: "idle" }, fact: { paneId: "p", turn: "idle", atMs: 1_500 } as never }).phase).toBe("done");
   });
 
+  it("counts from the fix, when the agent works on it again", () => {
+    const again = { ...job, since: 100_000 };
+    const on = { node: agent("Kai"), live: live("Kai", "idle"), state: undefined, worked: false, now: 120_000 };
+    expect(jobView(again, on).phase).toBe("sent");
+    expect(jobView(again, { ...on, now: 200_000 }).phase).toBe("stopped");
+  });
+
   it("does not call a job done that nobody saw at work", () => {
     expect(view("idle", { now: 200_000 })).toBe("stopped");
     expect(view("error", { worked: true })).toBe("stopped");

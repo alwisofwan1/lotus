@@ -22,6 +22,8 @@ export interface AgentState {
   filesTouched: string[];
   /** The file of the latest tool call that named one. */
   lastFile?: string;
+  /** What the agent said at the end of its latest turn. */
+  lastReply?: { text: string; at: number };
   errorCount: number;
   /**
    * When the most recent tool failure happened, or `null` if none has.
@@ -231,6 +233,7 @@ export function createAgentStateRegistry(): AgentStateRegistry {
         if (asked) state.lastPrompt = asked;
       } else if (event.kind === "final") {
         state.turnActive = false;
+        if (event.neutral.trim()) state.lastReply = { text: event.neutral.slice(0, 4000), at: event.ts };
       }
 
       if (event.filePath && looksLikePath(event.filePath)) state.lastFile = event.filePath;

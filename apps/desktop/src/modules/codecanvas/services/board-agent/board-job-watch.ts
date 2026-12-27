@@ -5,11 +5,24 @@ import { agentStatusRegistry, type AgentStatusSnapshot } from "../agent-status-r
 import { agentTurnRegistry } from "../agent-turn-registry";
 import { agentStateRegistry } from "../narration/agent-state-registry";
 import { boardAgentStore, useBoardConversation } from "./board-agent-store";
+import { addressIn } from "./board-compare";
 import { jobView, type BoardJob, type JobView } from "./board-build";
 
 /** The jobs whose agent was seen at work since Lotus started. */
 const worked = new Set<string>();
+/** The jobs that ended since Lotus started, not those of an earlier day. */
+const ended = new Set<string>();
+/** The agent's last words can come a moment after its turn ended. */
+const WORDS_MS = 3_000;
+const quiet = new Map<string, number>();
 const TICK_MS = 1_000;
+
+export const endedJustNow = (jobId: string): boolean => ended.has(jobId);
+/** The agent gets the job once more. */
+export function workAgain(jobId: string): void {
+  worked.delete(jobId);
+  ended.delete(jobId);
+}
 
 function look(job: BoardJob, nodes: readonly Node[], live: readonly AgentStatusSnapshot[]): JobView {
   const now = live.find((s) => s.id === job.agentId);
@@ -33,7 +46,17 @@ export function useBoardJobWatch(): void {
       for (const [boardId, job] of boardAgentStore.openJobs()) {
         const { phase } = look(job, nodes, live);
         if (phase === "working" || phase === "asks") worked.add(job.id);
-        else if (phase === "done") boardAgentStore.setJob(boardId, { ...job, doneAt: Date.now() });
+        else if (phase === "done") {
+          const pane = live.find((s) => s.id === job.agentId)?.hookPaneId;
+          const reply = pane ? agentStateRegistry.get(pane)?.lastReply : undefined;
+          const said = reply && reply.at > (job.since ?? job.at) ? reply.text : null;
+          const since = quiet.get(job.id) ?? Date.now();
+          quiet.set(job.id, since);
+          if (said === null && Date.now() - since < WORDS_MS) continue;
+          quiet.delete(job.id);
+          ended.add(job.id);
+          boardAgentStore.setJob(boardId, { ...job, doneAt: Date.now(), url: addressIn(said ?? "") ?? job.url });
+        }
       }
     };
     const timer = setInterval(check, TICK_MS);

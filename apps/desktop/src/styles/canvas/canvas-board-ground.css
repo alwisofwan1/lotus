@@ -1,6 +1,7 @@
 /* A Board is plain paper in every theme: no photo, no dots, no grain. It is dark in a light theme too, because
    ink is saved as a colour and starts out white. */
-.codecanvas-shell { --board-ground: #09090b; }
+/* The ground is dark in every theme, so what is written on it is light in every theme. */
+.codecanvas-shell { --board-ground: #09090b; --board-ground-ink: #ececf0; --board-ground-agent: #5fd0e6; }
 
 /* In Focus the Board is the whole view. The ground goes on React Flow, over the theme's photo (z-index -1). */
 .codecanvas-shell .canvas-center .react-flow { transition: background-color 320ms var(--canvas-ease-out, ease-out); }

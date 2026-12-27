@@ -156,7 +156,7 @@ export function BoardAgentComposer({ agent, build, inputRef, onDropping, onFiles
       ) : null}
       {adding ? (
         <ul className="board-gives">
-          {["Every size, space and colour", "Your own components and tokens", build.builder.ownCopy ? `Written in the copy ${build.builder.name} works in` : "Written in your project folder, not committed"].map((line) => <li key={line}><Check size={13} aria-hidden="true" />{line}</li>)}
+          {["Every size, space and colour", "Your own components and tokens", build.builder.ownCopy ? `Written in the copy ${build.builder.name} works in` : "Written in your project folder, not committed", "Lotus compares the result with this frame"].map((line) => <li key={line}><Check size={13} aria-hidden="true" />{line}</li>)}
         </ul>
       ) : null}
       {adding && build.risk ? <p className="board-risk" role="alert"><TriangleAlert size={13} aria-hidden="true" />{RISK_WORDS[build.risk]}</p> : null}

@@ -73,7 +73,7 @@ export function useBoardBuild({ boardId, cwd, page, nodes, crew }: { boardId: st
     setProblem(null);
     const { w, h } = nodeRect(page);
     const title = String(page.data.areaLabel ?? "Page");
-    const job = { title, w: Math.round(w), h: Math.round(h), ask: ask.trim() };
+    const job = { pageId: page.id, title, w: Math.round(w), h: Math.round(h), ask: ask.trim() };
     try {
       if (folder) {
         // Asked again: files can change while the composer is open. A warning the user has not seen holds this press.

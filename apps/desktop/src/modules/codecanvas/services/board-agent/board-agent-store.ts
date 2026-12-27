@@ -136,6 +136,10 @@ export const boardAgentStore = {
       return { ...c, jobs: jobs.some((j) => j.id === job.id) ? jobs.map((j) => (j.id === job.id ? job : j)) : [...jobs, job].slice(-MAX_JOBS) };
     });
   },
+  patchJob(boardId: string, jobId: string, patch: Partial<BoardJob>): void {
+    const job = boardAgentStore.get(boardId).jobs?.find((j) => j.id === jobId);
+    if (job) boardAgentStore.setJob(boardId, { ...job, ...patch });
+  },
   /** The jobs that are not done, of every Board. */
   openJobs: (): [string, BoardJob][] => Object.entries(all()).flatMap(([boardId, c]) => (c.jobs ?? []).filter((j) => !j.doneAt).map((j): [string, BoardJob] => [boardId, j])),
   /** Forgets a deleted Board and returns its threads, for the caller to delete. */

@@ -21,6 +21,13 @@ export interface BoardJob {
   at: number;
   /** When the agent ended its turn. */
   doneAt?: number;
+  /** The page on the Board it was made from. */
+  pageId?: string;
+  /** Where the page is, as the agent or the user said. */
+  url?: string;
+  /** It works on the job again since then, on this many differences. */
+  since?: number;
+  fixing?: number;
 }
 
 /** The page a job starts from: the one page that is selected. */
@@ -91,7 +98,7 @@ ${job.ask ? `\nThe user says: ${job.ask}\n` : ""}
 - The file has no behaviour. Make fields, buttons and links work with what the project already has. Do not invent a server or data; say what is still missing.
 - Work in this folder. It can hold work of others that is not committed: leave that as it is. Do not commit.
 - Check your change with the project's own type check or lint.
-- When you are done, reply with the address of the page (like /login), the files you changed, and what is still missing.`;
+- When you are done, start your reply with one line: \`Page: \` and the full address, with the port of the project's dev server (like http://localhost:5173/login). Then the files you changed, and what is still missing.`;
 }
 
 export type JobPhase = "sent" | "working" | "asks" | "done" | "stopped" | "gone";
@@ -119,16 +126,17 @@ function stepOf(state: AgentState | undefined): string | null {
 export function jobView(job: BoardJob, on: { node: Node | undefined; live: AgentStatusSnapshot | undefined; state: AgentState | undefined; fact?: AgentTurnFact; worked: boolean; now: number }): JobView {
   const name = String((on.node?.data as Partial<CanvasAgentNodeData> | undefined)?.name ?? job.agentName);
   const at = (phase: JobPhase, step: string | null = null): JobView => ({ phase, name, step });
+  const sent = job.since ?? job.at;
   if (job.doneAt) return at("done");
   if (!on.node) return at("gone");
   const status = on.live?.status;
   if (on.live && !tellsSteps(on.live) && status !== "error" && status !== "connecting") {
-    const ended = on.fact && (on.fact.turn === "idle" || on.fact.turn === "ended") && on.fact.atMs > job.at;
+    const ended = on.fact && (on.fact.turn === "idle" || on.fact.turn === "ended") && on.fact.atMs > sent;
     return at(ended ? "done" : "working");
   }
   if (status === "running") return at("working", stepOf(on.state));
   if (status === "needs-you") return at("asks");
   if (status === "error" || status === "stalled") return at("stopped");
   if (on.worked) return at(on.now - (on.live?.statusChangedAt ?? on.now) >= SETTLE_MS && status !== "connecting" ? "done" : "working");
-  return at(on.now - job.at < START_MS ? "sent" : "stopped");
+  return at(on.now - sent < START_MS ? "sent" : "stopped");
 }

@@ -12,6 +12,9 @@ pub struct PageSize {
     /// All sizes side by side: tell what does not fit at this size, not every element.
     #[serde(default)]
     pub check: bool,
+    /// A Board page beside the one built from it: every part one can see, not every element.
+    #[serde(default)]
+    pub parts: bool,
 }
 
 /// The view's width and height that give the page `want`. `bar`: the scroll bar, which does not zoom.
@@ -220,7 +223,7 @@ mod tests {
 
     #[test]
     fn the_view_takes_the_earlier_size_and_no_odd_one() {
-        let want = PageSize { width: 800.0, height: 600.0, zoom: 0.5, check: false };
+        let want = PageSize { width: 800.0, height: 600.0, zoom: 0.5, check: false, parts: false };
         assert_eq!(view_size(want, 0.0), Some((400.0, 300.0)));
         // The scroll bar keeps its width.
         assert_eq!(view_size(want, 16.0), Some((416.0, 300.0)));
