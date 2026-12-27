@@ -83,6 +83,10 @@ describe("useShapeEditing", () => {
     press("d", cmd, input);
     press("ArrowLeft", {}, input);
     input.remove();
+    const compare = document.body.appendChild(document.createElement("div"));
+    compare.dataset.ownArrows = "";
+    press("ArrowLeft");
+    compare.remove();
     d.unmount();
     const off = setup(undefined, null);
     press("d", cmd);

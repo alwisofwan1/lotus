@@ -103,7 +103,8 @@ export function useShapeEditing(deps: Deps): { duplicateSelected: () => void } {
         if (ids.length === 0) return false;
         if (key === "[" || key === "]") { d.reorder(ids, key === "[" ? "back" : "front"); return true; }
         const by = NUDGE[event.key];
-        if (!by) return false;
+        // Compare lies over the selected page: there an arrow moves a line or a mark, never the design.
+        if (!by || document.querySelector("[data-own-arrows]")) return false;
         const far = event.shiftKey ? NUDGE_FAR : 1;
         // An arrow is an exact step: alignment snapping would pull a small one straight back.
         const { bypass } = canvasSnapStore.config;

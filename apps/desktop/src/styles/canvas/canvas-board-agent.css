@@ -233,9 +233,17 @@
 
 .board-job > div:last-child:not(:first-child) { display: flex; flex-wrap: wrap; gap: 6px; }
 .board-job[data-phase="differs"] { --board-job: #fbbf24; }
-.board-job ul { display: grid; gap: 2px; margin: 0; padding: 0; color: var(--board-soft); font-size: 13px; list-style: none; }
-.board-agent .board-job li button { width: 100%; height: auto; margin: 0 -8px; padding: 4px 8px; border-radius: 8px; background: none; color: inherit; font-weight: 400; line-height: 1.4; text-align: left; white-space: normal; }
-.board-job li b { max-width: none; color: var(--canvas-text); white-space: normal; }
+.board-job ul { display: grid; gap: 1px; margin: -2px -8px; padding: 0; font-size: 13px; list-style: none; }
+.board-agent .board-job li button { display: grid; grid-template-columns: 20px minmax(0, auto) minmax(76px, 1fr); align-items: center; gap: 10px; width: 100%; height: auto; padding: 5px 8px; border-radius: 10px; background: none; font-weight: 400; line-height: 20px; text-align: left; }
+.board-agent .board-job li button:is(:hover, [aria-current]) { background: var(--board-fill); }
+.board-agent .board-job li button[data-more] { display: block; padding-left: 38px; color: var(--board-soft); }
+.board-job li i { width: 20px; height: 20px; border-radius: 10px; background: color-mix(in oklab, #fbbf24 20%, transparent); color: color-mix(in oklab, #fbbf24 72%, var(--canvas-text)); font-size: 11.5px; font-style: normal; font-weight: 650; text-align: center; }
+.board-job li [aria-current] i { background: #fbbf24; color: #241a02; }
+.board-job li b { max-width: none; font-weight: 400; }
+.board-job li span { font-variant-numeric: tabular-nums; }
+.board-job li strong { color: var(--canvas-text); font-weight: 550; }
+.board-agent .board-job button[data-again] { display: grid; place-items: center; width: 32px; margin-left: auto; padding: 0; background: none; color: var(--board-soft); }
+.board-agent .board-job button[data-again]:hover { background: var(--board-fill-2); color: var(--canvas-text); }
 .board-address { display: flex; gap: 6px; }
 .board-address input { flex: 1; min-width: 0; height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--board-fill-2); color: var(--canvas-text); font: inherit; font-size: 13px; outline: 0; }
 .board-address input:focus-visible { box-shadow: 0 0 0 1.5px var(--board-agent); }
@@ -243,19 +251,49 @@
 
 /* The design and the real page in one frame. Both are paper, so they do not follow the canvas mode. */
 .board-compare { position: absolute; top: 0; left: 0; z-index: 6; pointer-events: auto; cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
-.board-compare[data-look="difference"] { cursor: default; }
+.board-compare[data-look="differences"] { cursor: default; }
 .board-compare-paper { position: absolute; inset: 0; overflow: hidden; border-radius: 6px; isolation: isolate; }
 .board-compare-side { position: absolute; inset: 0; overflow: hidden; }
 .board-compare-side img { display: block; width: 100%; height: auto; max-width: none; pointer-events: none; }
 .board-compare-design { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--cut, 50%)) 0 0); }
-.board-compare[data-look="difference"] .board-compare-design { clip-path: none; mix-blend-mode: difference; }
 .board-compare-line { position: absolute; top: 0; bottom: 0; left: var(--cut, 50%); width: 28px; margin-left: -14px; outline: 0; }
 .board-compare-line::before { content: ""; position: absolute; top: 0; bottom: 0; left: 13px; width: 2px; background: var(--board-agent); }
 .board-compare-line i { position: absolute; top: calc(50% - 13px); left: 1px; width: 26px; height: 26px; border-radius: 50%; background: var(--board-agent); box-shadow: 0 2px 10px rgb(0 0 0 / 0.4); }
 .board-compare-line:focus-visible i { outline: 2px solid var(--canvas-text); outline-offset: 2px; }
 .board-compare-name { position: absolute; bottom: 100%; left: 0; padding-bottom: 9px; color: var(--board-ground-agent); font: 500 12.5px/1.4 var(--canvas-font-body, system-ui, sans-serif); white-space: nowrap; transform-origin: 0 100%; }
-.board-compare-name[data-code] { right: 0; left: auto; color: var(--board-ground-ink); transform-origin: 100% 100%; }
+.board-compare-name[data-code] { color: var(--board-ground-ink); }
+.board-compare-name:is([data-code]:not([data-alone]), [data-same]) { right: 0; left: auto; transform-origin: 100% 100%; }
+.board-compare-name[data-same] { display: flex; align-items: center; gap: 5px; color: #60a5fa; }
+/* The page stays as it is; only the places that differ are marked. The amber is on the page, not on Lotus. */
+.board-compare-spot { position: absolute; border: 1.5px solid #fbbf24; border-radius: 9px; cursor: pointer; }
+.board-compare-spot[data-lost] { border-style: dashed; }
+.board-compare-spot > span { position: absolute; right: -10px; bottom: calc(100% - 10px); display: flex; gap: 3px; transform-origin: calc(100% - 10px) calc(100% - 10px); }
+.board-compare-spot button { min-width: 20px; height: 20px; padding: 0 5px; border: 0; border-radius: 10px; background: #fbbf24; color: #241a02; font: 650 11.5px/20px var(--canvas-font-body, system-ui, sans-serif); text-align: center; box-shadow: 0 0 0 2px #fff; cursor: pointer; }
+.board-compare-spot button:focus-visible { outline: 2px solid var(--board-agent); outline-offset: 3px; }
+.board-compare-veil { position: absolute; inset: 0; border-radius: 6px; fill: rgb(9 9 11 / 0.5); pointer-events: none; animation: board-compare-in 200ms ease-out; }
+.board-compare-note { position: absolute; left: 50%; z-index: 1; width: 264px; padding: 12px; border-radius: 14px; background: var(--board-pop); color: var(--canvas-text); font: 400 13px/1.4 var(--canvas-font-body, system-ui, sans-serif); box-shadow: 0 14px 40px -8px rgb(0 0 0 / 0.55); transform-origin: 50% 0; cursor: default; animation: board-compare-in 200ms ease-out; }
+.board-compare-note[data-up] { transform-origin: 50% 100%; }
+.board-compare-note header { display: flex; align-items: center; gap: 2px; min-height: 24px; padding-left: 2px; }
+.board-compare-note b { flex: 1; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.board-compare-note header span { margin: 0 6px; color: color-mix(in oklab, var(--canvas-text) 66%, transparent); font-size: 12px; font-variant-numeric: tabular-nums; }
+.board-compare-note button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 12px; background: none; color: color-mix(in oklab, var(--canvas-text) 66%, transparent); cursor: pointer; }
+.board-compare-note button:hover { background: color-mix(in oklab, var(--canvas-text) 12%, transparent); color: var(--canvas-text); }
+.board-compare-note button:focus-visible { outline: 2px solid var(--board-agent); }
+.board-compare-note p { margin: 6px 2px 2px; color: color-mix(in oklab, var(--canvas-text) 72%, transparent); }
+.board-compare-note dl { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0 0; }
+.board-compare-note dl > div { min-width: 0; padding: 7px 10px; border-radius: 9px; background: color-mix(in oklab, var(--canvas-text) 7%, transparent); }
+.board-compare-note dt { color: color-mix(in oklab, var(--canvas-text) 66%, transparent); font-size: 11.5px; }
+.board-compare-note dd { display: flex; align-items: center; gap: 6px; margin: 1px 0 0; font-size: 14px; font-weight: 550; }
+.board-compare-note dd span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-compare-note dd i { flex: none; width: 12px; height: 12px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgb(128 128 128 / 0.4); }
+@keyframes board-compare-in { from { opacity: 0; } }
+.board-compare-scan { position: absolute; inset: 0; background: linear-gradient(transparent 82%, rgb(95 208 230 / 0.28)) no-repeat; border-bottom: 2px solid #5fd0e6; animation: board-compare-scan 1.3s ease-in-out infinite alternate; }
+@keyframes board-compare-scan { from { transform: translateY(-100%); } }
 .board-bar button[aria-pressed="true"] { background: color-mix(in oklab, var(--canvas-text) 12%, transparent); color: var(--canvas-text); }
+.board-bar em { min-width: 18px; margin-left: 7px; padding: 0 5px; border-radius: 9px; background: #fbbf24; color: #241a02; font-size: 11.5px; font-style: normal; font-weight: 650; line-height: 18px; }
+.board-bar button:has(em) { display: flex; align-items: center; }
+.board-bar button[data-icon] { display: grid; place-items: center; width: 32px; padding: 0; }
+.board-bar > span { padding: 0 16px; color: color-mix(in oklab, var(--canvas-text) 66%, transparent); font: 400 13px/32px var(--canvas-font-body, system-ui, sans-serif); }
 .board-bar hr { width: 1px; margin: 6px 4px; border: 0; background: color-mix(in oklab, var(--canvas-text) 14%, transparent); }
 
 /* The tool rail's button. */
@@ -271,6 +309,6 @@
 /* A Board holds no Space, so a selection on it is not offered to become one. */
 .codecanvas-shell:has(.canvas-space-focus-marker[data-space-board]) .canvas-frame-selbar { display: none; }
 
-.codecanvas-shell[data-canvas-motion="off"] :is(.board-agent, .board-agent *, .board-cursor, .board-drop) { transition: none; animation: none; }
+.codecanvas-shell[data-canvas-motion="off"] :is(.board-agent, .board-agent *, .board-cursor, .board-drop, .board-compare *) { transition: none; animation: none; }
 .codecanvas-shell[data-canvas-motion="off"] .board-turn .board-step { color: var(--board-soft); background: none; }
-@media (prefers-reduced-motion: reduce) { :is(.board-agent, .board-agent *, .board-cursor, .board-drop) { transition: none; animation: none; } .board-turn .board-step { color: var(--board-soft); background: none; } }
+@media (prefers-reduced-motion: reduce) { :is(.board-agent, .board-agent *, .board-cursor, .board-drop, .board-compare *) { transition: none; animation: none; } .board-turn .board-step { color: var(--board-soft); background: none; } }

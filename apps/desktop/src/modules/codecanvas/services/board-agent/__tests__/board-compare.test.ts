@@ -59,6 +59,16 @@ describe("comparePages", () => {
     expect(says(design, code)).toEqual(["Title text size is 20, should be 22", "Input radius (2 places) is 8, should be 12", "Button colour is #111827, should be #7a2e4d"]);
   });
 
+  it("says where each one is on the real page", () => {
+    const code = but({ 2: { b: [28, 144, 284, 44], l: { radius: "8" } }, 4: { b: [28, 232, 284, 44], l: { radius: "8" } }, 5: { b: [28, 302, 284, 49] }, 6: { b: [146, 317.5, 48, 18] }, 7: { b: [92, 367, 156, 18] } });
+    expect(comparePages(design, code)).toMatchObject([
+      { what: "Input radius", is: "8", should: "12", places: [[28, 144, 284, 44], [28, 232, 284, 44]] },
+      { what: "Button height", is: "49", should: "52", places: [[28, 302, 284, 49]] },
+    ]);
+    const lost = comparePages(design, page(design.parts.filter((_, i) => i !== 7)));
+    expect(lost).toMatchObject([{ lost: true, places: [[92, 370, 156, 18]] }]);
+  });
+
   it("knows another font by its width", () => {
     expect(says(design, but({ 7: { b: [89, 370, 163, 18], l: { font: "Arial" } } }))).toEqual(["Link font is Arial, should be Inter"]);
   });
@@ -104,7 +114,7 @@ describe("the address", () => {
 });
 
 it("asks for a fix in a message a terminal can take", () => {
-  const all = Array.from({ length: 60 }, (_, i) => ({ what: `Label “Something long number ${i}” place`, says: "is 8 px too low", at: [28, i * 40, 60, 18] as SeenPart["b"], times: 1 }));
+  const all = Array.from({ length: 60 }, (_, i) => ({ what: `Label “Something long number ${i}” place`, says: "is 8 px too low", at: [28, i * 40, 60, 18] as SeenPart["b"], times: 1, places: [] }));
   const ask = fixAsk({ title: "Login form", w: 340, h: 520 }, "/tmp/login-form.html", "http://localhost:5173/login", all);
   expect(ask).toMatch(/and \d+ more/);
   expect(new TextEncoder().encode(ask).length).toBeLessThan(2_400);

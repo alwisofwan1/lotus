@@ -66,10 +66,19 @@ describe("comparing a page with its design", () => {
     expect(await ended(job.id)).toMatchObject({ state: "done", of: designKey(node), differences: [{ what: "Title text size", says: "is 21, should be 20" }] });
     expect(native.openEmbeddedBrowserPreview.mock.calls.map(([at, bounds]) => [at, bounds.x])).toEqual([["file:///tmp/my%20designs/login.html", -100_000], [url, -100_000]]);
     expect(native.closeEmbeddedBrowserPreview).toHaveBeenCalledTimes(2);
+    expect(renderHook(() => useShownCompare()).result.current).toEqual({ jobId: job.id, look: "differences", pick: null });
+
+    // Again: the answer stays on screen until the new one is there.
+    boardCompareStore.start("board", job, node, url, null);
     expect(renderHook(() => useShownCompare()).result.current?.jobId).toBe(job.id);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    code.size = 20;
+    expect(await ended(job.id)).toMatchObject({ state: "done", differences: [] });
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
+    expect(renderHook(() => useShownCompare()).result.current?.look).toBe("slide");
 
     boardCompareStore.forget(job.id);
-    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(4);
     expect(renderHook(() => useShownCompare()).result.current).toBeNull();
   });
 

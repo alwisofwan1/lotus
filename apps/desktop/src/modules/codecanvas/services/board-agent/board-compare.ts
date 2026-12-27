@@ -5,7 +5,7 @@ import { partLabel } from "./board-page";
 // scripts/browser/page-parts.js in the same browser at the same size. The HTML of the two differs, so parts are
 // found again by their words and their place, not by their place in the tree.
 
-type Box = [x: number, y: number, w: number, h: number];
+export type Box = [x: number, y: number, w: number, h: number];
 export interface SeenPart {
   /** `box`: something painted. `hint`: the words in an empty field. */
   k: "text" | "hint" | "box" | "picture";
@@ -34,6 +34,12 @@ export interface Difference {
   at: Box;
   /** The same thing in this many places. */
   times: number;
+  /** Where each is on the real page; where it should be, when it is `lost`. */
+  places: Box[];
+  lost?: boolean;
+  /** The two values, when there are two to show side by side. */
+  is?: string;
+  should?: string;
 }
 
 const KINDS = new Set(["text", "hint", "box", "picture"]);
@@ -155,12 +161,15 @@ const least = (all: readonly number[]) => all.reduce((min, n) => (Math.abs(n) < 
 /** `missing`: fonts of the design the Board does not have. It shows others, so their widths say nothing. */
 export function comparePages(design: SeenPage, code: SeenPage, missing: readonly string[] = []): Difference[] {
   const found: Difference[] = [];
-  const add = (what: string, says: string, at: Box) => {
+  const add = (what: string, says: string, at: Box, place: Box, more: Pick<Difference, "is" | "should" | "lost"> = {}) => {
     // Two inputs that are both too low by one rule are one thing to fix.
     const known = found.find((it) => it.what === what && it.says === says);
-    if (known) known.times += 1;
-    else found.push({ what, says, at, times: 1 });
+    if (known) {
+      known.times += 1;
+      known.places.push(place);
+    } else found.push({ what, says, at, times: 1, places: [place], ...more });
   };
+  const values = (what: string, is: string, should: string, at: Box, place: Box, verb = "is") => add(what, `${verb} ${is}, should be ${should}`, at, place, { is, should });
 
   const pairs: Pair[] = [];
   const lost: { part: SeenPart; extra: boolean }[] = [];
@@ -172,7 +181,7 @@ export function comparePages(design: SeenPage, code: SeenPage, missing: readonly
   }
   pairs.sort((p, q) => p.a.b[1] - q.a.b[1] || p.a.b[0] - q.a.b[0]);
 
-  if (!sameColour(design.paper, code.paper)) add("Page colour", `is ${code.paper}, should be ${design.paper}`, [0, 0, design.width, design.height]);
+  if (!sameColour(design.paper, code.paper)) values("Page colour", code.paper, design.paper, [0, 0, design.width, design.height], [0, 0, code.width, code.view]);
 
   // A name alone when the page has one of it: “Button”; else the words tell which.
   const label = (part: SeenPart) => {
@@ -191,9 +200,11 @@ export function comparePages(design: SeenPage, code: SeenPage, missing: readonly
       // No line on one side: its colour says nothing more.
       if (key === "edge" && looks.includes("border")) continue;
       const [is, should] = [plain(b.l[key] ?? ""), plain(a.l[key])];
-      add(`${name} ${LOOKS[key] ?? key}`, is && should ? `is ${is}, should be ${should}` : "is not the same", a.b);
+      const what = `${name} ${LOOKS[key] ?? key}`;
+      if (is && should) values(what, is, should, a.b, b.b);
+      else add(what, "is not the same", a.b, b.b);
     }
-    if (a.k === "text" && a.x !== b.x) add(`${name} words`, `are ${short(b.x)}, should be ${short(a.x)}`, a.b);
+    if (a.k === "text" && a.x !== b.x) values(`${name} words`, short(b.x), short(a.x), a.b, b.b, "are");
 
     if (a.k === "box" || a.k === "picture") {
       for (const axis of [0, 1] as const) {
@@ -205,13 +216,16 @@ export function comparePages(design: SeenPage, code: SeenPage, missing: readonly
         const last = inside.reduce<Pair | null>((far, it) => (!far || it.a.b[axis] + it.a.b[axis + 2] > far.a.b[axis] + far.a.b[axis + 2] ? it : far), null);
         const held = axis === 0 && holders.some((it) => equal(moves(it, axis)[2] - moves(it, axis)[0], grew));
         const pushed = axis === 1 && last !== null && equal(moves(last, axis)[2] - start, grew);
-        if (!held && !pushed) add(`${name} ${axis === 0 ? "width" : "height"}`, `is ${Math.round(b.b[axis + 2])}, should be ${Math.round(a.b[axis + 2])}`, a.b);
+        if (!held && !pushed) values(`${name} ${axis === 0 ? "width" : "height"}`, String(Math.round(b.b[axis + 2])), String(Math.round(a.b[axis + 2])), a.b, b.b);
       }
     } else if (a.k === "text" && a.x === b.x && found.length === before && !missing.includes(String(a.l.font))) {
       const wrapped = b.b[3] > a.b[3] * 1.6 || a.b[3] > b.b[3] * 1.6;
-      if (wrapped) add(`${name} lines`, "break in another place", a.b);
+      if (wrapped) add(`${name} lines`, "break in another place", a.b, b.b);
       // Same size and weight, yet other widths: the letters are not the same.
-      else if (Math.abs(a.b[2] - b.b[2]) > Math.max(1.5, a.b[2] * 0.012)) add(`${name} font`, a.l.font !== b.l.font ? `is ${b.l.font}, should be ${a.l.font}` : `looks different from ${a.l.font}`, a.b);
+      else if (Math.abs(a.b[2] - b.b[2]) > Math.max(1.5, a.b[2] * 0.012)) {
+        if (a.l.font !== b.l.font) values(`${name} font`, String(b.l.font), String(a.l.font), a.b, b.b);
+        else add(`${name} font`, `looks different from ${a.l.font}`, a.b, b.b);
+      }
     }
 
     // Moved, and not because something above it or around it did.
@@ -225,7 +239,7 @@ export function comparePages(design: SeenPage, code: SeenPage, missing: readonly
       const known = [...(above ? [moves(above, axis)[2], moves(above, axis)[1]] : []), ...holders.flatMap((it) => moves(it, axis)), ...row.flatMap((it) => moves(it, axis))];
       if (known.some((n) => equal(n, by))) continue;
       const px = Math.max(1, Math.round(Math.abs(by)));
-      add(`${name} place`, `is ${px} px too ${axis === 0 ? (by > 0 ? "far right" : "far left") : by > 0 ? "low" : "high"}`, a.b);
+      add(`${name} place`, `is ${px} px too ${axis === 0 ? (by > 0 ? "far right" : "far left") : by > 0 ? "low" : "high"}`, a.b, b.b);
     }
   }
 
@@ -233,7 +247,7 @@ export function comparePages(design: SeenPage, code: SeenPage, missing: readonly
     // The words in a field go with the field.
     if (part.k === "hint") continue;
     const name = part.x ? `${nameOf(part)} ${short(part.x)}` : nameOf(part);
-    add(name, extra ? "is not in the design" : "is not on the page", extra ? [0, part.b[1], 0, part.b[3]] : part.b);
+    add(name, extra ? "is not in the design" : "is not on the page", extra ? [0, part.b[1], 0, part.b[3]] : part.b, part.b, extra ? {} : { lost: true });
   }
   return found;
 }

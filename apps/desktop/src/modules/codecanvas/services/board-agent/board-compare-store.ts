@@ -18,12 +18,14 @@ export interface Side {
   pictures: string[];
 }
 export type Compared =
-  | { state: "looking"; url: string; step: string }
+  /** `was`: the answer before this one, which stays on screen until then. */
+  | { state: "looking"; url: string; step: string; was?: Done }
   /** Nothing listens at the address yet. */
   | { state: "off"; url: string }
   | { state: "problem"; url: string; says: string }
-  | { state: "done"; url: string; of: string; differences: Difference[]; design: Side; code: Side };
-export type CompareLook = "slide" | "difference";
+  | Done;
+interface Done { state: "done"; url: string; of: string; differences: Difference[]; design: Side; code: Side }
+export type CompareLook = "slide" | "differences";
 
 /** What was compared: another design since then makes the answer old. */
 export const designKey = (node: Node): string => {
@@ -32,21 +34,24 @@ export const designKey = (node: Node): string => {
 };
 
 let results: ReadonlyMap<string, Compared> = new Map();
-let showing: { jobId: string; look: CompareLook; cut: number } | null = null;
+/** `pick`: the difference the user looks at. */
+let showing: { jobId: string; look: CompareLook; pick: number | null } | null = null;
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((listener) => listener());
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 };
+/** The answer one can see: also while Lotus compares again. */
+export const doneOf = (it: Compared | null | undefined): Done | undefined => (it?.state === "done" ? it : it?.state === "looking" ? it.was : undefined);
 function put(jobId: string, next: Compared | null) {
-  const was = results.get(jobId);
-  if (was?.state === "done") for (const side of [was.design, was.code]) side.pictures.forEach((url) => URL.revokeObjectURL(url));
+  const was = doneOf(results.get(jobId));
+  if (was && was !== doneOf(next)) for (const side of [was.design, was.code]) side.pictures.forEach((url) => URL.revokeObjectURL(url));
   const all = new Map(results);
   if (next) all.set(jobId, next);
   else all.delete(jobId);
   results = all;
-  if (showing?.jobId === jobId && next?.state !== "done") showing = null;
+  if (showing?.jobId === jobId && !doneOf(next)) showing = null;
   tell();
 }
 
@@ -119,7 +124,7 @@ export const boardCompareStore = {
   get: (jobId: string): Compared | undefined => results.get(jobId),
   start(boardId: string, job: BoardJob, node: Node, url: string, cwd: string | null): void {
     if (results.get(job.id)?.state === "looking") return;
-    const mine: Compared = { state: "looking", url, step: `Opening ${pathOfPage(url)}` };
+    const mine: Compared = { state: "looking", url, step: `Opening ${pathOfPage(url)}`, was: doneOf(results.get(job.id)) };
     put(job.id, mine);
     turn = turn.then(async () => {
       let next: Compared;
@@ -133,17 +138,22 @@ export const boardCompareStore = {
         if (next.state === "done") for (const it of [next.design, next.code]) it.pictures.forEach((picture) => URL.revokeObjectURL(picture));
         return;
       }
-      if (next.state === "done") showing = { jobId: job.id, look: "slide", cut: 50 };
+      if (next.state === "done") showing = { jobId: job.id, look: next.differences.length > 0 ? "differences" : "slide", pick: null };
       put(job.id, next);
     });
   },
   forget: (jobId: string): void => { if (results.has(jobId)) put(jobId, null); },
-  show(jobId: string, cut = 50): void {
-    showing = { jobId, look: "slide", cut };
+  /** On the page, with one difference in the light. */
+  show(jobId: string, pick: number): void {
+    showing = { jobId, look: "differences", pick };
     tell();
   },
   look(look: CompareLook): void {
-    if (showing) showing = { ...showing, look };
+    if (showing) showing = { ...showing, look, pick: null };
+    tell();
+  },
+  pick(pick: number | null): void {
+    if (showing) showing = { ...showing, pick };
     tell();
   },
   hide(): void {

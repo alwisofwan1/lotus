@@ -7,7 +7,7 @@ import { createAgentMessagingDeps } from "../services/canvas-agent-messaging";
 import { boardThread, savePage } from "../services/board-agent/board-agent-chat";
 import { boardAgentStore } from "../services/board-agent/board-agent-store";
 import { fixAsk } from "../services/board-agent/board-compare";
-import { boardCompareStore, designKey, useCompared, useShownCompare, type Compared } from "../services/board-agent/board-compare-store";
+import { boardCompareStore, designKey, doneOf, useCompared, useShownCompare, type Compared } from "../services/board-agent/board-compare-store";
 import { endedJustNow, workAgain, type BoardJobView } from "../services/board-agent/board-job-watch";
 import { pageFile } from "../services/board-agent/board-page-dom";
 import { isPageNode } from "../services/board-agent/board-page-draw";
@@ -75,11 +75,12 @@ export function useBoardCompare({ boardId, cwd, jobs, nodes }: { boardId: string
 
   const shownJob = shown ? jobs.find((job) => job.id === shown.jobId) : undefined;
   const open = shownJob ? of(shownJob) : null;
+  const seen = doneOf(open?.result);
   return {
     of,
     start,
     fix,
-    shown: shown && shownJob && open?.node && open.result?.state === "done" ? { job: shownJob, node: open.node, result: open.result, look: shown.look, cut: shown.cut } : null,
+    shown: shown && shownJob && open?.node && seen ? { job: shownJob, node: open.node, result: seen, busy: open.result?.state === "looking", look: shown.look, pick: shown.pick } : null,
   };
 }
 
