@@ -102,9 +102,11 @@ export function BoardExportView({ nodes, edges, name, file, boardId, cwd, open, 
   if (!scene) return null;
   const { box, pieces } = scene;
   const [w, h] = kind === "png" ? pngSize(box, scale) : [box.w, box.h];
-  // A page that lost its paper is seen as the picture it will be; its own frame is always white.
-  const cuts = bare && paper === clear ? pieces.flatMap((it) => { const url = picture.cutOf(it); return url ? [{ it, url }] : []; }) : [];
-  const live = pieces.filter((it) => (it.page || it.asset) && !cuts.some((cut) => cut.it === it));
+  // A page is seen as the picture it will be: its own frame can move, and is always white. Until then that frame is there.
+  const alone = bare && paper === clear;
+  const stills = pieces.flatMap((it) => { const url = it.page ? picture.stillOf(it, alone) : null; return url ? [{ it, url }] : []; });
+  // With paper the picture comes in over the frame; one sees through a page that lost it.
+  const live = pieces.filter((it) => it.asset || (it.page && !(alone && stills.some((still) => still.it === it))));
   const pick = (ids: readonly string[]) => ids.map((id) => `.react-flow .react-flow__node[data-id="${CSS.escape(id)}"]`).join(",");
   const at = { transform: `translate(${box.x}px, ${box.y}px)`, width: box.w, height: box.h, "--u": 1 / zoom } as CSSProperties;
   const drawn = pieces.filter((it) => !live.includes(it));
@@ -113,7 +115,7 @@ export function BoardExportView({ nodes, edges, name, file, boardId, cwd, open, 
       <style>{`${live.length ? `${pick(live.map((it) => it.id))}{opacity:1!important}` : ""}${drawn.length ? `${pick(drawn.map((it) => it.id))}{visibility:hidden!important}` : ""}`}</style>
       <ViewportPortal>
         <div ref={paperRef} className="board-export" style={at}>{PAPERS.map((it) => <i key={it} data-paper={it} data-on={it === paper || undefined} />)}</div>
-        {cuts.map(({ it, url }) => <svg key={it.id} className="board-export-piece" style={{ zIndex: zOf(it.id) }} aria-hidden="true"><image x={it.box.x} y={it.box.y} width={it.box.w} height={it.box.h} preserveAspectRatio="none" href={url} /></svg>)}
+        {stills.map(({ it, url }) => <svg key={`${it.id} ${alone}`} className="board-export-piece" data-still="" style={{ zIndex: zOf(it.id) }} aria-hidden="true"><image x={it.box.x} y={it.box.y} width={it.box.w} height={it.box.h} preserveAspectRatio="none" href={url} /></svg>)}
         {drawn.filter((it) => !it.page).map((it) => <DrawnPiece key={it.id} piece={it} paper={paper} z={zOf(it.id)} />)}
         <div className="board-export-over" style={at}>
           <div className="board-export-name" style={{ width: Math.max(box.w * zoom, 230) }}><b>{name}</b><span>{`${w} × ${h}`}</span></div>

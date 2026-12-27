@@ -5,8 +5,9 @@ import { fontRules } from "../services/board-agent/board-export-text";
 import { copyPicture, dataUrl, printKey, printOf, savePicture } from "../services/board-agent/board-export-files";
 import { printPng, scenePng, sceneSvg, type Print } from "../services/board-agent/board-export-paint";
 
-/** How large a small picture on the shelf is drawn: its seat is 48 px high, on a screen with two dots a px. */
-const THUMB = 96;
+/** How high the stage is at most, in screen pixels: a picture there needs no more dots than that. */
+const STAGE = 1_000;
+const stillId = (piece: Piece, alone: boolean) => `${piece.id}${alone ? " alone" : ""}`;
 /** A page in an SVG is a picture: this many dots a px. */
 const PAGE_SCALE = 2;
 
@@ -15,9 +16,8 @@ type Done = { what: "copy" } | { what: "save"; path: string };
 
 /** Makes the picture. The pages in it are looked at as soon as it opens, so Copy has them. */
 export function useExportPicture({ scene, boardId, cwd, file, bare }: { scene: Scene | null; boardId: string; cwd: string | null; file: string; /** Pages without their paper. */ bare: boolean }) {
-  const [thumbs, setThumbs] = useState<ReadonlyMap<string, string>>(new Map());
-  /** Pages without their paper, large enough for the stage. */
-  const [cuts, setCuts] = useState<ReadonlyMap<string, { of: string; url: string }>>(new Map());
+  /** Each page and picture as it goes out, for the stage and the shelf; a page can be there with and without its paper. */
+  const [stills, setStills] = useState<ReadonlyMap<string, { of: string; url: string }>>(new Map());
   const [busy, setBusy] = useState<Done["what"] | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -29,32 +29,18 @@ export function useExportPicture({ scene, boardId, cwd, file, bare }: { scene: S
   const key = held.map((it) => `${it.id} ${printKey(it)}`).join("\n");
   useEffect(() => {
     let live = true;
-    const scale = scene ? THUMB / scene.box.h : 1;
+    const scale = scene ? Math.max(1, Math.min(3, devicePixelRatio * Math.min(1.4, STAGE / scene.box.h))) : 1;
     for (const piece of held) {
-      void printOf(boardId, cwd, piece, false)?.then((print) => printPng(print, piece.box.w, piece.box.h, scale)).then(dataUrl).then((url) => {
-        if (live) setThumbs((was) => new Map(was).set(piece.id, url));
+      const alone = bare && !!piece.page;
+      void printOf(boardId, cwd, piece, alone)?.then((print) => printPng(print, piece.box.w, piece.box.h, scale)).then(dataUrl).then((url) => {
+        if (live) setStills((was) => new Map(was).set(stillId(piece, alone), { of: printKey(piece), url }));
       }).catch((error: unknown) => {
         console.warn("[board-export] a page could not be drawn", error);
-        if (live) setFailed(`A page could not be drawn: ${says(error)}`);
+        if (live) setFailed(alone ? says(error) : `A page could not be drawn: ${says(error)}`);
       });
     }
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` holds what the pages are; moving a shape asks for no new picture
-  }, [key, boardId, cwd]);
-
-  useEffect(() => {
-    if (!bare) return;
-    let live = true;
-    for (const piece of held.filter((it) => it.page)) {
-      void printOf(boardId, cwd, piece, true)?.then((print) => printPng(print, piece.box.w, piece.box.h, PAGE_SCALE)).then(dataUrl).then((url) => {
-        if (live) setCuts((was) => new Map(was).set(piece.id, { of: printKey(piece), url }));
-      }).catch((error: unknown) => {
-        console.warn("[board-export] a page keeps its paper", error);
-        if (live) setFailed(says(error));
-      });
-    }
-    return () => { live = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- as above
   }, [key, boardId, cwd, bare]);
 
   useEffect(() => {
@@ -92,12 +78,12 @@ export function useExportPicture({ scene, boardId, cwd, file, bare }: { scene: S
     }
   };
 
-  /** The page as it will be without its paper; null until it is drawn. */
-  const cutOf = (piece: Piece) => {
-    const cut = cuts.get(piece.id);
-    return piece.page && cut?.of === printKey(piece) ? cut.url : null;
+  /** The page or picture as it goes out; null until it is drawn. */
+  const stillOf = (piece: Piece, alone: boolean) => {
+    const still = stills.get(stillId(piece, alone && !!piece.page));
+    return still?.of === printKey(piece) ? still.url : null;
   };
-  const cutting = bare && !failed && held.some((it) => it.page && !cutOf(it));
+  const cutting = bare && !failed && held.some((it) => it.page && !stillOf(it, true));
 
-  return { thumbs, cutOf, cutting, busy, done, failed, flash, run, forget: () => { setDone(null); setFailed(null); }, fail: (error: unknown) => setFailed(says(error)) };
+  return { stillOf, cutting, busy, done, failed, flash, run, forget: () => { setDone(null); setFailed(null); }, fail: (error: unknown) => setFailed(says(error)) };
 }

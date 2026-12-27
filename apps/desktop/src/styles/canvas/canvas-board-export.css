@@ -13,6 +13,10 @@
 [data-paper="pale"] { background: conic-gradient(#2b2b31 25%, #1c1c21 0 50%, #2b2b31 0 75%, #1c1c21 0) 0 0 / calc(20px * var(--u, 1)) calc(20px * var(--u, 1)); }
 .board-export-piece { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .board-export-piece :is(path, text) { transition: stroke 400ms, fill 400ms; }
+/* The corners are those of the page on the Board. */
+.board-export-piece[data-still] { animation: board-export-still 240ms ease-out; }
+.board-export-piece image { clip-path: inset(0 round 6px); }
+@keyframes board-export-still { from { opacity: 0; } }
 .board-export-over { position: absolute; top: 0; left: 0; z-index: 2000; pointer-events: none; }
 .board-export-flash { position: absolute; inset: 0; border-radius: calc(14px * var(--u)); overflow: hidden; }
 .board-export-flash::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.44) 50%, transparent 65%); transform: translateX(-110%); animation: board-export-sweep 750ms cubic-bezier(0.16, 1, 0.3, 1); }
@@ -47,5 +51,5 @@
 .board-bar button:has(svg) { display: flex; align-items: center; justify-content: center; gap: 7px; }
 .board-bar button[data-icon] { width: 34px; padding: 0; }
 
-.codecanvas-shell[data-canvas-motion="off"] :is(.board-export, .board-export *, .board-export-piece *, .board-export-flash::after, .board-export-shelf *) { transition: none; animation: none; }
-@media (prefers-reduced-motion: reduce) { :is(.board-export, .board-export *, .board-export-piece *, .board-export-flash::after, .board-export-shelf *) { transition: none; animation: none; } }
+.codecanvas-shell[data-canvas-motion="off"] :is(.board-export, .board-export *, .board-export-piece, .board-export-piece *, .board-export-flash::after, .board-export-shelf *) { transition: none; animation: none; }
+@media (prefers-reduced-motion: reduce) { :is(.board-export, .board-export *, .board-export-piece, .board-export-piece *, .board-export-flash::after, .board-export-shelf *) { transition: none; animation: none; } }

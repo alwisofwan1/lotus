@@ -26,13 +26,13 @@ interface Props {
 /** What it will look like on each paper, and what to do with it. */
 export function BoardExportShelf({ scene, picture, paper, clear, bare, kind, scale, open, onPick }: Props) {
   const { box, pieces } = scene;
-  const { done, busy, failed, thumbs, run } = picture;
+  const { done, busy, failed, run } = picture;
   const width = Math.min(SEAT.max, Math.max(SEAT.min, (box.w * SEAT.h) / box.h));
   const papers: ReadonlyArray<[Paper, string]> = [["dark", "Dark"], ["light", "Light"], [clear, "Clear"]];
   // A page keeps its own colours, so with pages alone there are no lines to choose.
   const lines = paper === clear && pieces.some((it) => !it.page && !it.asset);
   const pages = paper === clear && pieces.some((it) => it.page);
-  const heldOf = (it: Piece, on: Paper) => (on === clear && bare ? picture.cutOf(it) : null) ?? thumbs.get(it.id) ?? null;
+  const heldOf = (it: Piece, on: Paper) => (on === clear && bare ? picture.stillOf(it, true) : null) ?? picture.stillOf(it, false);
   const small = (on: Paper) => pieces.map((it) => (it.page && !heldOf(it, on) ? `<rect x="${it.box.x}" y="${it.box.y}" width="${it.box.w}" height="${it.box.h}" rx="6" fill="#fff"/>` : pieceSvg(it, on, heldOf(it, on)))).join("");
   return (
     <Panel position="bottom-center" className="board-shelf board-export-shelf nodrag nopan" data-beside={open || undefined}>
