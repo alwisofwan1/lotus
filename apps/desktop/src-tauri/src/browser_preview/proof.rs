@@ -100,6 +100,10 @@ pub async fn read_page<R: Runtime>(
     let _turn = TURN.lock().await;
     let check = size.is_some_and(|size| size.check);
     let parts = size.is_some_and(|size| size.parts);
+    let clear = size.is_some_and(|size| size.clear);
+    if clear && !knows_clear() {
+        return Err(AppError::Other("Taking the paper away needs macOS 14 or newer.".into()));
+    }
     if check || parts {
         // The human looks at the pictures, so the page is hidden, and a hidden page lays out late.
         super::lifecycle::wake(&webview);
@@ -111,15 +115,22 @@ pub async fn read_page<R: Runtime>(
     if check || parts {
         fit::wait_for_images(&webview).await;
     }
-    let answer = read_now(&webview, marks, picture, check, parts).await;
+    let answer = read_now(&webview, marks, picture, check, parts, clear).await;
     if let Some(was) = was {
         fit::put_back(&webview, was).await;
     }
     answer
 }
 
+/// `allowTransparentBackground` came with macOS 14; asking an older one for it would end Lotus.
 #[cfg(target_os = "macos")]
-async fn read_now<R: Runtime>(webview: &tauri::Webview<R>, marks: &[Vec<String>], picture: bool, check: bool, seen_parts: bool) -> Result<Vec<u8>, AppError> {
+fn knows_clear() -> bool {
+    use objc2::ClassType;
+    objc2_web_kit::WKPDFConfiguration::class().instance_method(objc2::sel!(setAllowTransparentBackground:)).is_some()
+}
+
+#[cfg(target_os = "macos")]
+async fn read_now<R: Runtime>(webview: &tauri::Webview<R>, marks: &[Vec<String>], picture: bool, check: bool, seen_parts: bool, clear: bool) -> Result<Vec<u8>, AppError> {
     use std::time::Duration;
 
     use block2::RcBlock;
@@ -189,6 +200,9 @@ async fn read_now<R: Runtime>(webview: &tauri::Webview<R>, marks: &[Vec<String>]
                     unsafe {
                         let config = WKPDFConfiguration::new(mtm);
                         config.setRect(NSRect::new(NSPoint::new(0.0, top), NSSize::new(width, height)));
+                        if clear {
+                            config.setAllowTransparentBackground(true);
+                        }
                         view.createPDFWithConfiguration_completionHandler(Some(&config), &on_pdf);
                     }
                 }

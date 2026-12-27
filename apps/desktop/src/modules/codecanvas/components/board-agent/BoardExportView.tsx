@@ -14,7 +14,7 @@ import { BoardExportShelf } from "./BoardExportShelf";
 
 const PAPERS: readonly Paper[] = ["dark", "light", "none", "pale"];
 /** The user's last choice, for the next picture. */
-const last: { paper: Paper; clear: "none" | "pale"; kind: PictureKind; scale: number } = { paper: "dark", clear: "none", kind: "png", scale: 2 };
+const last: { paper: Paper; clear: "none" | "pale"; bare: boolean; kind: PictureKind; scale: number } = { paper: "dark", clear: "none", bare: true, kind: "png", scale: 2 };
 
 /** Shows the whole picture above the shelf, and gives the user's own view back at the end. */
 function useExportCamera(box: Rect | null, open: boolean) {
@@ -58,7 +58,7 @@ function DrawnPiece({ piece, paper, z }: { piece: Piece; paper: Paper; z: number
 export function BoardExportView({ nodes, edges, name, file, boardId, cwd, open, onClose }: BoardPictureOf & { boardId: string; cwd: string | null; open: boolean; onClose: () => void }) {
   const store = useStoreApi();
   const zoom = useStore((s) => s.transform[2]);
-  const [{ paper, clear, kind, scale }, setPick] = useState(last);
+  const [{ paper, clear, bare, kind, scale }, setPick] = useState(last);
   const paperRef = useRef<HTMLDivElement>(null);
   const zOf = (id: string) => store.getState().nodeLookup.get(id)?.internals.z ?? 0;
 
@@ -70,7 +70,7 @@ export function BoardExportView({ nodes, edges, name, file, boardId, cwd, open, 
     return host ? measuring(host, (measure) => sceneOf([...nodes].sort((a, b) => z(a) - z(b)), edges, measure)) : null;
   }, [nodes, edges, store]);
   useExportCamera(scene?.box ?? null, open);
-  const picture = useExportPicture({ scene, boardId, cwd, file });
+  const picture = useExportPicture({ scene, boardId, cwd, file, bare: bare && paper === clear });
 
   const choose = (next: Partial<typeof last>) => {
     Object.assign(last, next);
@@ -102,16 +102,19 @@ export function BoardExportView({ nodes, edges, name, file, boardId, cwd, open, 
   if (!scene) return null;
   const { box, pieces } = scene;
   const [w, h] = kind === "png" ? pngSize(box, scale) : [box.w, box.h];
-  const live = pieces.filter((it) => it.page || it.asset);
+  // A page that lost its paper is seen as the picture it will be; its own frame is always white.
+  const cuts = bare && paper === clear ? pieces.flatMap((it) => { const url = picture.cutOf(it); return url ? [{ it, url }] : []; }) : [];
+  const live = pieces.filter((it) => (it.page || it.asset) && !cuts.some((cut) => cut.it === it));
   const pick = (ids: readonly string[]) => ids.map((id) => `.react-flow .react-flow__node[data-id="${CSS.escape(id)}"]`).join(",");
   const at = { transform: `translate(${box.x}px, ${box.y}px)`, width: box.w, height: box.h, "--u": 1 / zoom } as CSSProperties;
-  const drawn = pieces.filter((it) => !it.page && !it.asset);
+  const drawn = pieces.filter((it) => !live.includes(it));
   return (
     <>
       <style>{`${live.length ? `${pick(live.map((it) => it.id))}{opacity:1!important}` : ""}${drawn.length ? `${pick(drawn.map((it) => it.id))}{visibility:hidden!important}` : ""}`}</style>
       <ViewportPortal>
         <div ref={paperRef} className="board-export" style={at}>{PAPERS.map((it) => <i key={it} data-paper={it} data-on={it === paper || undefined} />)}</div>
-        {drawn.map((it) => <DrawnPiece key={it.id} piece={it} paper={paper} z={zOf(it.id)} />)}
+        {cuts.map(({ it, url }) => <svg key={it.id} className="board-export-piece" style={{ zIndex: zOf(it.id) }} aria-hidden="true"><image x={it.box.x} y={it.box.y} width={it.box.w} height={it.box.h} preserveAspectRatio="none" href={url} /></svg>)}
+        {drawn.filter((it) => !it.page).map((it) => <DrawnPiece key={it.id} piece={it} paper={paper} z={zOf(it.id)} />)}
         <div className="board-export-over" style={at}>
           <div className="board-export-name" style={{ width: Math.max(box.w * zoom, 230) }}><b>{name}</b><span>{`${w} × ${h}`}</span></div>
           {picture.flash ? <div key={picture.flash} className="board-export-flash" /> : null}
@@ -121,7 +124,7 @@ export function BoardExportView({ nodes, edges, name, file, boardId, cwd, open, 
         const rect = paperRef.current!.getBoundingClientRect();
         if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
       }} />
-      <BoardExportShelf scene={scene} picture={picture} paper={paper} clear={clear} kind={kind} scale={scale} open={open} onPick={choose} />
+      <BoardExportShelf scene={scene} picture={picture} paper={paper} clear={clear} bare={bare} kind={kind} scale={scale} open={open} onPick={choose} />
     </>
   );
 }

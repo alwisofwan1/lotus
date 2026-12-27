@@ -325,7 +325,7 @@ export async function designCommand(slot: string, command: { do: string } & Reco
  * The page as data, and pictures of its whole length (`domain/page-proof.ts` reads the bytes).
  * `size`: laid out at this size for the reading, whatever size the browser has now.
  */
-export async function readPageProof(slot: string, marks: string[][], picture: boolean, size: { width: number; height: number; zoom: number; check?: boolean; parts?: boolean } | null = null): Promise<ArrayBuffer> {
+export async function readPageProof(slot: string, marks: string[][], picture: boolean, size: { width: number; height: number; zoom: number; check?: boolean; parts?: boolean; clear?: boolean } | null = null): Promise<ArrayBuffer> {
   if (!isTauri()) throw new Error("Before / after needs the desktop app.");
 
   return tauriInvoke<ArrayBuffer>("browser_preview_proof", { slot, marks, picture, size });

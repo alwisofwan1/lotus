@@ -32,8 +32,8 @@ async function lookAtSize(slot: string, mode: DeviceMode, url: string): Promise<
   return { mode, page: null, pictures: [] };
 }
 
-/** Opens `url` in a browser nobody sees, waits until it rests, and measures it; then again at each of `modes`. */
-export async function lookAt(slot: string, url: string, w: number, h: number, modes: readonly DeviceMode[] = []): Promise<{ page: SeenPage; pictures: Blob[]; sizes: SizeSeen[] }> {
+/** `clear`: its pictures have nothing under the page. Opens `url` in a browser nobody sees, waits until it rests, and measures it; then again at each of `modes`. */
+export async function lookAt(slot: string, url: string, w: number, h: number, modes: readonly DeviceMode[] = [], clear = false): Promise<{ page: SeenPage; pictures: Blob[]; sizes: SizeSeen[] }> {
   let loaded = () => {};
   const load = new Promise<boolean>((resolve) => { loaded = () => resolve(true); });
   const ear = onPageEvent("load", slot, (event) => { if (event.phase === "finished") loaded(); });
@@ -53,7 +53,7 @@ export async function lookAt(slot: string, url: string, w: number, h: number, mo
       last = now;
       await wait(LOOK_MS);
     }
-    const seen = readSeen(await readPageProof(slot, [], true, size));
+    const seen = readSeen(await readPageProof(slot, [], true, clear ? { ...size, clear } : size));
     if (!seen || seen.pictures.length === 0) throw new Error("The page could not be read.");
     const sizes: SizeSeen[] = [];
     for (const mode of modes) sizes.push(await lookAtSize(slot, mode, seen.page.url));

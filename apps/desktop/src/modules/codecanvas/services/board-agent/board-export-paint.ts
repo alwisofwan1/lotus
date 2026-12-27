@@ -8,6 +8,8 @@ export interface Print {
   /** Under it, where it shows nothing itself. */
   paper: string | null;
   images: HTMLImageElement[];
+  /** One picture that fills its box, whatever its own shape. */
+  fills?: boolean;
 }
 export type Prints = ReadonlyMap<string, Print>;
 
@@ -37,7 +39,7 @@ export function sceneSvg(scene: Scene, paper: Paper, fonts: string, pictures: Re
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}">${fonts ? `<style>${fonts}</style>` : ""}${ground ? `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${ground}"/>` : ""}${scene.pieces.map((it) => pieceSvg(it, paper, pictures.get(it.id) ?? null)).join("")}</svg>`;
 }
 
-function print(g: CanvasRenderingContext2D, { paper, images }: Print, w: number, h: number, r: number) {
+function print(g: CanvasRenderingContext2D, { paper, images, fills }: Print, w: number, h: number, r: number) {
   g.save();
   g.beginPath();
   g.roundRect(0, 0, w, h, r);
@@ -46,10 +48,10 @@ function print(g: CanvasRenderingContext2D, { paper, images }: Print, w: number,
     g.fillStyle = paper;
     g.fillRect(0, 0, w, h);
   }
-  // One picture fills the box, as on the Board. A long page comes in parts, each as wide as the box.
+  // A long page comes in parts, each as wide as the box.
   let top = 0;
   for (const image of images) {
-    const tall = images.length === 1 && !paper ? h : (image.naturalHeight * w) / (image.naturalWidth || w);
+    const tall = fills ? h : (image.naturalHeight * w) / (image.naturalWidth || w);
     g.drawImage(image, 0, top, w, tall);
     top += tall;
   }
