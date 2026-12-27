@@ -18,7 +18,11 @@ interface Props {
   onDone: () => void;
 }
 
-/** The top of the project menu: the project on screen, its tools, and what can be done to it. */
+/**
+ * The top of the project menu: the project on screen, its tools, and what can be done to it.
+ *
+ * occlusion-exempt: its small menu opens inside CanvasProjectPanel, which holds the occluder.
+ */
 export function CanvasProjectHead({ project, home, tools, onRename, onCopyPath, onClose, onDone }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);

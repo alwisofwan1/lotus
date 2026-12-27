@@ -69,7 +69,11 @@ function FormatMenu({ scene, pick, onPick, onClose }: Pick<Props, "scene" | "pic
   );
 }
 
-/** Under the picture, and with it wherever it goes: its paper, its kind of file, and what to do with it. */
+/**
+ * Under the picture, and with it wherever it goes: its paper, its kind of file, and what to do with it.
+ *
+ * occlusion-exempt: over shapes on a Board, and a Board never holds a browser to cover.
+ */
 export function BoardExportBar({ name, scene, picture, pick, from, onPick }: Props) {
   const { box } = scene;
   const x = useStore((s) => s.transform[0] + (box.x + box.w / 2) * s.transform[2]);
