@@ -1,5 +1,6 @@
 "use client";
 
+import { askUser } from "@/lib/ask-user";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   isTauri,
@@ -763,8 +764,7 @@ export function useWorkbenchSession({
 
   const reloadFromDisk = useCallback((filePath: string) => runConflictAction(async () => {
     const name = fileName(filePath);
-    if (getEditorFileBuffer(filePath)?.dirty
-      && !window.confirm(`Reload ${name} from disk?\n\nYour unsaved edits to it will be lost.`)) return;
+    if (getEditorFileBuffer(filePath)?.dirty && !(await askUser(`Reload ${name} from disk?\n\nYour unsaved edits to it will be lost.`))) return;
     try {
       const buffer = await reloadEditorFile(filePath, editorIoContext);
       if (activeFilePathRef.current === filePath) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { askUser } from "@/lib/ask-user";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isTauri } from "@/lib/tauri/runtime";
 import type { CodeSpaceStoredWorkspaceLocation } from "@/lib/tauri/codespace";
@@ -104,7 +105,7 @@ export function useTerminalFileDrop({
     const totalBytes = accepted.reduce((sum, file) => sum + file.size, 0);
     const policy = sshUploadPolicy(totalBytes);
     if (policy.kind === "reject") return notice(policy.reason);
-    if (policy.kind === "confirm" && !window.confirm(`Upload ${accepted.length} file(s) (${Math.round(totalBytes / 1024 / 1024)} MB) to ${target.cwd}?`)) return;
+    if (policy.kind === "confirm" && !(await askUser(`Upload ${accepted.length} file(s) (${Math.round(totalBytes / 1024 / 1024)} MB) to ${target.cwd}?`))) return;
 
     const jobId = crypto.randomUUID();
     uploadJobRef.current = jobId;

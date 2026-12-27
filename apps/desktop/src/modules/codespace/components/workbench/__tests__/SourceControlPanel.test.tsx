@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { SourceControlPanel } from "../SourceControlPanel";
@@ -97,7 +97,7 @@ describe("SourceControlPanel", () => {
     expect(props.onCommit).toHaveBeenCalled();
   });
 
-  it("places bulk actions on their source control sections", () => {
+  it("places bulk actions on their source control sections", async () => {
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
     const props = renderPanel();
 
@@ -106,7 +106,7 @@ describe("SourceControlPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Unstage all changes" }));
 
     expect(props.onStageAll).toHaveBeenCalled();
-    expect(props.onDiscardAllChanges).toHaveBeenCalled();
+    await waitFor(() => expect(props.onDiscardAllChanges).toHaveBeenCalled());
     expect(props.onUnstageAll).toHaveBeenCalled();
     confirmSpy.mockRestore();
   });

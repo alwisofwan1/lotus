@@ -4,6 +4,7 @@ import Image from "next/image";
 import { createPortal } from "react-dom";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowUpFromLine, ChevronRight, GitCommitHorizontal, Loader2, Minus, Plus, RefreshCw, Sparkles, Trash2, Undo2, Wand2 } from "lucide-react";
+import { askUser } from "@/lib/ask-user";
 import { cn } from "@/lib/utils";
 import type { CodespaceGitFileStatus, CodespaceGitRepoSummary } from "@/lib/tauri-api";
 import { resolveWorkbenchFileIcon } from "@/modules/codespace/services/file-icon-theme";
@@ -297,15 +298,15 @@ export function SourceControlRepoSection({
     onCommitMessageChange(commitMessage.trim().length === 0 ? heuristicSuggestion.template : applyConventionalType(commitMessage, heuristicSuggestion.type));
   };
 
-  const handleDiscardAllChanges = useCallback(() => {
-    if (!window.confirm("Discard all working tree changes?\n\nThis cannot be undone.")) return;
+  const handleDiscardAllChanges = useCallback(async () => {
+    if (!(await askUser("Discard all working tree changes?\n\nThis cannot be undone."))) return;
     onDiscardAllChanges();
   }, [onDiscardAllChanges]);
 
   const handleDiscardFile = useMemo(() => {
     if (!onDiscardFile) return undefined;
-    return (status: CodespaceGitFileStatus) => {
-      if (!window.confirm(discardFileQuestion(status))) return;
+    return async (status: CodespaceGitFileStatus) => {
+      if (!(await askUser(discardFileQuestion(status)))) return;
       onDiscardFile(status.path);
     };
   }, [onDiscardFile]);

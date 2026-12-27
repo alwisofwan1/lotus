@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SourceControlPanel } from "../SourceControlPanel";
@@ -206,15 +206,22 @@ describe("SourceControlPanel (multi-repo)", () => {
       await waitFor(() => expect(onActivityChange).toHaveBeenLastCalledWith(null));
     });
 
-    it("discarding one file asks first, naming the file", () => {
-      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    it("discarding one file asks first, naming the file, and waits for the answer", async () => {
+      // In Tauri the answer is a Promise: truthy long before anyone has said yes.
+      let reply: (yes: boolean) => void = () => {};
+      const confirm = vi.spyOn(window, "confirm").mockImplementation(
+        () => new Promise<boolean>((resolve) => { reply = resolve; }) as unknown as boolean,
+      );
       const props = renderPanel();
       fireEvent.click(screen.getByRole("button", { name: "Discard index.ts" }));
       expect(confirm).toHaveBeenCalledWith(expect.stringContaining("index.ts"));
+      await act(async () => {});
+      expect(props.onDiscardFile).not.toHaveBeenCalled();
+      await act(async () => reply(false));
       expect(props.onDiscardFile).not.toHaveBeenCalled();
 
-      confirm.mockReturnValue(true);
       fireEvent.click(screen.getByRole("button", { name: "Discard index.ts" }));
+      await act(async () => reply(true));
       expect(props.onDiscardFile).toHaveBeenCalledWith("/projects/lib", "/projects/lib/index.ts");
     });
 
