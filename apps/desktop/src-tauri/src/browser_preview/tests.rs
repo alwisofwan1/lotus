@@ -44,7 +44,9 @@ fn loopback_refuses_only_a_local_port_nothing_listens_on() {
     let at = |host: &str| Url::parse(&format!("http://{host}:{port}/")).unwrap();
     assert!(!loopback_refuses(&at("127.0.0.1")));
     drop(listener);
-    assert!(loopback_refuses(&at("127.0.0.1")));
+    // Another test may start `node` right now: until that child runs, it holds a copy of the listener.
+    let closed = (0..100).any(|_| loopback_refuses(&at("127.0.0.1")) || { std::thread::sleep(std::time::Duration::from_millis(20)); false });
+    assert!(closed);
     assert!(loopback_refuses(&at("[::1]")));
     // Not local: left to load, whatever the network says.
     assert!(!loopback_refuses(&Url::parse("https://example.invalid/").unwrap()));
