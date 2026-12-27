@@ -24,7 +24,7 @@ describe("contrastInk", () => {
     expect(contrastInk("not-a-color")).toBe("#1a1a1a");
   });
 });
-import { buildShapeRoughPaths } from "../../components/nodes/ShapeNode";
+import { buildShapeRoughPaths } from "../canvas-shape-look";
 
 /**
  * Locks the panel↔render contract: a fresh shape (no style) must render with exactly the

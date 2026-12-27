@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, fireEvent, waitFor, act } from "@testing-library/react";
 import { ReactFlowProvider } from "@xyflow/react";
-import { ShapeNode, buildShapeRoughPaths, textTypographyStyle, SHAPE_REGEN_IDLE_MS } from "../ShapeNode";
+import { ShapeNode, SHAPE_REGEN_IDLE_MS } from "../ShapeNode";
+import { buildShapeRoughPaths, textTypographyStyle } from "../../../services/canvas-shape-look";
 import type { CanvasShapeNodeData } from "../../../types/canvas";
 
 const readNoteAsset = vi.fn(async (id: string) => ({

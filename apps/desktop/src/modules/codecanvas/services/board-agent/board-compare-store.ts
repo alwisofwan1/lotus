@@ -1,18 +1,12 @@
 "use client";
 import { useSyncExternalStore } from "react";
 import type { Node } from "@xyflow/react";
-import { browserPreviewReachable, closeEmbeddedBrowserPreview, holdBrowserPage, openEmbeddedBrowserPreview, readPageProof } from "@/lib/tauri/browser-preview";
-import { VIEWPORT_PRESETS, type DeviceMode } from "@/lib/browser-viewport";
-import { readSizedPage, tookSize } from "@/modules/browser/domain/page-sizes";
-import { onPageEvent } from "@/modules/browser/native/page-events";
-import { pagesFound } from "@/modules/browser/store/pages";
-import { boardThread, savePage } from "./board-agent-chat";
-import { boardAgentStore } from "./board-agent-store";
+import { browserPreviewReachable } from "@/lib/tauri/browser-preview";
+import type { DeviceMode } from "@/lib/browser-viewport";
 import type { BoardJob } from "./board-build";
-import { comparePages, isOtherPage, pathOfPage, readSeen, type Difference, type SeenPage } from "./board-compare";
+import { comparePages, isOtherPage, pathOfPage, type Difference, type SeenPage } from "./board-compare";
 import { sizeOfDesign, sizeProblems, sizeRows, sizesToCheck, worstSize, type SizeLook } from "./board-compare-sizes";
-import { pageDocument } from "./board-page-dom";
-import { fontsOfPage } from "./board-page-fonts";
+import { designAddress, inTurn, lookAt } from "./board-look";
 import { nodeRect } from "./board-shapes";
 import type { SizePage } from "./board-size-design";
 
@@ -61,62 +55,9 @@ function put(jobId: string, next: Compared | null) {
   tell();
 }
 
-const LOAD_MS = 20_000;
 /** Whatever hangs, the next comparison gets its turn. */
 const ALL_MS = 60_000;
-const LOOK_MS = 350;
-/** A page that never rests (a clock, an animation) is taken as it is after this many looks. */
-const LOOKS = 14;
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-type SizeSeen = Pick<SizeLook, "mode" | "page"> & { pictures: Blob[] };
-/** The same page at another size. One that cannot be read (too long, moved away) does not stop the rest. */
-async function lookAtSize(slot: string, mode: DeviceMode, url: string): Promise<SizeSeen> {
-  try {
-    const { width, height } = VIEWPORT_PRESETS[mode];
-    const seen = readSizedPage(await readPageProof(slot, [], true, { width, height, zoom: 1, check: true }));
-    if (seen && seen.pictures.length > 0 && tookSize(seen.page, mode) && samePath(url, seen.page.url)) return { mode, ...seen };
-    console.warn("[board-compare]", `no reading at ${mode} size`);
-  } catch (error) {
-    console.warn("[board-compare]", `no reading at ${mode} size`, error);
-  }
-  return { mode, page: null, pictures: [] };
-}
-
-/** Opens `url` in a browser nobody sees, waits until it rests, and measures it; then again at each of `modes`. */
-async function lookAt(slot: string, url: string, w: number, h: number, modes: readonly DeviceMode[] = []): Promise<{ page: SeenPage; pictures: Blob[]; sizes: SizeSeen[] }> {
-  let loaded = () => {};
-  const load = new Promise<boolean>((resolve) => { loaded = () => resolve(true); });
-  const ear = onPageEvent("load", slot, (event) => { if (event.phase === "finished") loaded(); });
-  try {
-    await ear.ready;
-    // While the UI starts, Lotus closes the browsers it finds without a place. This one must come after that look.
-    await pagesFound();
-    await openEmbeddedBrowserPreview(url, { x: -100_000, y: 0, width: w, height: h }, slot);
-    await holdBrowserPage(slot, true);
-    if (!(await Promise.race([load, wait(LOAD_MS).then(() => false)]))) throw new Error("The page did not finish loading.");
-    const size = { width: w, height: h, zoom: 1, parts: true };
-    let last = "";
-    for (let i = 0; i < LOOKS; i++) {
-      const seen = readSeen(await readPageProof(slot, [], false, size));
-      const now = seen && !seen.page.busy && seen.page.parts.length > 0 ? JSON.stringify(seen.page) : "";
-      if (now && now === last) break;
-      last = now;
-      await wait(LOOK_MS);
-    }
-    const seen = readSeen(await readPageProof(slot, [], true, size));
-    if (!seen || seen.pictures.length === 0) throw new Error("The page could not be read.");
-    const sizes: SizeSeen[] = [];
-    for (const mode of modes) sizes.push(await lookAtSize(slot, mode, seen.page.url));
-    return { ...seen, sizes };
-  } finally {
-    ear.off();
-    await holdBrowserPage(slot, false).catch(() => undefined);
-    await closeEmbeddedBrowserPreview(slot).catch((error: unknown) => console.warn("[board-compare] the browser did not close", error));
-  }
-}
-
-const fileAddress = (path: string) => `file://${path.split("/").map(encodeURIComponent).join("/")}`;
 const samePath = (a: string, b: string) => pathOfPage(a).replace(/\/$/, "") === pathOfPage(b).replace(/\/$/, "");
 
 async function compare(boardId: string, job: BoardJob, node: Node, url: string, cwd: string | null, others: readonly SizePage[]): Promise<Compared> {
@@ -124,17 +65,14 @@ async function compare(boardId: string, job: BoardJob, node: Node, url: string, 
   const html = String(node.data.text ?? "");
   const rect = nodeRect(node);
   const [w, h] = [Math.round(rect.w), Math.round(rect.h)];
-  const { threads, runner } = boardAgentStore.get(boardId);
-  const thread = threads[runner] ?? threads.claude ?? threads.codex ?? (await boardThread(boardId, runner, cwd));
   /** The design and the page at its size, each in its own browser. */
   const both = async (html: string, w: number, h: number, modes: readonly DeviceMode[]) => {
-    const fonts = await fontsOfPage(html);
-    const file = await savePage(thread, `${job.title} to compare`, pageDocument(html, fonts.css));
+    const { address, missing } = await designAddress(boardId, `${job.title} to compare`, html, cwd);
     // Both to their end, also when one fails: the next comparison uses the same two browsers.
-    const [one, two] = await Promise.allSettled([lookAt("board-compare-design", fileAddress(file), w, h), lookAt("board-compare-code", url, w, h, modes)]);
+    const [one, two] = await Promise.allSettled([lookAt("board-compare-design", address, w, h), lookAt("board-compare-code", url, w, h, modes)]);
     if (one.status === "rejected") throw one.reason;
     if (two.status === "rejected") throw two.reason;
-    return { design: one.value, code: two.value, missing: fonts.missing };
+    return { design: one.value, code: two.value, missing };
   };
   const { design, code, missing } = await both(html, w, h, sizesToCheck(w).filter((mode) => !others.some((it) => it.mode === mode)));
   if (!samePath(url, code.page.url)) return { state: "problem", url, says: `${pathOfPage(url)} sent Lotus to ${pathOfPage(code.page.url)}. It may need a sign-in.` };
@@ -160,9 +98,6 @@ async function compare(boardId: string, job: BoardJob, node: Node, url: string, 
   return { state: "done", url, of: designKey(node, others), differences: comparePages(design.page, code.page, missing), design: side(design), code: side(code), sizes };
 }
 
-/** One at a time: both use the same two browsers. */
-let turn: Promise<void> = Promise.resolve();
-
 export const boardCompareStore = {
   get: (jobId: string): Compared | undefined => results.get(jobId),
   /** `others`: the designs for other sizes that are in the project. */
@@ -170,7 +105,7 @@ export const boardCompareStore = {
     if (results.get(job.id)?.state === "looking") return;
     const mine: Compared = { state: "looking", url, step: `Opening ${pathOfPage(url)}`, was: doneOf(results.get(job.id)) };
     put(job.id, mine);
-    turn = turn.then(async () => {
+    void inTurn(async () => {
       let next: Compared;
       try {
         next = await Promise.race([compare(boardId, job, node, url, cwd, others), wait(ALL_MS * (1 + others.length)).then(() => { throw new Error("It took too long."); })]);

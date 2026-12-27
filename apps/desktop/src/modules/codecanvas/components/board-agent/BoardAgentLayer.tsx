@@ -5,6 +5,7 @@ import { ViewportPortal, useStore } from "@xyflow/react";
 import { ArrowDownToLine, ChevronDown } from "lucide-react";
 import { useBoardAgent, type BoardTurnView } from "../../hooks/useBoardAgent";
 import { useBoardBuild, type BoardBuild, type BoardCrew } from "../../hooks/useBoardBuild";
+import { useBoardExport } from "../../hooks/useBoardExport";
 import { useBoardCompare, type BoardCompare } from "../../hooks/useBoardCompare";
 import { useSizeDesign, type SizeDesigns } from "../../hooks/useSizeDesign";
 import { useDockedOccluder } from "../../hooks/useDockedOccluder";
@@ -25,6 +26,7 @@ import { jumpLabelsStore } from "../../services/jump-labels-store";
 import { BoardAgentComposer } from "./BoardAgentComposer";
 import { BoardAgentTurn } from "./BoardAgentTurn";
 import { BoardCompareView } from "./BoardCompareView";
+import { BoardExportView } from "./BoardExportView";
 import { BoardJobCard } from "./BoardJobCard";
 import { BoardPageFrame } from "./BoardPageFrame";
 import { BoardInk, BoardPicture } from "./BoardPicture";
@@ -38,6 +40,8 @@ interface Props {
   /** Puts the pen away: there is something on the Board to point at. */
   onPointer: () => void;
   crew: BoardCrew;
+  /** Makes one group of the selection; null when there is nothing to group. */
+  onGroup: (() => void) | null;
 }
 
 /** The Board agent: its panel, and what it is drawing on the Board right now. Nothing while no Board is in Focus. */
@@ -48,7 +52,7 @@ export function BoardAgentLayer(props: Props) {
   return frameId && isBoard ? <BoardAgentOf key={frameId} boardId={frameId} {...props} /> : null;
 }
 
-function BoardAgentOf({ boardId, crew, ...deps }: Props & { boardId: string }) {
+function BoardAgentOf({ boardId, crew, onGroup, ...deps }: Props & { boardId: string }) {
   const panel = useBoardAgentPanel();
   const open = panel.boardId === boardId && panel.open;
   const agent = useBoardAgent({ boardId, open, ...deps });
@@ -83,6 +87,7 @@ function BoardAgentOf({ boardId, crew, ...deps }: Props & { boardId: string }) {
   // Beside the canvas, not in it: a drawing tool lays its capture over all of React Flow, the panel included.
   const host = useStore((s) => s.domNode?.parentElement ?? null);
   const { shown } = compare;
+  const picture = useBoardExport({ agent, chosen, blocked: shown !== null, onPointer: deps.onPointer });
   const pages = shown ? [shown.node.id, ...sizePages(shown.job, nodes).map((it) => it.node.id)] : [];
   // What changes on the stage is seen there, not beside it too.
   const ink = agent.ink && shown && (agent.ink.size || agent.ink.hides.some((id) => pages.includes(id))) ? null : agent.ink;
@@ -93,6 +98,8 @@ function BoardAgentOf({ boardId, crew, ...deps }: Props & { boardId: string }) {
   const sketch = chosen.length > 1 && !agent.live && !chosen.some((n) => n.dragging || isPageNode(n)) ? chosen.map((n) => n.id) : null;
   // Not while a part of it is picked: then the talk is about that part.
   const ready = page && !pages.includes(page.id) && build.possible && (!other || sizes.blocked(other.job) === null) && !build.adding && !agent.live && !agent.part && !page.dragging && !page.resizing ? [page.id] : null;
+  // Pages, or pages and drawings: what works for any selection.
+  const several = !sketch && !shown && !agent.live && !agent.part && (chosen.length > 1 || (page && !build.possible)) && !chosen.some((n) => n.dragging || n.resizing) ? chosen.map((n) => n.id) : null;
   const ask = () => { boardAgentPanelStore.setOpen(true); host?.querySelector<HTMLTextAreaElement>(".board-composer textarea")?.focus(); };
   const inkPage = ink?.shapes.find((s) => s.k === "page");
   const last = ink ? resolveArrows(ink.shapes).at(-1) : null;
@@ -115,8 +122,10 @@ function BoardAgentOf({ boardId, crew, ...deps }: Props & { boardId: string }) {
           </div>
         ) : null}
       </ViewportPortal>
-      {sketch ? <BoardSketchBar ids={sketch} name="Sketch" next="Make it real" onNext={() => { boardAgentPanelStore.setOpen(true); void agent.send("Make it real", []); }} onChange={ask} /> : null}
-      {ready ? <BoardSketchBar ids={ready} name="Page" next={<><ArrowDownToLine size={14} aria-hidden="true" />Add to project</>} onNext={() => { if (other) void sizes.add(other.job, other.mode); else build.start(); ask(); }} onChange={ask} /> : null}
+      {sketch && !picture.on ? <BoardSketchBar ids={sketch} name="Sketch" next="Make it real" onNext={() => { boardAgentPanelStore.setOpen(true); void agent.send("Make it real", []); }} onChange={ask} onExport={picture.toggle} /> : null}
+      {ready && !picture.on ? <BoardSketchBar ids={ready} name="Page" next={<><ArrowDownToLine size={14} aria-hidden="true" />Add to project</>} onNext={() => { if (other) void sizes.add(other.job, other.mode); else build.start(); ask(); }} onChange={ask} onExport={picture.toggle} /> : null}
+      {several && !picture.on ? <BoardSketchBar ids={several} name="Selection" next={null} onGroup={onGroup} onExport={picture.toggle} /> : null}
+      {picture.on ? <BoardExportView {...picture.on} boardId={boardId} cwd={deps.cwd} open={open} onClose={picture.close} /> : null}
       {shown ? <BoardCompareView shown={shown} pages={pages} open={open} onFix={() => void compare.fix(shown.job)} onAgain={() => compare.start(shown.job, shown.result.url)} acts={{
         stageOf: (mode) => sizes.stage(shown.job, mode),
         onDesign: sizes.occupied ? null : () => sizes.ask(shown.job, shown.mode),

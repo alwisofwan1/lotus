@@ -9,6 +9,7 @@ mod api_server;
 mod automation_host;
 mod automation_google;
 mod automation_slack;
+mod board_export;
 mod board_fonts;
 mod bridge_chat;
 mod bridge_memory_store;
@@ -2252,6 +2253,22 @@ pub mod commands {
     #[tauri::command]
     pub async fn board_page_fonts(cwd: String, families: Vec<String>, chars: String) -> Vec<crate::board_fonts::BoardFont> {
         crate::board_fonts::for_page(cwd.into(), families, chars, crate::paths::lotus_state_dir().join("board-fonts")).await
+    }
+
+    /// A picture of the Board leaves Lotus: see `board_export.rs`.
+    #[tauri::command]
+    pub async fn board_export_save(name: String, kind: String, data_base64: String) -> Result<String, String> {
+        tauri::async_runtime::spawn_blocking(move || crate::board_export::save(&name, &kind, &data_base64)).await.map_err(|e| e.to_string())?
+    }
+
+    #[tauri::command]
+    pub async fn board_export_copy(app: tauri::AppHandle, data_base64: String) -> Result<(), String> {
+        tauri::async_runtime::spawn_blocking(move || crate::board_export::copy(&app, &data_base64)).await.map_err(|e| e.to_string())?
+    }
+
+    #[tauri::command]
+    pub async fn board_export_show(path: String) -> Result<(), String> {
+        tauri::async_runtime::spawn_blocking(move || crate::board_export::show(&path)).await.map_err(|e| e.to_string())?
     }
 
     #[tauri::command]
@@ -7427,6 +7444,9 @@ pub fn run() {
             commands::chat_attachment_save_pasted,
             commands::chat_attachment_for_reading,
             commands::board_page_fonts,
+            commands::board_export_save,
+            commands::board_export_copy,
+            commands::board_export_show,
             commands::chat_attachment_preview,
             commands::chat_attachment_upload,
             commands::chat_changes,

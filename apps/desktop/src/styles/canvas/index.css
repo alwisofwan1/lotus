@@ -58,5 +58,6 @@
 @import "./canvas-space-split.css";
 @import "./canvas-board-ground.css";
 @import "./canvas-board-agent.css";
+@import "./canvas-board-export.css";
 @import "./note-glass.css";
 @import "./pane-header.css";
