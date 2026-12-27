@@ -10,7 +10,7 @@ import { pageShows } from "../services/board-agent/board-page";
 import { buildPageDraw, pagePlace } from "../services/board-agent/board-page-draw";
 import { boardPartStore, useBoardPart } from "../services/board-agent/board-part-store";
 import { isDrawn, type BoardDrawing } from "../services/board-agent/board-reply";
-import { anchorFor, boardContext, boardShapeNodes, buildBoardDraw, cameraFor, drawingsOnBoard, inBoardCoordinates, replacedIds } from "../services/board-agent/board-draw";
+import { anchorFor, boardContext, boardShapeNodes, buildBoardDraw, cameraFor, drawingsOnBoard, freeArea, inBoardCoordinates, replacedIds } from "../services/board-agent/board-draw";
 import { measureBoardText } from "../services/board-agent/measure-board-text";
 import { wrapBoardAsk } from "../services/board-agent/board-prompt";
 import { boundsOf, nodeRect, shapesBounds, shapesOfNodes, type Rect } from "../services/board-agent/board-shapes";
@@ -42,9 +42,6 @@ interface Deps {
   onPointer: () => void;
 }
 
-/** Screen space the panel (right), the tool rail (left) and the Top Bar take. */
-const PANEL_ROOM = 408;
-const freeArea = (width: number, height: number, open: boolean): Rect => ({ x: 66, y: 60, w: Math.max(120, width - 66 - (open ? PANEL_ROOM : 24)), h: Math.max(120, height - 60 - 84) });
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 

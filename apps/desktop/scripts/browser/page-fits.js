@@ -72,6 +72,29 @@
     return found;
   };
 
+  /** Wider than this, and most of the page: a phone's form on a large screen. */
+  const STRETCHED = { field: 720, button: 640 };
+  const NO_FORM = "[type=search], [type=range], [type=checkbox], [type=radio], [type=file], [type=color], [role=searchbox], [role=combobox], [role=search] *";
+  /** A guess, so it leaves out what is often this wide on purpose: a search field, a row one can press, a card. */
+  const stretchedOf = (width) => {
+    const kinds = {};
+    for (const el of Array.from(document.querySelectorAll("input, select, button, a")).slice(0, MAX_NODES)) {
+      const kind = el.matches("select, input:not([type=submit], [type=button], [type=reset])") ? "field" : "button";
+      const rect = el.getBoundingClientRect();
+      if (rect.width < Math.max(STRETCHED[kind], width * 0.6) || rect.height === 0 || rect.height > 80 || el.__lotusOwn) continue;
+      const looks = getComputedStyle(el);
+      if (looks.visibility !== "visible" || (el.checkVisibility && !el.checkVisibility({ opacityProperty: true }))) continue;
+      if (kind === "field" && el.matches(NO_FORM)) continue;
+      const centred = looks.display.includes("flex") || looks.display.includes("grid") ? looks.justifyContent === "center" || looks.justifyItems === "center" || looks.placeItems === "center" : looks.textAlign === "center";
+      if (kind === "button" && !(centred && D.hexOf(looks.backgroundColor))) continue;
+      const it = (kinds[kind] ??= { tag: kind === "field" ? "input" : "button", selectors: [], width: 0, boxes: [] });
+      it.width = Math.max(it.width, Math.round(rect.width));
+      if (it.selectors.length < 4) it.selectors.push(D.selectorFor(el).slice(0, 100));
+      if (it.boxes.length < MAX_BOXES) it.boxes.push([rect.left + scrollX, rect.top + scrollY, rect.width, rect.height].map(Math.round));
+    }
+    return Object.values(kinds).map(({ selectors, ...it }) => ({ ...it, selector: selectors.join(", ") }));
+  };
+
   /** The same element at another width has the same path. */
   const pathOf = (el) => {
     const parts = [];
@@ -95,5 +118,5 @@
     return places;
   };
 
-  globalThis.__lotusFits = (width, height) => ({ faults: faultsOf(width, height), places: placesOf() });
+  globalThis.__lotusFits = (width, height) => ({ faults: faultsOf(width, height), stretched: stretchedOf(width), places: placesOf() });
 })();

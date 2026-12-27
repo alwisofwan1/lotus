@@ -67,4 +67,15 @@ describe("what does not fit", () => {
   it("tells where the parts start, by a path that is the same at every width", () => {
     expect(read(`<header data-b="0,0,390,80">a</header><main><section id="faq" data-b="0,300,390,80"><h2 data-b="0,310,390,20">q</h2></section></main>`).places).toEqual([["0", 0], ["#faq", 300], ["#faq/0", 310]]);
   });
+
+  it("guesses which fields and buttons are stretched, and leaves alone what is often that wide", () => {
+    const wide = `data-b="20,100,900,44"`;
+    const { stretched, faults } = read(`
+      <input id="email" ${wide}><input id="password" type="password" ${wide}><button id="go" style="background-color:#7a2d4a;text-align:center" ${wide}>Sign in</button>
+      <input type="search" ${wide}><input type="range" ${wide}><button style="text-align:left;background-color:#eee" ${wide}>A row</button>
+      <button style="text-align:center" ${wide}>No fill</button><button style="background-color:#eee;text-align:center" data-b="20,0,900,200">A card</button>
+      <input style="visibility:hidden" ${wide}><input data-b="20,0,400,44">`);
+    expect(stretched).toEqual([{ tag: "input", width: 900, boxes: [[20, 100, 900, 44], [20, 100, 900, 44]], selector: "#email, #password" }, { tag: "button", width: 900, boxes: [[20, 100, 900, 44]], selector: "#go" }]);
+    expect(faults.every((it) => it.kind === "wide")).toBe(true);
+  });
 });

@@ -31,7 +31,9 @@ const newJob = (): BoardJob => ({ id: `job-${++turn}`, title: "Login form", w: 3
 
 const looks = { size: 20, weight: "600", colour: "#1d1418", font: "Inter", spacing: 0, line: "", slant: "" };
 function bytes(size: number, at: string, picture: boolean): ArrayBuffer {
-  const page = { url: at, width: 340, view: 520, height: 520, zoom: 1, paper: "#ffffff", busy: false, parts: [{ k: "text", t: "h1", x: "Sign in", b: [28, 42, 65, 24], l: { ...looks, size } }] };
+  return packed({ url: at, width: 340, view: 520, height: 520, zoom: 1, paper: "#ffffff", busy: false, parts: [{ k: "text", t: "h1", x: "Sign in", b: [28, 42, 65, 24], l: { ...looks, size } }] }, picture);
+}
+function packed(page: object, picture: boolean): ArrayBuffer {
   const parts = [new TextEncoder().encode(JSON.stringify(page)), ...(picture ? [new Uint8Array([1, 2, 3])] : [])];
   const all = new Uint8Array(parts.reduce((sum, part) => sum + 4 + part.length, 0));
   let from = 0;
@@ -55,7 +57,7 @@ beforeEach(() => {
   URL.revokeObjectURL = vi.fn();
   native.browserPreviewReachable.mockResolvedValue("ok");
   native.openEmbeddedBrowserPreview.mockImplementation(async (_url: string, _bounds: object, slot: string) => { ears.get(slot)?.({ phase: "finished" }); });
-  native.readPageProof.mockImplementation(async (slot: string, _marks: unknown, picture: boolean) => (slot.endsWith("design") ? bytes(20, "http://127.0.0.1:1/x.html", picture) : bytes(code.size, code.at, picture)));
+  native.readPageProof.mockImplementation(async (slot: string, _marks: unknown, picture: boolean, size: { width: number; check?: boolean }) => (size.check ? packed({ url: code.at, width: size.width, height: 900, paper: "", faults: [], places: [], stretched: size.width > 1000 ? [{ tag: "button", selector: ".go", width: 1384, boxes: [[28, 302, 1384, 48]] }] : [] }, picture) : slot.endsWith("design") ? bytes(20, "http://127.0.0.1:1/x.html", picture) : bytes(code.size, code.at, picture)));
 });
 
 describe("comparing a page with its design", () => {
@@ -66,7 +68,7 @@ describe("comparing a page with its design", () => {
     expect(await ended(job.id)).toMatchObject({ state: "done", of: designKey(node), differences: [{ what: "Title text size", says: "is 21, should be 20" }] });
     expect(native.openEmbeddedBrowserPreview.mock.calls.map(([at, bounds]) => [at, bounds.x])).toEqual([["file:///tmp/my%20designs/login.html", -100_000], [url, -100_000]]);
     expect(native.closeEmbeddedBrowserPreview).toHaveBeenCalledTimes(2);
-    expect(renderHook(() => useShownCompare()).result.current).toEqual({ jobId: job.id, look: "differences", pick: null });
+    expect(renderHook(() => useShownCompare()).result.current).toEqual({ jobId: job.id, mode: "mobile", pick: null });
 
     // Again: the answer stays on screen until the new one is there.
     boardCompareStore.start("board", job, node, url, null);
@@ -74,12 +76,26 @@ describe("comparing a page with its design", () => {
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
     code.size = 20;
     expect(await ended(job.id)).toMatchObject({ state: "done", differences: [] });
-    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
-    expect(renderHook(() => useShownCompare()).result.current?.look).toBe("slide");
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(4);
+    expect(renderHook(() => useShownCompare()).result.current).toMatchObject({ mode: "desktop" });
 
     boardCompareStore.forget(job.id);
-    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(4);
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(8);
     expect(renderHook(() => useShownCompare()).result.current).toBeNull();
+  });
+
+  it("looks at the other sizes, and goes on when one cannot be read", async () => {
+    const read = native.readPageProof.getMockImplementation()!;
+    native.readPageProof.mockImplementation(async (...all: unknown[]) => {
+      if ((all[3] as { width: number }).width === 820) throw "This page is too long to compare.";
+      return read(...all);
+    });
+    const job = newJob();
+    boardCompareStore.start("board", job, node, url, null);
+    const guess = { what: "Button", says: "is 1384 px wide", guess: true, where: ".go" };
+    expect(await ended(job.id)).toMatchObject({ state: "done", sizes: [{ mode: "tablet", page: null }, { mode: "desktop", problems: [guess] }] });
+    boardCompareStore.ask(job.id, "desktop", 0);
+    expect(boardCompareStore.get(job.id)).toMatchObject({ sizes: [{}, { problems: [{ asked: true }] }] });
   });
 
   // Lotus closes browsers without a place while its UI starts: one opened before that was gone at once.

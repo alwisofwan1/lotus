@@ -242,28 +242,38 @@
 .board-job li b { max-width: none; font-weight: 400; }
 .board-job li span { font-variant-numeric: tabular-nums; }
 .board-job li strong { color: var(--canvas-text); font-weight: 550; }
-.board-agent .board-job button[data-again] { display: grid; place-items: center; width: 32px; margin-left: auto; padding: 0; background: none; color: var(--board-soft); }
-.board-agent .board-job button[data-again]:hover { background: var(--board-fill-2); color: var(--canvas-text); }
+.board-agent .board-job button[data-look] { display: grid; place-items: center; width: 32px; margin-left: auto; padding: 0; background: none; color: var(--board-soft); }
+.board-agent .board-job button[data-look]:hover { background: var(--board-fill-2); color: var(--canvas-text); }
 .board-address { display: flex; gap: 6px; }
 .board-address input { flex: 1; min-width: 0; height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: var(--board-fill-2); color: var(--canvas-text); font: inherit; font-size: 13px; outline: 0; }
 .board-address input:focus-visible { box-shadow: 0 0 0 1.5px var(--board-agent); }
 .board-address button:disabled { opacity: 0.45; }
 
 /* The design and the real page in one frame. Both are paper, so they do not follow the canvas mode. */
-.board-compare { position: absolute; top: 0; left: 0; z-index: 6; pointer-events: auto; cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
-.board-compare[data-look="differences"] { cursor: default; }
+.board-compare { position: absolute; top: 0; left: 0; z-index: 6; pointer-events: auto; cursor: default; touch-action: none; user-select: none; -webkit-user-select: none; }
+/* A small page is on its way here (useCompareFlight). What is on the page comes after it. */
+.board-compare[data-flying] { opacity: 0; pointer-events: none; }
+.board-compare:not([data-flying]) > :not(.board-compare-paper) { animation: board-compare-in 260ms ease-out; }
 .board-compare-paper { position: absolute; inset: 0; overflow: hidden; border-radius: 6px; isolation: isolate; }
 .board-compare-side { position: absolute; inset: 0; overflow: hidden; }
 .board-compare-side img { display: block; width: 100%; height: auto; max-width: none; pointer-events: none; }
-.board-compare-design { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--cut, 50%)) 0 0); }
-.board-compare-line { position: absolute; top: 0; bottom: 0; left: var(--cut, 50%); width: 28px; margin-left: -14px; outline: 0; }
-.board-compare-line::before { content: ""; position: absolute; top: 0; bottom: 0; left: 13px; width: 2px; background: var(--board-agent); }
-.board-compare-line i { position: absolute; top: calc(50% - 13px); left: 1px; width: 26px; height: 26px; border-radius: 50%; background: var(--board-agent); box-shadow: 0 2px 10px rgb(0 0 0 / 0.4); }
-.board-compare-line:focus-visible i { outline: 2px solid var(--canvas-text); outline-offset: 2px; }
-.board-compare-name { position: absolute; bottom: 100%; left: 0; padding-bottom: 9px; color: var(--board-ground-agent); font: 500 12.5px/1.4 var(--canvas-font-body, system-ui, sans-serif); white-space: nowrap; transform-origin: 0 100%; }
-.board-compare-name[data-code] { color: var(--board-ground-ink); }
-.board-compare-name:is([data-code]:not([data-alone]), [data-same]) { right: 0; left: auto; transform-origin: 100% 100%; }
-.board-compare-name[data-same] { display: flex; align-items: center; gap: 5px; color: #60a5fa; }
+.board-compare-design { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--c, 0) * 1%) 0 0); }
+.board-compare-line { position: absolute; top: 0; bottom: 0; left: calc(var(--c, 0) * 1%); width: calc(28px * var(--u)); margin-left: calc(-14px * var(--u)); outline: 0; cursor: ew-resize; }
+.board-compare-line::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(13px * var(--u)); width: calc(2px * var(--u)); background: var(--board-ground-agent); }
+.board-compare-line i { position: absolute; top: calc(50% - 13px); left: calc(50% - 13px); display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--board-ground-agent); color: #06232a; box-shadow: 0 2px 10px rgb(0 0 0 / 0.4); transform: scale(var(--u)); }
+.board-compare-line:focus-visible i { outline: 2px solid var(--board-ground-ink); outline-offset: 2px; }
+/* Which side is which, while there is room for both words. Under the page: on it they would cover its text. */
+.board-compare-line b { --in: clamp(0, (var(--c, 0) - 18) / 6, 1); position: absolute; top: calc(100% + 9px * var(--u)); left: calc(50% + 9px * var(--u)); color: var(--board-ground-ink); font: 500 12.5px/1.4 var(--canvas-font-body, system-ui, sans-serif); white-space: nowrap; opacity: min(var(--in), clamp(0, (76 - var(--c, 0)) / 6, 1)); pointer-events: none; transform: scale(var(--u)); transform-origin: 0 0; }
+.board-compare-line b[data-design] { right: calc(50% + 9px * var(--u)); left: auto; color: var(--board-ground-agent); opacity: var(--in); transform-origin: 100% 0; }
+.board-compare-name { position: absolute; bottom: 100%; left: 0; display: flex; align-items: baseline; gap: 8px; padding-bottom: 9px; color: color-mix(in oklab, var(--board-ground-ink) 62%, transparent); font: 400 12.5px/1.4 var(--canvas-font-body, system-ui, sans-serif); white-space: nowrap; transform: scale(var(--u)); transform-origin: 0 100%; }
+.board-compare-name b { color: var(--board-ground-ink); font-weight: 500; }
+.board-compare-name small { font-size: inherit; font-variant-numeric: tabular-nums; }
+.board-compare-name span { margin-left: auto; padding-left: 8px; }
+.board-compare-name [data-bad] { color: #fbbf24; }
+/* Marks belong to the real page: the design slides over them too. The room outside is for their numbers. */
+.board-compare-marks { position: absolute; inset: 0; pointer-events: none; }
+.board-compare-marks > :not(svg) { pointer-events: auto; }
+.board-compare-marks[data-cut] { clip-path: inset(-60px -60px -60px calc(var(--c, 0) * 1% - 60px * max(0, 1 - var(--c, 0)))); }
 /* The page stays as it is; only the places that differ are marked. The amber is on the page, not on Lotus. */
 .board-compare-spot { position: absolute; border: 1.5px solid #fbbf24; border-radius: 9px; cursor: pointer; }
 .board-compare-spot[data-lost] { border-style: dashed; }
@@ -287,14 +297,42 @@
 .board-compare-note dd span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-compare-note dd i { flex: none; width: 12px; height: 12px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgb(128 128 128 / 0.4); }
 @keyframes board-compare-in { from { opacity: 0; } }
-.board-compare-scan { position: absolute; inset: 0; background: linear-gradient(transparent 82%, rgb(95 208 230 / 0.28)) no-repeat; border-bottom: 2px solid #5fd0e6; animation: board-compare-scan 1.3s ease-in-out infinite alternate; }
-@keyframes board-compare-scan { from { transform: translateY(-100%); } }
-.board-bar button[aria-pressed="true"] { background: color-mix(in oklab, var(--canvas-text) 12%, transparent); color: var(--canvas-text); }
-.board-bar em { min-width: 18px; margin-left: 7px; padding: 0 5px; border-radius: 9px; background: #fbbf24; color: #241a02; font-size: 11.5px; font-style: normal; font-weight: 650; line-height: 18px; }
-.board-bar button:has(em) { display: flex; align-items: center; }
-.board-bar button[data-icon] { display: grid; place-items: center; width: 32px; padding: 0; }
-.board-bar > span { padding: 0 16px; color: color-mix(in oklab, var(--canvas-text) 66%, transparent); font: 400 13px/32px var(--canvas-font-body, system-ui, sans-serif); }
-.board-bar hr { width: 1px; margin: 6px 4px; border: 0; background: color-mix(in oklab, var(--canvas-text) 14%, transparent); }
+.board-compare-scan { position: absolute; inset: 0; background: linear-gradient(transparent 70%, rgb(95 208 230 / 0.34)) no-repeat; animation: board-compare-scan 1.5s calc(var(--n, 0) * 180ms) ease-in-out infinite backwards; }
+@keyframes board-compare-scan { from { transform: translateY(-101%); } to { transform: translateY(101%); } }
+/* The small pages under it: each is the page itself, and takes the stage. They stand on the Board, not on a bar. */
+.codecanvas-shell .react-flow__panel.board-shelf { bottom: 18px; left: calc(50% + 21px); z-index: 7; display: flex; align-items: flex-start; gap: 26px; margin: 0; color: var(--board-ground-ink); font: 400 12px/16px var(--canvas-font-body, system-ui, sans-serif); white-space: nowrap; pointer-events: none; transform: translateX(-50%); }
+.codecanvas-shell .react-flow__panel.board-shelf[data-beside] { left: calc(50% - 171px); }
+.board-shelf > div { display: flex; gap: 26px; }
+.board-shelf button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; pointer-events: auto; }
+.board-shelf button:focus-visible { outline: 0; }
+.board-shelf .board-mini { display: flex; flex-direction: column; align-items: center; min-width: 40px; padding: 0; }
+.board-mini-seat { position: relative; display: block; border-radius: 5px; box-shadow: 0 0 0 1px color-mix(in oklab, var(--board-ground-ink) 22%, transparent); transition: box-shadow 180ms ease-out; }
+/* Outside the picture: a dark page on the dark Board has an edge too. */
+.board-mini:not(:disabled):hover .board-mini-seat { box-shadow: 0 0 0 1px color-mix(in oklab, var(--board-ground-ink) 50%, transparent); }
+.board-mini:focus-visible .board-mini-seat { outline: 2px solid var(--board-ground-agent); outline-offset: 3px; }
+.board-mini-page { position: absolute; top: 0; left: 0; display: block; overflow: hidden; background: #fff; opacity: 0.78; transform-origin: 0 0; transition: opacity 180ms ease-out; pointer-events: none; }
+.board-mini-page > span { position: relative; display: block; height: 100%; }
+.board-mini-page[data-flying] > span { transition: transform 460ms cubic-bezier(0.22, 1, 0.36, 1); }
+.board-mini:hover .board-mini-page, .board-mini-page[data-flying] { opacity: 1; }
+.board-mini[aria-pressed="true"] { z-index: 1; }
+.board-mini[aria-pressed="true"] .board-mini-page:not([data-flying]) { opacity: 0; transition: none; }
+.board-mini-name { display: flex; align-items: center; gap: 6px; margin-top: 9px; color: color-mix(in oklab, var(--board-ground-ink) 62%, transparent); transition: color 180ms ease-out; }
+.board-mini:is(:hover, [aria-pressed="true"]) .board-mini-name { color: var(--board-ground-ink); }
+.board-mini-name i { width: 6px; height: 6px; border-radius: 50%; background: #fbbf24; }
+.board-mini-name i[data-guess] { background: none; box-shadow: inset 0 0 0 1.5px #fbbf24; }
+.board-shelf .board-mini:disabled { cursor: default; opacity: 0.5; }
+.board-shelf > div:last-child { align-items: center; gap: 4px; height: 46px; font-size: 13.5px; }
+.board-shelf > div:last-child > :is(button, span) { height: 36px; padding: 0 14px; border-radius: 18px; color: color-mix(in oklab, var(--board-ground-ink) 72%, transparent); font-weight: 500; line-height: 36px; }
+.board-shelf > div:last-child button:hover { background: color-mix(in oklab, var(--board-ground-ink) 9%, transparent); color: var(--board-ground-ink); }
+.board-shelf > div:last-child button[data-icon] { display: grid; place-items: center; width: 36px; padding: 0; }
+.board-shelf > div:last-child button[data-main] { background: var(--board-ground-ink); color: var(--board-ground); }
+.board-shelf > div:last-child button[data-main]:hover { background: #fff; }
+.board-shelf > div:last-child button:focus-visible { outline: 2px solid var(--board-ground-agent); outline-offset: 2px; }
+.board-compare-note p + button[data-ask] { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 32px; margin-top: 10px; border-radius: 10px; background: color-mix(in oklab, var(--canvas-text) 9%, transparent); color: var(--canvas-text); font: inherit; font-weight: 500; }
+.board-compare-note p + button[data-ask] svg { color: #60a5fa; }
+.board-job li button:not([aria-current]) i[data-guess] { background: none; box-shadow: inset 0 0 0 1px color-mix(in oklab, #fbbf24 60%, transparent); }
+.board-compare-page { position: relative; height: 100%; }
+.board-compare-note p b { flex: none; color: var(--canvas-text); font-weight: 550; white-space: normal; }
 
 /* The tool rail's button. */
 .canvas-tool-rail-rule { width: 18px; margin: 3px auto; border: 0; border-top: 1px solid var(--cc-chrome-border, rgb(255 255 255 / 0.12)); }
@@ -305,10 +343,10 @@
    the drawing stays in view. Both are back when the panel closes. */
 .codecanvas-shell .canvas-corner-panel { transition: opacity 220ms var(--canvas-ease-out), translate 320ms var(--canvas-ease-out), margin 320ms var(--canvas-ease-out); }
 .codecanvas-shell:has(.board-agent) .canvas-corner-panel { margin-right: 408px; }
-.codecanvas-shell:has(.board-agent) :is(.canvas-nl-bar:not(:has([data-voice], [data-target])), .canvas-inspector) { visibility: hidden; }
+.codecanvas-shell:has(.board-agent, .board-shelf) :is(.canvas-nl-bar:not(:has([data-voice], [data-target])), .canvas-inspector) { visibility: hidden; }
 /* A Board holds no Space, so a selection on it is not offered to become one. */
 .codecanvas-shell:has(.canvas-space-focus-marker[data-space-board]) .canvas-frame-selbar { display: none; }
 
-.codecanvas-shell[data-canvas-motion="off"] :is(.board-agent, .board-agent *, .board-cursor, .board-drop, .board-compare *) { transition: none; animation: none; }
+.codecanvas-shell[data-canvas-motion="off"] :is(.board-agent, .board-agent *, .board-cursor, .board-drop, .board-compare *, .board-shelf *) { transition: none; animation: none; }
 .codecanvas-shell[data-canvas-motion="off"] .board-turn .board-step { color: var(--board-soft); background: none; }
-@media (prefers-reduced-motion: reduce) { :is(.board-agent, .board-agent *, .board-cursor, .board-drop, .board-compare *) { transition: none; animation: none; } .board-turn .board-step { color: var(--board-soft); background: none; } }
+@media (prefers-reduced-motion: reduce) { :is(.board-agent, .board-agent *, .board-cursor, .board-drop, .board-compare *, .board-shelf *) { transition: none; animation: none; } .board-turn .board-step { color: var(--board-soft); background: none; } }

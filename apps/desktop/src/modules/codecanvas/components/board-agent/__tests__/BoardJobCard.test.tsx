@@ -13,11 +13,13 @@ const job: BoardJobView = { id: "j", title: "Login form", w: 340, h: 520, agentI
 const node: Node = { id: "p", position: { x: 0, y: 0 }, data: {} };
 const url = "http://localhost:5173/login";
 const difference: Difference = { what: "Button height", says: "is 49, should be 52", is: "49", should: "52", at: [28, 302, 284, 52], places: [[28, 302, 284, 49]], times: 1 };
-const done = (differences: Difference[]) => ({ state: "done", url, of: "", differences }) as unknown as Compared;
+const guess: Difference = { what: "Button", says: "is stretched to 1384 px", at: [28, 302, 1384, 48], places: [[28, 302, 1384, 48]], times: 1, guess: true };
+const sizes = (tablet: Difference[] = [], desktop: Difference[] = []) => [{ mode: "tablet", page: {}, pictures: [], problems: tablet }, { mode: "desktop", page: {}, pictures: [], problems: desktop }];
+const done = (differences: Difference[], looks: unknown[] = sizes()) => ({ state: "done", url, of: "", differences, sizes: looks }) as unknown as Compared;
 
 function show(result: Compared | undefined, more: Partial<BoardJobView> = {}, on: Node | null = node) {
   const spies = { onGo: vi.fn(), onCompare: vi.fn(), onFix: vi.fn(), onShow: vi.fn() };
-  render(<BoardJobCard job={{ ...job, ...more }} compare={{ node: on, result }} picked={null} {...spies} />);
+  render(<BoardJobCard job={{ ...job, ...more }} compare={{ node: on, result }} shown={null} {...spies} />);
   return spies;
 }
 
@@ -33,29 +35,49 @@ describe("BoardJobCard", () => {
 
   it("lists what is not the same, shows it and has it fixed", () => {
     const { onFix, onShow } = show(done([difference]));
-    expect(screen.getByRole("status").textContent).toBe("1 difference/login");
-    fireEvent.click(screen.getByTitle("Button height is 49, should be 52"));
-    expect(onShow).toHaveBeenCalledWith(0);
+    expect(screen.getByRole("status").textContent).toBe("1 size needs work/login");
+    fireEvent.click(screen.getByTitle("Phone: Button height is 49, should be 52"));
+    expect(onShow).toHaveBeenCalledWith("mobile", 0);
     fireEvent.click(screen.getByRole("button", { name: "Fix it" }));
     expect(onFix).toHaveBeenCalledOnce();
   });
 
-  it("compares again, and shows the rest of a long list", () => {
-    const { onCompare, onShow } = show(done(Array.from({ length: 8 }, (_, i) => ({ ...difference, what: `Label ${i}` }))));
+  it("shows the rest of a long list, and the page on the Board again", () => {
+    const { onShow } = show(done(Array.from({ length: 8 }, (_, i) => ({ ...difference, what: `Label ${i}` }))));
     fireEvent.click(screen.getByRole("button", { name: "Show 2 more" }));
-    fireEvent.click(screen.getByTitle(/^Label 7/));
-    expect(onShow).toHaveBeenCalledWith(7);
-    fireEvent.click(screen.getByRole("button", { name: "Compare again" }));
-    expect(onCompare).toHaveBeenCalledWith(url);
+    fireEvent.click(screen.getByTitle(/^Phone: Label 7/));
+    expect(onShow).toHaveBeenCalledWith("mobile", 7);
+    fireEvent.click(screen.getByRole("button", { name: "Show it on the Board" }));
+    expect(onShow).toHaveBeenCalledWith("mobile", null);
   });
 
   it("says when it matches, and opens the page", () => {
     show(done([]));
-    expect(screen.getByRole("status").textContent).toBe("Matches the design/login");
-    // One size, one state: the card must not promise more.
-    expect(screen.getByText(/Other sizes, hover and error messages are not checked/)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Good at every size/login");
+    // One design, one state: the card must not promise more.
+    expect(screen.getByText("Phone is the same as the design. Tablet and Desktop have no design, and everything fits. Hover and error messages are not checked.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open the page" }));
     expect(link.openLink).toHaveBeenCalledWith(url, expect.anything());
+  });
+
+  it("numbers the problems over all sizes, and says when one could not be checked", () => {
+    const wide = { ...difference, what: "Footer", says: "is 96 px too wide", is: undefined, should: undefined };
+    const [tablet, desktop] = sizes([wide]);
+    const { onShow } = show(done([difference], [tablet, { ...desktop, page: null }]));
+    expect(screen.getByRole("status").textContent).toBe("2 sizes need work/login");
+    expect(screen.getByTitle(/^Tablet: Footer/).textContent).toBe("2Tablet · Footer96 px too wide");
+    fireEvent.click(screen.getByTitle(/^Tablet: Footer/));
+    expect(onShow).toHaveBeenCalledWith("tablet", 0);
+    expect(screen.getByText(/^Desktop could not be checked\./)).toBeTruthy();
+  });
+
+  it("does not send a guess by itself", () => {
+    show(done([], sizes([], [guess])));
+    expect(screen.getByRole("status").textContent).toBe("Good at every size/login");
+    expect(screen.getByTitle(/^Desktop: Button/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Fix/ })).toBeNull();
+    show(done([], sizes([], [{ ...guess, asked: true }])));
+    expect(screen.getByRole("button", { name: "Fix it" })).toBeTruthy();
   });
 
   it("says when the app is not running, and offers no comparison without the design", () => {

@@ -107,7 +107,7 @@ function BoardAgentOf({ boardId, crew, ...deps }: Props & { boardId: string }) {
       </ViewportPortal>
       {sketch ? <BoardSketchBar ids={sketch} name="Sketch" next="Make it real" onNext={() => { boardAgentPanelStore.setOpen(true); void agent.send("Make it real", []); }} onChange={ask} /> : null}
       {ready ? <BoardSketchBar ids={ready} name="Page" next={<><ArrowDownToLine size={14} aria-hidden="true" />Add to project</>} onNext={() => { build.start(); ask(); }} onChange={ask} /> : null}
-      {compare.shown ? <BoardCompareView shown={compare.shown} onFix={() => void compare.fix(compare.shown!.job)} onAgain={() => compare.start(compare.shown!.job, compare.shown!.result.url)} /> : null}
+      {compare.shown ? <BoardCompareView shown={compare.shown} open={open} onFix={() => void compare.fix(compare.shown!.job)} onAgain={() => compare.start(compare.shown!.job, compare.shown!.result.url)} /> : null}
       {open && host ? createPortal(<Panel agent={agent} build={build} compare={compare} jobs={jobs} onGo={crew.go} onPoint={setPointed} />, host) : null}
     </>
   );
@@ -200,7 +200,7 @@ function Panel({ agent, build, compare, jobs, onGo, onPoint }: { agent: ReturnTy
         ) : null}
         {[...turns.map((turn) => ({ at: turn.startedAt, turn })), ...jobs.map((job) => ({ at: job.at, job }))].sort((a, b) => a.at - b.at).map((one) => ("job" in one
           ? <BoardJobCard key={one.job.id} job={one.job} compare={compare.of(one.job)} onGo={onGo} onCompare={(url) => compare.start(one.job, url)} onFix={() => void compare.fix(one.job)}
-            picked={compare.shown?.job.id === one.job.id ? compare.shown.pick : null} onShow={(pick) => boardCompareStore.show(one.job.id, pick)} />
+            shown={compare.shown?.job.id === one.job.id ? compare.shown : null} onShow={(mode, pick) => boardCompareStore.show(one.job.id, mode, pick)} />
           : <BoardAgentTurn key={one.turn.requestId ?? one.turn.id} turn={one.turn} onUndo={undoAndReturn} onReturn={restoreAndReturn} onPeek={peek} onPick={pick} onPoint={onPoint} />
         ))}
         {agent.problem ? <p className="board-composer-problem" role="alert">{`The conversation could not be opened: ${agent.problem}`}</p> : null}

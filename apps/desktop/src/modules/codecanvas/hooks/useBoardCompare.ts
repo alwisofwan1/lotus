@@ -7,6 +7,8 @@ import { createAgentMessagingDeps } from "../services/canvas-agent-messaging";
 import { boardThread, savePage } from "../services/board-agent/board-agent-chat";
 import { boardAgentStore } from "../services/board-agent/board-agent-store";
 import { fixAsk } from "../services/board-agent/board-compare";
+import { fixCount, sizeLines, sizeRows } from "../services/board-agent/board-compare-sizes";
+import { nodeRect } from "../services/board-agent/board-shapes";
 import { boardCompareStore, designKey, doneOf, useCompared, useShownCompare, type Compared } from "../services/board-agent/board-compare-store";
 import { endedJustNow, workAgain, type BoardJobView } from "../services/board-agent/board-job-watch";
 import { pageFile } from "../services/board-agent/board-page-dom";
@@ -62,14 +64,17 @@ export function useBoardCompare({ boardId, cwd, jobs, nodes }: { boardId: string
 
   const fix = async (job: BoardJobView): Promise<void> => {
     const { node, result } = of(job);
-    if (!node || result?.state !== "done" || result.differences.length === 0) return;
+    if (!node || result?.state !== "done") return;
+    const rows = sizeRows(result, nodeRect(node));
+    const count = fixCount(rows);
+    if (count === 0) return;
     const { threads, runner } = boardAgentStore.get(boardId);
     const thread = threads[runner] ?? threads.claude ?? threads.codex ?? (await boardThread(boardId, runner, cwd));
     const file = await savePage(thread, job.title, pageFile(job.title, String(node.data.text ?? "")));
     const { width: w, view: h } = result.design.page;
-    deliverToAgent(job.agentId, fixAsk({ title: job.title, w, h }, file, result.url, result.differences), createAgentMessagingDeps(), agentDeliveryQueue);
+    deliverToAgent(job.agentId, fixAsk({ title: job.title, w, h }, file, result.url, result.differences, sizeLines(rows)), createAgentMessagingDeps(), agentDeliveryQueue);
     workAgain(job.id);
-    boardAgentStore.patchJob(boardId, job.id, { since: Date.now(), doneAt: undefined, fixing: result.differences.length });
+    boardAgentStore.patchJob(boardId, job.id, { since: Date.now(), doneAt: undefined, fixing: count });
     boardCompareStore.forget(job.id);
   };
 
@@ -80,7 +85,7 @@ export function useBoardCompare({ boardId, cwd, jobs, nodes }: { boardId: string
     of,
     start,
     fix,
-    shown: shown && shownJob && open?.node && seen ? { job: shownJob, node: open.node, result: seen, busy: open.result?.state === "looking", look: shown.look, pick: shown.pick } : null,
+    shown: shown && shownJob && open?.node && seen ? { ...shown, job: shownJob, node: open.node, result: seen, rows: sizeRows(seen, nodeRect(open.node)), busy: open.result?.state === "looking" } : null,
   };
 }
 

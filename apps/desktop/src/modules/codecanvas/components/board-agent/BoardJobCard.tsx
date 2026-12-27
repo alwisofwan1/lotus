@@ -1,10 +1,12 @@
 "use client";
 import { useState } from "react";
-import { RotateCw } from "lucide-react";
+import { Columns2 } from "lucide-react";
+import type { DeviceMode } from "@/lib/browser-viewport";
 import { openLink } from "@/lib/link-router";
 import type { JobCompare } from "../../hooks/useBoardCompare";
 import type { JobPhase } from "../../services/board-agent/board-build";
 import { pathOfPage, webAddress } from "../../services/board-agent/board-compare";
+import { fixCount, sizeOfDesign, sizeRows, sureOf, worstSize, type SizeRow } from "../../services/board-agent/board-compare-sizes";
 import type { BoardJobView } from "../../services/board-agent/board-job-watch";
 
 const SAYS: Record<JobPhase, (name: string) => string> = {
@@ -16,7 +18,16 @@ const SAYS: Record<JobPhase, (name: string) => string> = {
   gone: (name) => `${name} is no longer on this canvas`,
 };
 const MAX_LISTED = 6;
-const many = (count: number) => (count === 1 ? "1 difference" : `${count} differences`);
+const many = (count: number) => (count === 1 ? "1 problem" : `${count} problems`);
+/** "Tablet and Desktop have" */
+const all = (rows: readonly SizeRow[], one: string, more: string) => `${rows.map((row) => row.name).join(" and ")} ${rows.length === 1 ? one : more}`;
+/** What is good, only while nothing is wrong: then the list says it. What was not checked, always. */
+function lead(rows: readonly SizeRow[]): string {
+  const unread = rows.filter((row) => !row.read);
+  const fits = rows.filter((row) => !row.design && row.read);
+  const good = rows.some((row) => row.problems.length > 0) ? [] : [`${rows.find((row) => row.design)?.name} is the same as the design.`, fits.length ? `${all(fits, "has", "have")} no design, and everything fits.` : ""];
+  return [...good, unread.length ? `${unread.map((row) => row.name).join(" and ")} could not be checked.` : "", "Hover and error messages are not checked."].filter(Boolean).join(" ");
+}
 
 interface Props {
   job: BoardJobView;
@@ -24,14 +35,13 @@ interface Props {
   onGo: (agentId: string) => void;
   onCompare: (url: string) => void;
   onFix: () => void;
-  /** The difference the user looks at on the page. */
-  picked: number | null;
-  onShow: (index: number) => void;
+  /** The size and the difference the user looks at on the page. */
+  shown: { mode: DeviceMode; pick: number | null } | null;
+  onShow: (mode: DeviceMode, pick: number | null) => void;
 }
 
 /** "Add to project" in the thread: what the user said, how the agent is doing, and whether the page matches. */
-export function BoardJobCard({ job, compare, onGo, onCompare, onFix, picked, onShow }: Props) {
-  const [all, setAll] = useState(false);
+export function BoardJobCard({ job, compare, onGo, onCompare, onFix, shown, onShow }: Props) {
   const { phase, name, step } = job.view;
   const { node, result } = compare;
   const go = (main = false) => <button type="button" data-main={main || undefined} onClick={() => onGo(job.agentId)}>{`Go to ${name}`}</button>;
@@ -53,33 +63,21 @@ export function BoardJobCard({ job, compare, onGo, onCompare, onFix, picked, onS
     </>);
   }
 
-  if (result?.state === "looking") return card("working", "Comparing with the design", result.step, null);
+  if (result?.state === "looking") return card("working", "Checking 3 sizes", result.step, null);
 
   if (result?.state === "done") {
-    const { differences, url } = result;
-    const path = pathOfPage(url);
-    const again = <button type="button" data-again aria-label="Compare again" title="Compare again" onClick={() => onCompare(url)}><RotateCw size={15} aria-hidden="true" /></button>;
-    const open = <button type="button" data-main={differences.length === 0 || undefined} onClick={(event) => void openLink(url, { click: event })}>Open the page</button>;
-    if (differences.length === 0) {
-      return card("done", "Matches the design", path, <>
-        <p>{`Every size, space and colour is the same at ${job.w}\u00a0×\u00a0${job.h}. Other sizes, hover and error messages are not checked.`}</p>
-        <div>{open}{go()}{again}</div>
-      </>);
-    }
-    return card("differs", many(differences.length), path, <>
-      <ul>
-        {differences.slice(0, all ? undefined : MAX_LISTED).map((it, i) => (
-          <li key={`${it.what} ${it.says}`}>
-            <button type="button" aria-current={i === picked || undefined} title={`${it.what} ${it.says}`} onClick={() => onShow(i)}>
-              <i aria-hidden="true">{i + 1}</i>
-              <b>{it.what}{it.times > 1 ? ` · ${it.times} places` : ""}</b>
-              <span>{it.is && it.should ? <>{it.is}<span aria-label="should be"> → </span><strong>{it.should}</strong></> : it.says.replace(/^is /, "")}</span>
-            </button>
-          </li>
-        ))}
-        {!all && differences.length > MAX_LISTED ? <li><button type="button" data-more onClick={() => setAll(true)}>{`Show ${differences.length - MAX_LISTED} more`}</button></li> : null}
-      </ul>
-      <div><button type="button" data-main onClick={onFix}>{differences.length === 1 ? "Fix it" : "Fix all"}</button>{go()}{again}</div>
+    const { url } = result;
+    const rows = sizeRows(result, { w: job.w, h: job.h });
+    const count = fixCount(rows);
+    const bad = rows.filter((row) => sureOf(row) > 0).length;
+    return card(bad ? "differs" : "done", bad ? `${bad} ${bad === 1 ? "size needs" : "sizes need"} work` : rows.every((row) => row.read) ? "Good at every size" : "Good where Lotus looked", pathOfPage(url), <>
+      <Problems rows={rows} shown={shown} onShow={onShow} />
+      <p>{lead(rows)}</p>
+      <div>
+        {count ? <button type="button" data-main onClick={onFix}>{count === 1 ? "Fix it" : "Fix all"}</button> : <button type="button" data-main onClick={(event) => void openLink(url, { click: event })}>Open the page</button>}
+        {go()}
+        {shown ? null : <button type="button" data-look aria-label="Show it on the Board" title="Show it on the Board" onClick={() => onShow(worstSize(rows) ?? sizeOfDesign(job.w), null)}><Columns2 size={15} aria-hidden="true" /></button>}
+      </div>
     </>);
   }
 
@@ -91,6 +89,28 @@ export function BoardJobCard({ job, compare, onGo, onCompare, onFix, picked, onS
     <Address key={job.url ?? ""} url={job.url ?? ""} onCompare={onCompare} />
     <div>{go()}</div>
   </>);
+}
+
+/** What is wrong, at every size. The numbers are those on the page. */
+function Problems({ rows, shown, onShow }: { rows: readonly SizeRow[]; shown: Props["shown"]; onShow: Props["onShow"] }) {
+  const [open, setOpen] = useState(false);
+  const list = rows.flatMap((row) => row.problems.map((it, i) => ({ row, it, i })));
+  const rest = list.length - MAX_LISTED;
+  if (list.length === 0) return null;
+  return (
+    <ul>
+      {list.slice(0, open ? undefined : MAX_LISTED).map(({ row, it, i }) => (
+        <li key={`${row.mode} ${i}`}>
+          <button type="button" aria-current={(row.mode === shown?.mode && i === shown.pick) || undefined} title={`${row.name}: ${it.what} ${it.says}`} onClick={() => onShow(row.mode, i)}>
+            <i data-guess={(it.guess && !it.asked) || undefined} aria-hidden="true">{row.from + i}</i>
+            <b>{`${row.name} · ${it.what}`}{it.times > 1 ? ` ×${it.times}` : ""}</b>
+            <span>{it.is && it.should ? <>{it.is}<span aria-label="should be"> → </span><strong>{it.should}</strong></> : it.says.replace(/^is /, "")}</span>
+          </button>
+        </li>
+      ))}
+      {!open && rest > 0 ? <li><button type="button" data-more onClick={() => setOpen(true)}>{`Show ${rest} more`}</button></li> : null}
+    </ul>
+  );
 }
 
 function Address({ url, onCompare }: { url: string; onCompare: (url: string) => void }) {

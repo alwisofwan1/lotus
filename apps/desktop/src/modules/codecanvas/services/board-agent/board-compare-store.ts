@@ -2,12 +2,15 @@
 import { useSyncExternalStore } from "react";
 import type { Node } from "@xyflow/react";
 import { browserPreviewReachable, closeEmbeddedBrowserPreview, holdBrowserPage, openEmbeddedBrowserPreview, readPageProof } from "@/lib/tauri/browser-preview";
+import { VIEWPORT_PRESETS, type DeviceMode } from "@/lib/browser-viewport";
+import { readSizedPage, tookSize } from "@/modules/browser/domain/page-sizes";
 import { onPageEvent } from "@/modules/browser/native/page-events";
 import { pagesFound } from "@/modules/browser/store/pages";
 import { boardThread, savePage } from "./board-agent-chat";
 import { boardAgentStore } from "./board-agent-store";
 import type { BoardJob } from "./board-build";
 import { comparePages, isOtherPage, pathOfPage, readSeen, type Difference, type SeenPage } from "./board-compare";
+import { sizeOfDesign, sizeProblems, sizeRows, sizesToCheck, worstSize, type SizeLook } from "./board-compare-sizes";
 import { pageDocument } from "./board-page-dom";
 import { fontsOfPage } from "./board-page-fonts";
 import { nodeRect } from "./board-shapes";
@@ -24,8 +27,7 @@ export type Compared =
   | { state: "off"; url: string }
   | { state: "problem"; url: string; says: string }
   | Done;
-interface Done { state: "done"; url: string; of: string; differences: Difference[]; design: Side; code: Side }
-export type CompareLook = "slide" | "differences";
+interface Done { state: "done"; url: string; of: string; differences: Difference[]; design: Side; code: Side; sizes: SizeLook[] }
 
 /** What was compared: another design since then makes the answer old. */
 export const designKey = (node: Node): string => {
@@ -34,8 +36,8 @@ export const designKey = (node: Node): string => {
 };
 
 let results: ReadonlyMap<string, Compared> = new Map();
-/** `pick`: the difference the user looks at. */
-let showing: { jobId: string; look: CompareLook; pick: number | null } | null = null;
+/** `pick`: the difference the user looks at, of those at this size. */
+let showing: { jobId: string; mode: DeviceMode; pick: number | null } | null = null;
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((listener) => listener());
 const subscribe = (listener: () => void) => {
@@ -44,9 +46,10 @@ const subscribe = (listener: () => void) => {
 };
 /** The answer one can see: also while Lotus compares again. */
 export const doneOf = (it: Compared | null | undefined): Done | undefined => (it?.state === "done" ? it : it?.state === "looking" ? it.was : undefined);
+const picturesOf = (it: Done) => [it.design, it.code, ...it.sizes].flatMap((side) => side.pictures);
 function put(jobId: string, next: Compared | null) {
   const was = doneOf(results.get(jobId));
-  if (was && was !== doneOf(next)) for (const side of [was.design, was.code]) side.pictures.forEach((url) => URL.revokeObjectURL(url));
+  if (was && was !== doneOf(next)) picturesOf(was).forEach((url) => URL.revokeObjectURL(url));
   const all = new Map(results);
   if (next) all.set(jobId, next);
   else all.delete(jobId);
@@ -63,8 +66,22 @@ const LOOK_MS = 350;
 const LOOKS = 14;
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Opens `url` in a browser nobody sees, waits until it rests, and measures it. */
-async function lookAt(slot: string, url: string, w: number, h: number): Promise<{ page: SeenPage; pictures: Blob[] }> {
+type SizeSeen = Pick<SizeLook, "mode" | "page"> & { pictures: Blob[] };
+/** The same page at another size. One that cannot be read (too long, moved away) does not stop the rest. */
+async function lookAtSize(slot: string, mode: DeviceMode, url: string): Promise<SizeSeen> {
+  try {
+    const { width, height } = VIEWPORT_PRESETS[mode];
+    const seen = readSizedPage(await readPageProof(slot, [], true, { width, height, zoom: 1, check: true }));
+    if (seen && seen.pictures.length > 0 && tookSize(seen.page, mode) && samePath(url, seen.page.url)) return { mode, ...seen };
+    console.warn("[board-compare]", `no reading at ${mode} size`);
+  } catch (error) {
+    console.warn("[board-compare]", `no reading at ${mode} size`, error);
+  }
+  return { mode, page: null, pictures: [] };
+}
+
+/** Opens `url` in a browser nobody sees, waits until it rests, and measures it; then again at each of `modes`. */
+async function lookAt(slot: string, url: string, w: number, h: number, modes: readonly DeviceMode[] = []): Promise<{ page: SeenPage; pictures: Blob[]; sizes: SizeSeen[] }> {
   let loaded = () => {};
   const load = new Promise<boolean>((resolve) => { loaded = () => resolve(true); });
   const ear = onPageEvent("load", slot, (event) => { if (event.phase === "finished") loaded(); });
@@ -86,7 +103,9 @@ async function lookAt(slot: string, url: string, w: number, h: number): Promise<
     }
     const seen = readSeen(await readPageProof(slot, [], true, size));
     if (!seen || seen.pictures.length === 0) throw new Error("The page could not be read.");
-    return seen;
+    const sizes: SizeSeen[] = [];
+    for (const mode of modes) sizes.push(await lookAtSize(slot, mode, seen.page.url));
+    return { ...seen, sizes };
   } finally {
     ear.off();
     await holdBrowserPage(slot, false).catch(() => undefined);
@@ -107,14 +126,16 @@ async function compare(boardId: string, job: BoardJob, node: Node, url: string, 
   const fonts = await fontsOfPage(html);
   const file = await savePage(thread, `${job.title} to compare`, pageDocument(html, fonts.css));
   // Both to their end, also when one fails: the next comparison uses the same two browsers.
-  const [one, two] = await Promise.allSettled([lookAt("board-compare-design", fileAddress(file), w, h), lookAt("board-compare-code", url, w, h)]);
+  const [one, two] = await Promise.allSettled([lookAt("board-compare-design", fileAddress(file), w, h), lookAt("board-compare-code", url, w, h, sizesToCheck(w))]);
   if (one.status === "rejected") throw one.reason;
   if (two.status === "rejected") throw two.reason;
   const [design, code] = [one.value, two.value];
   if (!samePath(url, code.page.url)) return { state: "problem", url, says: `${pathOfPage(url)} sent Lotus to ${pathOfPage(code.page.url)}. It may need a sign-in.` };
   if (isOtherPage(design.page, code.page)) return { state: "problem", url, says: `${pathOfPage(url)} shows none of the words of this design. Is the address right?` };
-  const side = (it: typeof design): Side => ({ page: it.page, pictures: it.pictures.map((blob) => URL.createObjectURL(blob)) });
-  return { state: "done", url, of: designKey(node), differences: comparePages(design.page, code.page, fonts.missing), design: side(design), code: side(code) };
+  const urls = (blobs: Blob[]) => blobs.map((blob) => URL.createObjectURL(blob));
+  const side = (it: typeof design): Side => ({ page: it.page, pictures: urls(it.pictures) });
+  const sizes = code.sizes.map(({ mode, page, pictures }): SizeLook => ({ mode, page, pictures: urls(pictures), problems: page ? sizeProblems(page) : [] }));
+  return { state: "done", url, of: designKey(node), differences: comparePages(design.page, code.page, fonts.missing), design: side(design), code: side(code), sizes };
 }
 
 /** One at a time: both use the same two browsers. */
@@ -135,21 +156,29 @@ export const boardCompareStore = {
       }
       // Forgotten meanwhile: the agent works on it again.
       if (results.get(job.id) !== mine) {
-        if (next.state === "done") for (const it of [next.design, next.code]) it.pictures.forEach((picture) => URL.revokeObjectURL(picture));
+        if (next.state === "done") picturesOf(next).forEach((picture) => URL.revokeObjectURL(picture));
         return;
       }
-      if (next.state === "done") showing = { jobId: job.id, look: next.differences.length > 0 ? "differences" : "slide", pick: null };
+      if (next.state === "done") {
+        const { w, h } = nodeRect(node);
+        showing = { jobId: job.id, mode: worstSize(sizeRows(next, { w, h })) ?? sizeOfDesign(w), pick: null };
+      }
       put(job.id, next);
     });
   },
   forget: (jobId: string): void => { if (results.has(jobId)) put(jobId, null); },
-  /** On the page, with one difference in the light. */
-  show(jobId: string, pick: number): void {
-    showing = { jobId, look: "differences", pick };
+  /** On the page at this size, with one difference in the light. */
+  show(jobId: string, mode: DeviceMode, pick: number | null): void {
+    if (!doneOf(results.get(jobId))) return;
+    showing = { jobId, mode, pick };
     tell();
   },
-  look(look: CompareLook): void {
-    if (showing) showing = { ...showing, look, pick: null };
+  /** A guess goes with "Fix all", or no longer. */
+  ask(jobId: string, mode: DeviceMode, index: number): void {
+    const done = results.get(jobId);
+    if (done?.state !== "done") return;
+    const sizes = done.sizes.map((it) => (it.mode === mode ? { ...it, problems: it.problems.map((one, i) => (i === index && one.guess ? { ...one, asked: !one.asked } : one)) } : it));
+    results = new Map(results).set(jobId, { ...done, sizes });
     tell();
   },
   pick(pick: number | null): void {

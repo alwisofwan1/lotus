@@ -21,12 +21,20 @@ export interface Misfit {
   /** The first, and others with the same problem. */
   boxes: Box[];
 }
+/** A form of a phone on a large screen: its fields, or its buttons. A guess, so "All sizes" does not list it. */
+export interface Stretched {
+  tag: string;
+  selector: string;
+  width: number;
+  boxes: Box[];
+}
 export interface SizedPage {
   url: string;
   width: number;
   height: number;
   paper: string;
   misfits: Misfit[];
+  stretched?: Stretched[];
   /** Parts of the page, and where each starts. */
   places: [string, number][];
 }
@@ -37,6 +45,8 @@ const readBox = (raw: unknown): Box | null => {
   return width > 0 && height > 0 ? { x, y, width, height } : null;
 };
 
+const readBoxes = (raw: unknown): Box[] => (Array.isArray(raw) ? raw : []).slice(0, 20).flatMap((box) => readBox(box) ?? []);
+
 /** The page says it, so every field is checked. */
 export function readSizedPage(bytes: ArrayBuffer): { page: SizedPage; pictures: Blob[] } | null {
   try {
@@ -44,11 +54,15 @@ export function readSizedPage(bytes: ArrayBuffer): { page: SizedPage; pictures: 
     if (!isRaw(raw) || typeof raw.url !== "string" || !Array.isArray(raw.faults) || !Array.isArray(raw.places)) return null;
     const misfits = raw.faults.slice(0, 20).flatMap((it): Misfit[] => {
       if (!isRaw(it) || (it.kind !== "wide" && it.kind !== "cut")) return [];
-      const boxes = (Array.isArray(it.boxes) ? it.boxes : []).slice(0, 20).flatMap((box) => readBox(box) ?? []);
+      const boxes = readBoxes(it.boxes);
       return boxes.length === 0 ? [] : [{ kind: it.kind, tag: words(it.tag, 40), name: words(it.name, 80), selector: words(it.selector, 300), over: Math.round(number(it.over)), boxes }];
     });
+    const stretched = (Array.isArray(raw.stretched) ? raw.stretched : []).slice(0, 4).flatMap((it): Stretched[] => {
+      const boxes = isRaw(it) ? readBoxes(it.boxes) : [];
+      return isRaw(it) && boxes.length > 0 ? [{ tag: words(it.tag, 40), selector: words(it.selector, 420), width: Math.round(number(it.width)), boxes }] : [];
+    });
     const places = raw.places.slice(0, 200).flatMap((it): [string, number][] => (Array.isArray(it) && typeof it[0] === "string" ? [[it[0], number(it[1])]] : []));
-    return { page: { url: raw.url, width: Math.max(1, number(raw.width)), height: Math.max(1, number(raw.height)), paper: words(raw.paper, 80), misfits, places }, pictures };
+    return { page: { url: raw.url, width: Math.max(1, number(raw.width)), height: Math.max(1, number(raw.height)), paper: words(raw.paper, 80), misfits, stretched, places }, pictures };
   } catch {
     return null;
   }

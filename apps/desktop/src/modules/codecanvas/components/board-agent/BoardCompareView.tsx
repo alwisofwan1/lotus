@@ -1,48 +1,66 @@
 "use client";
-import { useEffect, useRef, type PointerEvent } from "react";
-import { NodeToolbar, Position, ViewportPortal, useStore } from "@xyflow/react";
-import { Check, RotateCw } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { ViewportPortal, useStore } from "@xyflow/react";
+import { ChevronsLeftRight } from "lucide-react";
+import type { DeviceMode } from "@/lib/browser-viewport";
+import type { Box } from "../../services/board-agent/board-compare";
 import type { BoardCompare } from "../../hooks/useBoardCompare";
-import { boardCompareStore, type Side } from "../../services/board-agent/board-compare-store";
+import { useCompareFlight } from "../../hooks/useCompareFlight";
+import { saysOf } from "../../services/board-agent/board-compare-sizes";
+import { boardCompareStore } from "../../services/board-agent/board-compare-store";
 import { isEditableCanvasKeyTarget } from "../../services/canvas-keyboard-guard";
 import { nodeRect } from "../../services/board-agent/board-shapes";
 import { BoardCompareMarks } from "./BoardCompareMarks";
-
-function Picture({ side, alt }: { side: Side; alt: string }) {
-  return (
-    <div className="board-compare-side" style={{ background: side.page.paper }}>
-      {side.pictures.map((url, i) => (
-        // eslint-disable-next-line @next/next/no-img-element -- an object URL, nothing for next/image to optimise
-        <img key={url} src={url} alt={i === 0 ? alt : ""} draggable={false} />
-      ))}
-    </div>
-  );
-}
+import { BoardCompareShelf, Picture, sideOf } from "./BoardCompareShelf";
 
 /**
- * The design and the real page in one place: a line to slide between them, or the real page with what differs marked.
- * Both are pictures of the same browser, so the same thing is drawn the same way.
+ * The real page in the place of its design, with what is wrong marked; at the design's own size a line brings the
+ * design over it. Both are pictures of the same browser, so the same thing is drawn the same way.
  *
  * occlusion-exempt: over a page on a Board, and a Board never holds a browser to cover.
  */
-export function BoardCompareView({ shown, onFix, onAgain }: { shown: NonNullable<BoardCompare["shown"]>; onFix: () => void; onAgain: () => void }) {
-  const { node, result, look, pick, busy } = shown;
-  const box = nodeRect(node);
+export function BoardCompareView({ shown, open, onFix, onAgain }: { shown: NonNullable<BoardCompare["shown"]>; open: boolean; onFix: () => void; onAgain: () => void }) {
+  const { node, result, rows, mode, pick, busy } = shown;
+  const design = nodeRect(node);
+  const row = rows.find((it) => it.mode === mode && it.read) ?? rows.find((it) => it.design)!;
+  const side = sideOf(result, row)!;
+  // Another size stands where the design stands, in its own pixels.
+  const box = { x: design.x + (design.w - row.w) / 2, y: design.y, w: row.w, h: row.h };
+  const count = row.problems.length;
+  const lined = row.design && pick === null && !busy;
   const zoom = useStore((s) => s.transform[2]);
-  const unzoom = `scale(${1 / zoom})`;
   const frame = useRef<HTMLDivElement>(null);
+  const shelf = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLDivElement>(null);
-  const cut = useRef(50);
-  const count = result.differences.length;
+  const cut = useRef(0);
+  useCompareFlight({ frame, shelf, mode: row.mode, box, open });
+
+  // A longer page than the window: it scrolls, and goes to the problem the user picks.
+  const end = Math.max(0, (side.page.height ?? 0) - box.h);
+  const key = `${row.mode} ${pick}`;
+  const [scroll, setScroll] = useState<{ key: string; tops: Partial<Record<DeviceMode, number>> }>({ key: "", tops: {} });
+  if (scroll.key !== key) {
+    const was = scroll.tops[row.mode];
+    // A size opens at its first problem, else one far down would not be seen.
+    const place = row.problems[pick ?? (was === undefined ? 0 : -1)]?.places[0];
+    const seen = was ?? 0;
+    const inView = !place || (place[1] >= seen && place[1] + place[3] <= seen + box.h);
+    setScroll({ key, tops: { ...scroll.tops, [row.mode]: inView ? seen : Math.max(0, Math.min(end, place[1] - box.h / 3)) } });
+  }
+  const top = Math.min(scroll.tops[row.mode] ?? 0, end);
+  const seen = top === 0 ? row.problems : row.problems.map((it) => ({ ...it, places: it.places.map(([x, y, w, h]): Box => [x, y - top, w, h]) }));
 
   // Straight to the page: a drag must not render on every frame.
   const move = (to: number) => {
     cut.current = Math.max(0, Math.min(100, to));
-    frame.current?.style.setProperty("--cut", `${cut.current}%`);
+    frame.current?.style.setProperty("--c", String(cut.current));
     line.current?.setAttribute("aria-valuenow", String(Math.round(cut.current)));
   };
+  // With something to show, the line waits at the edge; else it stands in the middle, as the proof.
+  const rest = count > 0 ? 0 : 50;
+  useLayoutEffect(() => move(rest), [row.mode, rest, result]);
   // The line is new each time it is there; the place the user left it at is not.
-  useEffect(() => move(cut.current), [look]);
+  useLayoutEffect(() => move(cut.current), [lined]);
 
   const follow = (event: PointerEvent) => {
     const rect = frame.current!.getBoundingClientRect();
@@ -50,10 +68,13 @@ export function BoardCompareView({ shown, onFix, onAgain }: { shown: NonNullable
   };
   const onKey = (event: globalThis.KeyboardEvent) => {
     const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    const size = /^[1-3]$/.test(event.key) ? rows[Number(event.key) - 1] : undefined;
     if (event.key === "Escape") {
       if (pick === null) boardCompareStore.hide();
       else boardCompareStore.pick(null);
-    } else if (step && look === "slide" && !busy) move(cut.current + step * 2);
+    } else if (size) {
+      if (size.read) boardCompareStore.show(shown.job.id, size.mode, null);
+    } else if (step && lined) move(cut.current + step * 2);
     else if (step && pick !== null) boardCompareStore.pick((pick + step + count) % count);
     else return;
     event.preventDefault();
@@ -64,7 +85,7 @@ export function BoardCompareView({ shown, onFix, onAgain }: { shown: NonNullable
     const hear = (event: globalThis.KeyboardEvent) => {
       const at = event.target instanceof Element ? event.target : null;
       if (event.metaKey || event.ctrlKey || event.altKey || isEditableCanvasKeyTarget(at)) return;
-      if (!at || at === document.body || at.closest(".react-flow")) onKey(event);
+      if (!at || at === document.body || at.closest(".react-flow, .board-job")) onKey(event);
     };
     window.addEventListener("keydown", hear, true);
     return () => window.removeEventListener("keydown", hear, true);
@@ -74,42 +95,36 @@ export function BoardCompareView({ shown, onFix, onAgain }: { shown: NonNullable
     <>
       <style>{`.react-flow__node[data-id="${CSS.escape(node.id)}"]{visibility:hidden!important}`}</style>
       <ViewportPortal>
-        <div ref={frame} className="board-compare nodrag nopan" data-own-arrows="" data-look={look} style={{ transform: `translate(${box.x}px, ${box.y}px)`, width: box.w, height: box.h }}
-          onPointerDown={(event) => {
-            if (event.button !== 0) return;
-            event.stopPropagation();
-            if (look !== "slide" || busy) return;
-            event.currentTarget.setPointerCapture(event.pointerId);
-            follow(event);
-            line.current?.focus({ preventScroll: true });
-          }}
-          onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) follow(event); }}
+        <div ref={frame} className={`board-compare nodrag nopan${end > 0 ? " nowheel" : ""}`} data-own-arrows="" style={{ transform: `translate(${box.x}px, ${box.y}px)`, width: box.w, height: box.h, "--u": 1 / zoom } as CSSProperties}
+          onPointerDown={(event) => { if (event.button === 0) event.stopPropagation(); }}
+          onWheel={(event) => { if (end > 0 && !event.ctrlKey) setScroll({ ...scroll, tops: { ...scroll.tops, [row.mode]: Math.max(0, Math.min(end, top + event.deltaY / zoom)) } }); }}
         >
-          {look === "slide" ? <div className="board-compare-name" style={{ transform: unzoom }}>Design</div> : null}
-          <div className="board-compare-name" data-code data-alone={look !== "slide" || undefined} style={{ transform: unzoom }}>Your code</div>
-          {look !== "slide" && count === 0 ? <div className="board-compare-name" data-same style={{ transform: unzoom }}><Check size={14} strokeWidth={2.6} aria-hidden="true" />Same as the design</div> : null}
-          <div className="board-compare-paper" onClick={look === "slide" ? undefined : () => boardCompareStore.pick(null)}>
-            <Picture side={result.code} alt="Your code" />
-            {look === "slide" ? <div className="board-compare-design"><Picture side={result.design} alt="The design" /></div> : null}
-            {busy ? <div className="board-compare-scan" /> : null}
+          <div className="board-compare-name" style={{ width: box.w * zoom }}>
+            <b>{row.name}</b><small>{row.w}</small>
+            {busy ? null : <span data-bad={count > 0 || undefined}>{saysOf(row)}</span>}
           </div>
-          {busy ? null : look === "slide" ? (
-            <div ref={line} className="board-compare-line" role="slider" tabIndex={0} aria-label="Design and your code" aria-valuemin={0} aria-valuemax={100} aria-valuenow={50}><i style={{ transform: unzoom }} /></div>
-          ) : <BoardCompareMarks differences={result.differences} pick={pick} w={box.w} h={box.h} zoom={zoom} />}
+          <div className="board-compare-paper" onClick={() => boardCompareStore.pick(null)}>
+            <div className="board-compare-page" style={{ transform: `translateY(${-top}px)`, height: side.page.height }}><Picture side={side} alt="Your code" /></div>
+            {lined ? <div className="board-compare-design"><Picture side={result.design} alt="The design" /></div> : null}
+            {busy ? <i className="board-compare-scan" /> : null}
+          </div>
+          {busy ? null : <div className="board-compare-marks" data-cut={lined || undefined}><BoardCompareMarks differences={seen} from={row.from} pick={pick} onAsk={() => boardCompareStore.ask(shown.job.id, row.mode, pick!)} w={box.w} h={box.h} zoom={zoom} /></div>}
+          {lined ? (
+            <div ref={line} className="board-compare-line" role="slider" tabIndex={0} aria-label="Drag to see the design" title="Drag to see the design" aria-valuemin={0} aria-valuemax={100} aria-valuenow={rest}
+              onPointerDown={(event) => {
+                if (event.button !== 0) return;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                event.currentTarget.focus({ preventScroll: true });
+              }}
+              onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) follow(event); }}
+            >
+              <i><ChevronsLeftRight size={16} strokeWidth={2.4} aria-hidden="true" /></i>
+              <b data-design>Design</b><b>Your code</b>
+            </div>
+          ) : null}
         </div>
       </ViewportPortal>
-      <NodeToolbar nodeId={node.id} isVisible position={Position.Bottom} offset={16} className="nodrag nopan">
-        <div className="board-bar" role="toolbar" aria-label="Compare">
-          {busy ? <span role="status">Comparing again…</span> : <>
-            <button type="button" aria-pressed={look === "slide"} onClick={() => boardCompareStore.look("slide")}>Slide</button>
-            <button type="button" aria-pressed={look === "differences"} onClick={() => boardCompareStore.look("differences")}>Differences{count ? <em>{count}</em> : null}</button>
-            <hr />
-            {count ? <button type="button" data-main onClick={onFix}>{count === 1 ? "Fix it" : "Fix all"}</button> : null}
-            <button type="button" data-icon aria-label="Compare again" title="Compare again" onClick={onAgain}><RotateCw size={15} aria-hidden="true" /></button>
-            <button type="button" data-main={count === 0 || undefined} onClick={() => boardCompareStore.hide()}>Done</button>
-          </>}
-        </div>
-      </NodeToolbar>
+      <BoardCompareShelf shown={shown} mode={row.mode} top={top} open={open} ref={shelf} onFix={onFix} onAgain={onAgain} />
     </>
   );
 }

@@ -133,6 +133,11 @@ export function recordIds(created: readonly string[], removed: readonly string[]
   return [...rest, ...created];
 }
 
+/** Screen space the panel (right), the tool rail (left) and the Top Bar take. */
+const PANEL_ROOM = 408;
+/** What is left of the window. `open`: the panel is there. */
+export const freeArea = (width: number, height: number, open: boolean): Rect => ({ x: 66, y: 60, w: Math.max(120, width - 66 - (open ? PANEL_ROOM : 24)), h: Math.max(120, height - 60 - 84) });
+
 /** The camera that shows `rect` inside the free part of the window, or null when it is in view already. */
 export function cameraFor(rect: Rect, camera: { x: number; y: number; zoom: number }, free: Rect): { x: number; y: number; zoom: number } | null {
   const left = rect.x * camera.zoom + camera.x;
