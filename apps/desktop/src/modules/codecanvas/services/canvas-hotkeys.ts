@@ -48,7 +48,7 @@ export type CanvasHotkeyCommandId =
   | "frame-go-1" | "frame-go-2" | "frame-go-3" | "frame-go-4" | "frame-go-5" | "frame-go-6" | "frame-go-7" | "frame-go-8" | "frame-go-9"
   | "frame-move-1" | "frame-move-2" | "frame-move-3" | "frame-move-4" | "frame-move-5" | "frame-move-6" | "frame-move-7" | "frame-move-8" | "frame-move-9"
   | "jump-labels" | "jump-needs-you" | "fleet-briefing" | "dive-into-node" | "exit-layer" | "toggle-focus-mode" | "toggle-space-focus" | "toggle-overview" | "close-node"
-  | "arrange"
+  | "arrange" | "previous-project"
   | "palette" | "group" | "settings"
   | "toggle-dock" | "widen-dock"
   | "focus-command-bar"
@@ -112,6 +112,8 @@ export const CANVAS_HOTKEY_COMMANDS: readonly CanvasHotkeyCommand[] = [
   // the lane header advertises whichever chord is actually bound rather than a hardcoded "⌘J".
   // Unbound by default since ⌘J became the window-wide Jump palette (GLOSSARY); a user's own chord stays.
   { id: "jump-needs-you", title: "Jump to the agent that needs you", group: "navigation", defaultChord: UNBOUND_CHORD },
+  // Ctrl+Tab on every platform, as in Code; on macOS it stays apart from ⌘Tab, which is the system's.
+  { id: "previous-project", title: "Back to the previous project", group: "navigation", defaultChord: "mod+tab", macDefaultChord: "ctrl+tab" },
   // Reveal every agent's headline at once, whatever the zoom (plans/agent-headlines/ follow-on).
   // CNVS binds this to plain F; here that key is `jump-labels` (type-to-focus), which the canvas has
   // had far longer, so this takes shift+F rather than stealing it.
@@ -201,7 +203,7 @@ export type CanvasHotkeyPlatform = "mac" | "other";
 
 const KEY_GLYPHS: Record<string, string> = {
   arrowleft: "←", arrowright: "→", arrowup: "↑", arrowdown: "↓",
-  enter: "↵", escape: "Esc", backspace: "⌫", space: "Space", "`": "`",
+  enter: "↵", escape: "Esc", backspace: "⌫", space: "Space", tab: "Tab", "`": "`",
 };
 
 /** Render a canonical chord into display keycap tokens for the given platform. */
@@ -292,8 +294,8 @@ const CROSS_LAYER_KEYS = new Set(["escape", "enter"]);
  * Command-specific policy can still mark a structurally-safe chord as canvas-layer-only.
  */
 export function isChordTerminalSafe(chord: string): boolean {
-  // ⌃digit (the macOS Space switch) types nothing in a terminal or a field: as safe as `mod`.
-  if (chord.startsWith("mod+") || chord === "mod" || /^ctrl\+\d$/.test(chord) || modifierOnlyBaseForChord(chord)) return true;
+  // ⌃digit and ⌃Tab (macOS: switch Space, switch project) type nothing the app would miss in a terminal or a field: as safe as `mod`.
+  if (chord.startsWith("mod+") || chord === "mod" || /^ctrl\+(?:\d|tab)$/.test(chord) || modifierOnlyBaseForChord(chord)) return true;
   return CROSS_LAYER_KEYS.has(chord);
 }
 
@@ -369,8 +371,8 @@ export interface HotkeyTargetInfo {
 export function shouldDispatchCanvasHotkey(chord: string, target: HotkeyTargetInfo): boolean {
   // Esc in Monaco drops multi-cursor and selection, or closes its widgets: never a canvas layer.
   if (chord === "escape" && target.codeEditor) return false;
-  // ⌃digit (the macOS Space switch) types nothing in a terminal or a field: as safe as `mod`.
-  if (chord.startsWith("mod+") || chord === "mod" || /^ctrl\+\d$/.test(chord) || modifierOnlyBaseForChord(chord)) return true;
+  // ⌃digit and ⌃Tab (macOS: switch Space, switch project) type nothing the app would miss in a terminal or a field: as safe as `mod`.
+  if (chord.startsWith("mod+") || chord === "mod" || /^ctrl\+(?:\d|tab)$/.test(chord) || modifierOnlyBaseForChord(chord)) return true;
   if (chord === "escape") return !target.terminal;
   return !target.editable;
 }

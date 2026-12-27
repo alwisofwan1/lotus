@@ -4,6 +4,7 @@ import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { Copy, FolderOpen, Pencil, Plus, X } from "lucide-react";
 import type { CodeCanvasProjectMeta } from "@/lib/tauri/codecanvas";
+import { CLOSE_PROJECT_WARNING } from "../services/project-order";
 import { CanvasSphere } from "./CanvasSphere";
 import { CanvasGallery } from "./CanvasGallery";
 import { useCanvasOcclusionLock } from "../hooks/useCanvasOcclusionLock";
@@ -50,6 +51,7 @@ function CanvasWorkspaceMenu({
   onCloseProject: (id: string) => void;
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
     const onPointer = (e: MouseEvent) => { if (!menuRef.current?.contains(e.target as Node)) onCloseMenu(); };
     const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape") onCloseMenu(); };
@@ -58,8 +60,18 @@ function CanvasWorkspaceMenu({
     return () => { document.removeEventListener("mousedown", onPointer); document.removeEventListener("keydown", onEsc); };
   }, [onCloseMenu]);
 
-  const content = (
-    <div ref={menuRef} role="menu" className="canvas-workspace-context-menu" style={wsMenuStyle(position.x, position.y)}>
+  // A portal still bubbles to its React parent, the backdrop, where a click closes the whole screen.
+  const stay = (event: ReactMouseEvent) => event.stopPropagation();
+  // Closing has no undo, so every project asks first, on screen or not.
+  const content = asking ? (
+    <div key="ask" ref={menuRef} onClick={stay} role="alertdialog" aria-label={`Close ${projectLabel(project)}?`} className="canvas-workspace-context-menu canvas-workspace-close-ask" style={wsMenuStyle(position.x, position.y)}>
+      <strong>Close {projectLabel(project)}?</strong>
+      <p>{CLOSE_PROJECT_WARNING}</p>
+      <button type="button" autoFocus className="canvas-workspace-context-menu-item" onClick={onCloseMenu}>Keep</button>
+      <button type="button" className="canvas-workspace-context-menu-item is-danger" onClick={() => { onCloseProject(project.id); onCloseMenu(); }}>Close project</button>
+    </div>
+  ) : (
+    <div ref={menuRef} onClick={stay} role="menu" className="canvas-workspace-context-menu" style={wsMenuStyle(position.x, position.y)}>
       <button type="button" role="menuitem" className="canvas-workspace-context-menu-item" onClick={() => { onOpen(project.id); onCloseMenu(); }}>
         <FolderOpen size={13} aria-hidden /> Open canvas
       </button>
@@ -70,8 +82,8 @@ function CanvasWorkspaceMenu({
         <Copy size={13} aria-hidden /> Copy path
       </button>
       <div role="separator" className="canvas-workspace-context-menu-separator" />
-      <button type="button" role="menuitem" className="canvas-workspace-context-menu-item is-danger" onClick={() => { onCloseProject(project.id); onCloseMenu(); }}>
-        <X size={13} aria-hidden /> Close canvas
+      <button type="button" role="menuitem" className="canvas-workspace-context-menu-item is-danger" onClick={() => setAsking(true)}>
+        <X size={13} aria-hidden /> Close project…
       </button>
     </div>
   );

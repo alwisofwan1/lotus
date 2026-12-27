@@ -16,7 +16,7 @@ import { attachSpaceFocusSlot } from "../services/canvas-space-focus-slot";
 export interface CanvasAppNav {
   projects: CodeCanvasProjectMeta[];
   activeProjectId: string | null;
-  onSelectProject: (projectId: string) => void;
+  onSelectProject: (projectId: string, nodeId?: string) => void;
   onOpenCanvases: () => void;
   onOpenSettings: () => void;
   /** Silence every voice the canvas speaks with (Cmd-K 'Stop All Speech', Lotus #176). */
@@ -24,6 +24,8 @@ export interface CanvasAppNav {
   onNewProject: () => void;
   /** Close a project by id; omit to close the currently-active one (the menu's arg-less usage). */
   onCloseProject: (projectId?: string) => void;
+  onRenameProject?: (projectId: string, alias: string | null) => void;
+  onCopyProjectPath?: (projectId: string) => void;
   /**
    * Take over a cell the project's machine already runs under its own Standalone Host.
    *
@@ -98,6 +100,8 @@ export function CanvasControlCluster({ nav, frameSwitcher, projectAdornment, pro
           onOpenCanvases={nav.onOpenCanvases}
           onNewProject={nav.onNewProject}
           onCloseProject={nav.onCloseProject}
+          onRenameProject={nav.onRenameProject}
+          onCopyProjectPath={nav.onCopyProjectPath}
           onOpenSettings={nav.onOpenSettings}
           extraRowsSlot={slots?.menu}
           showHome

@@ -37,6 +37,7 @@ mod cli_detect;
 mod cli_tools;
 mod cli_updates;
 mod codecanvas_agents;
+mod codecanvas_active;
 mod codecanvas_artifacts;
 mod codecanvas_graph_runs;
 mod factory_host;

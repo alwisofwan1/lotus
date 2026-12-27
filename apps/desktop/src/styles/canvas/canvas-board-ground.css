@@ -3,6 +3,10 @@
 /* The ground is dark in every theme, so what is written on it is light in every theme. */
 .codecanvas-shell { --board-ground: #09090b; --board-ground-ink: #ececf0; --board-ground-agent: #5fd0e6; }
 
+/* Popovers in a light theme are thin paper under dark ink. Over this ground that paper turned mid-grey and
+   the words sank into it, so here it is almost solid. */
+.codecanvas-shell[data-canvas-mode="light"]:has(.canvas-space-focus-marker[data-space-board]) { --cc-pop-bg: rgb(250 248 244 / 0.95); }
+
 /* In Focus the Board is the whole view. The ground goes on React Flow, over the theme's photo (z-index -1). */
 .codecanvas-shell .canvas-center .react-flow { transition: background-color 320ms var(--canvas-ease-out, ease-out); }
 .codecanvas-shell:has(.canvas-space-focus-marker[data-space-board]) .canvas-center .react-flow { background-color: var(--board-ground); }

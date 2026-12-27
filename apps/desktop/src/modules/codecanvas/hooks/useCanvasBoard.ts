@@ -16,6 +16,7 @@ import {
   type CodeCanvasProjectRepository,
 } from "../services/codecanvas-project-repository";
 import { canvasRuntimeScope } from "../services/canvas-runtime-scope";
+import { stampProjectSwitch } from "../services/project-order";
 import { canvasProjectViewStateStore } from "../services/canvas-project-view-state";
 import { activeFrameCanvasKey, canvasActiveFrameStore } from "../services/canvas-active-frame";
 import { setActiveProjectLocation, setActiveProjectRootDir } from "../services/canvas-active-project";
@@ -281,6 +282,7 @@ export function useCanvasBoard(options: UseCanvasBoardOptions = {}) {
     const transitionSeq = projectTransitionSeqRef.current + 1;
     projectTransitionSeqRef.current = transitionSeq;
     requestedProjectIdRef.current = projectId;
+    const leaving = activeProjectIdRef.current;
     setLoading(true);
     try {
       await saveOutgoingBoard();
@@ -297,6 +299,7 @@ export function useCanvasBoard(options: UseCanvasBoardOptions = {}) {
       }
       // Announce project id and board in one commit. Publishing the incoming id next to outgoing
       // nodes makes fleet consumers attribute agents to the wrong repository.
+      setProjects((list) => stampProjectSwitch(list, leaving, projectId, Date.now()));
       setActiveProjectId(projectId);
       hydrate(snapshot);
       setShowPicker(false);

@@ -128,7 +128,8 @@ describe("CanvasTopBar project switcher", () => {
     expect(onNewProject).toHaveBeenCalledOnce();
 
     fireEvent.click(screen.getByRole("button", { name: "Switch project" }));
-    fireEvent.click(screen.getByRole("button", { name: "Close Beta" }));
+    fireEvent.click(screen.getByRole("button", { name: "More project actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Close project…" }));
     expect(onCloseProject).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Close project" }));
     expect(onCloseProject).toHaveBeenCalledWith("p2");

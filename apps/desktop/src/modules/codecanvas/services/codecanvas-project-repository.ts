@@ -98,7 +98,11 @@ export function createInMemoryCodeCanvasProjectRepository(): CodeCanvasProjectRe
       if (activeProjectId === projectId) activeProjectId = fallbackActiveId(sortedProjects(), closed?.position ?? -1);
       return index();
     },
-    async setActiveProject(projectId) { activeProjectId = projectId; },
+    async setActiveProject(projectId) {
+      activeProjectId = projectId;
+      const meta = projectId ? projects.get(projectId) : undefined;
+      if (meta) projects.set(meta.id, { ...meta, lastOpenedAt: Date.now() });
+    },
   };
 }
 

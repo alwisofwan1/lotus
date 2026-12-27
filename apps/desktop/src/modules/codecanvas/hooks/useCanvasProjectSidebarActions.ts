@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useMemo } from "react";
-import type { Edge, Node } from "@xyflow/react";
+import type { Node } from "@xyflow/react";
 import type { CodeCanvasProjectMeta } from "@/lib/tauri/codecanvas";
 
 interface Options {
@@ -12,7 +12,6 @@ interface Options {
   booted?: boolean;
   showPicker: boolean;
   nodes: Node[];
-  edges: Edge[];
   closeProject: (projectId: string) => Promise<unknown>;
 }
 
@@ -24,7 +23,6 @@ export function useCanvasProjectSidebarActions({
   booted = false,
   showPicker,
   nodes,
-  edges,
   closeProject,
 }: Options) {
   const nodeCountsByProject = useMemo(
@@ -37,11 +35,11 @@ export function useCanvasProjectSidebarActions({
   const showRestoringState = loading && !booted;
   const showEmptyState = !showRestoringState && (showPicker || !activeProject);
 
+  // Whoever calls this has asked first, in the page: `window.confirm` is async under Tauri's dialog
+  // plugin, so its Promise always reads as "yes".
   const handleCloseProject = useCallback((projectId: string) => {
-    const hasCanvasData = projectId === activeProjectId && (nodes.length > 0 || edges.length > 0);
-    if (hasCanvasData && !window.confirm("Close workspace?\n\nThis removes the canvas layout and notes for this workspace. The folder on disk is not deleted.")) return;
     void closeProject(projectId);
-  }, [activeProjectId, closeProject, edges.length, nodes.length]);
+  }, [closeProject]);
 
   const handleCopyProjectPath = useCallback((projectId: string) => {
     const project = projects.find((item) => item.id === projectId);

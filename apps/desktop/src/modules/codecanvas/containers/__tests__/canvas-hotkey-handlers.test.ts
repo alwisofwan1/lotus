@@ -18,6 +18,7 @@ import { APP_VOICE_HOTKEY_IDS, CANVAS_HOTKEY_COMMANDS } from "../../services/can
 
 /** Every file that hands handlers to `useCanvasHotkeys`. There is more than one on purpose. */
 const CONSUMERS = [
+  "src/modules/codecanvas/hooks/useCanvasProjectSwitch.ts",
   "src/modules/codecanvas/containers/CanvasPage.tsx",
   "src/modules/codecanvas/services/voice/use-canvas-turn-voice-controller.ts",
   "src/modules/codecanvas/hooks/useCanvasSpaceFocusHotkey.ts",

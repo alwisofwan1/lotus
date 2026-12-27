@@ -74,8 +74,8 @@ export function CanvasCornerControls({ bounds, nodeCount, projectId, slots }: Pr
       {slots.pop && popover ? createPortal(<div className="canvas-topbar-pop">{popover}</div>, slots.pop) : null}
       {slots.menu && hasProject
         ? createPortal(
-              <button type="button" aria-expanded={open} className="canvas-project-tool" {...{ [PROJECT_PANEL_DISMISS_ATTR]: "" }} onClick={toggleMemory}>
-                <Brain size={14} strokeWidth={1.9} aria-hidden />
+              <button type="button" aria-expanded={open} className="canvas-project-tool" title="Memory" {...{ [PROJECT_PANEL_DISMISS_ATTR]: "" }} onClick={toggleMemory}>
+                <Brain size={15} strokeWidth={1.9} aria-hidden />
                 <span>Memory</span>
                 {memory.items.length > 0 ? <span className="canvas-project-tool-count">{memory.items.length}</span> : null}
               </button>,

@@ -1,10 +1,11 @@
-/* The open project menu (mockups/canvas-project-dropdown.html; CanvasProjectPanel.tsx). The sheet is the
+/* The open project menu (mockups/canvas-project-switcher-v3.html; CanvasProjectPanel.tsx). The sheet is the
    shared popover material (theme.css --cc-pop-*). Head, search and foot keep their height; only the
    list gives way, so no action is ever squeezed or pushed out of view. */
 .codecanvas-shell .canvas-project-dropdown.canvas-project-panel {
   gap: 0;
-  min-width: 19rem;
-  max-width: 25rem;
+  width: 21.25rem;
+  min-width: 0;
+  max-width: calc(100vw - 1rem);
   max-height: min(30rem, calc(100vh - 5rem));
   padding: 0;
   overflow: hidden;
@@ -14,38 +15,28 @@
 }
 .canvas-project-panel > * { flex: none; }
 
-.canvas-project-here { padding: 8px 8px 10px; }
-.canvas-project-now { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 6px; }
-.canvas-project-now > span {
-  min-width: 0;
-  padding-left: 10px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--ds-t-meta);
-  color: var(--project-ink-2);
-}
-.canvas-project-now > .canvas-project-btn { height: 24px; font-size: var(--ds-t-meta); }
+/* The project on screen: name over path, its tools as quiet icons beside them. */
+.canvas-project-head { position: relative; display: flex; align-items: center; gap: 2px; padding: 9px 8px; }
+.canvas-project-now { flex: 1; min-width: 0; padding-left: 10px; }
+.canvas-project-now > :is(strong, span) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-project-now > strong { font-weight: 600; }
+.canvas-project-now > span { font-size: var(--ds-t-meta); color: var(--project-ink-2); }
+.canvas-project-rename { display: block; width: calc(100% + 6px); margin-left: -6px; padding: 0 5px; border: 0; border-radius: 5px; outline: 2px solid var(--canvas-focus-ring); background: var(--cc-pop-well); color: inherit; font-weight: 600; }
 
-/* The active project's own tools. Memory is portalled into the slot. */
-.canvas-project-tools { display: flex; gap: 4px; }
+/* Memory is portalled into the slot. */
+.canvas-project-tools { display: flex; gap: 2px; }
 .canvas-project-slot { display: contents; }
-.canvas-project-tool {
-  flex: 1 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  height: 32px;
-  padding: 0 9px;
-  border-radius: 8px;
-  background: color-mix(in oklab, var(--canvas-text) 7%, transparent);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.canvas-project-tool:is(:hover, [aria-expanded="true"]) { background: var(--cc-pop-hover); }
-.canvas-project-tool > svg { flex: none; color: var(--project-ink-2); }
-.canvas-project-tool-count { font-size: var(--ds-t-meta); color: var(--project-ink-2); font-variant-numeric: tabular-nums; }
+.canvas-project-tool { position: relative; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: var(--project-ink-2); cursor: pointer; }
+.canvas-project-tool:is(:hover, [aria-expanded="true"]) { background: var(--cc-pop-hover); color: var(--cc-chrome-ink); }
+.canvas-project-tool > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Over the list, inside a sheet that is glass itself: solid, or the rows would read through it. */
+.canvas-project-more { position: absolute; right: 8px; top: calc(100% - 6px); z-index: 2; min-width: 10.5rem; padding: 4px; border-radius: 10px; background: color-mix(in oklab, var(--canvas-text) 10%, var(--node-floor-solid, #16151d)); box-shadow: 0 14px 30px -12px rgb(0 0 0 / 0.5), 0 0 0 0.5px var(--cc-pop-sep); }
+/* Raised paper is lighter than its sheet; mixing in the dark ink made it a muddy tan. */
+.codecanvas-shell[data-canvas-mode="light"] .canvas-project-more { background: color-mix(in oklab, #fff 70%, var(--node-floor-solid, #f7e6d6)); }
+.canvas-project-more > button { display: block; width: 100%; height: 30px; padding: 0 10px; border-radius: 7px; text-align: left; cursor: pointer; }
+.canvas-project-more > button:is(:hover, :focus-visible) { outline: 0; background: var(--cc-pop-hover); }
+.canvas-project-more > button[data-danger] { color: var(--canvas-status-error-ink); }
 
 .canvas-project-find {
   display: flex;
@@ -61,14 +52,20 @@
 .canvas-project-find > input::placeholder { color: var(--project-ink-2); opacity: 1; }
 
 .canvas-project-panel > .canvas-project-list { flex: 0 1 auto; min-height: 0; padding: 0 8px 8px; overflow-y: auto; scrollbar-width: thin; }
-.canvas-project-list:empty { display: none; }
 .canvas-project-none { margin: 0; padding: 6px 18px 14px; color: var(--project-ink-2); overflow-wrap: anywhere; }
 .canvas-project-row { position: relative; display: flex; align-items: center; border-radius: 8px; }
+/* Where the projects with something going on end and the quiet ones begin. */
+.canvas-project-row[data-first-quiet] { margin-top: 11px; }
+.canvas-project-row[data-first-quiet]::before { content: ""; position: absolute; inset: -6px 10px auto; height: 1px; background: var(--cc-pop-sep); }
 .canvas-project-row[data-at] { background: var(--cc-pop-hover); }
 .canvas-project-row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; height: 32px; padding: 0 10px; text-align: left; cursor: pointer; }
 .canvas-project-row-name { flex: 0 1 auto; min-width: 4rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.canvas-project-row-status { flex: 0 1 auto; min-width: 0; margin-left: auto; padding-left: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ds-t-meta); color: var(--project-ink-2); }
+.canvas-project-row-machine { flex: 0 1 auto; min-width: 0; margin-left: -4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ds-t-meta); color: var(--project-ink-2); }
+.canvas-project-row-status { flex: 0 0 auto; max-width: 11rem; margin-left: auto; padding-left: 12px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ds-t-meta); color: var(--project-ink-2); }
 .canvas-project-row-status[data-tone="needs-you"] { color: var(--canvas-status-blocked-ink); font-weight: 550; }
+.canvas-project-row-status[data-tone="finished"] { color: var(--canvas-status-completed-ink); }
+.canvas-project-older { width: 100%; height: 30px; padding: 0 10px 0 28px; border-radius: 8px; text-align: left; font-size: var(--ds-t-meta); color: var(--project-ink-2); cursor: pointer; }
+.canvas-project-older:hover { background: var(--cc-pop-hover); color: var(--cc-chrome-ink); }
 
 .canvas-project-dot {
   flex: none;
@@ -78,6 +75,7 @@
   box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--canvas-text) 30%, transparent);
 }
 .canvas-project-dot[data-tone="working"] { background: var(--canvas-status-running); box-shadow: none; }
+.canvas-project-dot[data-tone="finished"] { background: var(--canvas-status-completed); box-shadow: none; }
 .canvas-project-dot[data-tone="needs-you"] { background: var(--canvas-status-blocked); box-shadow: none; }
 
 /* × takes the status text's place on hover, or when Tab reaches it. Opacity, so Tab can land on it. */
@@ -98,7 +96,7 @@
 .canvas-project-row:is(:hover, :has(.canvas-project-row-close:focus-visible)) .canvas-project-row-status { visibility: hidden; }
 
 .canvas-project-confirm { padding: 8px 10px 10px; border-radius: 8px; background: color-mix(in oklab, var(--canvas-text) 7%, transparent); }
-.canvas-project-here > .canvas-project-confirm { margin-bottom: 8px; }
+.canvas-project-head > .canvas-project-confirm { flex: 1; }
 .canvas-project-confirm > strong { font-weight: 600; overflow-wrap: anywhere; }
 /* width 0 + min-width 100%: the sentence wraps to the panel's width instead of widening it. */
 .canvas-project-confirm > p { width: 0; min-width: 100%; margin: 2px 0 8px; font-size: var(--ds-t-meta); line-height: 1.45; color: var(--project-ink-2); }
@@ -122,4 +120,9 @@
 .canvas-project-btn--danger, .canvas-project-btn--danger:hover { color: var(--canvas-status-error-ink); }
 .canvas-project-btn--danger { background: color-mix(in oklab, var(--canvas-status-error) 14%, transparent); }
 .canvas-project-btn--danger:hover { background: color-mix(in oklab, var(--canvas-status-error) 24%, transparent); }
-:is(.canvas-project-btn, .canvas-project-tool, .canvas-project-row-close):focus-visible { outline: 2px solid var(--canvas-focus-ring); outline-offset: -1px; }
+:is(.canvas-project-btn, .canvas-project-tool, .canvas-project-row-close, .canvas-project-older):focus-visible { outline: 2px solid var(--canvas-focus-ring); outline-offset: -1px; }
+
+/* All projects: the same question, in the place of its context menu. */
+.canvas-workspace-context-menu.canvas-workspace-close-ask { width: 15rem; padding: 0.625rem; }
+.canvas-workspace-close-ask > strong { font-weight: 600; overflow-wrap: anywhere; }
+.canvas-workspace-close-ask > p { margin: 2px 0 8px; font-size: var(--ds-t-meta); line-height: 1.45; opacity: 0.75; }

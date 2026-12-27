@@ -50,7 +50,8 @@ export function useCanvasHotkeys(handlers: CanvasHotkeyHandlers): void {
       };
       if (!shouldDispatchCanvasHotkeyCommand(command, chord, target)) return;
       event.preventDefault();
-      if (isGlobalCanvasHotkeyCommand(command)) event.stopPropagation();
+      // xterm sends a Tab to the agent for Ctrl+Tab and never looks at `defaultPrevented`.
+      if (isGlobalCanvasHotkeyCommand(command) || command === "previous-project") event.stopPropagation();
       // Leaving a text control (a note being edited, a rename field) is the one layer this Escape
       // closes. Without the mark the same key went on to Space Focus, which took the user out to
       // the Overview while they only meant to stop typing.

@@ -15,10 +15,12 @@ interface Props {
   projects?: CodeCanvasProjectMeta[];
   activeProjectId?: string | null;
   projectRestoring?: boolean;
-  onSelectProject?: (projectId: string) => void;
+  onSelectProject?: CanvasAppNav["onSelectProject"];
   onNewProject?: () => void;
   /** Closes the given project, or the active one without an id. */
   onCloseProject?: (projectId?: string) => void;
+  onRenameProject?: CanvasAppNav["onRenameProject"];
+  onCopyProjectPath?: CanvasAppNav["onCopyProjectPath"];
   /** $HOME, to shorten the active project's path. */
   home?: string | null;
   /** The Space Switcher, in the centre of the bar. */
@@ -49,6 +51,8 @@ export function CanvasTopBar({
   onSelectProject,
   onNewProject,
   onCloseProject,
+  onRenameProject,
+  onCopyProjectPath,
   home,
   frameSwitcher,
   dock,
@@ -73,6 +77,8 @@ export function CanvasTopBar({
             onOpenSettings,
             onNewProject: onNewProject ?? (() => {}),
             onCloseProject: onCloseProject ?? (() => {}),
+            onRenameProject,
+            onCopyProjectPath,
             ...dock,
             onToggleFrameOverview,
             frameOverviewOpen,

@@ -1,3 +1,4 @@
+pub use crate::codecanvas_active::set_active_project;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -9,7 +10,7 @@ use std::{
 use tauri::{AppHandle, Manager};
 use thiserror::Error;
 
-const STATE_KEY: &str = "default";
+pub(crate) const STATE_KEY: &str = "default";
 
 #[derive(Debug, Error)]
 pub enum CodeCanvasStoreError {
@@ -619,18 +620,6 @@ pub fn close_project(
     get_index(connection)
 }
 
-pub fn set_active_project(
-    connection: &Connection,
-    project_id: Option<&str>,
-) -> CodeCanvasStoreResult<()> {
-    connection.execute(
-        "INSERT INTO codecanvas_state (key, active_project_id, updated_at) VALUES (?1, ?2, ?3)
-         ON CONFLICT(key) DO UPDATE SET active_project_id = excluded.active_project_id, updated_at = excluded.updated_at",
-        params![STATE_KEY, project_id, now_ms()],
-    )?;
-    Ok(())
-}
-
 fn list_project_meta(connection: &Connection) -> CodeCanvasStoreResult<Vec<CodeCanvasProjectMeta>> {
     let mut statement = connection.prepare(
         "SELECT id, root_dir, alias, position, updated_at, last_opened_at, location_json FROM codecanvas_projects ORDER BY position ASC, updated_at ASC",
@@ -760,7 +749,7 @@ fn hash_id(root_dir: &str) -> String {
     format!("cp_{hash:016x}")
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()

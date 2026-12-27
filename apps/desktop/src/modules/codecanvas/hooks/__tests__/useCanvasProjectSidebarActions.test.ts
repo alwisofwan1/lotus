@@ -20,7 +20,6 @@ function renderActions(overrides: Partial<Parameters<typeof useCanvasProjectSide
     loading: false,
     showPicker: false,
     nodes: [],
-    edges: [],
     closeProject: vi.fn(),
     ...overrides,
   }));
@@ -39,6 +38,16 @@ describe("useCanvasProjectSidebarActions", () => {
 
     expect(result.current.showEmptyState).toBe(true);
     expect(result.current.showRestoringState).toBe(false);
+  });
+
+  // Under Tauri `window.confirm` returns a Promise, which reads as "yes": the question is the page's.
+  it("closes what it is told to, without a native question", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const closeProject = vi.fn();
+    renderActions({ projects: [PROJECT], activeProjectId: PROJECT.id, closeProject }).result.current.handleCloseProject(PROJECT.id);
+    expect(closeProject).toHaveBeenCalledWith(PROJECT.id);
+    expect(confirm).not.toHaveBeenCalled();
+    confirm.mockRestore();
   });
 
   it("keeps an active project in the canvas state", () => {

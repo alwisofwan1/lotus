@@ -1,4 +1,5 @@
 import type { CodeCanvasProjectMeta } from "@/lib/tauri/codecanvas";
+import { lastUsedAt } from "./project-order";
 
 /** A project row shown in the "No project open" portal: ready to render, no path logic left. */
 export interface RecentProject {
@@ -31,7 +32,7 @@ function parentDir(rootDir: string): string {
 }
 
 /**
- * Most-recently-opened projects, newest first, capped and shaped for the empty-state portal.
+ * Most-recently-used projects, newest first, capped and shaped for the empty-state portal.
  * Excludes `excludeId` (the currently active project, if any) so the list is only alternatives.
  */
 export function buildRecentProjects(
@@ -42,7 +43,7 @@ export function buildRecentProjects(
   return projects
     .filter((p) => p.id !== excludeId)
     .slice()
-    .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)
+    .sort((a, b) => lastUsedAt(b) - lastUsedAt(a))
     .slice(0, Math.max(0, limit))
     .map((p) => ({ id: p.id, name: projectDisplayName(p), path: tildify(parentDir(p.rootDir), home) }));
 }

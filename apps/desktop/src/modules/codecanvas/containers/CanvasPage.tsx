@@ -184,6 +184,7 @@ import { useCanvasBehaviorSettings, getCanvasBehaviorSettings } from "../hooks/u
 import { currentNamePool } from "@/lib/agent-naming";
 import { shouldTidyOnMutation } from "../services/canvas-tidy-trigger";
 import { decideMutationTidy } from "../services/canvas-frame-retile";
+import { useCanvasProjectSwitch } from "../hooks/useCanvasProjectSwitch";
 import { requestSpaceFocusForNode } from "../services/canvas-space-focus-store";
 import { activeFrameCanvasKey, canvasActiveFrameStore, decideUserArrange, resolveActiveFrameId, useActiveFrameId } from "../services/canvas-active-frame";
 import { useCanvasFrameFocus } from "../hooks/useCanvasFrameFocus";
@@ -1302,6 +1303,7 @@ export function CanvasPage() {
     },
     [focusCanvasNode, focusNode, toggleDockWide],
   );
+  const openProjectAt = useCanvasProjectSwitch({ projects, activeProjectId, nodes, selectProject, focusAgent: focusFromDockFleet });
 
   // "Add to project" on a Board: the user stays on the Board while the agent starts beside it.
   const boardCrew = useMemo(() => ({
@@ -1758,7 +1760,7 @@ export function CanvasPage() {
   const handleConnectStart = useCallback(() => setConnectingWire(true), []);
   const handleConnectEnd = useCallback(() => setConnectingWire(false), []);
   const { nodeCountsByProject, showEmptyState, showRestoringState, handleCloseProject, handleCopyProjectPath } = useCanvasProjectSidebarActions({
-    projects, activeProjectId, activeProject, loading, booted, showPicker, nodes, edges, closeProject,
+    projects, activeProjectId, activeProject, loading, booted, showPicker, nodes, closeProject,
   });
   const canvasSuspended = showEmptyState || showRestoringState;
 
@@ -1890,7 +1892,7 @@ export function CanvasPage() {
           onOpenCanvases={() => setCanvasesOpen(true)}
           projects={projects}
           activeProjectId={activeProjectId}
-          onSelectProject={(projectId) => void selectProject(projectId)}
+          onSelectProject={openProjectAt} onRenameProject={(id, alias) => void renameProject(id, alias)} onCopyProjectPath={handleCopyProjectPath}
           onNewProject={() => setAddProjectOpen(true)}
           onCloseProject={canvasAppNav.onCloseProject} home={homeDir}
           projectRestoring={showRestoringState}
