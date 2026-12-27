@@ -1,6 +1,7 @@
 "use client";
 import { useEffect } from "react";
 import type { Node } from "@xyflow/react";
+import type { DeviceMode } from "@/lib/browser-viewport";
 import { browserPreviewReachable } from "@/lib/tauri/browser-preview";
 import { agentDeliveryQueue, deliverToAgent } from "../services/canvas-agent-delivery";
 import { createAgentMessagingDeps } from "../services/canvas-agent-messaging";
@@ -13,6 +14,7 @@ import { boardCompareStore, designKey, doneOf, useCompared, useShownCompare, typ
 import { endedJustNow, workAgain, type BoardJobView } from "../services/board-agent/board-job-watch";
 import { pageFile } from "../services/board-agent/board-page-dom";
 import { isPageNode } from "../services/board-agent/board-page-draw";
+import { sentPages, sizeAsk, sizePages } from "../services/board-agent/board-size-design";
 
 const KNOCK_MS = 2_500;
 
@@ -31,19 +33,19 @@ export function useBoardCompare({ boardId, cwd, jobs, nodes }: { boardId: string
     const node = nodes.find((n) => n.id === job.pageId && isPageNode(n)) ?? null;
     const result = results.get(job.id);
     // The design changed since: that answer is about another one.
-    return { node, result: result?.state === "done" && node && result.of !== designKey(node) ? undefined : result };
+    return { node, result: result?.state === "done" && node && result.of !== designKey(node, sentPages(job, nodes)) ? undefined : result };
   };
 
   const start = (job: BoardJobView, url: string) => {
     const { node } = of(job);
     if (!node) return;
     if (url !== job.url) boardAgentStore.patchJob(boardId, job.id, { url });
-    boardCompareStore.start(boardId, job, node, url, cwd);
+    boardCompareStore.start(boardId, job, node, url, cwd, sentPages(job, nodes));
   };
 
   // Done while Lotus was open: compare it now. An older job waits for the user to ask.
   useEffect(() => {
-    for (const job of jobs) if (job.doneAt && job.url && !results.has(job.id) && endedJustNow(job.id)) start(job, job.url);
+    for (const job of jobs) if (job.doneAt && job.url && (results.get(job.id)?.state ?? "building") === "building" && endedJustNow(job.id)) start(job, job.url);
   });
 
   // The app is not running yet: look again until it is.
@@ -62,17 +64,42 @@ export function useBoardCompare({ boardId, cwd, jobs, nodes }: { boardId: string
   // Another Board, or none: nothing to show it on.
   useEffect(() => () => boardCompareStore.hide(), []);
 
+  /** The designs of a job as files for the agent: the first one, then those that are in the project. */
+  const files = async (job: BoardJobView, node: Node) => {
+    const { threads, runner } = boardAgentStore.get(boardId);
+    const thread = threads[runner] ?? threads.claude ?? threads.codex ?? (await boardThread(boardId, runner, cwd));
+    return async (page: Node) => {
+      const { w, h } = nodeRect(page);
+      const title = page === node ? job.title : String(page.data.areaLabel ?? job.title);
+      return { w: Math.round(w), h: Math.round(h), file: await savePage(thread, title, pageFile(title, String(page.data.text ?? ""))) };
+    };
+  };
+
+  /** "Add to project" of a page at one more size: the agent that built the page gets it. */
+  const add = async (job: BoardJobView, mode: DeviceMode): Promise<void> => {
+    const { node } = of(job);
+    const page = sizePages(job, nodes).find((it) => it.mode === mode)?.node;
+    if (!node || !page || !job.doneAt || !nodes.some((n) => n.id === job.agentId)) return;
+    const file = await files(job, node);
+    const others = [];
+    for (const it of [node, ...sentPages(job, nodes).filter((it) => it.mode !== mode).map((it) => it.node)]) others.push(await file(it));
+    deliverToAgent(job.agentId, sizeAsk(job, job.url, await file(page), others), createAgentMessagingDeps(), agentDeliveryQueue);
+    workAgain(job.id);
+    boardAgentStore.patchJob(boardId, job.id, { since: Date.now(), doneAt: undefined, fixing: undefined, designs: { ...job.designs, [mode]: { ...job.designs![mode]!, sentAt: Date.now() } } });
+    boardCompareStore.building(job.id);
+  };
+
   const fix = async (job: BoardJobView): Promise<void> => {
     const { node, result } = of(job);
     if (!node || result?.state !== "done") return;
     const rows = sizeRows(result, nodeRect(node));
     const count = fixCount(rows);
     if (count === 0) return;
-    const { threads, runner } = boardAgentStore.get(boardId);
-    const thread = threads[runner] ?? threads.claude ?? threads.codex ?? (await boardThread(boardId, runner, cwd));
-    const file = await savePage(thread, job.title, pageFile(job.title, String(node.data.text ?? "")));
+    const file = await files(job, node);
+    const others = [];
+    for (const it of sentPages(job, nodes)) others.push(await file(it.node));
     const { width: w, view: h } = result.design.page;
-    deliverToAgent(job.agentId, fixAsk({ title: job.title, w, h }, file, result.url, result.differences, sizeLines(rows)), createAgentMessagingDeps(), agentDeliveryQueue);
+    deliverToAgent(job.agentId, fixAsk({ title: job.title, w, h }, (await file(node)).file, result.url, result.differences, sizeLines(rows), others), createAgentMessagingDeps(), agentDeliveryQueue);
     workAgain(job.id);
     boardAgentStore.patchJob(boardId, job.id, { since: Date.now(), doneAt: undefined, fixing: count });
     boardCompareStore.forget(job.id);
@@ -85,7 +112,8 @@ export function useBoardCompare({ boardId, cwd, jobs, nodes }: { boardId: string
     of,
     start,
     fix,
-    shown: shown && shownJob && open?.node && seen ? { ...shown, job: shownJob, node: open.node, result: seen, rows: sizeRows(seen, nodeRect(open.node)), busy: open.result?.state === "looking" } : null,
+    add,
+    shown: shown && shownJob && open?.node && seen ? { ...shown, job: shownJob, node: open.node, result: seen, rows: sizeRows(seen, nodeRect(open.node)), busy: open.result?.state === "looking" || open.result?.state === "building", building: open.result?.state === "building" } : null,
   };
 }
 

@@ -81,6 +81,17 @@ export function writePage(doc: Document, html: string, ease: boolean): number {
   return ease ? EASE_MS + 60 : 0;
 }
 
+const SEEN = "img,svg,picture,input,textarea,select,button,hr";
+/** How far down a page that is still being written shows something: the lowest words, field or picture. */
+export function writtenTo(doc: Document): number {
+  let low = 0;
+  for (const el of doc.body.querySelectorAll("*")) {
+    if (el.localName === "style" || !(el.matches(SEEN) || [...el.childNodes].some((node) => node.nodeType === 3 && node.nodeValue?.trim()))) continue;
+    low = Math.max(low, el.getBoundingClientRect().bottom);
+  }
+  return Math.ceil(low);
+}
+
 const isPart = (el: Element) => el.localName !== "style";
 
 export function pathOf(el: Element): number[] {

@@ -131,6 +131,14 @@ export function undoDrawing(turns: Turns, turnId: string, nodes: readonly Node[]
   return result;
 }
 
+/** Takes a drawing off the Board, also when it is not the newest one. It can come back. */
+export function dropDrawing(turns: Turns, turnId: string, nodes: readonly Node[], edges: readonly Edge[]): BoardSwap | null {
+  if (!turns[turnId]?.ids.length) return null;
+  const result = swap(turns, [turnId], [], nodes, edges);
+  result.turns[turnId] = { ...result.turns[turnId], state: "discarded" };
+  return result;
+}
+
 /** The versions that make room when this one comes back. */
 export function inTheWayOf(turns: Turns, turnId: string, nodes: readonly Node[]): string[] {
   const live = new Set(nodes.map((n) => n.id));

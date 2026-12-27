@@ -6,11 +6,14 @@ import { ArrowDownToLine, ChevronDown } from "lucide-react";
 import { useBoardAgent, type BoardTurnView } from "../../hooks/useBoardAgent";
 import { useBoardBuild, type BoardBuild, type BoardCrew } from "../../hooks/useBoardBuild";
 import { useBoardCompare, type BoardCompare } from "../../hooks/useBoardCompare";
+import { useSizeDesign, type SizeDesigns } from "../../hooks/useSizeDesign";
 import { useDockedOccluder } from "../../hooks/useDockedOccluder";
 import type { DrawApplication } from "../../services/agent-draw/canvas-draw-runtime";
 import { boardAgentPanelStore, useBoardAgentPanel } from "../../services/board-agent/board-agent-store";
+import { fixCount, sizeRows } from "../../services/board-agent/board-compare-sizes";
 import { pageToBuild } from "../../services/board-agent/board-build";
-import { boardCompareStore } from "../../services/board-agent/board-compare-store";
+import { boardCompareStore, doneOf } from "../../services/board-agent/board-compare-store";
+import { sizeName, sizeOfPage, sizePages } from "../../services/board-agent/board-size-design";
 import { useBoardJobs, useBoardJobWatch, type BoardJobView } from "../../services/board-agent/board-job-watch";
 import { isPageNode } from "../../services/board-agent/board-page-draw";
 import { boundsOf, nodeRect, resolveArrows } from "../../services/board-agent/board-shapes";
@@ -25,6 +28,7 @@ import { BoardCompareView } from "./BoardCompareView";
 import { BoardJobCard } from "./BoardJobCard";
 import { BoardPageFrame } from "./BoardPageFrame";
 import { BoardInk, BoardPicture } from "./BoardPicture";
+import { BoardSizeCard } from "./BoardSizeCard";
 import { BoardSketchBar } from "./BoardSketchBar";
 
 interface Props {
@@ -54,6 +58,7 @@ function BoardAgentOf({ boardId, crew, ...deps }: Props & { boardId: string }) {
   const page = pageToBuild(chosen);
   const build = useBoardBuild({ boardId, cwd: deps.cwd, page, nodes, crew });
   const compare = useBoardCompare({ boardId, cwd: deps.cwd, jobs, nodes });
+  const sizes = useSizeDesign({ boardId, cwd: deps.cwd, open, jobs, agent, compare, nodes });
   const [pointed, setPointed] = useState<readonly string[]>([]);
 
   useEffect(() => {
@@ -77,12 +82,17 @@ function BoardAgentOf({ boardId, crew, ...deps }: Props & { boardId: string }) {
 
   // Beside the canvas, not in it: a drawing tool lays its capture over all of React Flow, the panel included.
   const host = useStore((s) => s.domNode?.parentElement ?? null);
-  const { ink } = agent;
+  const { shown } = compare;
+  const pages = shown ? [shown.node.id, ...sizePages(shown.job, nodes).map((it) => it.node.id)] : [];
+  // What changes on the stage is seen there, not beside it too.
+  const ink = agent.ink && shown && (agent.ink.size || agent.ink.hides.some((id) => pages.includes(id))) ? null : agent.ink;
+  // A page for one more size goes to the agent that built the first one.
+  const other = page ? sizeOfPage(jobs, page.id) : null;
   const wanted = new Set(open ? pointed : []);
   const around = boundsOf(agent.shapes.filter((n) => wanted.has(n.id)).map(nodeRect));
   const sketch = chosen.length > 1 && !agent.live && !chosen.some((n) => n.dragging || isPageNode(n)) ? chosen.map((n) => n.id) : null;
   // Not while a part of it is picked: then the talk is about that part.
-  const ready = page && compare.shown?.node.id !== page.id && build.possible && !build.adding && !agent.live && !agent.part && !page.dragging && !page.resizing ? [page.id] : null;
+  const ready = page && !pages.includes(page.id) && build.possible && (!other || sizes.blocked(other.job) === null) && !build.adding && !agent.live && !agent.part && !page.dragging && !page.resizing ? [page.id] : null;
   const ask = () => { boardAgentPanelStore.setOpen(true); host?.querySelector<HTMLTextAreaElement>(".board-composer textarea")?.focus(); };
   const inkPage = ink?.shapes.find((s) => s.k === "page");
   const last = ink ? resolveArrows(ink.shapes).at(-1) : null;
@@ -106,14 +116,20 @@ function BoardAgentOf({ boardId, crew, ...deps }: Props & { boardId: string }) {
         ) : null}
       </ViewportPortal>
       {sketch ? <BoardSketchBar ids={sketch} name="Sketch" next="Make it real" onNext={() => { boardAgentPanelStore.setOpen(true); void agent.send("Make it real", []); }} onChange={ask} /> : null}
-      {ready ? <BoardSketchBar ids={ready} name="Page" next={<><ArrowDownToLine size={14} aria-hidden="true" />Add to project</>} onNext={() => { build.start(); ask(); }} onChange={ask} /> : null}
-      {compare.shown ? <BoardCompareView shown={compare.shown} open={open} onFix={() => void compare.fix(compare.shown!.job)} onAgain={() => compare.start(compare.shown!.job, compare.shown!.result.url)} /> : null}
-      {open && host ? createPortal(<Panel agent={agent} build={build} compare={compare} jobs={jobs} onGo={crew.go} onPoint={setPointed} />, host) : null}
+      {ready ? <BoardSketchBar ids={ready} name="Page" next={<><ArrowDownToLine size={14} aria-hidden="true" />Add to project</>} onNext={() => { if (other) void sizes.add(other.job, other.mode); else build.start(); ask(); }} onChange={ask} /> : null}
+      {shown ? <BoardCompareView shown={shown} pages={pages} open={open} onFix={() => void compare.fix(shown.job)} onAgain={() => compare.start(shown.job, shown.result.url)} acts={{
+        stageOf: (mode) => sizes.stage(shown.job, mode),
+        onDesign: sizes.occupied ? null : () => sizes.ask(shown.job, shown.mode),
+        onDiscard: () => sizes.discard(shown.job, shown.mode),
+        onAdd: () => void sizes.add(shown.job, shown.mode),
+        blocked: sizes.blocked(shown.job),
+      }} /> : null}
+      {open && host ? createPortal(<Panel agent={agent} build={build} compare={compare} sizes={sizes} jobs={jobs} onGo={crew.go} onPoint={setPointed} />, host) : null}
     </>
   );
 }
 
-function Panel({ agent, build, compare, jobs, onGo, onPoint }: { agent: ReturnType<typeof useBoardAgent>; build: BoardBuild; compare: BoardCompare; jobs: readonly BoardJobView[]; onGo: (agentId: string) => void; onPoint: (ids: readonly string[]) => void }) {
+function Panel({ agent, build, compare, sizes, jobs, onGo, onPoint }: { agent: ReturnType<typeof useBoardAgent>; build: BoardBuild; compare: BoardCompare; sizes: SizeDesigns; jobs: readonly BoardJobView[]; onGo: (agentId: string) => void; onPoint: (ids: readonly string[]) => void }) {
   const panelRef = useRef<HTMLElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -160,6 +176,34 @@ function Panel({ agent, build, compare, jobs, onGo, onPoint }: { agent: ReturnTy
     if (following.current && threadRef.current) threadRef.current.scrollTop = threadRef.current.scrollHeight;
   });
 
+  // The job goes on in the row of the size that was sent last; its first row then tells only that it was built.
+  const inJob = new Set<string>();
+  const rowsOf = (job: BoardJobView): Array<{ at: number; job: BoardJobView; ask?: string; fold?: "head" | "past" }> => {
+    const mine = turns.filter((turn) => turn.size?.job.id === job.id);
+    const sentAt = (turn: BoardTurnView) => (sizes.stage(job, turn.size!.mode).state === "sent" ? job.designs?.[turn.size!.mode]?.sentAt ?? 0 : 0);
+    const last = mine.reduce<BoardTurnView | null>((best, turn) => (sentAt(turn) > (best ? sentAt(best) : 0) ? turn : best), null);
+    const newest = mine.at(-1);
+    const state = newest ? sizes.stage(job, newest.size!.mode).state : "none";
+    const result = doneOf(compare.of(job).result);
+    const calm = !result || fixCount(sizeRows(result, job)) === 0;
+    const fold = newest && newest !== last && calm && job.doneAt && (state === "draw" || state === "ready") ? "head" as const : undefined;
+    if (!last) return [{ at: job.at, job, fold }];
+    inJob.add(last.id);
+    return [{ at: job.at, job, fold: "past" }, { at: last.startedAt, job, ask: last.ask, fold }];
+  };
+  const jobRows = jobs.flatMap(rowsOf);
+  const sizeCard = ({ job: { id }, mode }: NonNullable<BoardTurnView["size"]>) => {
+    const job = jobs.find((it) => it.id === id)!;
+    const over = compare.shown?.job.id === id && compare.shown.mode === mode;
+    return {
+      stage: sizes.stage(job, mode), blocked: sizes.blocked(job),
+      risk: sizes.riskOf(job), onAdd: () => void sizes.add(job, mode), onDiscard: () => sizes.discard(job, mode),
+      onShow: !over && doneOf(compare.of(job).result) ? () => boardCompareStore.show(id, mode, null) : null,
+    };
+  };
+  const staged = compare.shown ? sizes.stage(compare.shown.job, compare.shown.mode) : null;
+  const target = staged?.state === "ready" ? { id: staged.node.id, name: sizeName(compare.shown!.mode) } : null;
+
   const pick = useCallback((turn: BoardTurnView) => {
     select(turn.ids);
     inputRef.current?.focus();
@@ -198,14 +242,15 @@ function Panel({ agent, build, compare, jobs, onGo, onPoint }: { agent: ReturnTy
             </div>}
           </div>
         ) : null}
-        {[...turns.map((turn) => ({ at: turn.startedAt, turn })), ...jobs.map((job) => ({ at: job.at, job }))].sort((a, b) => a.at - b.at).map((one) => ("job" in one
-          ? <BoardJobCard key={one.job.id} job={one.job} compare={compare.of(one.job)} onGo={onGo} onCompare={(url) => compare.start(one.job, url)} onFix={() => void compare.fix(one.job)}
+        {[...turns.filter((turn) => !inJob.has(turn.id)).map((turn) => ({ at: turn.startedAt, turn })), ...jobRows].sort((a, b) => a.at - b.at).map((one) => ("job" in one
+          ? <BoardJobCard key={`${one.job.id} ${one.at}`} job={one.job} ask={one.ask} fold={one.fold} compare={compare.of(one.job)} onGo={onGo} onCompare={(url) => compare.start(one.job, url)} onFix={() => void compare.fix(one.job)}
             shown={compare.shown?.job.id === one.job.id ? compare.shown : null} onShow={(mode, pick) => boardCompareStore.show(one.job.id, mode, pick)} />
+          : one.turn.size ? <BoardSizeCard key={one.turn.requestId ?? one.turn.id} turn={{ ...one.turn, size: one.turn.size }} {...sizeCard(one.turn.size)} onReturn={restoreAndReturn} />
           : <BoardAgentTurn key={one.turn.requestId ?? one.turn.id} turn={one.turn} onUndo={undoAndReturn} onReturn={restoreAndReturn} onPeek={peek} onPick={pick} onPoint={onPoint} />
         ))}
         {agent.problem ? <p className="board-composer-problem" role="alert">{`The conversation could not be opened: ${agent.problem}`}</p> : null}
       </div>
-      <BoardAgentComposer agent={agent} build={build} inputRef={inputRef} onDropping={setDropping} onFiles={setWithFiles} />
+      <BoardAgentComposer agent={agent} build={build} target={target} inputRef={inputRef} onDropping={setDropping} onFiles={setWithFiles} />
     </section>
     </>
   );

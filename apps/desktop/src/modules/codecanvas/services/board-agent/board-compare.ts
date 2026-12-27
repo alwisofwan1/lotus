@@ -272,14 +272,15 @@ export const sayDifference = (it: Difference): string => `${it.what}${it.times >
 /** A terminal cuts a longer message. */
 const LIST_BYTES = 1_500;
 /** What the coding agent gets to make the page match. */
-export function fixAsk(job: { title: string; w: number; h: number }, file: string, url: string, all: readonly Difference[], otherSizes: readonly string[] = []): string {
+export function fixAsk(job: { title: string; w: number; h: number }, file: string, url: string, all: readonly Difference[], otherSizes: readonly string[] = [], designs: ReadonlyArray<{ w: number; h: number; file: string }> = []): string {
   let room = LIST_BYTES;
   const fits = (lines: readonly string[]) => {
     const some = lines.filter((line) => (room -= new TextEncoder().encode(line).length + 1) >= 0);
     return (lines.length > some.length ? [...some, `- and ${lines.length - some.length} more; they may go when these are right`] : some).join("\n");
   };
   const same = all.length === 0 ? "They match." : `These are not the same yet:\n${fits(all.map((it) => `- ${sayDifference(it)} (in the design at x ${Math.round(it.at[0])}, y ${Math.round(it.at[1])})`))}`;
-  const sizes = otherSizes.length === 0 ? "" : `\n\nThe design shows that size only. In other windows this looks wrong:\n${fits(otherSizes)}\nLet the page adapt to these windows, and keep it as designed at ${job.w} px.`;
+  const more = designs.length === 0 ? "" : `\n\nIt has a design for these windows too, and each must match its own:\n${designs.map((it) => `- ${it.w} x ${it.h} px: ${it.file}`).join("\n")}`;
+  const sizes = otherSizes.length === 0 ? more : `${more}\n\n${more ? "" : "The design shows that size only. "}In other windows this looks wrong:\n${fits(otherSizes)}\nLet the page adapt to these windows, and keep it as designed at ${job.w} px.`;
   return `Lotus measured the page "${job.title.replace(/["\n]/g, " ")}" at ${url} in a window of ${job.w} x ${job.h} px and compared it with its design: ${file}
 ${same}${sizes}
 

@@ -1,4 +1,5 @@
 import type { Node } from "@xyflow/react";
+import type { DeviceMode } from "@/lib/browser-viewport";
 import type { CanvasAgentNodeData } from "../../types/canvas";
 import type { AgentStatusSnapshot } from "../agent-status-registry";
 import type { AgentTurnFact } from "../agent-turn-registry";
@@ -6,6 +7,7 @@ import type { AgentState } from "../narration/agent-state-registry";
 import { TOOL_PHRASES } from "../narration/narration-line";
 import { runnerTurnCapability } from "../runner-capability";
 import { isPageNode } from "./board-page-draw";
+import type { SizeDesign } from "./board-size-design";
 
 /** "Add to project": a page of the Board goes to a coding agent on the canvas, which builds it in the project. */
 export interface BoardJob {
@@ -28,6 +30,8 @@ export interface BoardJob {
   /** It works on the job again since then, on this many differences. */
   since?: number;
   fixing?: number;
+  /** Its page at other sizes. */
+  designs?: Partial<Record<DeviceMode, SizeDesign>>;
 }
 
 /** The page a job starts from: the one page that is selected. */
@@ -102,6 +106,14 @@ ${job.ask ? `\nThe user says: ${job.ask}\n` : ""}
 }
 
 export type JobPhase = "sent" | "working" | "asks" | "done" | "stopped" | "gone";
+export const PHASE_SAYS: Record<JobPhase, (name: string) => string> = {
+  sent: (name) => `Sent to ${name}`,
+  working: (name) => `${name} is adding it`,
+  asks: (name) => `${name} needs your answer`,
+  done: (name) => `${name} is done`,
+  stopped: (name) => `${name} is not working on it`,
+  gone: (name) => `${name} is no longer on this canvas`,
+};
 export interface JobView {
   phase: JobPhase;
   name: string;

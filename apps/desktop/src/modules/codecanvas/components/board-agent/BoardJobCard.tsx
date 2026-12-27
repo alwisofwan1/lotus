@@ -4,19 +4,11 @@ import { Columns2 } from "lucide-react";
 import type { DeviceMode } from "@/lib/browser-viewport";
 import { openLink } from "@/lib/link-router";
 import type { JobCompare } from "../../hooks/useBoardCompare";
-import type { JobPhase } from "../../services/board-agent/board-build";
+import { PHASE_SAYS as SAYS } from "../../services/board-agent/board-build";
 import { pathOfPage, webAddress } from "../../services/board-agent/board-compare";
 import { fixCount, sizeOfDesign, sizeRows, sureOf, worstSize, type SizeRow } from "../../services/board-agent/board-compare-sizes";
 import type { BoardJobView } from "../../services/board-agent/board-job-watch";
 
-const SAYS: Record<JobPhase, (name: string) => string> = {
-  sent: (name) => `Sent to ${name}`,
-  working: (name) => `${name} is adding it`,
-  asks: (name) => `${name} needs your answer`,
-  done: (name) => `${name} is done`,
-  stopped: (name) => `${name} is not working on it`,
-  gone: (name) => `${name} is no longer on this canvas`,
-};
 const MAX_LISTED = 6;
 const many = (count: number) => (count === 1 ? "1 problem" : `${count} problems`);
 /** "Tablet and Desktop have" */
@@ -25,7 +17,8 @@ const all = (rows: readonly SizeRow[], one: string, more: string) => `${rows.map
 function lead(rows: readonly SizeRow[]): string {
   const unread = rows.filter((row) => !row.read);
   const fits = rows.filter((row) => !row.design && row.read);
-  const good = rows.some((row) => row.problems.length > 0) ? [] : [`${rows.find((row) => row.design)?.name} is the same as the design.`, fits.length ? `${all(fits, "has", "have")} no design, and everything fits.` : ""];
+  const same = rows.filter((row) => row.design);
+  const good = rows.some((row) => row.problems.length > 0) ? [] : [`${all(same, "is", "are")} the same as the design.`, fits.length ? `${all(fits, "has", "have")} no design, and everything fits.` : ""];
   return [...good, unread.length ? `${unread.map((row) => row.name).join(" and ")} could not be checked.` : "", "Hover and error messages are not checked."].filter(Boolean).join(" ");
 }
 
@@ -38,23 +31,28 @@ interface Props {
   /** The size and the difference the user looks at on the page. */
   shown: { mode: DeviceMode; pick: number | null } | null;
   onShow: (mode: DeviceMode, pick: number | null) => void;
+  /** What the user said, when the job goes on with another size. */
+  ask?: string;
+  /** Only its first line: "head" while something newer is under it, "past" when the job itself went on there. */
+  fold?: "head" | "past";
 }
 
 /** "Add to project" in the thread: what the user said, how the agent is doing, and whether the page matches. */
-export function BoardJobCard({ job, compare, onGo, onCompare, onFix, shown, onShow }: Props) {
+export function BoardJobCard({ job, compare, onGo, onCompare, onFix, shown, onShow, ask, fold }: Props) {
   const { phase, name, step } = job.view;
   const { node, result } = compare;
   const go = (main = false) => <button type="button" data-main={main || undefined} onClick={() => onGo(job.agentId)}>{`Go to ${name}`}</button>;
   const card = (look: string, title: string, side: string, rest: React.ReactNode) => (
     <article className="board-turn">
-      <div className="board-me"><p>{job.ask || "Add it to the project"}</p></div>
+      <div className="board-me"><p>{ask ?? (job.ask || "Add it to the project")}</p></div>
       <div className="board-job" data-phase={look}>
         <div role="status"><i aria-hidden="true" /><b>{title}</b><span>{side}</span></div>
-        {rest}
+        {fold ? null : rest}
       </div>
     </article>
   );
 
+  if (fold === "past") return card("done", SAYS.done(name), job.title, null);
   if (phase !== "done" || !node) {
     const fixing = job.fixing && phase === "working" ? `Fixing ${many(job.fixing)}` : null;
     return card(phase, SAYS[phase](name), step ?? fixing ?? job.title, <>
@@ -63,7 +61,7 @@ export function BoardJobCard({ job, compare, onGo, onCompare, onFix, shown, onSh
     </>);
   }
 
-  if (result?.state === "looking") return card("working", "Checking 3 sizes", result.step, null);
+  if (result?.state === "looking" || result?.state === "building") return card("working", "Checking 3 sizes", result.state === "looking" ? result.step : "", null);
 
   if (result?.state === "done") {
     const { url } = result;

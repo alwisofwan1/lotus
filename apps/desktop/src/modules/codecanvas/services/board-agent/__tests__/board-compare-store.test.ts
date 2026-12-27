@@ -98,6 +98,25 @@ describe("comparing a page with its design", () => {
     expect(boardCompareStore.get(job.id)).toMatchObject({ sizes: [{}, { problems: [{ asked: true }] }] });
   });
 
+  it("compares another size with its own design, and stays there while the agent adds it", async () => {
+    const job = newJob();
+    const tablet = { mode: "tablet" as const, node: { ...node, id: "t", width: 820, height: 1180 }, sent: true };
+    boardCompareStore.start("board", job, node, url, null);
+    await ended(job.id);
+    boardCompareStore.show(job.id, "tablet", null);
+    boardCompareStore.building(job.id);
+    expect(boardCompareStore.get(job.id)?.state).toBe("building");
+    expect(renderHook(() => useShownCompare()).result.current?.mode).toBe("tablet");
+    code.size = 20;
+    const read = native.readPageProof.getMockImplementation()!;
+    native.readPageProof.mockImplementation(async (slot: string, marks: unknown, picture: boolean, size: { width: number }) => (size.width === 1440 ? packed({ url, width: 1440, height: 900, paper: "", faults: [], places: [] }, picture) : read(slot, marks, picture, size)));
+    boardCompareStore.start("board", job, node, url, null, [tablet]);
+    const now = await ended(job.id);
+    expect(now).toMatchObject({ state: "done", of: designKey(node, [tablet]), differences: [] });
+    expect(now?.state === "done" && now.sizes.map((it) => [it.mode, Boolean(it.design), it.problems.length])).toEqual([["desktop", false, 0], ["tablet", true, 0]]);
+    expect(renderHook(() => useShownCompare()).result.current?.mode).toBe("tablet");
+  });
+
   // Lotus closes browsers without a place while its UI starts: one opened before that was gone at once.
   it("opens nothing before Lotus knows its own browsers", async () => {
     let known = () => {};

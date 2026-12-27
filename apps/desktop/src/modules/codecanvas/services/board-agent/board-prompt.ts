@@ -132,9 +132,9 @@ function describe(context: BoardContext): string {
   return parts.join("\n\n");
 }
 
-/** The message as sent: the rules and the Board as it is now, then the user's own words. */
-export function wrapBoardAsk(ask: string, context: BoardContext): string {
-  return `${OPEN}\n${RULES}\n\nThe Board now (Board coordinates):\n\n${describe(context)}\n${CLOSE}\n\n${ask}`;
+/** The message as sent: the rules and the Board as it is now, then the user's own words. `note`: what a button adds to them. */
+export function wrapBoardAsk(ask: string, context: BoardContext, note?: string): string {
+  return `${OPEN}\n${RULES}\n\nThe Board now (Board coordinates):\n\n${describe(context)}${note ? `\n\n${note}` : ""}\n${CLOSE}\n\n${ask}`;
 }
 
 /** The user's own words out of a sent message. */

@@ -19,6 +19,8 @@ import { BoardPicture } from "./BoardPicture";
 interface Props {
   agent: BoardAgent;
   build: BoardBuild;
+  /** The new design on the stage: what one writes is about it. */
+  target: { id: string; name: string } | null;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   /** A file is held over the Board. */
   onDropping: (dropping: boolean) => void;
@@ -30,7 +32,7 @@ interface Props {
  *
  * occlusion-exempt: it shows only while a Board is in Focus, and a Board never holds a browser to cover.
  */
-export function BoardAgentComposer({ agent, build, inputRef, onDropping, onFiles }: Props) {
+export function BoardAgentComposer({ agent, build, target, inputRef, onDropping, onFiles }: Props) {
   const { live, runner, selection, part } = agent;
   const { adding } = build;
   const [text, setText] = useState("");
@@ -70,7 +72,7 @@ export function BoardAgentComposer({ agent, build, inputRef, onDropping, onFiles
     setText("");
     files.clear();
     inputRef.current?.focus();
-    if (await agent.send(ask, sent)) return;
+    if (await agent.send(ask, sent, target && selection.length === 0 ? { about: [target.id] } : undefined)) return;
     // Nothing went out: give the words back, unless new ones were typed meanwhile.
     setText((now) => now || ask);
     files.restore(sent);
@@ -119,6 +121,7 @@ export function BoardAgentComposer({ agent, build, inputRef, onDropping, onFiles
     : part ? `Change the ${part.label.toLowerCase()}`
       : page ? "Ask for a change, or click a part of the page"
       : selection.length ? "Change the selection"
+      : target ? `Ask for a change to the ${target.name} design`
       : has ? "What should it draw from this?"
         : agent.turns.length ? "Ask for a change, or something new" : "Describe it, or drop a file";
   const ideas = text.trim() || live || blocked || adding ? [] : part ? partIdeas(part.label).map((title) => ({ title, ask: title })) : boardIdeas(files.attachments);

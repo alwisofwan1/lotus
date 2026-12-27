@@ -11,7 +11,8 @@ import { boardCompareStore } from "../../services/board-agent/board-compare-stor
 import { isEditableCanvasKeyTarget } from "../../services/canvas-keyboard-guard";
 import { nodeRect } from "../../services/board-agent/board-shapes";
 import { BoardCompareMarks } from "./BoardCompareMarks";
-import { BoardCompareShelf, Picture, sideOf } from "./BoardCompareShelf";
+import { BoardCompareShelf, Picture, sideOf, type SizeActs } from "./BoardCompareShelf";
+import { BoardSizePage } from "./BoardSizePage";
 
 /**
  * The real page in the place of its design, with what is wrong marked; at the design's own size a line brings the
@@ -19,15 +20,23 @@ import { BoardCompareShelf, Picture, sideOf } from "./BoardCompareShelf";
  *
  * occlusion-exempt: over a page on a Board, and a Board never holds a browser to cover.
  */
-export function BoardCompareView({ shown, open, onFix, onAgain }: { shown: NonNullable<BoardCompare["shown"]>; open: boolean; onFix: () => void; onAgain: () => void }) {
-  const { node, result, rows, mode, pick, busy } = shown;
+export function BoardCompareView({ shown, pages, acts, open, onFix, onAgain }: { /** The designs of this page on the Board: they step back. */ pages: readonly string[]; acts: SizeActs; shown: NonNullable<BoardCompare["shown"]>; open: boolean; onFix: () => void; onAgain: () => void }) {
+  const { node, result, mode, pick, busy } = shown;
+  // A new design can be longer than the window it is for.
+  const rows = shown.rows.map((row) => {
+    const at = acts.stageOf(row.mode);
+    return at.state === "ready" ? { ...row, h: nodeRect(at.node).h } : row;
+  });
   const design = nodeRect(node);
-  const row = rows.find((it) => it.mode === mode && it.read) ?? rows.find((it) => it.design)!;
+  const row = rows.find((it) => it.mode === mode && it.read) ?? rows.find((it) => it.own)!;
+  const stage = acts.stageOf(row.mode);
+  const [drawing, ready] = [stage.state === "draw", stage.state === "ready"];
+  const drawn = row.own ? result.design : result.sizes.find((it) => it.mode === row.mode)?.design;
   const side = sideOf(result, row)!;
   // Another size stands where the design stands, in its own pixels.
   const box = { x: design.x + (design.w - row.w) / 2, y: design.y, w: row.w, h: row.h };
   const count = row.problems.length;
-  const lined = row.design && pick === null && !busy;
+  const lined = (row.design || ready) && !drawing && pick === null && !busy;
   const zoom = useStore((s) => s.transform[2]);
   const frame = useRef<HTMLDivElement>(null);
   const shelf = useRef<HTMLDivElement>(null);
@@ -57,7 +66,8 @@ export function BoardCompareView({ shown, open, onFix, onAgain }: { shown: NonNu
     line.current?.setAttribute("aria-valuenow", String(Math.round(cut.current)));
   };
   // With something to show, the line waits at the edge; else it stands in the middle, as the proof.
-  const rest = count > 0 ? 0 : 50;
+  // A new design is what one came to see: it is all there first.
+  const rest = ready ? 100 : count > 0 ? 0 : 50;
   useLayoutEffect(() => move(rest), [row.mode, rest, result]);
   // The line is new each time it is there; the place the user left it at is not.
   useLayoutEffect(() => move(cut.current), [lined]);
@@ -93,7 +103,7 @@ export function BoardCompareView({ shown, open, onFix, onAgain }: { shown: NonNu
 
   return (
     <>
-      <style>{`.react-flow__node[data-id="${CSS.escape(node.id)}"]{visibility:hidden!important}`}</style>
+      <style>{`${pages.map((id) => `.react-flow__node[data-id="${CSS.escape(id)}"]`).join(",")}{visibility:hidden!important}`}</style>
       <ViewportPortal>
         <div ref={frame} className={`board-compare nodrag nopan${end > 0 ? " nowheel" : ""}`} data-own-arrows="" style={{ transform: `translate(${box.x}px, ${box.y}px)`, width: box.w, height: box.h, "--u": 1 / zoom } as CSSProperties}
           onPointerDown={(event) => { if (event.button === 0) event.stopPropagation(); }}
@@ -101,14 +111,15 @@ export function BoardCompareView({ shown, open, onFix, onAgain }: { shown: NonNu
         >
           <div className="board-compare-name" style={{ width: box.w * zoom }}>
             <b>{row.name}</b><small>{row.w}</small>
-            {busy ? null : <span data-bad={count > 0 || undefined}>{saysOf(row)}</span>}
+            {busy ? null : drawing || ready ? <span data-new>{drawing ? "New design" : "New design, not in your project yet"}</span> : <span data-bad={count > 0 || undefined}>{saysOf(row)}{row.design || !row.read || count > 0 ? "" : ". No design yet"}</span>}
           </div>
-          <div className="board-compare-paper" onClick={() => boardCompareStore.pick(null)}>
+          <div className="board-compare-paper" style={{ background: side.page.paper || "#fff" }} onClick={() => boardCompareStore.pick(null)}>
             <div className="board-compare-page" style={{ transform: `translateY(${-top}px)`, height: side.page.height }}><Picture side={side} alt="Your code" /></div>
-            {lined ? <div className="board-compare-design"><Picture side={result.design} alt="The design" /></div> : null}
+            {(drawing || ready) && !busy ? <BoardSizePage key={row.mode} html={stage.state === "none" ? "" : stage.html} writing={drawing} />
+              : lined && drawn ? <div className="board-compare-design"><Picture side={drawn} alt="The design" /></div> : null}
             {busy ? <i className="board-compare-scan" /> : null}
           </div>
-          {busy ? null : <div className="board-compare-marks" data-cut={lined || undefined}><BoardCompareMarks differences={seen} from={row.from} pick={pick} onAsk={() => boardCompareStore.ask(shown.job.id, row.mode, pick!)} w={box.w} h={box.h} zoom={zoom} /></div>}
+          {busy || drawing ? null : <div className="board-compare-marks" data-cut={lined || undefined}><BoardCompareMarks differences={seen} from={row.from} pick={pick} onAsk={() => boardCompareStore.ask(shown.job.id, row.mode, pick!)} w={box.w} h={box.h} zoom={zoom} /></div>}
           {lined ? (
             <div ref={line} className="board-compare-line" role="slider" tabIndex={0} aria-label="Drag to see the design" title="Drag to see the design" aria-valuemin={0} aria-valuemax={100} aria-valuenow={rest}
               onPointerDown={(event) => {
@@ -119,12 +130,12 @@ export function BoardCompareView({ shown, open, onFix, onAgain }: { shown: NonNu
               onPointerMove={(event) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) follow(event); }}
             >
               <i><ChevronsLeftRight size={16} strokeWidth={2.4} aria-hidden="true" /></i>
-              <b data-design>Design</b><b>Your code</b>
+              <b data-design>{ready ? "New design" : "Design"}</b><b>{ready ? "Your page now" : "Your code"}</b>
             </div>
           ) : null}
         </div>
       </ViewportPortal>
-      <BoardCompareShelf shown={shown} mode={row.mode} top={top} open={open} ref={shelf} onFix={onFix} onAgain={onAgain} />
+      <BoardCompareShelf shown={{ ...shown, rows }} mode={row.mode} top={top} open={open} ref={shelf} acts={acts} onFix={onFix} onAgain={onAgain} />
     </>
   );
 }

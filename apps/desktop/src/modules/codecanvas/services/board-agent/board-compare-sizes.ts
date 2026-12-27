@@ -1,6 +1,6 @@
 import { VIEWPORT_PRESETS, type DeviceMode } from "@/lib/browser-viewport";
 import { SIZES, type SizedPage } from "@/modules/browser/domain/page-sizes";
-import type { Box, Difference } from "./board-compare";
+import { sayDifference, type Box, type Difference, type SeenPage } from "./board-compare";
 import { partLabel } from "./board-page";
 
 // The page an agent built, at the sizes its design does not show. There is nothing to compare with there, so this
@@ -12,13 +12,15 @@ export const SIZE_NAMES: Record<DeviceMode, string> = { mobile: "Phone", tablet:
 export const sizeOfDesign = (width: number): DeviceMode => (width < 600 ? "mobile" : width < 1100 ? "tablet" : "desktop");
 export const sizesToCheck = (designWidth: number): DeviceMode[] => SIZES.filter((mode) => mode !== sizeOfDesign(designWidth));
 
-/** One size without a design. `page` is null when it could not be read. */
+/** One more size. `page` is null when it could not be read. */
 export interface SizeLook {
   mode: DeviceMode;
   page: SizedPage | null;
   /** Object URLs, from the top down. */
   pictures: string[];
   problems: Difference[];
+  /** Its own design, when it has one: then `problems` is what differs from it. */
+  design?: { page: SeenPage; pictures: string[] };
 }
 
 /** What does not fit, in the words of a difference: the same list, marks and note show both. */
@@ -42,7 +44,9 @@ export interface SizeRow {
   name: string;
   w: number;
   h: number;
-  /** The size of the design. */
+  /** The size the job started with. */
+  own: boolean;
+  /** There is a design to compare with. */
   design: boolean;
   /** False when Lotus could not look at this size. */
   read: boolean;
@@ -56,10 +60,10 @@ export function sizeRows(done: { differences: readonly Difference[]; sizes: read
   const own = sizeOfDesign(design.w);
   const rows = SIZES.flatMap((mode): Omit<SizeRow, "from">[] => {
     const name = SIZE_NAMES[mode];
-    if (mode === own) return [{ mode, name, w: design.w, h: design.h, design: true, read: true, problems: done.differences }];
+    if (mode === own) return [{ mode, name, w: design.w, h: design.h, own: true, design: true, read: true, problems: done.differences }];
     const look = done.sizes.find((it) => it.mode === mode);
-    const { width: w, height: h } = VIEWPORT_PRESETS[mode];
-    return look ? [{ mode, name, w, h, design: false, read: look.page !== null, problems: look.problems }] : [];
+    const { width: w, height } = VIEWPORT_PRESETS[mode];
+    return look ? [{ mode, name, w, h: look.design?.page.view ?? height, own: false, design: look.design !== undefined, read: look.page !== null, problems: look.problems }] : [];
   });
   let next = 1;
   return rows.map((row) => {
@@ -81,7 +85,7 @@ export function saysOf(row: SizeRow): string {
 export const toFix = (row: SizeRow): Difference[] => row.problems.filter((it) => !it.guess || it.asked);
 export const fixCount = (rows: readonly SizeRow[]): number => rows.reduce((sum, row) => sum + toFix(row).length, 0);
 /** Where to look first: the design's own size, when something is wrong there. */
-export const worstSize = (rows: readonly SizeRow[]): DeviceMode | null => (rows.find((row) => row.design && sureOf(row) > 0) ?? rows.find((row) => sureOf(row) > 0) ?? rows.find((row) => row.problems.length > 0))?.mode ?? null;
+export const worstSize = (rows: readonly SizeRow[]): DeviceMode | null => (rows.find((row) => row.own && sureOf(row) > 0) ?? rows.find((row) => sureOf(row) > 0) ?? rows.find((row) => row.problems.length > 0))?.mode ?? null;
 
 /** For the agent that fixes them: one line each. */
-export const sizeLines = (rows: readonly SizeRow[]): string[] => rows.filter((row) => !row.design).flatMap((row) => toFix(row).map((it) => `- at ${row.w} x ${row.h} px: ${it.what}${it.times > 1 ? ` (${it.times} places)` : ""} ${it.says}${it.guess ? ", too wide for what it is" : ""} (\`${it.where ?? ""}\`)`));
+export const sizeLines = (rows: readonly SizeRow[]): string[] => rows.filter((row) => !row.own).flatMap((row) => toFix(row).map((it) => (row.design ? `- at ${row.w} x ${row.h} px: ${sayDifference(it)}` : `- at ${row.w} x ${row.h} px: ${it.what}${it.times > 1 ? ` (${it.times} places)` : ""} ${it.says}${it.guess ? ", too wide for what it is" : ""} (\`${it.where ?? ""}\`)`)));
