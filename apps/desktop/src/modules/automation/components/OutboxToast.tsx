@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, CircleX, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { AutomationClient, AutomationDraft, HeldSend, OutboxOutcome } from "../services/automation-api";
 import { heldLabel, outcomeLabel } from "../services/outbox";
@@ -22,8 +22,9 @@ export function OutboxToast({ client, held, heldItems }: { client: AutomationCli
   const subjects = useRef(new Map<string, string>());
   const seq = useRef(0);
 
-  // Remembered while held: by the time the outcome arrives the item has left every list.
-  useEffect(() => {
+  // Remembered while held: by the time the outcome arrives the item has left every list. Before the
+  // toast is on screen, because the outcome can come right after.
+  useLayoutEffect(() => {
     for (const item of heldItems) subjects.current.set(item.id, item.subject);
   }, [heldItems]);
 
