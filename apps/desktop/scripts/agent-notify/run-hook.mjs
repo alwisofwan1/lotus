@@ -31,7 +31,7 @@ export const DROP_DIR_SOFT_CAP = 1000;
 
 /**
  * @typedef {Object} RunHookResult
- * @property {"ok" | "skipped-empty" | "skipped-full" | "skipped-idle" | "write-failed"} outcome
+ * @property {"ok" | "skipped-empty" | "skipped-full" | "skipped-idle" | "skipped-internal" | "write-failed"} outcome
  * @property {string} [filePath]    Set when outcome is "ok".
  * @property {string} [reason]      Optional human-readable detail.
  */
@@ -76,6 +76,10 @@ export function runHook(ctx) {
   }
 
   const payloadJson = payloadEarly;
+
+  if (agent === "codex" && isCodexMemoryAgent(payloadJson, ctx.cwd, env)) {
+    return { outcome: "skipped-internal", reason: "Codex's own memory agent" };
+  }
 
   const sessionId =
     pickFlag(args, "session-id") ??
@@ -198,6 +202,25 @@ export function runHook(ctx) {
   if (!wrote) return { outcome: "write-failed", reason: "writeDropFileAtomic returned false" };
 
   return { outcome: "ok", filePath };
+}
+
+/**
+ * Is this hook from the agent Codex runs on its own to tidy its memories, not from the user's?
+ *
+ * It runs inside the pane's Codex process, so pane id and pid are the pane's. Seen live 2026-12-28
+ * (0.180.0): its prompt became the pane's headline, and it reports tools but never a `Stop`, so a
+ * pane whose real turn had ended stayed on "running". It works in `<CODEX_HOME>/memories` and has
+ * no transcript; both are asked for, so a session the user opens in that folder still counts.
+ *
+ * @param {unknown} payload
+ * @param {string | undefined} cwd The hook process's folder, which is the agent's.
+ * @param {Record<string, string | undefined>} env
+ * @returns {boolean}
+ */
+function isCodexMemoryAgent(payload, cwd, env) {
+  if (!cwd || extractTranscriptPath(payload)) return false;
+  const home = pickEnv(env, "CODEX_HOME") ?? path.join(pickEnv(env, "HOME") ?? pickEnv(env, "USERPROFILE") ?? "", ".codex");
+  return path.resolve(cwd) === path.resolve(home, "memories");
 }
 
 /**

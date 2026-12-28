@@ -56,6 +56,29 @@ describe("runHook — which agent ran the hook", () => {
   });
 });
 
+describe("runHook — Codex's own memory agent", () => {
+  // Recorded live 2026-12-28: it shares the pane's process, and never sends a Stop.
+  const memory = (over = {}) => baseCtx({
+    args: { agent: "codex", event: "tool-post" },
+    env: { HOME: "/home/dev", LOTUS_PANE_ID: "p" },
+    cwd: "/home/dev/.codex/memories",
+    stdin: JSON.stringify({ session_id: "mem", transcript_path: null, tool_name: "Bash" }),
+    ...over,
+  });
+
+  it("reports nothing for it, wherever CODEX_HOME is", () => {
+    expect(runHook(memory()).outcome).toBe("skipped-internal");
+    expect(runHook(memory({ env: { CODEX_HOME: "/opt/codex" }, cwd: "/opt/codex/memories" })).outcome).toBe("skipped-internal");
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  it("still reports the user's own sessions, also one opened in that folder", () => {
+    expect(runHook(memory({ cwd: "/home/dev/acme-web" })).outcome).toBe("ok");
+    expect(runHook(memory({ stdin: JSON.stringify({ transcript_path: "/home/dev/.codex/sessions/r.jsonl" }) })).outcome).toBe("ok");
+    expect(runHook(memory({ args: { agent: "claude", event: "tool-post" } })).outcome).toBe("ok");
+  });
+});
+
 describe("runHook — pane correlation", () => {
   it("captures LOTUS_PANE_ID from the inherited env so canvas agents correlate by pane, not cwd", () => {
     // Multiple canvas agents share one project cwd — the pane id is the only unambiguous key.

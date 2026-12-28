@@ -5,7 +5,8 @@
  * screen has no entry at all. Three stores do survive a project switch: the PTY pool (which panes have
  * a process), the hook facts (what each pane last reported) and the agents' names.
  *
- * A runner that reports no steps (Codex) never shows as working here. No word is better than a guess.
+ * Claude and Codex both report by hook. A runner that reports no steps never shows as working here:
+ * no word is better than a guess.
  */
 
 import { getPersistentPtySnapshot, listPersistentPtyKeys } from "@/lib/pty-session-pool";
