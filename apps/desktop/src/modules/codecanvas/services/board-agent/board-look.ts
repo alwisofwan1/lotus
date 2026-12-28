@@ -18,6 +18,7 @@ const LOOK_MS = 350;
 const LOOKS = 14;
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+type Seen = NonNullable<ReturnType<typeof readSeen>>;
 export type SizeSeen = Pick<SizeLook, "mode" | "page"> & { pictures: Blob[] };
 /** The same page at another size. One that cannot be read (too long, moved away) does not stop the rest. */
 async function lookAtSize(slot: string, mode: DeviceMode, url: string): Promise<SizeSeen> {
@@ -32,8 +33,8 @@ async function lookAtSize(slot: string, mode: DeviceMode, url: string): Promise<
   return { mode, page: null, pictures: [] };
 }
 
-/** `clear`: its pictures have nothing under the page. Opens `url` in a browser nobody sees, waits until it rests, and measures it; then again at each of `modes`. */
-export async function lookAt(slot: string, url: string, w: number, h: number, modes: readonly DeviceMode[] = [], clear = false): Promise<{ page: SeenPage; pictures: Blob[]; sizes: SizeSeen[] }> {
+/** `hover`: also as if the mouse is on every part. `clear`: its pictures have nothing under the page. Opens `url` in a browser nobody sees, waits until it rests, and measures it; then again at each of `modes`. */
+export async function lookAt(slot: string, url: string, w: number, h: number, modes: readonly DeviceMode[] = [], clear = false, hover = false): Promise<{ page: SeenPage; pictures: Blob[]; hover: Seen | null; sizes: SizeSeen[] }> {
   let loaded = () => {};
   const load = new Promise<boolean>((resolve) => { loaded = () => resolve(true); });
   const ear = onPageEvent("load", slot, (event) => { if (event.phase === "finished") loaded(); });
@@ -55,9 +56,13 @@ export async function lookAt(slot: string, url: string, w: number, h: number, mo
     }
     const seen = readSeen(await readPageProof(slot, [], true, clear ? { ...size, clear } : size));
     if (!seen || seen.pictures.length === 0) throw new Error("The page could not be read.");
+    const over = hover ? await readPageProof(slot, [], true, { ...size, hover: true }).then(readSeen).catch((error: unknown) => {
+      console.warn("[board-compare]", "no reading with the mouse on it", error);
+      return null;
+    }) : null;
     const sizes: SizeSeen[] = [];
     for (const mode of modes) sizes.push(await lookAtSize(slot, mode, seen.page.url));
-    return { ...seen, sizes };
+    return { ...seen, hover: over && over.pictures.length > 0 ? over : null, sizes };
   } finally {
     ear.off();
     await holdBrowserPage(slot, false).catch(() => undefined);

@@ -269,7 +269,7 @@
 .board-compare-name { position: absolute; bottom: 100%; left: 0; display: flex; align-items: baseline; gap: 8px; padding-bottom: 9px; color: color-mix(in oklab, var(--board-ground-ink) 62%, transparent); font: 400 12.5px/1.4 var(--canvas-font-body, system-ui, sans-serif); white-space: nowrap; transform: scale(var(--u)); transform-origin: 0 100%; }
 .board-compare-name b { color: var(--board-ground-ink); font-weight: 500; }
 .board-compare-name small { font-size: inherit; font-variant-numeric: tabular-nums; }
-.board-compare-name span { margin-left: auto; padding-left: 8px; }
+.board-compare-name > i { align-self: center; width: 1px; height: 13px; margin: 0 2px; background: color-mix(in oklab, var(--board-ground-ink) 20%, transparent); }
 .board-compare-name [data-bad] { color: #fbbf24; }
 /* Marks belong to the real page: the design slides over them too. The room outside is for their numbers. */
 .board-compare-marks { position: absolute; inset: 0; pointer-events: none; }

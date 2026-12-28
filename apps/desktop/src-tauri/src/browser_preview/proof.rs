@@ -27,6 +27,8 @@ const SCRIPT: &str = concat!(
     "\n",
     include_str!("../../../scripts/browser/page-parts.js"),
     "\n",
+    include_str!("../../../scripts/browser/page-hover.js"),
+    "\n",
     include_str!("../../../scripts/browser/page-proof.js"),
 );
 
@@ -76,9 +78,9 @@ fn pack(page: &[u8], pdfs: &[Vec<u8>]) -> Result<Vec<u8>, AppError> {
 }
 
 #[cfg(any(target_os = "macos", test))]
-fn read_call(marks: &[Vec<String>], check: bool, parts: bool) -> Result<String, AppError> {
+fn read_call(marks: &[Vec<String>], check: bool, parts: bool, hover: bool) -> Result<String, AppError> {
     let marks = serde_json::to_string(marks).map_err(|err| AppError::Other(err.to_string()))?;
-    Ok(format!("{SCRIPT}\nglobalThis.__lotusProof.read({marks}, {check}, {parts});"))
+    Ok(format!("{SCRIPT}\nglobalThis.__lotusProof.read({marks}, {check}, {parts}, {hover});"))
 }
 
 /// Reads the page without anything Lotus drew on it. `marks`: the selectors of each note's elements.
@@ -101,6 +103,7 @@ pub async fn read_page<R: Runtime>(
     let check = size.is_some_and(|size| size.check);
     let parts = size.is_some_and(|size| size.parts);
     let clear = size.is_some_and(|size| size.clear);
+    let hover = size.is_some_and(|size| size.hover);
     if clear && !knows_clear() {
         return Err(AppError::Other("Taking the paper away needs macOS 14 or newer.".into()));
     }
@@ -108,6 +111,7 @@ pub async fn read_page<R: Runtime>(
         // The human looks at the pictures, so the page is hidden, and a hidden page lays out late.
         super::lifecycle::wake(&webview);
     }
+    let script = read_call(marks, check, parts, hover)?;
     let was = match size {
         Some(size) => fit::fit(&webview, size).await,
         None => None,
@@ -115,7 +119,7 @@ pub async fn read_page<R: Runtime>(
     if check || parts {
         fit::wait_for_images(&webview).await;
     }
-    let answer = read_now(&webview, marks, picture, check, parts, clear).await;
+    let answer = read_now(&webview, picture, clear, script).await;
     if let Some(was) = was {
         fit::put_back(&webview, was).await;
     }
@@ -130,7 +134,7 @@ fn knows_clear() -> bool {
 }
 
 #[cfg(target_os = "macos")]
-async fn read_now<R: Runtime>(webview: &tauri::Webview<R>, marks: &[Vec<String>], picture: bool, check: bool, seen_parts: bool, clear: bool) -> Result<Vec<u8>, AppError> {
+async fn read_now<R: Runtime>(webview: &tauri::Webview<R>, picture: bool, clear: bool, script: String) -> Result<Vec<u8>, AppError> {
     use std::time::Duration;
 
     use block2::RcBlock;
@@ -142,7 +146,6 @@ async fn read_now<R: Runtime>(webview: &tauri::Webview<R>, marks: &[Vec<String>]
     const BUDGET: Duration = Duration::from_secs(8);
     type Answer = Result<(Vec<u8>, Vec<Vec<u8>>), String>;
 
-    let script = read_call(marks, check, seen_parts)?;
     let (tx, rx) = tokio::sync::oneshot::channel::<Answer>();
 
     let said = |error: *mut NSError, otherwise: &str| {
@@ -262,7 +265,7 @@ mod tests {
 
     #[test]
     fn selectors_reach_the_page_as_data() {
-        let call = read_call(&[vec!["\");alert(1)//".to_string()]], false, true).unwrap();
-        assert!(call.ends_with(r#"read([["\");alert(1)//"]], false, true);"#));
+        let call = read_call(&[vec!["\");alert(1)//".to_string()]], false, true, false).unwrap();
+        assert!(call.ends_with(r#"read([["\");alert(1)//"]], false, true, false);"#));
     }
 }

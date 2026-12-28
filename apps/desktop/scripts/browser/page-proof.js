@@ -32,6 +32,7 @@
   let hidden = [];
   const bare = (on) => {
     hold(true);
+    if (!on) globalThis.__lotusHover?.off();
     if (globalThis.__lotusDesign) globalThis.__lotusDesign.run({ do: "original", on, all: true });
     if (on) {
       hidden = [...document.documentElement.children, ...(document.body ? document.body.children : [])].filter((el) => el.__lotusOwn && el.localName !== "lotus-design").map((el) => [el, el.style.getPropertyValue("visibility"), el.style.getPropertyPriority("visibility")]);
@@ -121,11 +122,14 @@
 
   globalThis.__lotusProof = {
     STYLES,
-    /** `fits`: what does not fit at this width (page-fits.js), instead of every element. `parts`: what one sees (page-parts.js). */
-    read(marks, fits, parts) {
+    /** `fits`: what does not fit at this width (page-fits.js), instead of every element. `parts`: what one sees (page-parts.js), with `hover` as if the mouse is on all of it (page-hover.js). */
+    read(marks, fits, parts, hover) {
       bare(true);
       try {
-        if (parts) return JSON.stringify({ ...page(), ...globalThis.__lotusParts() });
+        if (parts) {
+          const over = hover ? globalThis.__lotusHover.on() : {};
+          return JSON.stringify({ ...page(), ...globalThis.__lotusParts(), ...over });
+        }
         if (!fits) return JSON.stringify(digest(marks));
         const now = page();
         return JSON.stringify({ ...now, ...globalThis.__lotusFits(now.width, now.height) });

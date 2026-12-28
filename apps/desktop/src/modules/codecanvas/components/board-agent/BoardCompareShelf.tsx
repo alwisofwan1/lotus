@@ -25,6 +25,7 @@ export function Picture({ side, alt }: { side: { page: { paper: string }; pictur
 
 /** The page at one size, or null when Lotus could not look at it. */
 export function sideOf(result: NonNullable<BoardCompare["shown"]>["result"], row: SizeRow): Pick<Side, "pictures"> & { page: { paper: string; height?: number } } | null {
+  if (row.state === "hover") return result.hover && result.hover.code;
   if (row.own) return { page: { paper: result.code.page.paper }, pictures: result.code.pictures };
   const look = result.sizes.find((it) => it.mode === row.mode);
   return look?.page ? { page: look.page, pictures: look.pictures } : null;
@@ -49,8 +50,10 @@ const SEAT = 46;
  * stage. A long page scrolls on its way: a small one shows its start. Then the one thing to do next.
  */
 export function BoardCompareShelf({ shown, mode, top, open, ref, acts, onFix, onAgain }: { acts: SizeActs; shown: NonNullable<BoardCompare["shown"]>; mode: DeviceMode; top: number; open: boolean; ref: RefObject<HTMLDivElement | null>; onFix: () => void; onAgain: () => void }) {
-  const { rows, result, busy, building, job } = shown;
-  const total = fixCount(rows);
+  const { result, busy, building, job } = shown;
+  const rows = shown.rows.filter((row) => row.state === "rest");
+  const over = shown.rows.find((row) => row.state === "hover");
+  const total = fixCount(shown.rows);
   const now = rows.find((row) => row.mode === mode);
   const stage = acts.stageOf(mode).state;
   const { phase, name } = job.view;
@@ -60,9 +63,11 @@ export function BoardCompareShelf({ shown, mode, top, open, ref, acts, onFix, on
         {rows.map((row, i) => {
           const side = sideOf(result, row);
           const scale = SEAT / Math.max(row.h, row.w * 0.625);
+          // Its dot also stands for the mouse on it.
+          const bad = [row, ...(over?.mode === row.mode ? [over] : [])].filter((it) => it.problems.length > 0);
           const drawn = acts.stageOf(row.mode);
           const fresh = drawn.state === "draw" || drawn.state === "ready";
-          const state = `${busy ? "" : `, ${saysOf(row)}`}${drawn.state === "draw" ? ", design on its way" : drawn.state === "ready" ? ", new design" : ""}`;
+          const state = `${busy ? "" : `, ${saysOf(row)}${bad.some((it) => it === over) ? `, hover ${saysOf(over!)}` : ""}`}${drawn.state === "draw" ? ", design on its way" : drawn.state === "ready" ? ", new design" : ""}`;
           return (
             <button key={row.mode} type="button" className="board-mini" data-mode={row.mode} disabled={!row.read} aria-pressed={row.mode === mode} aria-label={`${row.name} ${row.w}${state}`} title={row.read ? `${row.name} ${row.w}  (${i + 1})` : "Lotus could not check this size"} onClick={() => boardCompareStore.show(job.id, row.mode, null)}>
               <span className="board-mini-seat" style={{ width: row.w * scale, height: row.h * scale, marginTop: SEAT - row.h * scale }}>
@@ -73,7 +78,7 @@ export function BoardCompareShelf({ shown, mode, top, open, ref, acts, onFix, on
                   </span>
                 ) : null}
               </span>
-              <span className="board-mini-name">{fresh ? <i data-new /> : !busy && row.problems.length > 0 ? <i data-guess={sureOf(row) === 0 || undefined} /> : null}{row.name}</span>
+              <span className="board-mini-name">{fresh ? <i data-new /> : !busy && bad.length > 0 ? <i data-guess={bad.every((it) => sureOf(it) === 0) || undefined} /> : null}{row.name}</span>
             </button>
           );
         })}

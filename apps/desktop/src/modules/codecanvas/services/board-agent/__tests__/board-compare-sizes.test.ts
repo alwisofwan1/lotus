@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SizedPage } from "@/modules/browser/domain/page-sizes";
 import { fixAsk } from "../board-compare";
-import { fixCount, saysOf, sizeLines, sizeOfDesign, sizeProblems, sizeRows, sizesToCheck, worstSize, type SizeLook } from "../board-compare-sizes";
+import { fixCount, saysOf, sizeLines, sizeOfDesign, sizeProblems, sizeRows, sizesToCheck, worstRow, type SizeLook } from "../board-compare-sizes";
 
 const page = (more: Partial<SizedPage>): SizedPage => ({ url: "http://localhost:5173/login", width: 820, height: 1180, paper: "", misfits: [], places: [], ...more });
 const box = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
@@ -27,7 +27,7 @@ describe("the sizes without a design", () => {
     // The numbers count on over the sizes: "2" is one thing only.
     expect(rows.map((row) => row.from)).toEqual([1, 1, 2]);
     expect(rows.map(saysOf)).toEqual(["Same as the design", "1 problem", "1 guess"]);
-    expect([worstSize(rows), fixCount(rows)]).toEqual(["tablet", 1]);
+    expect([worstRow(rows)?.mode, fixCount(rows)]).toEqual(["tablet", 1]);
     expect(sizeLines(rows)).toEqual(["- at 820 x 1180 px: Footer is 96 px too wide (`footer. links now`)"]);
     sizes[1].problems[0].asked = true;
     expect(sizeLines(rows)[1]).toBe("- at 1440 x 900 px: Input (2 places) is 1384 px wide, too wide for what it is (`#email, #password`)");

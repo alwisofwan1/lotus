@@ -68,7 +68,7 @@ describe("comparing a page with its design", () => {
     expect(await ended(job.id)).toMatchObject({ state: "done", of: designKey(node), differences: [{ what: "Title text size", says: "is 21, should be 20" }] });
     expect(native.openEmbeddedBrowserPreview.mock.calls.map(([at, bounds]) => [at, bounds.x])).toEqual([["file:///tmp/my%20designs/login.html", -100_000], [url, -100_000]]);
     expect(native.closeEmbeddedBrowserPreview).toHaveBeenCalledTimes(2);
-    expect(renderHook(() => useShownCompare()).result.current).toEqual({ jobId: job.id, mode: "mobile", pick: null });
+    expect(renderHook(() => useShownCompare()).result.current).toEqual({ jobId: job.id, mode: "mobile", state: "rest", pick: null });
 
     // Again: the answer stays on screen until the new one is there.
     boardCompareStore.start("board", job, node, url, null);
@@ -76,11 +76,11 @@ describe("comparing a page with its design", () => {
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
     code.size = 20;
     expect(await ended(job.id)).toMatchObject({ state: "done", differences: [] });
-    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(4);
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(6);
     expect(renderHook(() => useShownCompare()).result.current).toMatchObject({ mode: "desktop" });
 
     boardCompareStore.forget(job.id);
-    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(8);
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(12);
     expect(renderHook(() => useShownCompare()).result.current).toBeNull();
   });
 
@@ -96,6 +96,28 @@ describe("comparing a page with its design", () => {
     expect(await ended(job.id)).toMatchObject({ state: "done", sizes: [{ mode: "tablet", page: null }, { mode: "desktop", problems: [guess] }] });
     boardCompareStore.ask(job.id, "desktop", 0);
     expect(boardCompareStore.get(job.id)).toMatchObject({ sizes: [{}, { problems: [{ asked: true }] }] });
+  });
+
+  it("looks once with the mouse on the page, and shows what it does not change", async () => {
+    code.size = 20;
+    const read = native.readPageProof.getMockImplementation()!;
+    native.readPageProof.mockImplementation(async (slot: string, marks: unknown, picture: boolean, size: { width: number; hover?: boolean }) => (size.hover && slot.endsWith("design") ? bytes(24, "http://127.0.0.1:1/x.html", picture) : read(slot, marks, picture, size)));
+    const job = newJob();
+    boardCompareStore.start("board", job, node, url, null);
+    expect(await ended(job.id)).toMatchObject({ state: "done", differences: [], hover: { mode: "mobile", problems: [{ what: "Title text size", says: "is 20, should be 24" }] } });
+    expect(native.readPageProof.mock.calls.filter((call) => (call[3] as { hover?: boolean }).hover)).toHaveLength(2);
+    expect(renderHook(() => useShownCompare()).result.current).toMatchObject({ mode: "mobile", state: "hover" });
+  });
+
+  it("goes on without the mouse when that cannot be read", async () => {
+    const read = native.readPageProof.getMockImplementation()!;
+    native.readPageProof.mockImplementation(async (...all: unknown[]) => {
+      if ((all[3] as { hover?: boolean }).hover) throw "The page took too long to answer.";
+      return read(...all);
+    });
+    const job = newJob();
+    boardCompareStore.start("board", job, node, url, null);
+    expect(await ended(job.id)).toMatchObject({ state: "done", hover: null, differences: [{}] });
   });
 
   it("compares another size with its own design, and stays there while the agent adds it", async () => {

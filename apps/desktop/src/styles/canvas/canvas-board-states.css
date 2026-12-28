@@ -1,0 +1,15 @@
+/* Compare with the mouse on the page (BoardCompareStates). Loaded after canvas-board-agent.css. */
+.board-compare-states { display: flex; gap: 2px; margin: -6px -9px -6px auto; }
+.board-compare-states button { position: relative; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border: 0; border-radius: 9px; background: none; color: inherit; font: inherit; font-weight: 500; cursor: pointer; transition: color 180ms ease-out; }
+.board-compare-states button:is(:hover, [aria-pressed="true"]):not(:disabled) { color: var(--board-ground-ink); }
+.board-compare-states button[aria-pressed="true"]::after { content: ""; position: absolute; right: 9px; bottom: 0; left: 9px; height: 2px; border-radius: 1px; background: var(--board-ground-ink); }
+.board-compare-states button:focus-visible { outline: 2px solid var(--board-ground-agent); outline-offset: -1px; }
+.board-compare-states button:disabled { opacity: 0.5; cursor: default; }
+.board-compare-states i { width: 6px; height: 6px; border-radius: 50%; background: #fbbf24; }
+.board-compare-hover { position: absolute; inset: 0; opacity: 0; transition: opacity 240ms ease-out; pointer-events: none; }
+.board-compare-hover[data-on] { opacity: 1; }
+.board-compare-pointer { position: absolute; z-index: 1; margin: calc(-2px * var(--p)) 0 0 calc(-4px * var(--p)); fill: #111; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.35)); transform: scale(var(--p)); transform-origin: 0 0; pointer-events: none; }
+.board-compare:not([data-flying]) > .board-compare-pointer { animation: board-compare-pointer 500ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+@keyframes board-compare-pointer { from { opacity: 0; transform: translate(calc(46px * var(--p)), calc(54px * var(--p))) scale(var(--p)); } }
+.codecanvas-shell[data-canvas-motion="off"] .board-compare:not([data-flying]) > .board-compare-pointer { animation: none; }
+@media (prefers-reduced-motion: reduce) { .board-compare:not([data-flying]) > .board-compare-pointer { animation: none; } }

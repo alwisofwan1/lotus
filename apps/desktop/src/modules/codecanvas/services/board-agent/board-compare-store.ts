@@ -5,7 +5,8 @@ import { browserPreviewReachable } from "@/lib/tauri/browser-preview";
 import type { DeviceMode } from "@/lib/browser-viewport";
 import type { BoardJob } from "./board-build";
 import { comparePages, isOtherPage, pathOfPage, type Difference, type SeenPage } from "./board-compare";
-import { sizeOfDesign, sizeProblems, sizeRows, sizesToCheck, worstSize, type SizeLook } from "./board-compare-sizes";
+import { sizeOfDesign, sizeProblems, sizeRows, sizesToCheck, worstRow, type PageState, type SizeLook } from "./board-compare-sizes";
+import { compareHover, type HoverLook } from "./board-compare-hover";
 import { designAddress, inTurn, lookAt } from "./board-look";
 import { nodeRect } from "./board-shapes";
 import type { SizePage } from "./board-size-design";
@@ -24,7 +25,7 @@ export type Compared =
   | { state: "off"; url: string }
   | { state: "problem"; url: string; says: string }
   | Done;
-interface Done { state: "done"; url: string; of: string; differences: Difference[]; design: Side; code: Side; sizes: SizeLook[] }
+interface Done { state: "done"; url: string; of: string; differences: Difference[]; design: Side; code: Side; sizes: SizeLook[]; /** Null when it could not be read. */ hover: HoverLook | null }
 
 /** What was compared: another design since then makes the answer old. */
 export const designKey = (node: Node, others: readonly SizePage[] = []): string => JSON.stringify([node, ...others.map((it) => it.node)].map((it) => {
@@ -34,7 +35,7 @@ export const designKey = (node: Node, others: readonly SizePage[] = []): string 
 
 let results: ReadonlyMap<string, Compared> = new Map();
 /** `pick`: the difference the user looks at, of those at this size. */
-let showing: { jobId: string; mode: DeviceMode; pick: number | null } | null = null;
+let showing: { jobId: string; mode: DeviceMode; state: PageState; pick: number | null } | null = null;
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((listener) => listener());
 const subscribe = (listener: () => void) => {
@@ -43,7 +44,7 @@ const subscribe = (listener: () => void) => {
 };
 /** The answer one can see: also while Lotus compares again. */
 export const doneOf = (it: Compared | null | undefined): Done | undefined => (it?.state === "done" ? it : it?.state === "looking" || it?.state === "building" ? it.was : undefined);
-const picturesOf = (it: Done) => [it.design, it.code, ...it.sizes, ...it.sizes.flatMap((size) => size.design ?? [])].flatMap((side) => side.pictures);
+const picturesOf = (it: Done) => [it.design, it.code, ...it.sizes, ...it.sizes.flatMap((size) => size.design ?? []), ...(it.hover ? [it.hover.design, it.hover.code] : [])].flatMap((side) => side.pictures);
 function put(jobId: string, next: Compared | null) {
   const was = doneOf(results.get(jobId));
   if (was && was !== doneOf(next)) picturesOf(was).forEach((url) => URL.revokeObjectURL(url));
@@ -65,16 +66,18 @@ async function compare(boardId: string, job: BoardJob, node: Node, url: string, 
   const html = String(node.data.text ?? "");
   const rect = nodeRect(node);
   const [w, h] = [Math.round(rect.w), Math.round(rect.h)];
+  // A mouse is for a computer: at the desktop size when it has a design, else at the design's own.
+  const mouse: DeviceMode = others.some((it) => it.mode === "desktop") ? "desktop" : sizeOfDesign(w);
   /** The design and the page at its size, each in its own browser. */
-  const both = async (html: string, w: number, h: number, modes: readonly DeviceMode[]) => {
+  const both = async (html: string, w: number, h: number, modes: readonly DeviceMode[], mode: DeviceMode) => {
     const { address, missing } = await designAddress(boardId, `${job.title} to compare`, html, cwd);
     // Both to their end, also when one fails: the next comparison uses the same two browsers.
-    const [one, two] = await Promise.allSettled([lookAt("board-compare-design", address, w, h), lookAt("board-compare-code", url, w, h, modes)]);
+    const [one, two] = await Promise.allSettled([lookAt("board-compare-design", address, w, h, [], false, mode === mouse), lookAt("board-compare-code", url, w, h, modes, false, mode === mouse)]);
     if (one.status === "rejected") throw one.reason;
     if (two.status === "rejected") throw two.reason;
     return { design: one.value, code: two.value, missing };
   };
-  const { design, code, missing } = await both(html, w, h, sizesToCheck(w).filter((mode) => !others.some((it) => it.mode === mode)));
+  const { design, code, missing } = await both(html, w, h, sizesToCheck(w).filter((mode) => !others.some((it) => it.mode === mode)), sizeOfDesign(w));
   if (!samePath(url, code.page.url)) return { state: "problem", url, says: `${pathOfPage(url)} sent Lotus to ${pathOfPage(code.page.url)}. It may need a sign-in.` };
   if (isOtherPage(design.page, code.page)) return { state: "problem", url, says: `${pathOfPage(url)} shows none of the words of this design. Is the address right?` };
   const urls = (blobs: Blob[]) => blobs.map((blob) => URL.createObjectURL(blob));
@@ -82,12 +85,15 @@ async function compare(boardId: string, job: BoardJob, node: Node, url: string, 
   const more: Array<{ mode: DeviceMode; seen: Awaited<ReturnType<typeof both>> | null }> = [];
   for (const { mode, node: other } of others) {
     const size = nodeRect(other);
-    const seen = await both(String(other.data.text ?? ""), Math.round(size.w), Math.round(size.h), []).catch((error: unknown) => {
+    const seen = await both(String(other.data.text ?? ""), Math.round(size.w), Math.round(size.h), [], mode).catch((error: unknown) => {
       console.warn("[board-compare]", `no comparison at ${mode} size`, error);
       return null;
     });
     more.push({ mode, seen: seen && samePath(url, seen.code.page.url) ? seen : null });
   }
+  const own = { design, code, missing };
+  const at = mouse === sizeOfDesign(w) ? own : more.find((it) => it.mode === mouse)?.seen;
+  const over = at?.design.hover && at.code.hover ? { design: at.design.hover, code: at.code.hover } : null;
   // Object URLs only now: nothing above can fail and leave them behind.
   const sizes = [
     ...code.sizes.map(({ mode, page, pictures }): SizeLook => ({ mode, page, pictures: urls(pictures), problems: page ? sizeProblems(page) : [] })),
@@ -95,7 +101,8 @@ async function compare(boardId: string, job: BoardJob, node: Node, url: string, 
       ? { mode, page: { url, width: seen.code.page.width, height: seen.code.page.height, paper: seen.code.page.paper, misfits: [], places: [] }, pictures: urls(seen.code.pictures), problems: comparePages(seen.design.page, seen.code.page, seen.missing), design: side(seen.design) }
       : { mode, page: null, pictures: [], problems: [] })),
   ];
-  return { state: "done", url, of: designKey(node, others), differences: comparePages(design.page, code.page, missing), design: side(design), code: side(code), sizes };
+  const hover = at && over ? { mode: mouse, design: { page: over.design.page, pictures: urls(over.design.pictures) }, code: { page: over.code.page, pictures: urls(over.code.pictures) }, ...compareHover({ rest: at.design.page, hover: over.design.page }, { rest: at.code.page, hover: over.code.page }, at.missing) } : null;
+  return { state: "done", url, hover, of: designKey(node, others), differences: comparePages(design.page, code.page, missing), design: side(design), code: side(code), sizes };
 }
 
 export const boardCompareStore = {
@@ -119,7 +126,8 @@ export const boardCompareStore = {
       }
       if (next.state === "done") {
         const { w, h } = nodeRect(node);
-        showing = { jobId: job.id, mode: worstSize(sizeRows(next, { w, h })) ?? (showing?.jobId === job.id ? showing.mode : sizeOfDesign(w)), pick: null };
+        const { mode, state } = worstRow(sizeRows(next, { w, h })) ?? (showing?.jobId === job.id ? showing : { mode: sizeOfDesign(w), state: "rest" as const });
+        showing = { jobId: job.id, mode, state, pick: null };
       }
       put(job.id, next);
     });
@@ -133,9 +141,9 @@ export const boardCompareStore = {
   isShown: (): boolean => showing !== null,
   forget: (jobId: string): void => { if (results.has(jobId)) put(jobId, null); },
   /** On the page at this size, with one difference in the light. */
-  show(jobId: string, mode: DeviceMode, pick: number | null): void {
+  show(jobId: string, mode: DeviceMode, pick: number | null, state: PageState = "rest"): void {
     if (!doneOf(results.get(jobId))) return;
-    showing = { jobId, mode, pick };
+    showing = { jobId, mode, state, pick };
     tell();
   },
   /** A guess goes with "Fix all", or no longer. */

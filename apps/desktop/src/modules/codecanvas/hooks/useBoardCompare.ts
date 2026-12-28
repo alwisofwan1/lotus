@@ -8,7 +8,7 @@ import { createAgentMessagingDeps } from "../services/canvas-agent-messaging";
 import { boardThread, savePage } from "../services/board-agent/board-agent-chat";
 import { boardAgentStore } from "../services/board-agent/board-agent-store";
 import { fixAsk } from "../services/board-agent/board-compare";
-import { fixCount, sizeLines, sizeRows } from "../services/board-agent/board-compare-sizes";
+import { fixCount, hoverLines, sizeLines, sizeRows } from "../services/board-agent/board-compare-sizes";
 import { nodeRect } from "../services/board-agent/board-shapes";
 import { boardCompareStore, designKey, doneOf, useCompared, useShownCompare, type Compared } from "../services/board-agent/board-compare-store";
 import { endedJustNow, workAgain, type BoardJobView } from "../services/board-agent/board-job-watch";
@@ -99,7 +99,7 @@ export function useBoardCompare({ boardId, cwd, jobs, nodes }: { boardId: string
     const others = [];
     for (const it of sentPages(job, nodes)) others.push(await file(it.node));
     const { width: w, view: h } = result.design.page;
-    deliverToAgent(job.agentId, fixAsk({ title: job.title, w, h }, (await file(node)).file, result.url, result.differences, sizeLines(rows), others), createAgentMessagingDeps(), agentDeliveryQueue);
+    deliverToAgent(job.agentId, fixAsk({ title: job.title, w, h }, (await file(node)).file, result.url, result.differences, sizeLines(rows), others, hoverLines(rows)), createAgentMessagingDeps(), agentDeliveryQueue);
     workAgain(job.id);
     boardAgentStore.patchJob(boardId, job.id, { since: Date.now(), doneAt: undefined, fixing: count });
     boardCompareStore.forget(job.id);

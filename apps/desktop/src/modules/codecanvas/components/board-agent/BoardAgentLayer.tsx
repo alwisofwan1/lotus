@@ -253,7 +253,7 @@ function Panel({ agent, build, compare, sizes, jobs, onGo, onPoint }: { agent: R
         ) : null}
         {[...turns.filter((turn) => !inJob.has(turn.id)).map((turn) => ({ at: turn.startedAt, turn })), ...jobRows].sort((a, b) => a.at - b.at).map((one) => ("job" in one
           ? <BoardJobCard key={`${one.job.id} ${one.at}`} job={one.job} ask={one.ask} fold={one.fold} compare={compare.of(one.job)} onGo={onGo} onCompare={(url) => compare.start(one.job, url)} onFix={() => void compare.fix(one.job)}
-            shown={compare.shown?.job.id === one.job.id ? compare.shown : null} onShow={(mode, pick) => boardCompareStore.show(one.job.id, mode, pick)} />
+            shown={compare.shown?.job.id === one.job.id ? compare.shown : null} onShow={(mode, pick, state) => boardCompareStore.show(one.job.id, mode, pick, state)} />
           : one.turn.size ? <BoardSizeCard key={one.turn.requestId ?? one.turn.id} turn={{ ...one.turn, size: one.turn.size }} {...sizeCard(one.turn.size)} onReturn={restoreAndReturn} />
           : <BoardAgentTurn key={one.turn.requestId ?? one.turn.id} turn={one.turn} onUndo={undoAndReturn} onReturn={restoreAndReturn} onPeek={peek} onPick={pick} onPoint={onPoint} />
         ))}
