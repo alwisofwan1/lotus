@@ -1,4 +1,4 @@
-import { tauriInvoke } from "@/lib/tauri/runtime";
+import { isTauri, tauriInvoke } from "@/lib/tauri/runtime";
 import type { AgentDefinition, CanvasEdgeRecord, CanvasNodeRecord } from "@/modules/codecanvas/types/canvas";
 import type { AgentRunRecord } from "@/modules/codecanvas/services/agent-run-record";
 import type { CanvasSessionRecord } from "@/modules/codecanvas/services/session-record";
@@ -297,6 +297,21 @@ export function codecanvasListAgentRuns(agentId: string): Promise<AgentRunRecord
 
 export function codecanvasAppendAgentRun(record: AgentRunRecord): Promise<void> {
   return tauriInvoke<void>("codecanvas_append_agent_run", { record });
+}
+
+/** An agent running in the session daemon, whichever project it belongs to. */
+export interface KeptCanvasAgent {
+  paneId: string;
+  nodeId: string;
+  projectId: string;
+  name: string | null;
+  /** What it last reported, also when that was before a restart of Lotus. */
+  turn: string | null;
+  atMs: number | null;
+}
+
+export async function canvasKeptAgents(): Promise<KeptCanvasAgent[]> {
+  return isTauri() ? tauriInvoke<KeptCanvasAgent[]>("canvas_kept_agents") : [];
 }
 
 /** Agent sessions for a project, most recently active first (Session Widget, Slice 01). */

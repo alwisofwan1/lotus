@@ -27,7 +27,7 @@ pub fn default_drop_dir() -> Option<PathBuf> {
 }
 
 /// Maximum age of a drop file we will still emit on startup drain. Files
-/// older than this are considered stale and unlinked.
+/// older than this are considered stale: read for state, never announced.
 pub const DEFAULT_DRAIN_TTL: Duration = Duration::from_secs(5 * 60);
 
 /// What the drainer did with a single file.
@@ -35,7 +35,7 @@ pub const DEFAULT_DRAIN_TTL: Duration = Duration::from_secs(5 * 60);
 pub enum DrainOutcome {
     /// Within TTL — caller should read & emit.
     Emit,
-    /// Past TTL — drainer already unlinked.
+    /// Past TTL — caller should read it for state only and unlink it.
     Stale,
     /// In-progress write (`.tmp`) — skipped, will be picked up by watcher.
     InProgress,
@@ -58,8 +58,10 @@ pub fn ensure_drop_dir<P: AsRef<Path>>(dir: P) -> std::io::Result<()> {
 /// Walk the drop directory once. For each `*.json` file:
 ///
 /// - `Emit` if mtime is within `ttl`. Caller reads + emits.
-/// - `Stale` if older than `ttl`. Drainer has already unlinked.
+/// - `Stale` if older than `ttl`. Caller catches up on it + unlinks.
 /// - `InProgress` for `*.tmp` files (writer hasn't renamed yet).
+///
+/// Oldest first, so a pane ends on its latest report.
 ///
 /// Returns an empty Vec for a non-existent or unreadable dir; logging /
 /// telemetry is the caller's job.
@@ -89,14 +91,9 @@ pub fn drain_pending<P: AsRef<Path>>(dir: P, ttl: Duration, now: SystemTime) -> 
         }
 
         let outcome = classify_age(&path, ttl, now);
-        if matches!(outcome, DrainOutcome::Stale) {
-            // Best-effort unlink. Failures here are tolerated: the next drain
-            // pass will retry, and the watcher won't loop on these because
-            // the same age check runs again.
-            let _ = fs::remove_file(&path);
-        }
         out.push(DrainedFile { path, outcome });
     }
+    out.sort_by_cached_key(|file| fs::metadata(&file.path).and_then(|m| m.modified()).ok());
     out
 }
 
@@ -166,7 +163,7 @@ mod tests {
     }
 
     #[test]
-    fn drain_unlinks_stale_files() {
+    fn drain_leaves_stale_files_to_the_caller() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let stale = write(tmp.path(), "stale.json", "{}");
         let long_ago = SystemTime::now() - Duration::from_secs(60 * 60); // 1h ago
@@ -175,7 +172,7 @@ mod tests {
         let drained = drain_pending(tmp.path(), Duration::from_secs(60), SystemTime::now());
         assert_eq!(drained.len(), 1);
         assert_eq!(drained[0].outcome, DrainOutcome::Stale);
-        assert!(!stale.exists(), "stale file should be unlinked");
+        assert!(stale.exists(), "the caller still has to read it");
     }
 
     #[test]

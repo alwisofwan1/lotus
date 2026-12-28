@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CodeCanvasProjectMeta } from "@/lib/tauri/codecanvas";
+import { canvasKeptAgents, type CodeCanvasProjectMeta } from "@/lib/tauri/codecanvas";
 import { canvasProjectViewStateStore } from "../services/canvas-project-view-state";
+import { rememberKeptAgents } from "../services/kept-agents";
 import { previousProjectId, projectVisits } from "../services/project-visits";
 import { useCanvasHotkeys } from "./useCanvasHotkeys";
 
@@ -28,6 +29,11 @@ export function useCanvasProjectSwitch({ projects, activeProjectId, nodes, selec
     projectVisits.enter(activeProjectId);
     return () => projectVisits.leave(activeProjectId, Date.now());
   }, [activeProjectId]);
+
+  // The agents that went on while Lotus was closed, so the menu knows them before their board is drawn.
+  useEffect(() => {
+    canvasKeptAgents().then(rememberKeptAgents).catch((error: unknown) => console.warn("[project-menu] running agents unknown", error));
+  }, []);
 
   const openProject = useCallback((projectId: string, nodeId?: string) => {
     // A board that was left with another node maximised would cover the agent asked for.

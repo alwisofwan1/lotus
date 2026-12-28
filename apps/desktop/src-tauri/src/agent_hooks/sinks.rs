@@ -99,6 +99,12 @@ impl HookEventSink for MultiSink {
             extra.emit_hook(payload);
         }
     }
+
+    fn catch_up(&self, payload: &DropPayload) {
+        for extra in &self.extras {
+            extra.catch_up(payload);
+        }
+    }
 }
 
 // ─── TranscriptSink ───────────────────────────────────────────────────────────

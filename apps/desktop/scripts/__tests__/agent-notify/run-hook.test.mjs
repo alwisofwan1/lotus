@@ -336,12 +336,17 @@ describe("runHook — guards", () => {
     expect(result.outcome).toBe("ok");
   });
 
-  it("skips write when drop dir exceeds soft cap", () => {
-    for (let i = 0; i < DROP_DIR_SOFT_CAP; i += 1) {
-      fs.writeFileSync(path.join(dir, `existing-${i}.json`), "{}");
-    }
-    const result = runHook(baseCtx());
-    expect(result.outcome).toBe("skipped-full");
+  it("skips write when drop dir exceeds soft cap, a turn's end only at twice that", () => {
+    const fill = (from) => {
+      for (let i = from; i < from + DROP_DIR_SOFT_CAP; i += 1) {
+        fs.writeFileSync(path.join(dir, `existing-${i}.json`), "{}");
+      }
+    };
+    fill(0);
+    expect(runHook(baseCtx({ args: { agent: "claude", event: "tool-pre" } })).outcome).toBe("skipped-full");
+    expect(runHook(baseCtx()).outcome).toBe("ok");
+    fill(DROP_DIR_SOFT_CAP);
+    expect(runHook(baseCtx()).outcome).toBe("skipped-full");
   });
 
   it("returns write-failed when target dir is unwritable", () => {

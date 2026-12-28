@@ -1,6 +1,7 @@
 /**
- * When each project was last left, in this session. It answers two questions the store cannot: did
- * an agent finish after you looked away, and which project does Ctrl+Tab go back to.
+ * When each project was last left. It answers two questions the store cannot: did an agent finish
+ * after you looked away, and which project does Ctrl+Tab go back to. Kept across a restart of Lotus,
+ * because the agents are too.
  */
 import type { CodeCanvasProjectMeta } from "@/lib/tauri/codecanvas";
 import { lastUsedAt } from "./project-order";
@@ -12,18 +13,32 @@ export interface ProjectVisits {
   leftAt(projectId: string): number | undefined;
 }
 
+const STORAGE_KEY = "canvas-projects-left-at";
+
+function stored(): Map<string, number> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+    return new Map(Object.entries(saved ?? {}).filter((entry): entry is [string, number] => typeof entry[1] === "number"));
+  } catch {
+    return new Map();
+  }
+}
+
 export function createProjectVisits(): ProjectVisits {
-  const left = new Map<string, number>();
+  const left = stored();
+  const save = () => {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(left))); } catch {}
+  };
   return {
-    enter: (projectId) => { left.delete(projectId); },
-    leave: (projectId, atMs) => { left.set(projectId, atMs); },
+    enter: (projectId) => { left.delete(projectId); save(); },
+    leave: (projectId, atMs) => { left.set(projectId, atMs); save(); },
     leftAt: (projectId) => left.get(projectId),
   };
 }
 
 export const projectVisits: ProjectVisits = createProjectVisits();
 
-/** The project left last; before any switch in this session, the one used last. */
+/** The project left last; before any switch, the one used last. */
 export function previousProjectId(
   projects: readonly CodeCanvasProjectMeta[],
   activeProjectId: string | null,

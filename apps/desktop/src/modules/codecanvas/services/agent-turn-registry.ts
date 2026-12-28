@@ -51,6 +51,8 @@ export interface AgentTurnRegistry {
   /** When a human last acted on this pane, if ever. */
   answeredAt(paneId: string): number | undefined;
   clear(paneId: string): void;
+  /** Tell the readers to look again: which panes are alive changed, not what one reported. */
+  touch(): void;
   subscribe(listener: AgentTurnListener): () => void;
   /**
    * A counter that advances on every observable change, for `useSyncExternalStore`.
@@ -112,6 +114,7 @@ export function createAgentTurnRegistry(): AgentTurnRegistry {
       const had = facts.delete(paneId) || answered.delete(paneId);
       if (had) emit();
     },
+    touch: emit,
     subscribe(listener) {
       listeners.add(listener);
       return () => {

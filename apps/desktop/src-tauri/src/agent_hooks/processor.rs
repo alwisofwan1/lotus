@@ -42,6 +42,18 @@ pub enum ProcessOutcome {
 pub trait HookEventSink: Send + Sync {
     /// Called once per successfully parsed payload.
     fn emit_hook(&self, payload: &DropPayload);
+
+    /// Called for a payload that is too old to announce, found when Lotus starts. Only for a sink
+    /// that keeps state: nothing may be shown or sent because of it.
+    fn catch_up(&self, _payload: &DropPayload) {}
+}
+
+/// Hand an old drop file to [`HookEventSink::catch_up`] and unlink it.
+pub fn catch_up_drop_file<S: HookEventSink>(path: &Path, sink: &S) {
+    if let Some(payload) = fs::read(path).ok().and_then(|bytes| parse_drop_payload(&bytes).ok()) {
+        sink.catch_up(&payload);
+    }
+    let _ = fs::remove_file(path);
 }
 
 /// Process a single drop file:

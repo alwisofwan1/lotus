@@ -25,7 +25,7 @@ use notify_debouncer_mini::{
 };
 
 use super::drop_dir::{drain_pending, ensure_drop_dir, DrainOutcome, DEFAULT_DRAIN_TTL};
-use super::processor::{process_drop_file, HookEventSink};
+use super::processor::{catch_up_drop_file, process_drop_file, HookEventSink};
 
 /// Debounce window before notify events are flushed. Keeps a burst of writes
 /// from one producer (e.g. multiple `Stop` hooks fired in rapid succession)
@@ -80,12 +80,16 @@ where
     ensure_drop_dir(drop_dir).map_err(AgentHooksWatcherError::Mkdir)?;
 
     // Drain pre-existing files before subscribing so the startup sweep is
-    // deterministic. Files older than DEFAULT_DRAIN_TTL are unlinked
-    // silently; fresh files are processed via the same code path that the
+    // deterministic. Files older than DEFAULT_DRAIN_TTL only update what is
+    // known about their pane and announce nothing; fresh files are processed via the same code path that the
     // watcher uses below.
     for drained in drain_pending(drop_dir, DEFAULT_DRAIN_TTL, SystemTime::now()) {
-        if matches!(drained.outcome, DrainOutcome::Emit) {
-            process_drop_file(&drained.path, sink.as_ref());
+        match drained.outcome {
+            DrainOutcome::Emit => {
+                process_drop_file(&drained.path, sink.as_ref());
+            }
+            DrainOutcome::Stale => catch_up_drop_file(&drained.path, sink.as_ref()),
+            DrainOutcome::InProgress => {}
         }
     }
 

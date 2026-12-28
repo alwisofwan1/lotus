@@ -43,6 +43,8 @@ mod nested_stop;
 /// Blocking `PermissionRequest` hook: a TUI pane's approval answered from the phone.
 pub(crate) mod hook_permission;
 pub(crate) mod fleet_ops;
+pub(crate) mod kept_turns;
+pub use kept_turns::McpTurnSink;
 pub(crate) mod routes;
 
 /// Snapshot of a single Terminal cell. Mirrors `FleetMember` on the TS side so
@@ -266,7 +268,7 @@ pub struct McpIpcState {
     /// Turn state per pane, pushed by agent-CLI stop hooks (LOTUS_PANE_ID correlation) — the
     /// push signal that lets `wait_for_cell_ready` settle instantly instead of discovering
     /// completion via the 180ms output-quiet heuristic. Value: (status, epoch-ms of the event).
-    pane_turns: ParkMutex<HashMap<String, (String, u64)>>,
+    pane_turns: ParkMutex<kept_turns::PaneTurns>,
     /// Verdicts of [`Self::hook_not_from_pane`], keyed by (pane, pane child pid, agent pid), so a
     /// busy agent's tool hooks walk the process table once per [`HOOK_ORIGIN_TTL`], not per event.
     hook_origin_cache: ParkMutex<HookOriginCache>,
@@ -300,7 +302,7 @@ impl Default for McpIpcState {
             window_for_tests: std::sync::atomic::AtomicBool::new(false),
             pending: ParkMutex::new(HashMap::new()),
             dispatch_history: ParkMutex::new(HashMap::new()),
-            pane_turns: ParkMutex::new(HashMap::new()),
+            pane_turns: ParkMutex::default(),
             hook_origin_cache: ParkMutex::new(HashMap::new()),
             pane_sessions: ParkMutex::new(HashMap::new()),
             turn_notify: tokio::sync::Notify::new(),
@@ -330,7 +332,7 @@ impl McpIpcState {
             window_for_tests: std::sync::atomic::AtomicBool::new(false),
             pending: ParkMutex::new(HashMap::new()),
             dispatch_history: ParkMutex::new(HashMap::new()),
-            pane_turns: ParkMutex::new(HashMap::new()),
+            pane_turns: ParkMutex::default(),
             hook_origin_cache: ParkMutex::new(HashMap::new()),
             pane_sessions: ParkMutex::new(HashMap::new()),
             turn_notify: tokio::sync::Notify::new(),
@@ -362,7 +364,7 @@ impl McpIpcState {
             window_for_tests: std::sync::atomic::AtomicBool::new(false),
             pending: ParkMutex::new(HashMap::new()),
             dispatch_history: ParkMutex::new(HashMap::new()),
-            pane_turns: ParkMutex::new(HashMap::new()),
+            pane_turns: ParkMutex::default(),
             hook_origin_cache: ParkMutex::new(HashMap::new()),
             pane_sessions: ParkMutex::new(HashMap::new()),
             turn_notify: tokio::sync::Notify::new(),
@@ -3750,28 +3752,6 @@ struct WaitOutcome {
 /// classifies it, and returns as soon as it hits `ready`/`dialog` or the
 /// deadline expires. Kept free of auth / HTTP concerns so it can be spawned
 /// inside `tokio::spawn` from the batched flow.
-/// Bridges the agent-hooks watcher into the MCP turn-state map: every drop file that carries a
-/// LOTUS_PANE_ID lands here and (a) updates the pane's turn state for the fleet projection and
-/// (b) wakes any in-flight `wait_for_cell_ready` on that pane. Payloads without a pane id
-/// (codespace terminals, external CLIs) are ignored — nothing to correlate.
-pub struct McpTurnSink(pub SharedState);
-
-impl crate::agent_hooks::HookEventSink for McpTurnSink {
-    fn emit_hook(&self, payload: &crate::agent_hooks::DropPayload) {
-        if let Some(pane_id) = payload.pane_id.as_deref() {
-            let agent_pid = payload.agent_pid.and_then(|pid| u32::try_from(pid).ok());
-            if !self
-                .0
-                .hook_belongs_to_pane(pane_id, agent_pid, payload.session_id.as_deref())
-            {
-                return;
-            }
-            self.0
-                .record_hook_turn(pane_id, &payload.status, payload.timestamp.max(0) as u64);
-        }
-    }
-}
-
 /// Hook-driven wake for `wait_for_cell_ready`: a stop-hook idle event for `pane_id` that lands
 /// AFTER the wait started settles the wait instantly (push), instead of the 180ms output-quiet
 /// heuristic discovering it a poll-cycle later. Events older than `since_ms` are ignored — a

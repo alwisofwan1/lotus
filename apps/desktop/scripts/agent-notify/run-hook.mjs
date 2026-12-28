@@ -184,7 +184,10 @@ export function runHook(ctx) {
 
   // Size guard: skip writes when the dir is already past its soft cap.
   // Counting stops at the cap so this stays O(cap) in the worst case.
-  if (countFilesAtMost(dropDir, DROP_DIR_SOFT_CAP) >= DROP_DIR_SOFT_CAP) {
+  // With Lotus closed nobody empties the dir, and a busy agent fills it with tool events: how its turn
+  // ended must still fit.
+  const cap = status === "running" ? DROP_DIR_SOFT_CAP : DROP_DIR_SOFT_CAP * 2;
+  if (countFilesAtMost(dropDir, cap) >= cap) {
     return { outcome: "skipped-full", reason: "drop directory full" };
   }
 

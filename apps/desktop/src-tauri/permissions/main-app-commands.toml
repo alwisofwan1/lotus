@@ -449,6 +449,7 @@ commands.allow = [
   "bridge_push_canvas_fleet_snapshot",
   "bridge_forget_canvas_cell",
   "canvas_pane_turns",
+  "canvas_kept_agents",
   "bridge_push_swarm_fleet_snapshot",
   "bridge_resolve_mcp_request",
   "bridge_mcp_health",

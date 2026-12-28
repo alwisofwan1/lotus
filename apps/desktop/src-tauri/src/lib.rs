@@ -4706,6 +4706,25 @@ pub mod commands {
         Ok(state.pane_turns_for(&pane_ids))
     }
 
+    /// The agents still running in the session daemon, of every project, with their name and last
+    /// turn. After a restart or a reload this is the only way to know them before their board is drawn.
+    #[tauri::command]
+    pub async fn canvas_kept_agents(
+        app: tauri::AppHandle,
+        state: State<'_, McpIpcSharedState>,
+    ) -> Result<Vec<mcp_ipc::kept_turns::KeptAgent>, AppError> {
+        let state = McpIpcSharedState::clone(&state);
+        tauri::async_runtime::spawn_blocking(move || {
+            let live = mcp_ipc::kept_turns::live_panes().map_err(AppError::Io)?;
+            let store = codecanvas_store::open_app_store(&app).map_err(|err| AppError::Other(err.to_string()))?;
+            Ok(mcp_ipc::kept_turns::kept_agents(&state, &live, |project_id| {
+                codecanvas_store::load_project(&store, project_id).ok().flatten().map(|project| project.nodes)
+            }))
+        })
+        .await
+        .map_err(|err| AppError::Other(err.to_string()))?
+    }
+
     /// Swarm pushes its active team members here. Combined with codespace/canvas
     /// fleets in lotus_list_fleet. Push an empty vec on unmount to clear this
     /// window's swarm slice. Scoped by the invoking window's label.
@@ -6896,6 +6915,8 @@ pub fn run() {
             let hook_sink_for_api: std::sync::Arc<dyn agent_hooks::HookEventSink> =
                 std::sync::Arc::clone(&hook_sink) as std::sync::Arc<dyn agent_hooks::HookEventSink>;
 
+            // Before the watcher: the reports it finds are newer than what the last run knew.
+            mcp_state_for_api.restore_pane_turns(paths::lotus_state_dir().join("pane-turns.json"));
             match agent_hooks::default_drop_dir() {
                 Some(drop_dir) => {
                     match agent_hooks::spawn_watcher(&drop_dir, std::sync::Arc::clone(&hook_sink)) {
@@ -7662,6 +7683,7 @@ pub fn run() {
             commands::bridge_push_canvas_fleet_snapshot,
             commands::bridge_forget_canvas_cell,
             commands::canvas_pane_turns,
+            commands::canvas_kept_agents,
             commands::bridge_push_swarm_fleet_snapshot,
             commands::bridge_resolve_mcp_request,
             commands::bridge_mcp_health,

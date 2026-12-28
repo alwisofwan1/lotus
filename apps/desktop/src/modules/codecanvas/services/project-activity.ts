@@ -3,7 +3,8 @@
  *
  * `agentStatusRegistry` cannot answer this: a node leaves it on unmount, so a project that is not on
  * screen has no entry at all. Three stores do survive a project switch: the PTY pool (which panes have
- * a process), the hook facts (what each pane last reported) and the agents' names.
+ * a process), the hook facts (what each pane last reported) and the agents' names. After a restart of
+ * Lotus `kept-agents` fills them for the boards that are not drawn yet.
  *
  * Claude and Codex both report by hook. A runner that reports no steps never shows as working here:
  * no word is better than a guess.
@@ -14,6 +15,7 @@ import { agentIdentityRegistry, type AgentIdentityRegistry } from "./agent-ident
 import { resolveAgentStatus } from "./agent-status-resolve";
 import { agentTurnRegistry, type AgentTurnRegistry } from "./agent-turn-registry";
 import { projectIdFromCanvasPaneId } from "./canvas-runtime-scope";
+import { keptPaneIds } from "./kept-agents";
 import { projectVisits, type ProjectVisits } from "./project-visits";
 
 export interface ProjectAgent {
@@ -33,7 +35,7 @@ export interface ProjectActivity {
 
 /** The canvas panes that have a live process right now. */
 export function livePaneIds(): string[] {
-  return listPersistentPtyKeys().filter((key) => getPersistentPtySnapshot(key)?.ended === false);
+  return [...listPersistentPtyKeys().filter((key) => getPersistentPtySnapshot(key)?.ended === false), ...keptPaneIds()];
 }
 
 export interface ProjectActivitySources {
