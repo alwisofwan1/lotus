@@ -44,6 +44,8 @@ mod nested_stop;
 pub(crate) mod hook_permission;
 pub(crate) mod fleet_ops;
 pub(crate) mod kept_turns;
+#[cfg(unix)]
+pub(crate) mod remote_turns;
 pub use kept_turns::McpTurnSink;
 pub(crate) mod routes;
 

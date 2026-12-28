@@ -635,11 +635,7 @@ pub mod commands {
         let Some(found) = transport.forward_sessiond(target)? else {
             return Ok(None);
         };
-        let machine = format!(
-            "{}:{}",
-            crate::cli_tools::format_ssh_target(target)?,
-            target.port.unwrap_or(22)
-        );
+        let machine = mcp_ipc::remote_turns::machine_key(target)?;
         pty::remote::remember_target(&machine, target);
         let source_app = app.clone();
         let source_target = target.clone();
@@ -4718,7 +4714,39 @@ pub mod commands {
             let live = mcp_ipc::kept_turns::live_panes().map_err(AppError::Io)?;
             let store = codecanvas_store::open_app_store(&app).map_err(|err| AppError::Other(err.to_string()))?;
             Ok(mcp_ipc::kept_turns::kept_agents(&state, &live, |project_id| {
-                codecanvas_store::load_project(&store, project_id).ok().flatten().map(|project| project.nodes)
+                let project = codecanvas_store::load_project(&store, project_id).ok().flatten()?;
+                #[cfg(unix)]
+                return Some(mcp_ipc::remote_turns::board_on(project, None));
+                #[cfg(not(unix))]
+                Some(mcp_ipc::kept_turns::Board { nodes: project.nodes, here: true })
+            }))
+        })
+        .await
+        .map_err(|err| AppError::Other(err.to_string()))?
+    }
+
+    /// The same for the machines projects live on, one entry per machine that answered. `connect`
+    /// first reaches the machines this desktop left agents on; without it only open links are asked.
+    #[cfg(unix)]
+    #[tauri::command]
+    pub async fn canvas_remote_agents(
+        app: tauri::AppHandle,
+        connect: bool,
+        state: State<'_, McpIpcSharedState>,
+    ) -> Result<Vec<mcp_ipc::remote_turns::MachineAgents>, AppError> {
+        let state = McpIpcSharedState::clone(&state);
+        tauri::async_runtime::spawn_blocking(move || {
+            if connect {
+                for (machine, target) in pty::remote::machines_to_sweep() {
+                    if let Err(err) = remote_machine(&app, &target) {
+                        eprintln!("[sessiond] {machine}: its agents are unknown for now: {err}");
+                    }
+                }
+            }
+            let store = codecanvas_store::open_app_store(&app).map_err(|err| AppError::Other(err.to_string()))?;
+            let transport = app.state::<remote_transport::RemoteTransport>();
+            Ok(mcp_ipc::remote_turns::remote_agents(&state, &transport, |project_id| {
+                codecanvas_store::load_project(&store, project_id).ok().flatten()
             }))
         })
         .await
@@ -7684,6 +7712,8 @@ pub fn run() {
             commands::bridge_forget_canvas_cell,
             commands::canvas_pane_turns,
             commands::canvas_kept_agents,
+            #[cfg(unix)]
+            commands::canvas_remote_agents,
             commands::bridge_push_swarm_fleet_snapshot,
             commands::bridge_resolve_mcp_request,
             commands::bridge_mcp_health,

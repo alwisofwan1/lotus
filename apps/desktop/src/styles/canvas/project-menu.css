@@ -78,7 +78,8 @@
 .canvas-project-dot[data-tone="finished"] { background: var(--canvas-status-completed); box-shadow: none; }
 .canvas-project-dot[data-tone="needs-you"] { background: var(--canvas-status-blocked); box-shadow: none; }
 
-/* × takes the status text's place on hover, or when Tab reaches it. Opacity, so Tab can land on it. */
+/* × takes the status text's place on hover, or when Tab reaches it. Opacity, so Tab can land on it;
+   on the text too, because WebKit repainted only the ×'s part of it when `visibility` came back. */
 .canvas-project-row-close {
   position: absolute;
   right: 4px;
@@ -93,7 +94,7 @@
 }
 .canvas-project-row:hover .canvas-project-row-close, .canvas-project-row-close:focus-visible { opacity: 1; }
 .canvas-project-row-close:hover { background: var(--cc-pop-hover); color: var(--cc-chrome-ink); }
-.canvas-project-row:is(:hover, :has(.canvas-project-row-close:focus-visible)) .canvas-project-row-status { visibility: hidden; }
+.canvas-project-row:is(:hover, :has(.canvas-project-row-close:focus-visible)) .canvas-project-row-status { opacity: 0; }
 
 .canvas-project-confirm { padding: 8px 10px 10px; border-radius: 8px; background: color-mix(in oklab, var(--canvas-text) 7%, transparent); }
 .canvas-project-head > .canvas-project-confirm { flex: 1; }

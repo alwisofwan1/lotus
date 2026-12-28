@@ -151,7 +151,7 @@ fn find_pane_session<'a>(
 
 /// Started by this Lotus: tag `origin: desktop` (never the machine host's own) and this app's
 /// `client` id (never another Lotus sharing the machine: dev vs release, another computer).
-fn is_ours(s: &SessionInfo, client: &str) -> bool {
+pub(crate) fn is_ours(s: &SessionInfo, client: &str) -> bool {
     let Some(tag) = s
         .tag
         .as_deref()

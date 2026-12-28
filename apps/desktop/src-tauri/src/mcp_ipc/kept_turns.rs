@@ -77,7 +77,7 @@ impl PaneTurns {
     }
 
     /// An old report, read after a restart: newer than what is known, or nothing.
-    fn catch_up(&mut self, pane_id: &str, turn: &str, at_ms: u64) {
+    pub(super) fn catch_up(&mut self, pane_id: &str, turn: &str, at_ms: u64) {
         let known = self.unconfirmed.get(pane_id).map(|k| k.at_ms);
         if known.is_some_and(|at| at > at_ms) || self.facts.contains_key(pane_id) {
             return;
@@ -87,18 +87,24 @@ impl PaneTurns {
     }
 
     /// Takes over the facts of panes that still run the process they are about (`live` = pane id
-    /// and when its process started) and forgets the rest. Returns what became known.
-    fn confirm(&mut self, live: &HashMap<String, u64>) -> Vec<(String, String, u64)> {
+    /// and when its process started) and forgets the others `asked` covers; a pane of a machine that
+    /// was not asked keeps waiting. Returns what became known.
+    fn confirm(&mut self, live: &HashMap<String, u64>, asked: impl Fn(&str) -> bool) -> Vec<(String, String, u64)> {
         let mut known = Vec::new();
+        let before = self.unconfirmed.len();
         for (pane, kept) in std::mem::take(&mut self.unconfirmed) {
             if live.get(&pane).is_some_and(|started| *started <= kept.at_ms) {
                 self.facts.insert(pane.clone(), (kept.turn.clone(), kept.at_ms));
                 known.push((pane, kept.turn, kept.at_ms));
-            } else {
+            } else if live.contains_key(&pane) || asked(&pane) {
                 self.owners.remove(&pane);
+            } else {
+                self.unconfirmed.insert(pane, kept);
             }
         }
-        self.save();
+        if self.unconfirmed.len() != before {
+            self.save();
+        }
         known
     }
 
@@ -166,7 +172,14 @@ impl HookEventSink for McpTurnSink {
     }
 }
 
-/// An agent of a Canvas Project that is running in the session daemon.
+/// What the store says about a pane's project.
+pub struct Board {
+    pub nodes: Value,
+    /// Its agents run on the machine whose sessions are being looked at.
+    pub here: bool,
+}
+
+/// An agent of a Canvas Project that is running in a session daemon.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct KeptAgent {
@@ -179,23 +192,26 @@ pub struct KeptAgent {
 }
 
 /// The agents that are still running, of every project, drawn or not. `live` = pane id and when its
-/// process started; `nodes_of` = the saved nodes of a project.
+/// process started, on one machine; `board_of` = a project's saved board.
 pub fn kept_agents(
     state: &McpIpcState,
     live: &HashMap<String, u64>,
-    mut nodes_of: impl FnMut(&str) -> Option<Value>,
+    board_of: impl Fn(&str) -> Option<Board>,
 ) -> Vec<KeptAgent> {
-    for (pane_id, turn, at_ms) in state.pane_turns.lock().confirm(live) {
+    let project_of = |pane_id: &str| Some(pane_id.strip_prefix("canvas:")?.split_once(':')?.0.to_string());
+    let asked = |pane_id: &str| project_of(pane_id).and_then(|id| board_of(&id)).is_some_and(|board| board.here);
+    let confirmed = state.pane_turns.lock().confirm(live, asked);
+    for (pane_id, turn, at_ms) in confirmed {
         let fact = serde_json::json!({ "paneId": pane_id, "turn": turn, "atMs": at_ms });
         let _ = state.emit_to_frontend("mcp://pane-turn", fact);
     }
-    let mut boards: HashMap<String, Option<Value>> = HashMap::new();
+    let mut boards: HashMap<String, Option<Board>> = HashMap::new();
     let mut agents: Vec<KeptAgent> = live
         .keys()
         .filter_map(|pane_id| {
             let (project_id, node_id) = pane_id.strip_prefix("canvas:")?.split_once(':')?;
-            let nodes = boards.entry(project_id.to_string()).or_insert_with(|| nodes_of(project_id));
-            let node = nodes.as_ref()?.as_array()?.iter().find(|node| node["id"] == node_id)?;
+            let board = boards.entry(project_id.to_string()).or_insert_with(|| board_of(project_id));
+            let node = board.as_ref()?.nodes.as_array()?.iter().find(|node| node["id"] == node_id)?;
             if !matches!(node["type"].as_str(), Some("agent" | "critic")) {
                 return None;
             }

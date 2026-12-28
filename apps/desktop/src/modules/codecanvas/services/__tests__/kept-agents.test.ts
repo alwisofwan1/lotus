@@ -46,6 +46,20 @@ describe("agents kept across a restart of Lotus", () => {
     expect(livePaneIds()).toEqual([]);
   });
 
+  it("drops an agent its machine no longer lists, and leaves the other machines alone", () => {
+    rememberKeptAgents([agent]);
+    rememberKeptAgents([{ ...agent, paneId: "canvas:p3:n7" }], "dev@vps:22");
+    rememberKeptAgents([], "dev@vps:22");
+    expect(livePaneIds()).toEqual([PANE]);
+  });
+
+  it("does not repaint the menu when a poll brings nothing new", () => {
+    rememberKeptAgents([{ ...agent, atMs: now }], "dev@vps:22");
+    const version = agentTurnRegistry.version();
+    rememberKeptAgents([{ ...agent, atMs: now }], "dev@vps:22");
+    expect(agentTurnRegistry.version()).toBe(version);
+  });
+
   it("does not overwrite the name a drawn board gave", () => {
     agentIdentityRegistry.record(PANE, { name: "Mira", nodeId: "n1", projectId: "p2" });
     rememberKeptAgents([agent]);

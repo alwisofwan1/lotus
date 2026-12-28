@@ -8,7 +8,7 @@
 //!
 //! **What it can and cannot carry.** It reports *that* something happened — the event — and lets the
 //! desktop derive status and title from it (`api_server::handlers::hooks::fill_derived_fields`). It
-//! does **not** parse Claude's own hook JSON on stdin: doing that without `jq` is not worth the
+//! does **not** parse Claude's own hook JSON on stdin (it only looks up a notification's type): doing that without `jq` is not worth the
 //! shell, and with `jq` it would be a new requirement. So a remote agent gets headline, turn status
 //! and needs-you; what it does not yet get is the message body and tool detail, which the node
 //! producer extracts from that stdin. That is a known, bounded gap, not an oversight.
@@ -32,49 +32,16 @@ pub fn remote_hook_path_for(home: &str) -> String {
 
 /// The hook script itself.
 ///
-/// Three guards before anything else, and each is a real case rather than defensive noise:
-/// without `LOTUS_PANE_ID` the report could not be attributed to a pane; without the port or key
-/// there is nowhere to send it and nothing to authenticate with. A session started by hand over
+/// Three guards, and each is a real case rather than defensive noise: without `LOTUS_PANE_ID` the
+/// report could not be attributed to a pane; without the port or key there is nowhere to send it and
+/// nothing to authenticate with. What a pane last reported is also left on its machine, for
+/// `mcp_ipc::remote_turns`: the way home is only open while the project is on screen. A session started by hand over
 /// plain `ssh` has none of them and must stay silent rather than error.
 ///
 /// It always exits 0. A hook that fails the agent it is reporting on would be worse than a hook
 /// that says nothing — the local producer holds the same contract.
 pub fn build_remote_hook_script() -> String {
-    // `cat >/dev/null` drains Claude's JSON on stdin. It is not parsed (see the module docs), but
-    // leaving it unread risks the CLI seeing a broken pipe on a hook it just invoked.
-    r#"#!/bin/sh
-# Lotus remote agent hook — reports a turn to the desktop that started this agent.
-# Installed by Lotus. Safe to delete: the agent runs fine without it, just silently.
-[ -n "$LOTUS_PANE_ID" ] || exit 0
-[ -n "$LOTUS_API_PORT" ] || exit 0
-[ -n "$LOTUS_API_KEY" ] || exit 0
-
-_lotus_event="${1:-stop}"
-_lotus_now="$(date +%s)000"
-cat >/dev/null 2>&1
-
-# JSON-escape: backslash first, then quote, or the escapes escape each other.
-_lotus_json() {
-  printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr -d '\n'
-}
-
-_lotus_payload=$(printf '{"version":1,"agentType":"claude","event":"%s","status":"","title":"","body":"","userPrompt":"","cwd":"%s","pid":%s,"agentPid":%s,"timestamp":%s,"paneId":"%s"}' \
-  "$(_lotus_json "$_lotus_event")" \
-  "$(_lotus_json "$PWD")" \
-  "$$" \
-  "${PPID:-0}" \
-  "$_lotus_now" \
-  "$(_lotus_json "$LOTUS_PANE_ID")")
-
-printf '%s' "$_lotus_payload" | curl -s -m 3 -X POST \
-  "http://127.0.0.1:$LOTUS_API_PORT/api/hook/drop" \
-  -H "Authorization: Bearer $LOTUS_API_KEY" \
-  -H "Content-Type: application/json" \
-  --data-binary @- >/dev/null 2>&1
-
-exit 0
-"#
-    .to_string()
+    include_str!("remote_hook.sh").to_string()
 }
 
 /// Which Claude hook events the remote script is wired to, and the event name it reports for each.

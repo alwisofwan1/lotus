@@ -314,6 +314,14 @@ export async function canvasKeptAgents(): Promise<KeptCanvasAgent[]> {
   return isTauri() ? tauriInvoke<KeptCanvasAgent[]>("canvas_kept_agents") : [];
 }
 
+/**
+ * The same for other machines, one entry per machine that answered: a missing machine is unknown, not
+ * empty. `connect` first reaches the machines this desktop left agents on.
+ */
+export async function canvasRemoteAgents(connect: boolean): Promise<{ machine: string; agents: KeptCanvasAgent[] }[]> {
+  return isTauri() ? tauriInvoke("canvas_remote_agents", { connect }) : [];
+}
+
 /** Agent sessions for a project, most recently active first (Session Widget, Slice 01). */
 export function codecanvasListSessions(projectId: string): Promise<CanvasSessionRecord[]> {
   return tauriInvoke<CanvasSessionRecord[]>("codecanvas_list_sessions", { projectId });

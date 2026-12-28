@@ -16,8 +16,13 @@ fn live(started: u64) -> HashMap<String, u64> {
     HashMap::from([(PANE.to_string(), started)])
 }
 
-fn board(project: &str) -> Option<Value> {
-    (project == "cp_1").then(|| json!([{ "id": "n1", "type": "agent", "name": "Nia" }, { "id": "t1", "type": "terminal" }]))
+fn board(project: &str) -> Option<Board> {
+    let nodes = json!([{ "id": "n1", "type": "agent", "name": "Nia" }, { "id": "t1", "type": "terminal" }]);
+    (project == "cp_1").then_some(Board { nodes, here: true })
+}
+
+fn board_elsewhere(project: &str) -> Option<Board> {
+    board(project).map(|board| Board { here: false, ..board })
 }
 
 /// A report written `age_ms` ago, as the hook script leaves it.
@@ -57,6 +62,17 @@ fn a_fact_about_an_earlier_process_or_a_dead_pane_is_forgotten() {
         kept_agents(&state, &live(100), board);
         assert_eq!(state.pane_turn(PANE), None);
     }
+}
+
+#[test]
+fn a_fact_about_a_machine_that_was_not_asked_keeps_waiting() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("pane-turns.json");
+    restarted(&file).record_hook_turn(PANE, "running", 500);
+    let state = restarted(&file);
+    kept_agents(&state, &HashMap::new(), board_elsewhere);
+    kept_agents(&state, &live(100), board);
+    assert_eq!(state.pane_turn(PANE), Some(("running".into(), 500)));
 }
 
 #[test]
