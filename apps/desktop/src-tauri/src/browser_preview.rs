@@ -207,6 +207,18 @@ pub fn open_embedded_browser_preview<R: Runtime>(
                 );
                 return false;
             }
+            if let Some(shift) = crate::browser_find::tab_key(url) {
+                // The keyboard leaves the page: what comes next is typed into another project or pane.
+                if let Some(main) = annotation_app.get_webview(&annotation_window_label) {
+                    let _ = main.set_focus();
+                }
+                let _ = annotation_app.emit_to(
+                    &annotation_window_label,
+                    crate::browser_find::BROWSER_TAB_KEY_EVENT,
+                    serde_json::json!({ "shift": shift }),
+                );
+                return false;
+            }
             if crate::browser_find::is_find_key(url) {
                 // The keyboard goes to the app, where the find field opens.
                 if let Some(main) = annotation_app.get_webview(&annotation_window_label) {

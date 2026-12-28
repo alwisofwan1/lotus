@@ -1,6 +1,7 @@
 import { act, fireEvent, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CodeCanvasProjectMeta } from "@/lib/tauri/codecanvas";
+import { pressBrowserTabKey } from "@/lib/browser-tab-key";
 import { useCanvasProjectSwitch } from "../useCanvasProjectSwitch";
 
 const proj = (id: string, lastOpenedAt: number): CodeCanvasProjectMeta =>
@@ -52,5 +53,17 @@ describe("useCanvasProjectSwitch", () => {
     expect(behind).not.toHaveBeenCalled();
     field.remove();
     view.unmount();
+  });
+
+  it.each(["MacIntel", "Win32"])("answers Ctrl+Tab from a browser page and from the code editor on %s", async (os) => {
+    platform(os);
+    const { selectProject } = setup();
+    await act(async () => pressBrowserTabKey(false));
+    const editor = document.body.appendChild(document.createElement("div"));
+    editor.className = "monaco-editor";
+    const input = editor.appendChild(document.createElement("textarea"));
+    await act(async () => { fireEvent.keyDown(input, { key: "Tab", code: "Tab", ctrlKey: true }); });
+    editor.remove();
+    expect(selectProject.mock.calls.map(([id]) => id)).toEqual(["b", "a"]);
   });
 });

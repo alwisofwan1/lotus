@@ -8,6 +8,7 @@ import { countUnsavedEditorFiles, onUnsavedEditorFilesChange } from "@/modules/c
 import { discardEditorBackups, startEditorBackups } from "@/modules/codespace/services/editor-backups";
 import { installNativeClipboardShim } from "@/lib/native-clipboard-shim";
 import { installCspViolationLog } from "@/lib/csp-violation-log";
+import { installBrowserTabKey } from "@/lib/browser-tab-key";
 import { WindowChrome } from "@/components/chrome/WindowChrome";
 import { WindowsTitleBar } from "@/components/chrome/WindowsTitleBar";
 // Imported by path rather than through the barrel for the same reason as MusicMiniPlayer below:
@@ -100,6 +101,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => installNativeClipboardShim(), []);
   // The production CSP blocks silently; each blocked load goes to `csp-violations.log`.
   useEffect(() => installCspViolationLog(), []);
+  useEffect(() => installBrowserTabKey(), []);
 
   const isHome = pathname === "/";
   const router = useRouter();

@@ -392,8 +392,10 @@ export function shouldDispatchCanvasHotkeyCommand(
   if (isGlobalCanvasHotkeyCommand(command)) return true;
   // In Code the editor owns every chord (⌘K is its chord prefix, ⌘G find next, ⌥⌘↑ add cursor, ⌘. quick
   // fix) except the Dock's own: Monaco has no ⌘B Bold, and the Dock must stay closable from the editor.
+  // Nor has it a Ctrl+Tab; another chord the user gave that command stays Monaco's.
   if (target.codeEditor && !target.terminal) {
-    return command === "toggle-dock" || command === "widen-dock";
+    return command === "toggle-dock" || command === "widen-dock"
+      || (command === "previous-project" && /^(?:ctrl|mod)\+tab$/.test(chord));
   }
   if (EDITING_OWNED_COMMANDS.has(command) && (target.editable || target.terminal)) return false;
   if (TEXT_EDITOR_OWNED_COMMANDS.has(command) && target.editable && !target.terminal) return false;

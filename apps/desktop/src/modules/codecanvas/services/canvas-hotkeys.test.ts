@@ -192,6 +192,12 @@ describe("shouldDispatchCanvasHotkeyCommand", () => {
       expect(shouldDispatchCanvasHotkeyCommand("exit-layer", "escape", { editable: false, terminal: false })).toBe(true);
     });
 
+    it("switches project on Ctrl+Tab, but not on a chord of Monaco's own", () => {
+      expect(shouldDispatchCanvasHotkeyCommand("previous-project", "ctrl+tab", monaco)).toBe(true);
+      expect(shouldDispatchCanvasHotkeyCommand("previous-project", "mod+tab", monaco)).toBe(true);
+      expect(shouldDispatchCanvasHotkeyCommand("previous-project", "mod+p", monaco)).toBe(false);
+    });
+
     it("hands every other canvas chord to Monaco (board focus moves, group, palette)", () => {
       expect(shouldDispatchCanvasHotkeyCommand("focus-dir-up", "mod+alt+arrowup", monaco)).toBe(false);
       expect(shouldDispatchCanvasHotkeyCommand("focus-dir-down", "mod+alt+arrowdown", monaco)).toBe(false);

@@ -21,13 +21,16 @@ const MAX_QUERY_CHARS: usize = 200;
 /// ⌘F (Ctrl+F off macOS) pressed while the page has the keyboard: the page cannot reach the
 /// app's own key handler, so it says so through the navigation hook, which cancels the load.
 /// ⌥⌘I (Ctrl+Shift+I off macOS) asks for the Web Inspector the same way. `code`, not `key`:
-/// ⌥ turns the I into another character on a Mac.
+/// ⌥ turns the I into another character on a Mac. Ctrl+Tab goes to the app too; only the human's
+/// own (`isTrusted`), so an agent working in a page cannot switch what is on screen.
 pub(crate) const FIND_KEY_SCRIPT: &str = "(function(){try{if(window.top!==window)return;\
 document.addEventListener('keydown',function(e){\
 if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&!e.altKey&&(e.key==='f'||e.key==='F')){\
 e.preventDefault();e.stopPropagation();location.href='lotus-browser-annotation://find';return;}\
 if(e.code==='KeyI'&&((e.metaKey&&e.altKey&&!e.ctrlKey)||(e.ctrlKey&&e.shiftKey&&!e.metaKey&&!e.altKey))){\
 e.preventDefault();e.stopPropagation();location.href='lotus-browser-annotation://inspect';return;}\
+if(e.key==='Tab'&&e.ctrlKey&&!e.metaKey&&!e.altKey&&e.isTrusted){\
+e.preventDefault();e.stopPropagation();location.href='lotus-browser-annotation://tab/'+(e.shiftKey?'back':'on');return;}\
 var mac=/Mac|iP(hone|ad|od)/.test(navigator.platform||'');\
 if((mac?e.metaKey:e.ctrlKey)&&!e.altKey){\
 var z=(e.key==='='||e.key==='+'||e.code==='NumpadAdd')?'in':(e.key==='-'||e.key==='_'||e.code==='NumpadSubtract')?'out':(e.key==='0'||e.code==='Numpad0')?'reset':null;\
@@ -37,6 +40,9 @@ if(z){e.preventDefault();e.stopPropagation();location.href='lotus-browser-annota
 /// The event the app gets for ⌘+ / ⌘− / ⌘0 in the page: `{ "label", "step": 1 | -1 | 0 }`.
 /// The page has the keyboard, so Lotus's own ⌘+ (Interface size) never sees these.
 pub const BROWSER_ZOOM_KEY_EVENT: &str = "browser-preview-zoom-key";
+
+/// The event the app gets for Ctrl+Tab in the page: `{ "shift": bool }`.
+pub const BROWSER_TAB_KEY_EVENT: &str = "browser-preview-tab-key";
 
 /// The event the app gets when the page asks for Find: `{ "label": <webview label> }`.
 pub const BROWSER_FIND_KEY_EVENT: &str = "browser-preview-find-key";
@@ -72,6 +78,18 @@ pub(crate) fn zoom_key(url: &tauri::Url) -> Option<i8> {
         "/in" => Some(1),
         "/out" => Some(-1),
         "/reset" => Some(0),
+        _ => None,
+    }
+}
+
+/// Whether Shift was held, for the address the page's Ctrl+Tab handler goes to.
+pub(crate) fn tab_key(url: &tauri::Url) -> Option<bool> {
+    if url.scheme() != crate::browser_preview::BROWSER_ANNOTATION_SCHEME || url.host_str() != Some("tab") {
+        return None;
+    }
+    match url.path() {
+        "/on" => Some(false),
+        "/back" => Some(true),
         _ => None,
     }
 }
@@ -189,5 +207,10 @@ mod tests {
         assert_eq!(zoom("lotus-browser-annotation://zoom/reset"), Some(0));
         assert_eq!(zoom("lotus-browser-annotation://zoom/sideways"), None);
         assert_eq!(zoom("https://zoom.example.com/in"), None);
+        let tab = |u: &str| tab_key(&tauri::Url::parse(u).unwrap());
+        assert_eq!(tab("lotus-browser-annotation://tab/on"), Some(false));
+        assert_eq!(tab("lotus-browser-annotation://tab/back"), Some(true));
+        assert_eq!(tab("lotus-browser-annotation://tab"), None);
+        assert_eq!(tab("https://tab.example.com/on"), None);
     }
 }
