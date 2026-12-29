@@ -9,6 +9,7 @@ import { splitPicks } from "@/modules/browser/domain/preview";
 import { splitQuotes } from "./quotes";
 import type { Attachment } from "./thread-event";
 import type { ThreadState } from "./thread-state";
+import { waitsOnAgents } from "./timeline";
 
 export interface QueuedMessage {
   /** Also the `clientRequestId` it is sent with, so its echo says it arrived. */
@@ -51,7 +52,8 @@ export function queuePhase(queue: ThreadQueue, state: ThreadState | null, editin
   if (!state || queue.items.length === 0) return "waiting";
   if (queue.inFlight && !readRequestIds(state).has(queue.inFlight)) return "waiting";
   const last = state.turns.at(-1);
-  if (last?.status === "running") return "waiting";
+  // A turn that only waits for agents reads a message at once.
+  if (last?.status === "running" && !waitsOnAgents(state)) return "waiting";
   if (queue.held || last?.status === "interrupted" || last?.status === "failed") return "paused";
   // The head is open in its editor: it goes once saved, not with the words half changed.
   if (queue.items[0].id === editing) return "waiting";

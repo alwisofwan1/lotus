@@ -131,7 +131,7 @@ pub struct Envelope {
 }
 
 pub struct Store {
-    conn: Connection,
+    pub(super) conn: Connection,
 }
 
 pub fn event_type(event: &Value) -> &str {

@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight, Ellipsis, Plus, Search } from "lucide-react";
+import { Elapsed } from "./Elapsed";
 import { KawungLoader } from "./KawungLoader";
 import { LotusBotMark } from "@/modules/chat/ui/LotusBotMark";
 import { RailFooter } from "./RailFooter";
@@ -360,20 +361,6 @@ function RailRow({
       ) : null}
     </div>
   );
-}
-
-/** "0:42", "12:05", "1:11:11": a running turn's clock, ticking on its own so the rail need not re-render. */
-function Elapsed({ since }: { since: number }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  const seconds = Math.max(0, Math.floor((now - since) / 1000));
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor(seconds / 60) % 60;
-  return <>{h ? `${h}:${pad(m)}:${pad(seconds % 60)}` : `${m}:${pad(seconds % 60)}`}</>;
 }
 
 /**

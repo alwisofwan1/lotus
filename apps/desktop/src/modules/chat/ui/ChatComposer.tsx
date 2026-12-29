@@ -2,7 +2,7 @@
 
 import { EditorContent, useEditor } from "@tiptap/react";
 import { ArrowUp, Mic, Square } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import type { ComposerStatus, SendMode, SentMessage } from "../domain/composer";
 import type { Attachment } from "../domain/thread-event";
@@ -20,6 +20,8 @@ import { PageChips } from "@/modules/browser/ui/PageChips";
 import { useOffRecord } from "./LotusBotMark";
 import { ChatRequest } from "./ChatRequest";
 import { ChatQueue, type QueueView } from "./ChatQueue";
+import { ChatTeam } from "./ChatTeam";
+import { teamOf } from "../domain/team";
 import { MentionPopover, useMentionPicker, type MentionChip } from "./ChatMention";
 import { chatEditorExtensions, composerFocuser, insertAtCaret as insertInto, paragraphs, textBeforeCaret } from "./chat-editor";
 import { SkillChip, SlashPopover, useSlashPicker } from "./ChatSlash";
@@ -105,6 +107,9 @@ interface ChatComposerProps {
   changed?: ReadonlySet<string>;
   /** Chats `@` can name; this one is left out. */
   chats?: readonly ChatThread[];
+  /** This chat, to show the agents it handed work to (among `chats`), and how to open one. */
+  lead?: ChatThread;
+  onOpenChat?: (threadId: string) => void;
   /** Chat is the mode on screen (not a pane in Code): the voice keys are this composer's. */
   voiceLive?: boolean;
   /** A remote chat whose machine is unreachable: typing stays, sending waits. */
@@ -122,7 +127,7 @@ interface ChatComposerProps {
  * turn waits on a request, the request takes the top of the composer and sending is off: the text
  * becomes the note sent with Deny, or the user's own answer to a question.
  */
-export function ChatComposer({ threadId, offRecord: offRecordShown = false, runner = "claude", status, unread, model, details, onSend, onStop, waiting, cwd, onDecide, fill, onFilled, onOpenNote, page = null, onRemovePage, selection = null, onRemoveSelection, onEditorFocus, quotes = [], onRemoveQuote, onEditQuote, plan, agentName = "Claude", folder, changed, chats, voiceLive = false, offline = false, refuse = null, remote = false, queue, focusRef }: ChatComposerProps) {
+export function ChatComposer({ threadId, offRecord: offRecordShown = false, runner = "claude", status, unread, model, details, onSend, onStop, waiting, cwd, onDecide, fill, onFilled, onOpenNote, page = null, onRemovePage, selection = null, onRemoveSelection, onEditorFocus, quotes = [], onRemoveQuote, onEditQuote, plan, agentName = "Claude", folder, changed, chats, lead, onOpenChat = noop, voiceLive = false, offline = false, refuse = null, remote = false, queue, focusRef }: ChatComposerProps) {
   // What was typed here before another chat was opened (or the app reloaded); read once per mount.
   const [saved] = useState(() => readComposerDraft(threadId));
   const picks = useNotesFor(threadId);
@@ -155,7 +160,8 @@ export function ChatComposer({ threadId, offRecord: offRecordShown = false, runn
   const running = status.activity !== null;
   const queueView = queue ?? NO_QUEUE;
   /** Enter during a turn holds the message in Lotus; ⌘Enter sends it in now. */
-  const queues = queue !== undefined && running;
+  const queues = queue !== undefined && running && !status.free;
+  const team = useMemo(() => (lead && chats ? teamOf(lead, chats) : []), [lead, chats]);
   const request = waiting[0]?.interaction ?? null;
   const insertAtCaret = (text: string, typed: number, chip?: MentionChip) => insertInto(editor, text, typed, chip);
   const mention = useMentionPicker({ files: folder?.files ?? NO_FILES, truncated: folder?.truncated, changed, chats, current: threadId, cwd, enabled: !request && runner !== "api", onInsert: insertAtCaret });
@@ -181,7 +187,7 @@ export function ChatComposer({ threadId, offRecord: offRecordShown = false, runn
     ? `Add a note — ${agentName} gets it only if you ${request.kind === "gate" ? "Reject" : request.kind === "proposal" ? "Keep current" : "Deny"}…`
     : slash.skill
       ? (slash.skill.argumentHint ?? "Add details, or send as is…")
-      : running
+      : running && !status.free
         ? queue
           ? "Add to the queue…"
           : "Add to the running turn…"
@@ -191,7 +197,9 @@ export function ChatComposer({ threadId, offRecord: offRecordShown = false, runn
           ? "Ask about this…"
           : page
             ? "Ask about this page…"
-            : "Ask anything…";
+            : team.length > 0 || status.free
+              ? `Message ${lead?.agentName ?? agentName}…`
+              : "Ask anything…";
   const placeholderRef = useRef(placeholder);
   placeholderRef.current = placeholder;
   const submitRef = useRef<() => void>(() => {});
@@ -424,7 +432,7 @@ export function ChatComposer({ threadId, offRecord: offRecordShown = false, runn
   };
 
   // With a queue, Enter during a turn always queues; the turn's own mode is what ⌘Enter does.
-  const mode = queues ? QUEUE_LABEL : status.mode === "send" ? null : MODE_LABELS[status.mode];
+  const mode = queues ? QUEUE_LABEL : status.mode === "send" || status.free ? null : MODE_LABELS[status.mode];
   const starting = sending && !running;
   // The button says the action it will take: a send during a turn steers or queues it.
   const sendNotes = picks.length > 0 && !request ? sendNotesLabel(picks.length) : null;
@@ -486,6 +494,7 @@ export function ChatComposer({ threadId, offRecord: offRecordShown = false, runn
             </button>
           </div>
         )}
+        <ChatTeam leadId={threadId} team={team} onOpen={onOpenChat} />
         <ChatQueue steered={unread} queue={queueView} running={running} />
         {request && (
           <ChatRequest

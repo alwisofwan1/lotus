@@ -391,6 +391,11 @@ export function interruptChatTurn(threadId: string): Promise<void> {
   return call("chat_interrupt", { threadId });
 }
 
+/** The user stops one agent `leadId` delegated, with its check and whatever it delegated; the lead hears. */
+export function stopDelegatedChat(leadId: string, threadId: string): Promise<void> {
+  return call("chat_stop_delegated", { parentId: leadId, threadId });
+}
+
 export function stopChatThread(threadId: string): Promise<void> {
   return call("chat_thread_stop", { threadId });
 }

@@ -3,7 +3,7 @@
 
 import type { Attachment } from "./thread-event";
 import type { ThreadState } from "./thread-state";
-import { stepTitle } from "./timeline";
+import { stepTitle, waitsOnAgents } from "./timeline";
 
 // send: starts a turn. queue: the running turn has only written text, so the message waits for
 // it to end — or is read after a step if Claude starts a tool first. steer: the turn has used a
@@ -14,6 +14,8 @@ export interface ComposerStatus {
   mode: SendMode;
   /** What the running turn is doing, for the status strip; null when no turn runs. */
   activity: string | null;
+  /** The turn only waits for agents: a message is read at once, so it never queues. */
+  free?: true;
 }
 
 export interface SentMessage {
@@ -40,7 +42,7 @@ export function composerStatus(state: ThreadState | null): ComposerStatus {
       : last.kind === "userMessage"
         ? "Reading your message"
         : stepTitle(last, state.session.cwd);
-  return { mode: usedTool ? "steer" : "queue", activity };
+  return { mode: usedTool ? "steer" : "queue", activity, ...(waitsOnAgents(state) ? { free: true } : {}) };
 }
 
 /**

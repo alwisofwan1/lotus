@@ -1528,6 +1528,38 @@ span.chat-quote-review { cursor: default; }
 .chat-composer-stop:focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: 1px; }
 
 /* Tray: sent, not read by Claude yet */
+/* The team line (mockups/chat-lead-free.html): the agents this chat handed work to, while they work.
+   One quiet line at the top of the card; a click opens the list. */
+.chat-team { padding: 6px 8px 0; font-size: 12px; }
+.chat-team-line { display: flex; align-items: center; gap: 9px; width: 100%; padding: 5px 8px 3px; border-radius: 8px; color: var(--ds-text-muted); text-align: left; }
+.chat-team-line:hover .chat-team-counts { color: var(--ds-text); }
+.chat-team-line:focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: -2px; }
+.chat-team-line > svg { flex: none; margin-left: auto; transition: transform 160ms ease; }
+.chat-team-line[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.chat-team-counts { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-team-counts > span + span::before { content: "·"; margin: 0 5px; color: var(--ds-text-quiet); }
+.chat-team-counts [data-tone="working"] { color: var(--ds-text-secondary); font-weight: 500; }
+.chat-team-counts [data-tone="needsYou"], .chat-team-when[data-tone="needsYou"] { color: var(--ds-warning); }
+.chat-team-mark { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.chat-team-mark[data-state="working"] {
+  border: 1.5px solid color-mix(in oklab, var(--ds-success) 30%, transparent);
+  border-top-color: var(--ds-success);
+  animation: chat-composer-spin 1.1s linear infinite;
+}
+.chat-team-mark[data-state="needsYou"] { background: var(--ds-warning); transform: scale(0.6); }
+.chat-team-list { max-height: 208px; margin: 2px 0 0; padding: 0 0 6px; overflow-y: auto; border-bottom: 0.5px solid var(--ds-border-subtle); list-style: none; }
+.chat-team-row { display: flex; align-items: center; gap: 12px; min-height: 32px; padding: 4px 8px; border-radius: 8px; }
+.chat-team-row:is(:hover, :focus-within) { background: color-mix(in oklab, var(--ds-text) 4.5%, transparent); }
+.chat-team-row > .chat-team-mark { margin-right: -3px; }
+.chat-team-title { flex: 1; min-width: 0; overflow: hidden; color: var(--ds-text-secondary); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.chat-team-when { flex: none; color: var(--ds-text-quiet); font-variant-numeric: tabular-nums; }
+.chat-team-row > .chat-queue-act { color: var(--ds-text-muted); }
+.chat-team-row > .chat-queue-act:is(:hover, :focus-visible) { color: var(--ds-text); }
+.chat-team-error { margin: 4px 8px; color: var(--ds-danger); }
+@media (prefers-reduced-motion: reduce) {
+  .chat-team-mark { animation: none !important; }
+  .chat-team-line > svg { transition: none; }
+}
 /* The queue (mockups/chat-queue.html): no box, no badges. Words waiting in line at the top of the
    card, aligned to the editor's text; hover or focus gives three quiet verbs. */
 .chat-queue { padding: 10px 16px 8px; border-bottom: 0.5px solid var(--ds-border-subtle); font-size: var(--ds-t-meta); }

@@ -34,6 +34,15 @@ describe("queuePhase", () => {
     expect(queuePhase(two, stateOf([started("u1", "r1")]))).toBe("waiting");
   });
 
+  it("goes out while the turn only waits for its agents", () => {
+    const wait = (name: string, status: "running" | "completed"): ThreadEvent =>
+      ({ type: status === "running" ? "item/started" : "item/completed", turnId: "u1", item: { id: "w", kind: "tool", name, input: { chatIds: ["k"] }, output: null, status } }) as ThreadEvent;
+    const name = "mcp__lotus__lotus_chat_wait";
+    expect(queuePhase(two, stateOf([started("u1", "r1"), wait(name, "running")]))).toBe("ready");
+    expect(queuePhase(two, stateOf([started("u1", "r1"), wait(name, "running"), wait(name, "completed")]))).toBe("waiting");
+    expect(queuePhase(two, stateOf([started("u1", "r1"), wait("mcp__lotus__lotus_chat_list", "running")]))).toBe("waiting");
+  });
+
   it("is ready once the turn completed", () => {
     expect(queuePhase(two, stateOf([started("u1", "r1"), ended("u1", "completed")]))).toBe("ready");
   });

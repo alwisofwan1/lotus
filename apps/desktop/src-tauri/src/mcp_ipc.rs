@@ -2201,6 +2201,9 @@ async fn chat_machines(State(state): State<SharedState>) -> Response {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ChatWaitRequest {
+    /// The waiting chat: a message from its user ends the wait.
+    #[serde(default)]
+    parent_id: Option<String>,
     chat_ids: Vec<String>,
     #[serde(default)]
     timeout_sec: Option<u64>,
@@ -2217,7 +2220,7 @@ async fn chat_wait(State(state): State<SharedState>, Json(req): Json<ChatWaitReq
     };
     // Capped under the sidecar's request timeout for this route (31 min).
     let timeout = std::time::Duration::from_secs(req.timeout_sec.unwrap_or(600).clamp(5, CHAT_WAIT_MAX_SECS));
-    match chat.wait_children(&req.chat_ids, timeout).await {
+    match chat.wait_children(req.parent_id.as_deref(), &req.chat_ids, timeout).await {
         Ok(result) => Json(result).into_response(),
         Err(error) => (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "ok": false, "error": error }))).into_response(),
     }

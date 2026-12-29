@@ -5,8 +5,8 @@ description: Split a larger coding task across several sub-agents that work in p
 
 # Swarm
 
-You are the **lead**. You split the task, brief the workers, wait for them, and report. The workers
-do the work. Lotus runs the rest in code: each worker's verifier, sending a failed check back to its
+You are the **lead**. You split the task, brief the workers, stay free for the user while they work,
+and report. The workers do the work. Lotus runs the rest in code: each worker's verifier, sending a failed check back to its
 worker, and pausing a worker that runs out of quota.
 
 It is built from the Lotus Chat tools: `lotus_chat_delegate`, `lotus_chat_wait`, `lotus_chat_answer`,
@@ -38,7 +38,7 @@ Launch?
 
 ## 2. Launch
 
-Start **every** worker before you wait on any. Use one `lotus_chat_delegate` call per worker:
+Start **every** worker in one go. Use one `lotus_chat_delegate` call per worker:
 
 - `provider` / `model` / `effort`: what the user named. Otherwise, pick what the piece needs.
   Spreading workers across `claude` and `codex` is fine; the verifier is always the other provider.
@@ -60,19 +60,27 @@ Rules: fix the root cause, not the symptom. Add or adjust a test that fails with
 what changed, file:line, and the test command you ran.
 ```
 
-## 3. Wait
+## 3. Stay free
 
-Call `lotus_chat_wait` with **all** worker chatIds and `timeoutSec: 1800`. Repeat while it returns
-`timedOut: true`. Between calls, tell the user one line of progress. Each worker has a status:
+Once every worker is started, say in one or two lines what runs, then **end your turn**. Do not call
+`lotus_chat_wait` to pass the time: while you sit in it the user cannot talk to you. Lotus wakes you
+with a message when a worker stops or asks something.
 
-- `working` / `starting`: keep waiting.
+- **The user writes meanwhile:** answer. The workers keep working. If the message changes a worker's
+  task, stop that worker with `lotus_chat_stop`, then `lotus_chat_tell` it the new brief.
+- **Lotus wakes you:** call `lotus_chat_wait` with the chatIds it names (it returns at once), tell the
+  user in a few lines what that worker did, start any piece that waited for it, and end your turn.
+
+Each worker has a status:
+
+- `working` / `starting`: leave it; Lotus wakes you.
 - `waiting`: read `waitingOn`.
   - A question: answer it with `lotus_chat_answer` if the user's task already answers it, otherwise
     ask the user.
   - A permission: only the user can grant it. Tell them which worker (by title) needs it.
   - An entry with a `chatId` belongs to that worker's verifier.
 - `paused`: the worker is out of quota. Lotus sends it on by itself at `resetsAt`. Tell the user the
-  time, and keep waiting or end your turn.
+  time and end your turn.
 - `done`: the worker's final report is in `text`.
 
 ## 4. Judge
@@ -85,7 +93,7 @@ For each worker, look at `verify.status`:
   (smaller piece, missing context) and `lotus_chat_tell` it, or report it.
 - `unverified`: the rounds ran out, or the verifier could not finish. Read `reasons`.
   - If a reason is clear and inside the worker's scope, send one more `lotus_chat_tell` with it,
-    then wait again.
+    then end your turn.
   - Otherwise, report it as not ready.
 - `interrupted`: the worker was stopped or deleted.
 - `null`: Lotus restarted and the check was lost. Report the work as unchecked.
@@ -93,6 +101,8 @@ For each worker, look at `verify.status`:
 Do not re-run a verifier's work yourself. Do not override its verdict without saying so.
 
 ## 5. Report
+
+When the last worker has stopped:
 
 ```
 **Swarm: 2 of 3 ready to merge.**

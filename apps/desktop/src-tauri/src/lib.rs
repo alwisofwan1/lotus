@@ -2539,6 +2539,15 @@ pub mod commands {
     }
 
     #[tauri::command]
+    pub async fn chat_stop_delegated(
+        runtime: State<'_, crate::chat_runtime::ChatRuntime>,
+        parent_id: String,
+        thread_id: String,
+    ) -> Result<(), String> {
+        runtime.stop_delegated(&parent_id, &[thread_id]).await.map(|_| ())
+    }
+
+    #[tauri::command]
     pub async fn chat_models_list(
         runtime: State<'_, crate::chat_runtime::ChatRuntime>,
         runner: Option<String>,
@@ -6590,7 +6599,10 @@ pub fn run() {
             chat.on_gate_ui(move || app_for_gate.get_window("main").is_some());
             // Delegations still waiting under LotusBot when Lotus last quit: nothing runs yet, so they start now.
             let resumer = chat.clone();
-            tauri::async_runtime::spawn(async move { resumer.drain_lotusbot_queue() });
+            tauri::async_runtime::spawn(async move {
+                resumer.drain_lotusbot_queue();
+                resumer.resume_wakes().await;
+            });
             // An unused chat session holds a whole agent process; the next message resumes it.
             let reaper = chat.clone();
             tauri::async_runtime::spawn(async move {
@@ -7461,6 +7473,7 @@ pub fn run() {
             commands::chat_api_models,
             commands::chat_send,
             commands::chat_interrupt,
+            commands::chat_stop_delegated,
             commands::chat_thread_stop,
             commands::chat_thread_rename,
             commands::chat_thread_set_agent_name,

@@ -952,7 +952,7 @@ async fn a_follow_up_to_lotusbots_chat_waits_while_its_tree_is_full() {
     assert_eq!(reply["result"]["queued"], true);
     assert!(rt.is_queued(&done));
     // The lead waits for it instead of reading the old answer as done.
-    let waited = rt.wait_children(std::slice::from_ref(&done), std::time::Duration::from_millis(1)).await.unwrap();
+    let waited = rt.wait_children(None, std::slice::from_ref(&done), std::time::Duration::from_millis(1)).await.unwrap();
     assert_eq!(waited["children"][0]["status"], "queued");
     // A second follow-up is refused while the first waits.
     let again = serde_json::from_value::<ChatChildRequest>(json!({ "parentId": bot, "chatId": done, "action": "tell", "text": "more" })).unwrap();
@@ -1369,7 +1369,7 @@ fn a_child_lotusbot_already_collected_is_not_reported_again() {
     turn(&rt, &child, "t1");
     settle(&rt, &child);
     let tokio = tokio::runtime::Runtime::new().unwrap();
-    let waited = tokio.block_on(rt.wait_children(std::slice::from_ref(&child), std::time::Duration::ZERO)).unwrap();
+    let waited = tokio.block_on(rt.wait_children(None, std::slice::from_ref(&child), std::time::Duration::ZERO)).unwrap();
     assert_eq!(waited["children"][0]["status"], "done");
     assert_eq!(rt.take_wake(&bot), (None, false));
 }
@@ -1417,7 +1417,7 @@ fn only_lotusbots_own_children_are_reported() {
         settle(&rt, id);
     }
     assert_eq!(rt.take_wake(&bot), (None, false), "its child reports the grandchild");
-    assert!(rt.inner.core.lock().wake_pending.is_empty(), "an ordinary chat's child is never tracked");
+    assert!(rt.inner.core.lock().wake_pending.is_empty(), "an ordinary chat hears only about work it handed out");
 }
 
 #[test]

@@ -649,7 +649,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
       notesSent(picked, { message: clientRequestId, only: typed.trim() === "" });
       if (quoted.length > 0) setQuotes((all) => ({ ...all, [threadId]: [] }));
     };
-    if (status.mode !== "send" && !steer) {
+    if (status.mode !== "send" && !steer && !status.free) {
       updateQueue(threadId, (queue) => enqueue(queue, { id: clientRequestId, text, attachments }));
       taken();
       return;
@@ -1042,8 +1042,7 @@ export function ChatPage({ rail, shown = true, pane: inPane }: { rail?: ChatRail
             {active.machine && <ChatRemoteNotice key={`${active.id}:${active.link ?? "ok"}`} thread={active} onError={(reason) => setError(message(reason))} />}
             {/* A sub-agent is watched, not talked to: no composer while one is open. */}
             {!watched && <ChatComposer
-              offline={active.link === "down"}
-              remote={Boolean(active.machine)}
+              {...{ offline: active.link === "down", remote: Boolean(active.machine), lead: active, onOpenChat: setActiveId }}
               key={`composer:${active.id}`}
               focusRef={composerFocus}
               threadId={active.id}

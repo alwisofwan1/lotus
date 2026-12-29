@@ -144,9 +144,13 @@ struct Core {
     outside_next_turn: HashSet<String>,
     /// LotusBot threads set Off the record (#402): their turns write nothing to Memory. Not kept on disk.
     off_record: HashSet<String>,
-    /// LotusBot's own children that ended a turn it has not been told about, by LotusBot's id (`wake.rs`).
+    /// Delegated chats whose lead has not heard how they ended, by the lead's id (`wake.rs`).
     wake_pending: HashMap<String, Vec<String>>,
-    /// LotusBots with a look at `wake_pending` already scheduled.
+    /// Requests (interaction ids) a lead was already told about.
+    wake_told: HashSet<String>,
+    /// When the user last wrote to a chat whose turn ran (ms); ends its `lotus_chat_wait`.
+    wrote: HashMap<String, i64>,
+    /// Leads with a look at `wake_pending` already scheduled.
     wake_scheduled: HashSet<String>,
     /// How long that look waits; `wake::DELAY` except in tests.
     wake_delay: std::time::Duration,
@@ -175,6 +179,7 @@ impl ChatRuntime {
         }
         // Delegations still waiting for a slot under LotusBot when Lotus last quit.
         let lotusbot_queue = store.as_ref().map(lotusbot::load_queue).unwrap_or_default().into();
+        let wake_pending = store.as_ref().map(wake::load).unwrap_or_default();
         let core = Core {
             store,
             runs: HashMap::new(),
@@ -192,8 +197,7 @@ impl ChatRuntime {
             outside_seen: HashSet::new(),
             outside_next_turn: HashSet::new(),
             off_record: HashSet::new(),
-            wake_pending: HashMap::new(),
-            wake_scheduled: HashSet::new(),
+            wake_pending, wake_told: HashSet::new(), wrote: HashMap::new(), wake_scheduled: HashSet::new(),
             wake_delay: wake::DELAY,
         };
         Self {
@@ -693,8 +697,9 @@ impl ChatRuntime {
                     "memoryCap": memory.memory_cap, "posted": posted, "offRecord": off_record,
                 }),
             )
-            .await
-            .map(|_| ())
+            .await?;
+        if !idle { self.user_wrote(thread_id); }
+        Ok(())
     }
 
     /// Names the thread from its first message, in the background (plans/chat-auto-title). Until
@@ -1548,6 +1553,7 @@ fn on_bridge_message(inner: &Weak<Inner>, generation: u64, message: BridgeMessag
         BridgeMessage::Event { thread_id, event } => {
             let completed = store::event_type(&event) == "turn/completed";
             let frees_slot = completed || store::event_type(&event) == "session/ended";
+            let asks = store::event_type(&event) == "interaction/requested";
             let limited = store::event_type(&event) == "session/rateLimit" && event["status"] == "rejected";
             if let Err(error) = core.ingest(&thread_id, event) {
                 eprintln!("[chat-runtime] dropped an event for {thread_id}: {error}");
@@ -1559,10 +1565,11 @@ fn on_bridge_message(inner: &Weak<Inner>, generation: u64, message: BridgeMessag
                 ChatRuntime { inner: Arc::clone(&inner) }.drain_lotusbot_queue();
                 core = inner.core.lock();
             }
-            if frees_slot {
-                // LotusBot hears about a child that stopped after its own turn ended (#393).
+            if frees_slot || asks {
+                // Its lead hears that it stopped, or asks something (#393, ADR-0076).
                 drop(core);
-                ChatRuntime { inner: Arc::clone(&inner) }.after_turn_end(&thread_id);
+                let runtime = ChatRuntime { inner: Arc::clone(&inner) };
+                if asks { runtime.look(&thread_id) } else { runtime.after_turn_end(&thread_id) }
                 core = inner.core.lock();
             }
             if limited {

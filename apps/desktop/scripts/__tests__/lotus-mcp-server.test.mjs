@@ -553,7 +553,7 @@ describe("lotus-mcp-server handlers", () => {
       expect(lotus.seen.body.cwd).toBe("/work/acme-web");
       await mod.handlers.lotus_chat_wait({ chatIds: ["k1", "k2"], timeoutSec: 30 });
       expect(lotus.seen.path).toBe("/v1/chat-wait");
-      expect(lotus.seen.body).toEqual({ chatIds: ["k1", "k2"], timeoutSec: 30 });
+      expect(lotus.seen.body).toEqual({ parentId: "lead", chatIds: ["k1", "k2"], timeoutSec: 30 });
       await expect(mod.handlers.lotus_chat_wait({ chatIds: [] })).rejects.toThrow("chatIds is required");
       await mod.handlers.lotus_chat_stop({ chatIds: ["k1"] });
       expect(lotus.seen.path).toBe("/v1/chat-stop");

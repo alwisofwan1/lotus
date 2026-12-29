@@ -507,6 +507,12 @@ export function subAgentState(state: ThreadState, agentId: string): ThreadState 
   return { ...state, session: { ...state.session, ended: false, error: null }, turns: [turn], interactions: [], modelSwitches: [], posts: [] };
 }
 
+/** The running turn sits in `lotus_chat_wait`: a message ends that wait (ADR-0076), so it goes in at once. */
+export function waitsOnAgents(state: ThreadState | null): boolean {
+  const turn = state?.turns.at(-1);
+  return turn?.status === "running" && turn.items.some(({ item }) => item.status === "running" && agentWait(item) !== null);
+}
+
 /** `lotus_chat_wait`: how many agents it waited for (0 when it does not say); null for any other step. */
 function agentWait(item: ThreadItem): number | null {
   if (item.kind !== "tool" || toolParts(item.name).tool !== "lotus chat wait") return null;

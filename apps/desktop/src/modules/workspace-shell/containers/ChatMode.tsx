@@ -3,7 +3,7 @@
 import "@/styles/chat.css";
 
 import { useEffect, useState } from "react";
-import { agentsLine, displayTitle, isLotusBot, placeName, railChildren, railDescendants, railSections, railState, shortSince, sinceLabel, verifyLabel, visibleChildren } from "@/modules/chat/domain/rail";
+import { agentsLine, displayTitle, isLotusBot, placeName, railAsksOnlyQuestions, railChildren, railDescendants, railSections, railState, railTreeState, shortSince, sinceLabel, verifyLabel, visibleChildren } from "@/modules/chat/domain/rail";
 import type { ChatThread } from "@/modules/chat/runtime/chat-runtime-client";
 import type { ThreadRow } from "@/modules/workspace-shell/components/ThreadRail";
 import { markChatThreadRead } from "@/modules/chat/runtime/chat-runtime-client";
@@ -195,15 +195,18 @@ export function ChatMode({
         // The branch opens while you are in it or one of its chats is busy; folded, the lead says "3 agents · done".
         const unfolded = [thread.id, ...tree.map((d) => d.thread.id)].includes(activeId ?? "") || tree.some((d) => ["running", "waiting"].includes(railState(d.thread)));
         const agents = unfolded ? null : agentsLine(thread, children);
+        // A lead free to talk while its agents work (ADR-0076): they carry the spinner, it says how many.
+        const free = state === "running" && thread.status === null;
+        const working = free ? visibleChildren(children.get(thread.id) ?? [], null).filter((t) => railTreeState(t, children) === "running").length : 0;
         return {
           id: thread.id,
           title: thread.title ? displayTitle(thread.title) : "Untitled chat",
           fullTitle: thread.title ?? undefined,
-          folder: agents ? `${placeName(thread)} · ${agents}` : placeName(thread),
-          state,
+          folder: agents ? `${placeName(thread)} · ${agents}` : working ? `${placeName(thread)} · ${working} working` : placeName(thread),
+          state: free ? railState(thread) : state,
           time: shortSince(state === "ready" ? (thread.lastTurnEndedAt ?? thread.updatedAt) : thread.updatedAt, now),
           runningSince: thread.turnStartedAt ?? undefined,
-          waitingQuestion: thread.waitingQuestion === true,
+          waitingQuestion: railAsksOnlyQuestions(thread, children),
           draft: draftOf(thread.id),
           avatar: isLotusBot(thread) ? botAvatar : undefined,
           children: unfolded ? [...nativeRows(thread.id), ...visibleChildren(children.get(thread.id) ?? [], activeId).map(childRow)] : undefined,

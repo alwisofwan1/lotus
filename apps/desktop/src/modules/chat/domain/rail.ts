@@ -98,6 +98,13 @@ export function railTreeState(thread: ChatThread, children: Map<string, ChatThre
   return states[0];
 }
 
+/** Whether everything that waits on you, in this chat or below it, is a question ("Answer"); a permission
+ *  among them makes it "Approve". */
+export function railAsksOnlyQuestions(thread: ChatThread, children: Map<string, ChatThread[]>): boolean {
+  const waiting = [thread, ...railDescendants(thread.id, children).map((d) => d.thread)].filter((t) => railState(t) === "waiting");
+  return waiting.length > 0 && waiting.every((t) => t.waitingQuestion === true);
+}
+
 /** A Delegate Verify checker. Before the `role` column, one was known only by its title. */
 export function isVerifier(thread: Pick<ChatThread, "role" | "title">): boolean {
   return thread.role === "verifier" || /^verify · .* · r\d+$/.test(thread.title ?? "");

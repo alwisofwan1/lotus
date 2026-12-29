@@ -198,7 +198,9 @@ impl ChatRuntime {
     /// the last task settles, and a verifier started in that gap saw an uncommitted diff.
     pub(super) fn still_busy(&self, thread_id: &str) -> bool {
         let core = self.inner.core.lock();
-        core.runs.get(thread_id).is_some_and(|r| r.background > 0 || r.limited_until.is_some() || now_ms() - r.last_event_at < SETTLE_MS)
+        // It waits to hear about chats it started itself: Lotus wakes it for them.
+        core.wake_pending.contains_key(thread_id)
+            || core.runs.get(thread_id).is_some_and(|r| r.background > 0 || r.limited_until.is_some() || now_ms() - r.last_event_at < SETTLE_MS)
     }
 
     /// When an out-of-quota thread's limit resets (ms); it is resumed then (`schedule_resume`).
@@ -295,6 +297,7 @@ impl ChatRuntime {
                     let _ = runtime.interrupt(&verifier).await;
                 }
             }
+            runtime.look(&worker);
         });
     }
 

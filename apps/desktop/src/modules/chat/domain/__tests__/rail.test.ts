@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChatThread } from "../../runtime/chat-runtime-client";
-import { agentsLine, chatTabMark, railState, displayTitle, isLotusBot, isVerifier, placeName, railChildren, railDescendants, railGroups, railSections, shortSince, sinceLabel, startedByLotusBot, statsLine, verifyLabel, visibleChildren } from "../rail";
+import { agentsLine, chatTabMark, railState, displayTitle, isLotusBot, isVerifier, placeName, railAsksOnlyQuestions, railChildren, railDescendants, railGroups, railSections, shortSince, sinceLabel, startedByLotusBot, statsLine, verifyLabel, visibleChildren } from "../rail";
 
 const thread = (id: string, cwd: string): ChatThread => ({
   id,
@@ -244,3 +244,16 @@ describe("railState with an Automation post (#385)", () => {
   });
 });
 
+
+describe("railAsksOnlyQuestions", () => {
+  const lead = thread("lead", "/w/acme-web");
+  const child = (id: string, waitingQuestion: boolean): ChatThread => ({ ...thread(id, "/w/acme-web"), parentId: "lead", status: "waiting", waitingQuestion });
+
+  it("lets a lead say Answer when its agent asks a question, and Approve when one needs a permission", () => {
+    const question = child("a", true);
+    const permission = child("b", false);
+    expect(railAsksOnlyQuestions(lead, railChildren([lead, question]))).toBe(true);
+    expect(railAsksOnlyQuestions(lead, railChildren([lead, question, permission]))).toBe(false);
+    expect(railAsksOnlyQuestions(lead, railChildren([lead]))).toBe(false);
+  });
+});

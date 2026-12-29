@@ -1386,7 +1386,8 @@ const TOOLS = [
       "Hand a task to a sub-agent that runs as its own Lotus Chat thread, nested under this chat in the " +
       "rail, on any provider, model and effort. Use it for independent pieces of work that can run in " +
       "parallel or that suit another model. It returns at once with { chatId, model, effort, branch, … }; " +
-      "start every child first, then collect them all with lotus_chat_wait. " +
+      "start every child first, then end your turn: Lotus wakes you when one stops or asks something, and the user " +
+      "can talk to you meanwhile. Collect a stopped child with lotus_chat_wait. " +
       "Model and effort: use what the user named (\"GPT Astra on high\", \"Fable\", \"Opus 5.5\"); if they " +
       "named none, pick what the task needs. An unknown model or effort is refused with the valid list. " +
       "How many children: as many as the user asked for, otherwise as many as the task needs. " +
@@ -1453,8 +1454,11 @@ const TOOLS = [
   {
     name: "lotus_chat_wait",
     description:
-      "Wait for sub-agents started with lotus_chat_delegate and collect their answers. Returns when none " +
-      "of them is still working, or at the timeout: { timedOut, children: [{ chatId, title, status, model, " +
+      "Collect the answers of sub-agents started with lotus_chat_delegate. Call it when Lotus tells you they " +
+      "stopped. Do not sit in it for long work: end your turn instead, Lotus wakes you, and the user can talk to " +
+      "you meanwhile. Wait on a working child only when your very next step in this turn needs its answer. " +
+      "Returns when none of them is still working, when the user writes to you (userWrote: true: answer the user, " +
+      "then end your turn), or at the timeout: { timedOut, userWrote, children: [{ chatId, title, status, model, " +
       "effort, cwd, text, waitingOn, verify, tokens, delegatedTokens }] }. tokens is { input, output } over the child's " +
       "finished turns; delegatedTokens is the same for every chat below it (its verifiers included). A child delegated with verify counts as working until its " +
       "verify loop ends; verify is { status, round, rounds, verifierId, reasons }, or null if Lotus restarted " +
@@ -1494,7 +1498,7 @@ const TOOLS = [
     description:
       "Send a follow-up to a sub-agent you started with lotus_chat_delegate, instead of delegating a new one: " +
       "a correction, the next step, or a reply to what it reported. Only once it is done (lotus_chat_wait), " +
-      "never while it works. It answers in the same chat; collect it with lotus_chat_wait again. " +
+      "never while it works. It answers in the same chat; Lotus wakes you when it stops again. " +
       "Under LotusBot the reply may say queued: true: only a few of its chats run at once, and this one starts when a slot frees.",
     inputSchema: {
       type: "object",
@@ -2918,6 +2922,8 @@ export const handlers = {
       throw new Error("chatIds is required");
     }
     const body = { chatIds: args.chatIds.map(String) };
+    // The waiting chat, so a message from its user ends the wait.
+    if (process.env.LOTUS_CHAT_THREAD_ID) body.parentId = process.env.LOTUS_CHAT_THREAD_ID;
     if (typeof args.timeoutSec === "number") body.timeoutSec = args.timeoutSec;
     return textResult(await callLotus("/v1/chat-wait", body));
   },

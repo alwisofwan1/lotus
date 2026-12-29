@@ -90,6 +90,7 @@ impl ChatRuntime {
                 );
                 let item = super::lotusbot::Queued { child_id: req.chat_id.clone(), text, client_request_id: format!("tell-{short}") };
                 let queued = self.send_or_queue(item).await?;
+                self.owe(&req.parent_id, &req.chat_id);
                 json!({ "sent": true, "queued": queued })
             }
             "merge" => {
@@ -262,6 +263,7 @@ impl ChatRuntime {
             });
             json!({ "provider": provider, "model": model.unwrap_or_else(|| "default".into()), "effort": effort, "rounds": rounds })
         });
+        self.owe(&parent.id, &child_id);
         Ok(json!({
             "chatId": child_id,
             "title": req.title,
@@ -321,20 +323,20 @@ impl ChatRuntime {
         Ok(record.id)
     }
 
-    /// Waits until none of `ids` is still working, or `timeout`. A child waiting for the user's
+    /// Waits until none of `ids` is still working, the user writes to `lead`, or `timeout`. A child waiting for the user's
     /// permission counts as stopped: the lead should say so rather than wait on it.
-    pub async fn wait_children(&self, ids: &[String], timeout: Duration) -> Result<Value, String> {
+    pub async fn wait_children(&self, lead: Option<&str>, ids: &[String], timeout: Duration) -> Result<Value, String> {
         if ids.is_empty() {
             return Err("no chatIds to wait for".into());
         }
-        let deadline = Instant::now() + timeout;
+        let (deadline, since) = (Instant::now() + timeout, super::now_ms());
         loop {
             let threads = self.list_threads()?;
             let mut rows = Vec::new();
             let mut busy = false;
             for id in ids {
                 let thread = threads.iter().find(|t| &t.id == id).ok_or_else(|| format!("no chat {id}"))?;
-                let state = self.chat_state(thread);
+                let state = self.wait_state(thread);
                 let verifying = self.verify_state(id).filter(|v| v.status == "verifying");
                 // Its verifier stuck on a permission is reported like the child's own.
                 let verifier_waits = verifying
@@ -345,17 +347,21 @@ impl ChatRuntime {
                 busy |= (verifying.is_some() && state != "waiting" && !verifier_waits) || matches!(state, "working" | "starting" | "paused" | "queued");
                 rows.push((thread.clone(), state));
             }
-            if busy && Instant::now() < deadline {
+            let user_wrote = busy && lead.is_some_and(|lead| self.take_user_wrote(lead, since));
+            if busy && !user_wrote && Instant::now() < deadline {
                 tokio::time::sleep(POLL).await;
                 continue;
             }
-            // Handed to the lead now: LotusBot need not be told about these again (#393).
+            // Handed to the lead now: it need not be told about these again (#393).
             let finished: Vec<String> = rows
                 .iter()
                 .filter(|(t, state)| *state == "done" && self.verify_state(&t.id).is_none_or(|v| v.status != "verifying"))
                 .map(|(t, _)| t.id.clone())
                 .collect();
             self.collected(&finished);
+            for (thread, _) in rows.iter().filter(|(_, state)| *state != "done") {
+                self.told(&[self.asker(&thread.id), thread.id.clone()]);
+            }
             let links: Vec<(String, Option<String>)> = threads.iter().map(|t| (t.id.clone(), t.parent_id.clone())).collect();
             let mut on_machines = std::collections::HashMap::new();
             for (thread, _) in &rows {
@@ -404,13 +410,19 @@ impl ChatRuntime {
                     })
                 })
                 .collect::<Vec<_>>();
-            return Ok(json!({ "timedOut": busy, "children": children }));
+            return Ok(json!({ "timedOut": busy && !user_wrote, "userWrote": user_wrote, "children": children }));
         }
     }
 
     /// Stops children of `parent_id` (or theirs) and everything they delegated in turn. A chat
     /// stops only its own subtree: an id from elsewhere is refused before anything stops.
     pub async fn stop_children(&self, parent_id: &str, ids: &[String]) -> Result<Value, String> {
+        self.collected(ids);
+        self.stop_delegated(parent_id, ids).await
+    }
+
+    /// The same, asked by the user (the composer's team line): the lead still hears that they stopped.
+    pub async fn stop_delegated(&self, parent_id: &str, ids: &[String]) -> Result<Value, String> {
         if ids.is_empty() {
             return Err("no chatIds to stop".into());
         }
